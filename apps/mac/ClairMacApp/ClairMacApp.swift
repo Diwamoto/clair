@@ -135,6 +135,20 @@ private final class TitlebarDragShield: NSView {
   override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 
+/// SwiftUI autosaves a window's frame under a per-window number (`…-AppWindow-N`), so the window it builds after the old
+/// one closed (`clair open`, Finder) found no saved frame and came up at the default 900×592. One fixed name restores the
+/// last size and position for every main window. Set on the next turn: SwiftUI places the window after the view attaches.
+private struct FrameAutosave: NSViewRepresentable {
+  final class Probe: NSView {
+    override func viewDidMoveToWindow() {
+      super.viewDidMoveToWindow()
+      DispatchQueue.main.async { [weak self] in self?.window?.setFrameAutosaveName("ClairMainWindow") }
+    }
+  }
+  func makeNSView(context: Context) -> Probe { Probe() }
+  func updateNSView(_ nsView: Probe, context: Context) {}
+}
+
 @main
 struct ClairMacApp: App {
   @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
@@ -142,6 +156,7 @@ struct ClairMacApp: App {
   var body: some Scene {
     WindowGroup(ClairChannel.current.displayName) {
       ClairWindowRoot().ignoresSafeArea(.container, edges: .top)  // content runs under the (hidden) titlebar; no second band above ours
+        .background(FrameAutosave())
     }
     .windowStyle(.hiddenTitleBar)  // U04: one chrome — the app titlebar hosts the real traffic lights
     .commands {
