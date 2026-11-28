@@ -292,6 +292,15 @@ public enum WorkbenchCLI {
     // `clair open --wait <path>` ($VISUAL / git editor): returns once that file has no tab in any open Project.
     let wait = args.first == "open" && args.count == 3 && args[1] == "--wait"
     if wait { args.remove(at: 1) }
+    // `clair open a b c`: agents open several files in one call; each becomes its own tab, the last one active.
+    if !wait, args.first == "open", args.count > 2 {
+      var last = Outcome(output: nil, code: 0)
+      for path in args.dropFirst() {
+        last = run(["open", path], call: call)
+        if last.code != 0 { break }
+      }
+      return last
+    }
     guard let request = parse(args) else { return usageFailure(usage) }
     do {
       if request.command == "agent.wait" || request.command == "finder.wait" { return try poll(request, call: call) }
@@ -389,7 +398,7 @@ public enum WorkbenchCLI {
     "history.list project",
   ]
 
-  static let usage = "clair open [--wait] <path[:line[:col]]> | clair preview <html-path> | clair reveal <path> | clair <group> <command> [key=value ...] | clair help [group]"
+  static let usage = "clair open [--wait] <path[:line[:col]]>... | clair preview <html-path> | clair reveal <path> | clair <group> <command> [key=value ...] | clair help [group]"
 
   /// Help placeholders that say which id a string argument takes (#68).
   static let helpValues = [

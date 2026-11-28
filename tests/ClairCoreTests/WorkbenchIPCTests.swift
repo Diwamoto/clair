@@ -90,6 +90,20 @@ final class WorkbenchIPCTests: XCTestCase {
     XCTAssertTrue(WorkbenchCLI.help("project").contains("project open"))
   }
 
+  func testOpenSeveralPathsOpensEachInOrderAndStopsAtTheFirstFailure() {
+    var sent: [CommandArg?] = []
+    let ok = WorkbenchCLI.run(["open", "/a.txt", "/b.txt:3"]) { r, _ in sent.append(r.input["path"]); return WorkbenchIPCReply(result: .ok) }
+    XCTAssertEqual(ok.code, 0)
+    XCTAssertEqual(sent, [.string("/a.txt"), .string("/b.txt")])
+    sent = []
+    let bad = WorkbenchCLI.run(["open", "/x", "/y", "/z"]) { r, _ in
+      sent.append(r.input["path"])
+      return r.input["path"] == .string("/y") ? WorkbenchIPCReply(result: nil, error: CommandError(.preconditionFailed, "no")) : WorkbenchIPCReply(result: .ok)
+    }
+    XCTAssertEqual(bad.code, 1)
+    XCTAssertEqual(sent, [.string("/x"), .string("/y")])
+  }
+
   // The GUI's cwd is not the caller's: path arguments it reads from disk are made absolute here, project-relative ones are not.
   func testRelativePathArgumentsResolveAgainstCallerCwd() throws {
     let cwd = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).standardizedFileURL.path

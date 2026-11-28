@@ -558,7 +558,7 @@ adapter は追加層である([ADR-0002](decisions/0002-layered-agent-remote-con
   (取り消せば未保存のまま。再起動では残らない。2026-10-29 オーナー依頼)。explorer の「新しいファイル…」は従来どおり先に名前を尋ねる。SwiftUI 標準の
   New Window は File menu から外し、shortcut も持たない(2026-10-16 オーナー依頼)
 - `clair open path:line:column` は path を所有する open Project の active pane へ
-  file を開く。どの open Project にも属さない file は(Git repository 内でも)Project を作らず、
+  file を開く(`clair open a b …` は各 path を順に開き、最後が active、最初の失敗で止まる)。どの open Project にも属さない file は(Git repository 内でも)Project を作らず、
   active Project のタブ列の末尾に開く(root からの相対パス `../…`、explorer には出さない。
   agent が多数の repository の file を開いてタブバーが溢れるため、2026-11-17 オーナー依頼)。
   managed worktree の Project は、別 Project へ切り替えたときにタブ・diff・未保存・起動中 agent・
