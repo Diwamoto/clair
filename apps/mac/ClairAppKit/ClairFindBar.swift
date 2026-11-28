@@ -67,7 +67,11 @@
       .padding(8)
       .onExitCommand(perform: close)
       .accessibilityElement(children: .contain).accessibilityLabel(tr("検索"))
-      .task(id: nonce) { field = showReplace && replacement != nil && !query.isEmpty ? .replace : .find }
+      .task(id: nonce) {
+        // On first mount the TextField isn't in the window yet and an immediate focus is dropped; wait a tick.
+        try? await Task.sleep(for: .milliseconds(30))
+        field = showReplace && replacement != nil && !query.isEmpty ? .replace : .find
+      }
     }
 
     private func input(_ label: String, _ text: Binding<String>, _ f: Field) -> some View {
