@@ -383,7 +383,8 @@ extension WorkbenchState {
 }
 
 public enum WorkbenchFiles {
-  static let skipped: Set<String> = [".git", "node_modules", ".build", "DerivedData", ".DS_Store", "target"]
+  /// Not `target`: plenty of projects keep real files there; a big gitignored Rust `target/` is left out by `ignoredFolderCap`.
+  static let skipped: Set<String> = [".git", "node_modules", ".build", "DerivedData", ".DS_Store"]
   /// `folder` relative to `root` (both normalized absolute), e.g. `../docs`.
   static func relative(_ folder: String, from root: String) -> String {
     let f = folder.split(separator: "/"), r = root.split(separator: "/")

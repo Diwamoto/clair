@@ -30,12 +30,12 @@ final class WorkbenchProjectTests: XCTestCase {
   }
 
   func testOpenNonGitFolderShowsRealFilesAndSkipsJunkAndSymlinks() throws {
-    let a = try folder("a", ["src/main.swift", "README.md", "node_modules/x/y.js", ".build/z"])
+    let a = try folder("a", ["src/main.swift", "README.md", "node_modules/x/y.js", ".build/z", "target/t.md"])
     try FileManager.default.createSymbolicLink(atPath: a + "/link", withDestinationPath: "/etc")
     var s = WorkbenchState()
     open(a, &s)
     XCTAssertEqual(s.project, "a")
-    XCTAssertEqual(s.files.map(\.path), ["src/main.swift", "README.md"])
+    XCTAssertEqual(s.files.map(\.path), ["src/main.swift", "target/t.md", "README.md"])
     XCTAssertEqual(s.tabs, [])
   }
 
