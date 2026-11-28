@@ -437,7 +437,9 @@ public enum WorkbenchFiles {
         guard v?.isRegularFile == true, v?.isSymbolicLink != true else { continue }  // also drops deleted rows; status re-adds them
         paths.append(rel)
       }
-      ignored = ignoredFiles(base)
+      var capped: [String] = []
+      ignored = ignoredFiles(base, capped: &capped)
+      setCappedIgnored(root, capped)
       paths += ignored
     } else {
       for case let u as URL in e {
@@ -455,7 +457,7 @@ public enum WorkbenchFiles {
   /// Gitignored files (status `!`): the explorer shows them dimmed, search and quick open leave them out.
   /// ponytail: an ignored folder over `ignoredFolderCap` files (a build cache) is left out whole; lazy-load it on expand if that bites.
   static let ignoredFolderCap = 1000
-  static func ignoredFiles(_ base: URL) -> Set<String> {
+  static func ignoredFiles(_ base: URL, capped: inout [String]) -> Set<String> {
     let r = WorkbenchGit.run(base.path, ["ls-files", "-o", "-i", "--exclude-standard", "--directory", "-z"])
     guard r.ok else { return [] }
     var out = Set<String>()
@@ -478,10 +480,18 @@ public enum WorkbenchFiles {
         inner.append(raw + String(u.path.dropFirst(prefix)))
         if inner.count > ignoredFolderCap { break }
       }
-      if inner.count <= ignoredFolderCap { out.formUnion(inner) }
+      if inner.count <= ignoredFolderCap { out.formUnion(inner) } else { capped.append(raw) }
     }
     return out
   }
+
+  /// Ignored folders the last scan of each root left out whole (over `ignoredFolderCap`), root-relative with a trailing
+  /// `/`. Nothing inside them can change a scan, so `FileWatcher` drops their events: an agent's build writing `dist/`
+  /// or a worktree under the root rescanned the Project (3 git spawns) every second.
+  private static let cappedLock = NSLock()
+  nonisolated(unsafe) private static var capped: [String: [String]] = [:]
+  static func cappedIgnored(_ root: String) -> [String] { cappedLock.withLock { capped[root] ?? [] } }
+  private static func setCappedIgnored(_ root: String, _ dirs: [String]) { cappedLock.withLock { capped[root] = dirs } }
 
   /// Explorer order: in every directory, folders before files, each by name (case-insensitive, raw name breaks ties).
   static func treeOrder(_ a: String, _ b: String) -> Bool {

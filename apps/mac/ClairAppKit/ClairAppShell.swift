@@ -105,21 +105,38 @@ import Observation
   /// mutation goes through `CommandRegistry.workbench`; a destructive effective
   /// risk parks the call in `pending` until the native confirmation approves it.
   @MainActor @Observable public final class ClairWorkbenchStore {
-    public var state = WorkbenchState() {
-      didSet {
-        ClairLanguage.current = ClairLanguage(rawValue: state.choices["language"] ?? "") ?? .english
-        let menu = MenuKeys(shortcuts: state.shortcuts, language: state.choices["language"])
-        if menu != menuKeys { menuKeys = menu }
-      }
+    /// The whole state. Views read it field by field through `read` / `ClairStateReader` (see
+    /// `ClairStateObservation.swift`), so a write re-renders only the views that read a field it changed; reading
+    /// `state` itself depends on every field, as before.
+    @ObservationIgnored private var _state = WorkbenchState()
+    public var state: WorkbenchState {
+      get { access(keyPath: Self.stateSlot(Self.allStateSlot)); return _state }
+      set { let old = _state; _state = newValue; publish(from: old) }
+      _modify { let old = _state; yield &_state; publish(from: old) }
     }
-    /// What the menu bar reads. Reading `state` itself rebuilt every menu on each `state` write (a keystroke, a
-    /// terminal title), so the menu bar watches only the values its items are made of.
+    /// What the menu bar reads: only the values its items are made of, so a terminal title does not rebuild it.
     struct MenuKeys: Equatable { var shortcuts: [String: String] = [:], language: String? }
     private(set) var menuKeys = MenuKeys()
+    func stateChanged() {
+      ClairLanguage.current = ClairLanguage(rawValue: _state.choices["language"] ?? "") ?? .english
+      let menu = MenuKeys(shortcuts: _state.shortcuts, language: _state.choices["language"])
+      if menu != menuKeys { menuKeys = menu }
+    }
+    /// A field read for the observation slot it notifies (`ClairStateObservation.swift`).
+    func read<T>(_ field: KeyPath<WorkbenchState, T>) -> T {
+      for slot in Self.slots(reading: field) { access(keyPath: Self.stateSlot(slot)) }
+      return _state[keyPath: field]
+    }
+    private func publish(from old: WorkbenchState) {
+      for slot in Self.changedSlots(old, _state) { withMutation(keyPath: Self.stateSlot(slot)) {} }
+      stateChanged()
+    }
+    nonisolated subscript(stateSlot slot: Int) -> Int { slot }
+    /// `state` without depending on it, for a read whose dependencies the caller registered itself.
+    var unobservedState: WorkbenchState { _state }
 
     /// Writes `state` without re-rendering anything, for values no view shows that change on every keystroke or
-    /// caret move (the editor context Claude Code and `editor.context` read). Any observed `state` write re-renders the
-    /// whole shell. ponytail: relies on the `@Observable` macro's `_state` storage; a store split by concern replaces it.
+    /// caret move (the editor context Claude Code and `editor.context` read).
     private func setUnobserved(_ change: (inout WorkbenchState) -> Void) { change(&_state) }
     public var pending: (id: String, input: CommandInput)?
     public var lastError: CommandError?
@@ -256,8 +273,15 @@ import Observation
     @ObservationIgnored private var ownedAgentKeys: Set<String> = []
     private func recordAgentPanes() {
       guard persistURL != nil else { return }
-      AgentPaneLog.record(live: state.liveAgentRecords(), owned: &ownedAgentKeys)
+      // The file read, merge and write run off the main actor (every window does this every 2 s), one at a time in
+      // call order as on the main actor: two windows merging at once would drop each other's records.
+      let live = state.liveAgentRecords(), owned = ownedAgentKeys
+      ownedAgentKeys = Set(live.map(\.key))  // what `record` leaves in `owned`
+      Self.paneLogQueue.async { var owned = owned; AgentPaneLog.record(live: live, owned: &owned) }
     }
+    private static let paneLogQueue = DispatchQueue(label: "clair.agent-history", qos: .utility)
+    /// Quit: after any record still queued, every open run ends (#69).
+    public static func endAgentRuns() { paneLogQueue.sync { AgentPaneLog.endOpen() } }
 
     /// V02: serves this store to `clair` CLI. Only the first window's store wins the socket.
     // ponytail: multi-window shares one socket owner; route by window when V04 adds per-Project windows.
@@ -372,7 +396,7 @@ import Observation
         }
       }
       state.dropProposalTabs()
-      menuKeys = MenuKeys(shortcuts: state.shortcuts, language: state.choices["language"])  // `didSet` does not run in init
+      stateChanged()
       // Only the running app announces itself to Claude Code; a test's store must not write ~/.claude/ide.
       if Self.main === self, persistURL != nil, Bundle.main.bundleURL.pathExtension == "app" { startClaudeIDE() }
     }
@@ -915,7 +939,7 @@ import Observation
       return out
     }
 
-    var activeRoot: String? { state.projects.first { $0.name == state.project }?.path }
+    var activeRoot: String? { let project = read(\.project); return read(\.projects).first { $0.name == project }?.path }
 
     /// U05: called by the editor surface on every committed edit.
     func edited(_ path: String) {
@@ -1540,106 +1564,117 @@ import Observation
   /// status 26. Built once; only sidebar panel and main are swapped. Pane
   /// contents other than the terminal are placeholders owned by U05/U06.
   public struct ClairAppShell: View {
+    /// The shell's own view state. Observable rather than `@State`, so a region of the shell that reads one of
+    /// these re-renders on its change while the rest of the shell stays as it is.
+    @MainActor @Observable final class UI {
+      var draggingPane: Int?
+      /// File tab being dragged from the titlebar; editor panes show edge drop zones meanwhile (`tab.split`).
+      var draggingTab: String?
+      var integrationNotes: [String: String] = [:]  // V16: last install result per row
+      var query = ""
+      var selection = 0
+      /// The palette highlight's visual row, driven separately from `selection`
+      /// so each input — keys, pointer, a fresh query — gets its own motion
+      /// (arc's command palette: 70ms slide, spring, snap respectively).
+      var paletteHighlight = 0
+      /// Measured height of the palette's list; the frame follows it on a
+      /// spring instead of snapping while filtering.
+      var paletteContentHeight: CGFloat = 322
+      var paletteMeasured = false
+      var sidebarMode = "folder"
+      var tabColumnPeek = false
+      var tabColumnPeekTask: Task<Void, Never>?
+      /// Concierge file tabs showing the Markdown preview instead of the editor.
+      var conciergePreviews: Set<ClairWorkbenchStore.ConciergeFile> = []
+      /// Width when the current drag began, so a drag that snaps the sidebar shut reopens (⌘B) at it.
+      var sidebarDragFrom: Double?
+      var debugMode = "debug"
+      var debugPID = ""
+      var associationRows: [AssociationDraft] = []
+      var notificationTestResult: String?
+      var quota: [ProviderQuota] = []
+      var quotaHovered = false
+      /// Status-bar hover popovers; `headInfo` is read when the branch or sync popover opens.
+      var footerHover: String?
+      var headInfo: WorkbenchGit.HeadInfo?
+      var groupDropTarget: String?
+      var hoveredGroup: String?
+      /// Origin Projects whose managed worktrees are unfolded into sub-groups (GUI-local; folded by default).
+      var openWorktrees: Set<String> = []
+      var noticeDrag: (id: Int, x: CGFloat)?
+      var rootFolded = false
+      var changes: [GitChange] = []
+      /// nil until the first `git status` for the active root lands; false when it failed.
+      var changesLoaded: Bool?
+      var branch: String?
+      var branches: [String] = []
+      var sync: (behind: Int, ahead: Int)?
+      var changesTask: Task<Void, Never>?
+      var gitOperation: String?
+      var gitMessage: String?
+      var gitFailed = false
+      var reviewError: String?
+      /// The user's own review (spec §6): the files it covers and the one shown. GUI-local, gone on restart.
+      var review: ReviewSession?
+      var reviewFile: ReviewFile?
+      var sendFrame: CGRect = .zero
+      var diff: DiffTarget?
+      /// History chats opened as editor tabs, by id; a restored tab looks its chat up on first show.
+      var historyTabs: [String: AgentHistory] = [:]
+      fileprivate var loadedDiff: LoadedDiff?
+      /// Left side of a two-file compare, picked from a file menu ("比較対象として選択").
+      var compareBase: String?
+      var diffTask: Task<Void, Never>?
+      var explorerRows: [ExplorerRow] = []
+      var visibleExplorerRows: [ExplorerRow] = []
+      /// `changeRanks` cached per files/dirty change, not recomputed on every body render.
+      var explorerRanks: [String: Int] = [:]
+      var explorerTask: Task<Void, Never>?
+      var explorerVisibilityTask: Task<Void, Never>?
+      /// ⌘-click / ⇧-click / ⇧↑↓ multi-selection (row ids), its range anchor, and the keyboard cursor. GUI-local.
+      var explorerSel: Set<String> = []
+      var explorerAnchor: String?
+      var explorerCursor: String?
+      var searchQuery = ""
+      var replaceText = ""
+      var searchRegex = false
+      var searchCase = false
+      var hits: [SearchHit] = []
+      var searchMessage = ""
+      var searching = false
+      var replacing = false
+      var searchSelection = 0
+      var searchGeneration = 0
+      var searchTask: Task<Void, Never>?
+      var replaceTask: Task<Void, Never>?
+      var boardSelected: String?
+      var boardFlash: String?
+      /// The blocked card ⌥⌘Y is about to answer, with its screen as read when the key was first pressed.
+      var approvalPreview: (path: String, title: String, project: String, screen: String)?
+      var todos: [ClairTodo] = []
+    }
+    @State private var ui = UI()
+    private var bind: Bindable<UI> { Bindable(ui) }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     /// 素材 = Liquid Glass, unless the system asks for reduced transparency (then the flat chrome stands in).
     private var glass: Bool { MaterialChoice(setting: st.choices["material"]) == .glass && !reduceTransparency }
     @State private var store: ClairWorkbenchStore
-    @State private var draggingPane: Int?
-    /// File tab being dragged from the titlebar; editor panes show edge drop zones meanwhile (`tab.split`).
-    @State private var draggingTab: String?
-    @State private var integrationNotes: [String: String] = [:]  // V16: last install result per row
-    private var st: WorkbenchState { store.state }
-    @State private var query = ""
+    private var st: ClairStateReader { ClairStateReader(store: store) }
     @FocusState private var paletteFocused: Bool
-    @State private var selection = 0
-    /// The palette highlight's visual row, driven separately from `selection`
-    /// so each input — keys, pointer, a fresh query — gets its own motion
-    /// (arc's command palette: 70ms slide, spring, snap respectively).
-    @State private var paletteHighlight = 0
-    /// Measured height of the palette's list; the frame follows it on a
-    /// spring instead of snapping while filtering.
-    @State private var paletteContentHeight: CGFloat = 322
-    @State private var paletteMeasured = false
     // U05: sidebar mode + source-control view. GUI-local (no command); the stage buttons go through git.stage/unstage.
-    @State private var sidebarMode = "folder"
     /// The concierge screen is the chat beside the board; the board's TODOs are polled while it is up.
-    private var conciergeBoard: Bool { sidebarMode == "concierge" }
+    private var conciergeBoard: Bool { ui.sidebarMode == "concierge" }
     @AppStorage("clair.sidebarWidth") private var sidebarWidth = 242.0
     /// タブの配置 = 縦: the tab column's width when open, whether it is folded to its icon rail, and the hover peek.
     @AppStorage("clair.tabColumnWidth") private var tabColumnWidth = 240.0
     @AppStorage("clair.tabColumnCollapsed") private var tabColumnCollapsed = false
-    @State private var tabColumnPeek = false
-    @State private var tabColumnPeekTask: Task<Void, Never>?
     @AppStorage("clair.conciergeEditorWidth") private var conciergeEditorWidth = 560.0
-    /// Concierge file tabs showing the Markdown preview instead of the editor.
-    @State private var conciergePreviews: Set<ClairWorkbenchStore.ConciergeFile> = []
 
-    /// Width when the current drag began, so a drag that snaps the sidebar shut reopens (⌘B) at it.
-    @State private var sidebarDragFrom: Double?
-    @State private var debugMode = "debug"
-    @State private var debugPID = ""
     struct AssociationDraft: Identifiable, Equatable { let id = UUID(); var ext: String; var lang: String }
-    @State private var associationRows: [AssociationDraft] = []
-    @State private var notificationTestResult: String?
-    @State private var quota: [ProviderQuota] = []
-    @State private var quotaHovered = false
-    /// Status-bar hover popovers; `headInfo` is read when the branch or sync popover opens.
-    @State private var footerHover: String?
-    @State private var headInfo: WorkbenchGit.HeadInfo?
-    @State private var groupDropTarget: String?
-    @State private var hoveredGroup: String?
-    /// Origin Projects whose managed worktrees are unfolded into sub-groups (GUI-local; folded by default).
-    @State private var openWorktrees: Set<String> = []
-    @State private var noticeDrag: (id: Int, x: CGFloat)?
-    @State private var rootFolded = false
     @State private var menus = ClairMenuController()
-    @State private var changes: [GitChange] = []
-    /// nil until the first `git status` for the active root lands; false when it failed.
-    @State private var changesLoaded: Bool?
-    @State private var branch: String?
-    @State private var branches: [String] = []
-    @State private var sync: (behind: Int, ahead: Int)?
-    @State private var changesTask: Task<Void, Never>?
-    @State private var gitOperation: String?
-    @State private var gitMessage: String?
-    @State private var gitFailed = false
-    @State private var reviewError: String?
-    /// The user's own review (spec §6): the files it covers and the one shown. GUI-local, gone on restart.
-    @State private var review: ReviewSession?
-    @State private var reviewFile: ReviewFile?
-    @State private var sendFrame: CGRect = .zero
-    @State private var diff: DiffTarget?
-    /// History chats opened as editor tabs, by id; a restored tab looks its chat up on first show.
-    @State private var historyTabs: [String: AgentHistory] = [:]
-    @State private var loadedDiff: LoadedDiff?
-    /// Left side of a two-file compare, picked from a file menu ("比較対象として選択").
-    @State private var compareBase: String?
-    @State private var diffTask: Task<Void, Never>?
-    @State private var explorerRows: [ExplorerRow] = []
-    @State private var visibleExplorerRows: [ExplorerRow] = []
-    /// `changeRanks` cached per files/dirty change, not recomputed on every body render.
-    @State private var explorerRanks: [String: Int] = [:]
-    @State private var explorerTask: Task<Void, Never>?
-    @State private var explorerVisibilityTask: Task<Void, Never>?
-    /// ⌘-click / ⇧-click / ⇧↑↓ multi-selection (row ids), its range anchor, and the keyboard cursor. GUI-local.
-    @State private var explorerSel: Set<String> = []
-    @State private var explorerAnchor: String?
-    @State private var explorerCursor: String?
     @FocusState private var explorerFocused: Bool
     // V05: search panel state (GUI-local).
-    @State private var searchQuery = ""
-    @State private var replaceText = ""
-    @State private var searchRegex = false
-    @State private var searchCase = false
-    @State private var hits: [SearchHit] = []
-    @State private var searchMessage = ""
-    @State private var searching = false
-    @State private var replacing = false
-    @State private var searchSelection = 0
-    @State private var searchGeneration = 0
-    @State private var searchTask: Task<Void, Never>?
-    @State private var replaceTask: Task<Void, Never>?
     /// A Project without a picked colour cycles these by position.
     private let projectColors: [DesignTokens.GroupColor] = [.blue, .green, .amber]
 
@@ -1648,7 +1683,10 @@ import Observation
     /// `sidebarMode`: which sidebar panel shows first — the chrome snapshot test renders each panel through it.
     /// ADR-0028: Clair opens on the concierge, the control plane; a Project workspace is where you drill down.
     init(store: ClairWorkbenchStore, sidebarMode: String = "concierge") {
-      _store = State(initialValue: store); _sidebarMode = State(initialValue: sidebarMode)
+      _store = State(initialValue: store)
+      let ui = UI()
+      ui.sidebarMode = sidebarMode
+      _ui = State(initialValue: ui)
     }
 
     @ViewBuilder private var pendingActions: some View {
@@ -1660,6 +1698,24 @@ import Observation
       store.pending?.id == "debug.restart" ? tr("デバッグを再起動しますか？") : tr("未保存の変更を破棄しますか？")
     }
 
+    /// What the regions' content reads that Observation cannot follow: the environment, `@AppStorage`, `@FocusState`,
+    /// and the globals `tr` and the design tokens read. A region re-renders when this changes or when a value its own
+    /// body read changes (`st` fields, `ui`, `store`); otherwise the shell's re-render skips it.
+    private struct RegionKey: Hashable {
+      var reduceMotion: Bool, reduceTransparency: Bool, glass: Bool, language: String?
+      var sidebarWidth: Double, tabColumnWidth: Double, tabColumnCollapsed: Bool, conciergeEditorWidth: Double
+      var paletteFocused: Bool, explorerFocused: Bool
+    }
+    private var regionKey: RegionKey {
+      RegionKey(
+        reduceMotion: reduceMotion, reduceTransparency: reduceTransparency, glass: glass, language: st.choices["language"],
+        sidebarWidth: sidebarWidth, tabColumnWidth: tabColumnWidth, tabColumnCollapsed: tabColumnCollapsed,
+        conciergeEditorWidth: conciergeEditorWidth, paletteFocused: paletteFocused, explorerFocused: explorerFocused)
+    }
+    private func region<Content: View>(@ViewBuilder _ content: @escaping () -> Content) -> some View {
+      ShellRegion(key: regionKey, content: content).equatable()
+    }
+
     public var body: some View {
       // Before any child is built: Radius and Typography read the material from here.
       let _ = (DesignTokens.glassActive = glass)
@@ -1669,17 +1725,17 @@ import Observation
         // workbench down destroyed every terminal surface and its scrollback.
         ZStack {
           VStack(spacing: 0) {
-            titlebar
+            region { titlebar }
             HStack(spacing: 0) {
-              if verticalTabs { tabColumnSlot }
-              if sidebarMode != "concierge" { activityBar }
+              if verticalTabs { region { tabColumnSlot } }
+              if ui.sidebarMode != "concierge" { region { activityBar } }
               // The concierge is its own screen (the control plane), not a panel of a Project's workspace.
-              let sidebarShown = !st.sidebarHidden && sidebarMode != "concierge"
+              let sidebarShown = !st.sidebarHidden && ui.sidebarMode != "concierge"
               if sidebarShown {
-                sidebar
+                region { sidebar }
                 if !glass { Rectangle().fill(C.surfaceActive).frame(width: 1) }
               }
-              main.readingPanel(tiled: review == nil && !st.panesClosed)
+              region { main }.readingPanel(tiled: ui.review == nil && !st.panesClosed)
                 .padding(.leading, glass && !sidebarShown ? DesignTokens.Glass.inset : 0)
             }
           }
@@ -1687,11 +1743,11 @@ import Observation
           .accessibilityHidden(st.settingsOpen)
           if st.settingsOpen {
             VStack(spacing: 0) {
-              settingsHeader
+              region { settingsHeader }
               HStack(spacing: 0) {
-                settingsPanel
+                region { settingsPanel }
                 if !glass { Rectangle().fill(L.hairline).frame(width: 1) }
-                settingsMain.readingPanel()
+                region { settingsMain }.readingPanel()
               }
             }
             .background { if glass { GlassWallpaper() } else { C.canvas } }
@@ -1702,20 +1758,20 @@ import Observation
           }
         }
         .animation(reduceMotion ? nil : .easeOut(duration: Motion.screenDuration), value: st.settingsOpen)
-        statusBar
+        region { statusBar }
       }
       .background { if glass { GlassWallpaper() } else { C.canvas } }
       .environment(\.clairGlass, glass)
       .frame(minWidth: 900, minHeight: 560)
       .clairMenuHost(menus)
       .overlay {
-        if st.palette == .search { searchOverlay }
-        else if let p = st.palette { paletteView(p) }
+        if st.palette == .search { region { searchOverlay } }
+        else if let p = st.palette { region { paletteView(p) } }
       }
       .animation(.easeOut(duration: 0.09), value: st.palette == nil)
       // The notice panel slides in from the trailing edge between the titlebar and the status bar (owner, 2026-11-05).
       .overlay(alignment: .trailing) {
-        if st.noticesOpen { noticePanel.padding(.top, ChromeBudget.titlebar).padding(.bottom, ChromeBudget.statusBar) }
+        if st.noticesOpen { region { noticePanel }.padding(.top, ChromeBudget.titlebar).padding(.bottom, ChromeBudget.statusBar) }
       }
       .animation(reduceMotion ? nil : .easeOut(duration: Motion.overlayDuration), value: st.noticesOpen)
       // Agent notices, approval cards and the update toast share the bottom-right corner (owner, 2026-11-06).
@@ -1723,9 +1779,9 @@ import Observation
         VStack(alignment: .trailing, spacing: 8) {
           // The sheet takes the corner while open; its notices stay unread in the notice panel (⇧⌘H).
           if let card = st.decisionSheet { decisionSheetPanel(card) } else { noticeStackView }
-          if let p = approvalPreview {
+          if let p = ui.approvalPreview {
             AgentApprovalPreview(title: p.title, project: p.project, screen: p.screen,
-              dismiss: { withAnimation(reduceMotion ? nil : .easeOut(duration: Motion.overlayDuration)) { approvalPreview = nil } })
+              dismiss: { withAnimation(reduceMotion ? nil : .easeOut(duration: Motion.overlayDuration)) { ui.approvalPreview = nil } })
               .id(p.path)
               .transition(.move(edge: .trailing).combined(with: .opacity))
           }
@@ -1745,27 +1801,27 @@ import Observation
       .onChange(of: st.languageOverrides, initial: true) { _, v in EditorLanguageID.overrides = v }
       .onChange(of: terminalStyle, initial: true) { _, v in ClairGhosttySurfaceView.style = v }
       .onChange(of: st.palette) {
-        query = ""; selection = 0; paletteHighlight = 0; paletteMeasured = false
-        if st.palette == .search { searchSelection = 0; runSearch() }
+        ui.query = ""; ui.selection = 0; ui.paletteHighlight = 0; ui.paletteMeasured = false
+        if st.palette == .search { ui.searchSelection = 0; runSearch() }
       }
-      .onChange(of: st.debugNavigationGeneration) { sidebarMode = "ladybug" }
+      .onChange(of: st.debugNavigationGeneration) { ui.sidebarMode = "ladybug" }
       .onChange(of: store.debugSession?.frames.first) { _, frame in
-        if sidebarMode == "ladybug", let frame { openDebugFrame(frame) }
+        if ui.sidebarMode == "ladybug", let frame { openDebugFrame(frame) }
       }
       .onChange(of: st.project) {
-        review = nil
-        diff = st.activeDiff.map { DiffTarget(path: $0.path, staged: $0.staged, untracked: $0.untracked, against: $0.against, proposal: $0.proposal) }
-        loadedDiff = nil; gitMessage = nil; gitFailed = false
+        ui.review = nil
+        ui.diff = st.activeDiff.map { DiffTarget(path: $0.path, staged: $0.staged, untracked: $0.untracked, against: $0.against, proposal: $0.proposal) }
+        ui.loadedDiff = nil; ui.gitMessage = nil; ui.gitFailed = false
         rebuildExplorer(); reloadChanges()
       }
       .onChange(of: st.files) { rebuildExplorer(); reloadChanges() }
       .onChange(of: st.expanded) { rebuildVisibleExplorer() }
       .onChange(of: st.activeDiff) {
-        diff = st.activeDiff.map { DiffTarget(path: $0.path, staged: $0.staged, untracked: $0.untracked, against: $0.against, proposal: $0.proposal) }
+        ui.diff = st.activeDiff.map { DiffTarget(path: $0.path, staged: $0.staged, untracked: $0.untracked, against: $0.against, proposal: $0.proposal) }
       }
-      .onChange(of: diff) { loadDiff() }
+      .onChange(of: ui.diff) { loadDiff() }
       .onAppear {
-        diff = st.activeDiff.map { DiffTarget(path: $0.path, staged: $0.staged, untracked: $0.untracked, against: $0.against, proposal: $0.proposal) }
+        ui.diff = st.activeDiff.map { DiffTarget(path: $0.path, staged: $0.staged, untracked: $0.untracked, against: $0.against, proposal: $0.proposal) }
         rebuildExplorer(); reloadChanges()
       }
       .task {
@@ -1791,34 +1847,34 @@ import Observation
       Group { if titlebarHidden { Color.clear.frame(height: 0) } else { titlebarStrip } }
       // #78: here, not on the body's chain (at the type checker's limit). The titlebar stays mounted on both screens.
       // Also #78. A file opened while the concierge chat covers the panes would land hidden behind it.
-      .onChange(of: sidebarMode, initial: true) { _, mode in store.conciergeShown = mode == "concierge" }
+      .onChange(of: ui.sidebarMode, initial: true) { _, mode in store.conciergeShown = mode == "concierge" }
       .onChange(of: st.active) {
         if !store.conciergeFiles.contains(where: { $0.project == st.project && $0.path == st.active }) { leaveConciergeOverlay() }
       }
       .task(id: conciergeBoard) {
         // Card agents rewrite the TODO files while the board is open.
         while conciergeBoard, !Task.isCancelled {
-          todos = ClairTodo.list()
+          ui.todos = ClairTodo.list()
           try? await Task.sleep(for: .seconds(2))
         }
       }
-      .background {
+      .background { region {
         // `board` reads every card's files: once per render, not twice. ⌥⌘Y/N answer off the board too.
-        let blocked = todos.isEmpty ? [] : st.board(todos, now: Date()).cards.filter { $0.state == .blocked }.map(\.todo.path)
+        let blocked = ui.todos.isEmpty ? [] : store.board(ui.todos).cards.filter { $0.state == .blocked }.map(\.todo.path)
         BoardApprovalKeys(
           blocked: blocked,
-          onBoard: conciergeBoard, selected: $boardSelected, answer: answerApproval)
+          onBoard: conciergeBoard, selected: bind.boardSelected, answer: answerApproval)
           .onChange(of: blocked) { _, blocked in
             // The agent moved on (answered in its own terminal, or exited): the preview no longer describes a question.
-            if let p = approvalPreview, !blocked.contains(p.path) { approvalPreview = nil }
+            if let p = ui.approvalPreview, !blocked.contains(p.path) { ui.approvalPreview = nil }
           }
-      }
+      } }
     }
 
     /// タブの配置 = 縦 (owner, 2026-11-26): the strip has nothing left to hold, so the sidebar and panels rise to the
     /// window's top and the traffic lights sit over the tab column / activity bar — unless the folded rail is alone on
     /// the concierge screen, too narrow for them.
-    private var titlebarHidden: Bool { verticalTabs && (!tabColumnCollapsed || sidebarMode != "concierge") }
+    private var titlebarHidden: Bool { verticalTabs && (!tabColumnCollapsed || ui.sidebarMode != "concierge") }
 
     private var titlebarStrip: some View {
       HStack(spacing: 0) {
@@ -1884,7 +1940,7 @@ import Observation
     /// Board ⇄ IDE. Vertical tabs carry it in the column; folded, it shows only the current screen.
     private func screenSwitch(compact: Bool) -> some View {
       ScreenSwitch(concierge: conciergeBoard, waiting: st.agentSessions.contains { $0.status == .blocked }, compact: compact) {
-        sidebarMode = conciergeBoard ? "folder" : "concierge"
+        ui.sidebarMode = conciergeBoard ? "folder" : "concierge"
         if !conciergeBoard, st.sidebarHidden { store.run("sidebar.toggle") }
       }
     }
@@ -1899,25 +1955,25 @@ import Observation
     /// bottom. The column is resizable; folded it is an icon rail as wide as the activity bar, and hovering the rail
     /// floats the full column over the workbench until the pointer leaves.
     private var tabColumnSlot: some View {
-      let open = !tabColumnCollapsed || tabColumnPeek
+      let open = !tabColumnCollapsed || ui.tabColumnPeek
       return Color.clear.frame(width: tabColumnCollapsed ? ChromeBudget.activityBarWidth : tabColumnWidth)
         .overlay(alignment: .leading) {
           tabColumn(compact: !open).frame(width: open ? tabColumnWidth : ChromeBudget.activityBarWidth)
             .background {
               // The peek floats over the activity bar and sidebar, so it needs a ground of its own.
-              if tabColumnCollapsed && tabColumnPeek {
+              if tabColumnCollapsed && ui.tabColumnPeek {
                 Group { if glass { GlassWallpaper() } else { DesignTokens.Color.chrome } }
                   .shadow(color: .black.opacity(0.35), radius: 12, x: 4)
               }
             }
             .onHover { inside in
-              tabColumnPeekTask?.cancel()
-              guard tabColumnCollapsed else { tabColumnPeek = false; return }
+              ui.tabColumnPeekTask?.cancel()
+              guard tabColumnCollapsed else { ui.tabColumnPeek = false; return }
               // A short dwell so sweeping the pointer past the rail does not flash the column open.
-              tabColumnPeekTask = Task { @MainActor in
+              ui.tabColumnPeekTask = Task { @MainActor in
                 if inside { try? await Task.sleep(for: .milliseconds(60)) }
                 guard !Task.isCancelled else { return }
-                withAnimation(reduceMotion ? nil : .easeOut(duration: Motion.overlayDuration)) { tabColumnPeek = inside }
+                withAnimation(reduceMotion ? nil : .easeOut(duration: Motion.overlayDuration)) { ui.tabColumnPeek = inside }
               }
             }
         }
@@ -1947,7 +2003,7 @@ import Observation
         VStack(alignment: .leading, spacing: 4) {
           screenSwitch(compact: compact)
           titlebarAction("sidebar.left", tabColumnCollapsed ? tr("タブ列を広げる") : tr("タブ列をたたむ"), on: false) {
-            tabColumnPeekTask?.cancel(); tabColumnPeek = false
+            ui.tabColumnPeekTask?.cancel(); ui.tabColumnPeek = false
             tabColumnCollapsed.toggle()
           }
           titlebarActions
@@ -1985,7 +2041,7 @@ import Observation
       let orderedTabs = tabs
       let selectedTab = active ? st.selectedTitlebarTab : nil
       let dirty = active ? st.dirty : (st.layouts[p.name]?.dirty ?? [])
-      let folded = store.state.collapsedGroups.contains(p.name)
+      let folded = st.collapsedGroups.contains(p.name)
       let switches = !active && tabs.isEmpty
       let activate = {
         if switches { store.state.collapsedGroups.remove(p.name); store.run("project.switch", ["name": .string(p.name)]) }
@@ -2022,19 +2078,19 @@ import Observation
             }
           }
         }
-        .overlay(hoveredGroup == p.name ? DesignTokens.Wash.selected : .clear, in: RoundedRectangle(cornerRadius: Radius.pill()))
+        .overlay(ui.hoveredGroup == p.name ? DesignTokens.Wash.selected : .clear, in: RoundedRectangle(cornerRadius: Radius.pill()))
         .contentShape(Rectangle())
-        .onHover { hoveredGroup = $0 ? p.name : hoveredGroup == p.name ? nil : hoveredGroup }
+        .onHover { ui.hoveredGroup = $0 ? p.name : ui.hoveredGroup == p.name ? nil : ui.hoveredGroup }
         .onTapGesture(perform: activate)
         .accessibilityElement(children: .combine).accessibilityAddTraits(.isButton).accessibilityAction(.default, activate)
         .help(Self.groupHelp(p.displayName, switches: switches, folded: folded))
         .background(NoWindowDrag())
         // Dropping a chip on another moves that Project's group into its place; the ring marks the drop target like a tab's.
-        .overlay(RoundedRectangle(cornerRadius: Radius.pill()).stroke(groupDropTarget == p.name ? L.ring : .clear, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: Radius.pill()).stroke(ui.groupDropTarget == p.name ? L.ring : .clear, lineWidth: 1))
         .onDrag { NSItemProvider(object: NSString(string: Self.groupDragPrefix + p.name)) }
         .onDrop(of: [.text], isTargeted: Binding(
-          get: { groupDropTarget == p.name },
-          set: { groupDropTarget = $0 ? p.name : groupDropTarget == p.name ? nil : groupDropTarget })) { providers in
+          get: { ui.groupDropTarget == p.name },
+          set: { ui.groupDropTarget = $0 ? p.name : ui.groupDropTarget == p.name ? nil : ui.groupDropTarget })) { providers in
           guard let provider = providers.first else { return false }
           provider.loadObject(ofClass: NSString.self) { object, _ in
             guard let id = (object as? NSString).map({ $0 as String }), id.hasPrefix(Self.groupDragPrefix) else { return }
@@ -2110,10 +2166,10 @@ import Observation
     @ViewBuilder private func worktreeChip(_ p: WorkbenchProject, colorKey: String, color: Color, vertical: Bool = false, compact: Bool = false) -> some View {
       let worktrees = p.origin == nil ? st.projects.filter { $0.origin == p.path } : []
       if !worktrees.isEmpty {
-        let open = openWorktrees.contains(p.name) || worktrees.contains { $0.name == st.project }
+        let open = ui.openWorktrees.contains(p.name) || worktrees.contains { $0.name == st.project }
         let toggle = {
           withAnimation(reduceMotion ? nil : .easeOut(duration: Motion.screenDuration)) {
-            if openWorktrees.contains(p.name) { openWorktrees.remove(p.name) } else { openWorktrees.insert(p.name) }
+            if ui.openWorktrees.contains(p.name) { ui.openWorktrees.remove(p.name) } else { ui.openWorktrees.insert(p.name) }
           }
         }
         HStack(spacing: 4) {
@@ -2183,7 +2239,7 @@ import Observation
 
     private func fileTab(_ path: String, projectActive: Bool, project: String, selected: Bool, dirty: Bool) -> some View {
       let historyID = AgentHistory.id(tab: path)
-      let chat = historyID.flatMap { historyTabs[$0] }
+      let chat = historyID.flatMap { ui.historyTabs[$0] }
       // ADR-0025: a browser tab is named after the folder its columns start from; a proposal stays marked until answered.
       let browser = FileBrowser.root(tab: path) != nil ? store.browser(path) : nil
       let proposal = FileProposal.id(tab: path).flatMap { st.fileProposals[$0] }
@@ -2202,7 +2258,7 @@ import Observation
         icon: icon, providerIcon: chat?.provider.rawValue,
         onMove: projectActive ? { from in store.run("tab.reorder", ["source": .string(from), "target": .string(WorkbenchTab.file(path).dragID)]) } : nil,
         fileURL: tabFileURL(path, project: project),
-        onDragStart: projectActive && !FileBrowser.isVirtualTab(path) ? { draggingTab = path } : nil
+        onDragStart: projectActive && !FileBrowser.isVirtualTab(path) ? { ui.draggingTab = path } : nil
       )
       .clairContextMenu(menus) { projectActive && !FileBrowser.isVirtualTab(path) ? fileMenu(path, tab: true) : ClairMenuSpec(entries: []) }
     }
@@ -2290,14 +2346,14 @@ import Observation
       // ⌥⌘B shows the browser's panel. Here, not on the body's modifier chain (already at the type checker's limit);
       // the activity bar is on screen even while ⌘B hides the sidebar.
       .onChange(of: st.browserNavigationGeneration) {
-        sidebarMode = Self.browserMode
+        ui.sidebarMode = Self.browserMode
         if st.sidebarHidden { store.run("sidebar.toggle") }
       }
     }
 
     private func activityBarButton(_ icon: String) -> some View {
-      return ActivityBarButton(icon: icon, on: sidebarMode == icon && !st.settingsOpen, enabled: true) {
-        sidebarMode = icon
+      return ActivityBarButton(icon: icon, on: ui.sidebarMode == icon && !st.settingsOpen, enabled: true) {
+        ui.sidebarMode = icon
         if st.sidebarHidden { store.run("sidebar.toggle") }  // any activity-bar click brings the ⌘B-hidden sidebar back
         if icon == "folder", st.activeDiff != nil, let path = st.active {
           store.run("tab.activate", ["path": .string(path)])
@@ -2309,7 +2365,7 @@ import Observation
 
     private var sidebar: some View {
       VStack(spacing: 0) {
-        if sidebarMode == HTMLToolsSidebar.mode {
+        if ui.sidebarMode == HTMLToolsSidebar.mode {
           HTMLToolsSidebar(
             current: st.tree.leaves.first { $0.id == st.tree.focused && $0.kind == .preview }.flatMap { st.previews[$0.id] },
             open: { store.run("tool.open", ["name": .string($0)]) },
@@ -2323,9 +2379,9 @@ import Observation
             menus: menus)
         } else {
         // Lazy: a Project can list thousands of files, and an eager tree makes accessibility traversal (and layout) block the main thread.
-        ScrollView { LazyVStack(alignment: .leading, spacing: 0) { sidebarMode == "shield" ? AnyView(changesList) : sidebarMode == "terminal" ? AnyView(sessionList) : sidebarMode == "ladybug" ? AnyView(debugPanel) : sidebarMode == Self.browserMode ? AnyView(browserSidebar) : AnyView(explorer) }.clairScroller() }
+        ScrollView { LazyVStack(alignment: .leading, spacing: 0) { ui.sidebarMode == "shield" ? AnyView(changesList) : ui.sidebarMode == "terminal" ? AnyView(sessionList) : ui.sidebarMode == "ladybug" ? AnyView(debugPanel) : ui.sidebarMode == Self.browserMode ? AnyView(browserSidebar) : AnyView(explorer) }.clairScroller() }
         Spacer(minLength: 0)
-        if sidebarMode == "shield", st.isRepo {
+        if ui.sidebarMode == "shield", st.isRepo {
           // Same filled control as the commit button, so it reads as a button and the whole box is the hit target.
           Button { store.run("git.graph") } label: {
             Label(tr("コミットグラフを開く"), systemImage: "point.3.connected.trianglepath.dotted")
@@ -2346,12 +2402,12 @@ import Observation
       .overlay(alignment: .trailing) {
         SplitHandle(horizontal: true, ratio: sidebarWidth, total: 1, onRatio: { w in
           guard !st.sidebarHidden else { return }
-          if sidebarDragFrom == nil { sidebarDragFrom = sidebarWidth }
+          if ui.sidebarDragFrom == nil { ui.sidebarDragFrom = sidebarWidth }
           if w < 20 {
-            sidebarWidth = sidebarDragFrom ?? sidebarWidth; sidebarDragFrom = nil
+            sidebarWidth = ui.sidebarDragFrom ?? sidebarWidth; ui.sidebarDragFrom = nil
             store.run("sidebar.toggle")
           } else { sidebarWidth = min(w, 600) }
-        }, onEnd: { sidebarDragFrom = nil })
+        }, onEnd: { ui.sidebarDragFrom = nil })
           .frame(width: 6).offset(x: 3)
       }
     }
@@ -2418,21 +2474,21 @@ import Observation
     }
 
     private var searchPattern: SearchPattern {
-      searchRegex ? .regex(searchQuery, caseSensitive: searchCase) : .literal(searchQuery, caseSensitive: searchCase)
+      ui.searchRegex ? .regex(ui.searchQuery, caseSensitive: ui.searchCase) : .literal(ui.searchQuery, caseSensitive: ui.searchCase)
     }
 
     /// Runs off the main thread; a newer query cancels the running one and its result is dropped.
     private func runSearch() {
-      searchTask?.cancel()
-      searchGeneration += 1
-      let generation = searchGeneration
-      guard !replacing, let root = store.activeRoot, !searchQuery.isEmpty else {
-        if !replacing { hits = []; searchMessage = ""; searching = false }
+      ui.searchTask?.cancel()
+      ui.searchGeneration += 1
+      let generation = ui.searchGeneration
+      guard !ui.replacing, let root = store.activeRoot, !ui.searchQuery.isEmpty else {
+        if !ui.replacing { ui.hits = []; ui.searchMessage = ""; ui.searching = false }
         return
       }
       let (files, pattern) = (st.files.filter { $0.status != "!" }, searchPattern)
-      searching = true; searchMessage = tr("検索中…")
-      searchTask = Task {
+      ui.searching = true; ui.searchMessage = tr("検索中…")
+      ui.searchTask = Task {
         // ponytail: 250 ms debounce for typing; the cancel above is what keeps stale results out.
         do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
         // Stream per-file hits so the first matches show while the rest of the Project is still scanned.
@@ -2448,38 +2504,38 @@ import Observation
             }
           }
         }
-        hits = []; searchSelection = 0
+        ui.hits = []; ui.searchSelection = 0
         await withTaskCancellationHandler(operation: {
-          for await batch in batches where generation == searchGeneration {
-            hits += batch
-            searchMessage = tr("検索中… %@ 件", hits.count)
+          for await batch in batches where generation == ui.searchGeneration {
+            ui.hits += batch
+            ui.searchMessage = tr("検索中… %@ 件", ui.hits.count)
           }
         }, onCancel: { worker.cancel() })
         let result = await worker.value
-        guard !Task.isCancelled, generation == searchGeneration else { return }
-        searching = false
+        guard !Task.isCancelled, generation == ui.searchGeneration else { return }
+        ui.searching = false
         switch result {
         case .success:
-          searchMessage = hits.isEmpty ? tr("一致なし") : tr("%@ 件 / %@ ファイル", hits.count, Set(hits.map(\.path)).count)
+          ui.searchMessage = ui.hits.isEmpty ? tr("一致なし") : tr("%@ 件 / %@ ファイル", ui.hits.count, Set(ui.hits.map(\.path)).count)
         case .failure(let error) where error is CancellationError:
           break
         case .failure(let error):
-          hits = []
-          searchMessage = error is SearchError ? tr("正規表現が不正です") : tr("検索できません: %@", error)
+          ui.hits = []
+          ui.searchMessage = error is SearchError ? tr("正規表現が不正です") : tr("検索できません: %@", error)
         }
       }
     }
 
     private func runReplace() {
-      guard !replacing, let root = store.activeRoot, !hits.isEmpty else { return }
-      let (files, pattern, r) = (st.files.filter { $0.status != "!" }, searchPattern, replaceText)
-      searchTask?.cancel(); searching = false; replacing = true; searchMessage = tr("置換中…")
-      replaceTask = Task {
+      guard !ui.replacing, let root = store.activeRoot, !ui.hits.isEmpty else { return }
+      let (files, pattern, r) = (st.files.filter { $0.status != "!" }, searchPattern, ui.replaceText)
+      ui.searchTask?.cancel(); ui.searching = false; ui.replacing = true; ui.searchMessage = tr("置換中…")
+      ui.replaceTask = Task {
         let result = await Task.detached(priority: .userInitiated) { Result { try ProjectSearch.replace(root: root, files: files, pattern, with: r) } }.value
-        replacing = false
+        ui.replacing = false
         switch result {
-        case .success(let n): hits = []; searchMessage = tr("%@ 件を置換しました", n); runSearch()
-        case .failure(let error): searchMessage = tr("置換できません: %@", error)
+        case .success(let n): ui.hits = []; ui.searchMessage = tr("%@ 件を置換しました", n); runSearch()
+        case .failure(let error): ui.searchMessage = tr("置換できません: %@", error)
         }
       }
     }
@@ -2510,7 +2566,7 @@ import Observation
 
     private func closeSearch() {
       store.run("palette.close")
-      searchTask?.cancel(); searching = false; searchGeneration += 1
+      ui.searchTask?.cancel(); ui.searching = false; ui.searchGeneration += 1
     }
 
     private var searchOverlay: some View {
@@ -2519,8 +2575,8 @@ import Observation
         // Esc closes even when focus stayed in the terminal/editor (a key equivalent runs before keyDown).
         Button("", action: closeSearch).keyboardShortcut(.cancelAction).opacity(0).frame(width: 0, height: 0)
         SearchPanel(
-          query: $searchQuery, replacement: $replaceText, regex: $searchRegex, caseSensitive: $searchCase,
-          selection: $searchSelection, hits: hits, message: searchMessage, searching: searching, replacing: replacing,
+          query: bind.searchQuery, replacement: bind.replaceText, regex: bind.searchRegex, caseSensitive: bind.searchCase,
+          selection: bind.searchSelection, hits: ui.hits, message: ui.searchMessage, searching: ui.searching, replacing: ui.replacing,
           search: runSearch, replaceAll: runReplace, close: closeSearch,
           open: {
             closeSearch(); store.run("tab.open", ["path": .string($0.path)])
@@ -2534,9 +2590,9 @@ import Observation
     // MARK: concierge (ADR-0020)
 
     /// Leaving the concierge for a pane or file hands the sidebar back to the file tree.
-    private func leaveConcierge() { sidebarMode = "folder" }
+    private func leaveConcierge() { ui.sidebarMode = "folder" }
     /// A tab click must show that tab, which the full-width concierge chat would cover.
-    private func leaveConciergeOverlay() { if sidebarMode == "concierge" { leaveConcierge() } }
+    private func leaveConciergeOverlay() { if ui.sidebarMode == "concierge" { leaveConcierge() } }
 
     /// A pane tile opens the real terminal: leave the concierge and focus that pane in its Project.
     private func focusConciergeChild(_ s: AgentSession) {
@@ -2563,41 +2619,36 @@ import Observation
     /// ⌥⌘N declines at once (Escape). ⌥⌘Y first shows what the agent asks (`approvalPreview`); only a second ⌥⌘Y on
     /// that same card answers, with "1" — Claude Code's "Yes" whichever option happens to be highlighted.
     private func answerApproval(_ path: String, yes: Bool) {
-      guard let card = st.board(todos, now: Date()).cards.first(where: { $0.todo.path == path }), let a = boardAgent(card) else { return }
-      if yes, approvalPreview?.path != path {
+      guard let card = store.board(ui.todos).cards.first(where: { $0.todo.path == path }), let a = boardAgent(card) else { return }
+      if yes, ui.approvalPreview?.path != path {
         withAnimation(reduceMotion ? nil : .easeOut(duration: Motion.overlayDuration)) {
-          approvalPreview = (path, card.todo.title, a.session.project, ClairGhosttySurfaceView.screenText(key: a.key) ?? "")
+          ui.approvalPreview = (path, card.todo.title, a.session.project, ClairGhosttySurfaceView.screenText(key: a.key) ?? "")
         }
         return
       }
-      withAnimation(reduceMotion ? nil : .easeOut(duration: Motion.overlayDuration)) { approvalPreview = nil }
+      withAnimation(reduceMotion ? nil : .easeOut(duration: Motion.overlayDuration)) { ui.approvalPreview = nil }
       let sent = yes ? ClairGhosttySurfaceView.pressYes(key: a.key) : ClairGhosttySurfaceView.pressEscape(key: a.key)
       guard sent else { return }
-      withAnimation(reduceMotion ? nil : .easeOut(duration: Motion.overlayDuration)) { boardFlash = path }
+      withAnimation(reduceMotion ? nil : .easeOut(duration: Motion.overlayDuration)) { ui.boardFlash = path }
       DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-        withAnimation(reduceMotion ? nil : .easeOut(duration: Motion.screenDuration)) { if boardFlash == path { boardFlash = nil } }
+        withAnimation(reduceMotion ? nil : .easeOut(duration: Motion.screenDuration)) { if ui.boardFlash == path { ui.boardFlash = nil } }
       }
     }
 
-    @State private var boardSelected: String?
-    @State private var boardFlash: String?
-    /// The blocked card ⌥⌘Y is about to answer, with its screen as read when the key was first pressed.
-    @State private var approvalPreview: (path: String, title: String, project: String, screen: String)?
 
-    @State private var todos: [ClairTodo] = []
 
     private func saveTodo(_ t: ClairTodo) {
       var t = t
       if t.path.isEmpty { t.path = ClairTodo.newPath(title: t.title) }
       do { try t.save() } catch { fileError(error) }
-      todos = ClairTodo.list()
+      ui.todos = ClairTodo.list()
     }
 
     private func deleteTodo(_ t: ClairTodo) {
       menus.ask(ClairDialog(title: tr("TODO を削除"), message: tr("「%@」をゴミ箱に入れます。", t.title), confirm: tr("削除"), destructive: true) { _ in
         do { try FileManager.default.trashItem(at: URL(fileURLWithPath: t.path), resultingItemURL: nil) } catch { fileError(error) }
         closeTabs(under: t.path)
-        todos = ClairTodo.list()
+        ui.todos = ClairTodo.list()
       })
     }
 
@@ -2605,13 +2656,13 @@ import Observation
       SessionList(sessions: st.agentSessions, current: st.project, projects: st.projects) { s in
         if s.project != st.project { store.run("project.switch", ["name": .string(s.project)]) }
         store.run("pane.focus", ["id": .int(s.pane)])
-      } openHistory: { historyTabs[$0.id] = $0; store.run("history.open", ["id": .string($0.id)]) }
+      } openHistory: { ui.historyTabs[$0.id] = $0; store.run("history.open", ["id": .string($0.id)]) }
     }
 
     private var changesList: some View {
       Group {
         if st.isRepo { ChangesList(
-          changes: changes, loaded: changesLoaded, selected: diff, onSelect: { openDiff($0) },
+          changes: ui.changes, loaded: ui.changesLoaded, selected: ui.diff, onSelect: { openDiff($0) },
           onToggle: { change, stage in
             runGit(
               [(stage ? "git.stage" : "git.unstage", ["path": .string(change.path)])],
@@ -2637,8 +2688,8 @@ import Observation
           onCommit: { message in
             runGit([("git.commit", ["message": .string(message)])], label: tr("コミット"))
           },
-          busy: gitOperation != nil,
-          operationMessage: gitOperation.map { tr("%@中…", $0) } ?? gitMessage)
+          busy: ui.gitOperation != nil,
+          operationMessage: ui.gitOperation.map { tr("%@中…", $0) } ?? ui.gitMessage)
         }
       }
     }
@@ -2658,10 +2709,10 @@ import Observation
       // A small tree opens fully; a large one opens only down to the first file.
       let expanded = folders.count <= 50 ? Set(folders) : Set(folders.filter { files.first?.hasPrefix($0 + "/") == true })
       let name: String = switch target { case .file(let p): p; case .folder(let p): p + "/"; case .project: st.project }
-      reviewFile = nil
+      ui.reviewFile = nil
       // Another review in the same Project keeps the chat already open.
-      let (chat, chatKey) = review.map { ($0.chat, $0.chatKey) } ?? launchReviewChat()
-      review = ReviewSession(title: name, files: files, rows: rows, expanded: expanded, selected: files.first, chat: chat, chatKey: chatKey)
+      let (chat, chatKey) = ui.review.map { ($0.chat, $0.chatKey) } ?? launchReviewChat()
+      ui.review = ReviewSession(title: name, files: files, rows: rows, expanded: expanded, selected: files.first, chat: chat, chatKey: chatKey)
     }
 
     /// The review's side chat: the default agent, interactive in the Project root, for questions before the batch send.
@@ -2674,7 +2725,7 @@ import Observation
       switch store.run("agent.launch", ["profile": .string(profile)], confirmed: true) {
       case .success(.pane(let pane)): return (pane, ClairWorkbenchStore.terminalKey(root: root, pane: pane))
       case .success: return (nil, nil)
-      case .failure(let error): reviewError = error.message; return (nil, nil)
+      case .failure(let error): ui.reviewError = error.message; return (nil, nil)
       }
     }
 
@@ -2685,10 +2736,10 @@ import Observation
       // The button is the user's approval, as with review launches.
       switch store.run("agent.launch", ["profile": .string(profile.id), "resume": .string(history.sessionID)], confirmed: true) {
       case .success(.pane(let pane)):
-        reviewError = nil; sidebarMode = "terminal"
+        ui.reviewError = nil; ui.sidebarMode = "terminal"
         store.run("pane.focus", ["id": .int(pane)])
-      case .success: reviewError = nil; sidebarMode = "terminal"
-      case .failure(let error): reviewError = error.message
+      case .success: ui.reviewError = nil; ui.sidebarMode = "terminal"
+      case .failure(let error): ui.reviewError = error.message
       }
     }
 
@@ -2715,7 +2766,7 @@ import Observation
       let threads = reviewThreads(r, root, placed: true)
       guard !threads.isEmpty else { return }
       let file: String
-      do { file = try AgentReviewRequest.write(threads, root: root) } catch { reviewError = error.localizedDescription; return }
+      do { file = try AgentReviewRequest.write(threads, root: root) } catch { ui.reviewError = error.localizedDescription; return }
       // Interactive with the request as its first message: the agent stays open in its terminal afterwards.
       let input: CommandInput = ["profile": .string(provider), "opening": .string(AgentReviewRequest.prompt(file: file))]
       // The labelled button is the user's approval for launching this external tool.
@@ -2723,9 +2774,9 @@ import Observation
       case .success(let result):
         // Handed off: the comments now live in the JSON the agent reads.
         for t in threads { if let id = UUID(uuidString: t.id) { store.reviews.resolve(root: root, path: t.path, id: id) } }
-        reviewError = nil; review = nil; sidebarMode = "terminal"
+        ui.reviewError = nil; ui.review = nil; ui.sidebarMode = "terminal"
         if case .pane(let pane) = result { store.run("pane.focus", ["id": .int(pane)]) }
-      case .failure(let error): reviewError = error.message
+      case .failure(let error): ui.reviewError = error.message
       }
     }
 
@@ -2738,7 +2789,7 @@ import Observation
           Text(r.selected ?? r.title).font(Typography.font(Typography.chrome)).foregroundStyle(C.textSecondary).lineLimit(1).truncationMode(.head)
           Text(tr("%@ 件のコメント", open.count)).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
           Spacer()
-          Button { review = nil } label: { Image(systemName: "xmark").foregroundStyle(C.chromeInk) }.buttonStyle(.hoverWash)
+          Button { ui.review = nil } label: { Image(systemName: "xmark").foregroundStyle(C.chromeInk) }.buttonStyle(.hoverWash)
             .help(tr("レビューを閉じる（コメントは残ります）"))
         }.padding(.horizontal, 16).frame(height: RowHeight.control).background(C.canvas)
           .overlay(alignment: .bottom) { Rectangle().fill(L.hairline).frame(height: 1) }
@@ -2749,7 +2800,7 @@ import Observation
             Rectangle().fill(L.hairline).frame(width: 1)
           }
           Group {
-            if let path = r.selected, let f = reviewFile, f.path == path {
+            if let path = r.selected, let f = ui.reviewFile, f.path == path {
               if let lines = f.lines {
                 let buffer: EditorTransactionManager? = { if case .ready(let m)? = store.buffers.peek(path) { m } else { nil } }()
                 CodeReviewView(
@@ -2782,8 +2833,8 @@ import Observation
             }.value
             // Comments anchor to the editor buffer's snapshot, as in the diff.
             if lines != nil { await store.buffers.prefetch(path, root: root) }
-            guard !Task.isCancelled, review?.selected == path else { return }
-            reviewFile = ReviewFile(path: path, lines: lines, highlighted: highlighted)
+            guard !Task.isCancelled, ui.review?.selected == path else { return }
+            ui.reviewFile = ReviewFile(path: path, lines: lines, highlighted: highlighted)
           }
           if let pane = r.chat, let key = r.chatKey {
             Rectangle().fill(L.hairline).frame(width: 1)
@@ -2802,7 +2853,7 @@ import Observation
           ForEach(Self.visibleExplorerRows(r.rows, expanded: r.expanded)) { row in
             if let f = row.file {
               let on = r.selected == f.path
-              treeRow(depth: row.depth - 1, selected: on, action: { reviewFile = nil; review?.selected = f.path }) {
+              treeRow(depth: row.depth - 1, selected: on, action: { ui.reviewFile = nil; ui.review?.selected = f.path }) {
                 Color.clear.frame(width: 10)
                 FileIcon.forPath(f.path).image(size: 10, ink: on ? C.textSecondary : C.textTertiary).frame(width: 16)
                 Text(row.label).font(Typography.font(on ? Typography.sidebarStrong : Typography.sidebar)).foregroundStyle(on ? C.textPrimary : C.textSecondary).lineLimit(1)
@@ -2815,7 +2866,7 @@ import Observation
             } else {
               let open = r.expanded.contains(row.id)
               treeRow(depth: row.depth - 1, selected: false, action: {
-                if open { review?.expanded.remove(row.id) } else { review?.expanded.insert(row.id) }
+                if open { ui.review?.expanded.remove(row.id) } else { ui.review?.expanded.insert(row.id) }
               }) {
                 chevron(open: open)
                 FileIcon.folder(open: open).image(size: 11, ink: C.textTertiary).frame(width: 16)
@@ -2832,7 +2883,7 @@ import Observation
     private func sendButton(_ r: ReviewSession, count: Int) -> some View {
       Button {
         menus.open(ClairMenuSpec(title: tr("送信先"), entries: st.usedAgents.filter { $0.open != nil }.map { p in .item(p.title) { sendReview(r, provider: p.id) } }),
-          at: CGPoint(x: sendFrame.maxX, y: sendFrame.minY - 4))
+          at: CGPoint(x: ui.sendFrame.maxX, y: ui.sendFrame.minY - 4))
       } label: {
         HStack(spacing: 6) {
           Image(systemName: "paperplane.fill").font(Typography.font(Typography.chrome))
@@ -2846,7 +2897,7 @@ import Observation
         .contentShape(Capsule())
       }
       .buttonStyle(.plain).disabled(count == 0)
-      .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { sendFrame = $0 }
+      .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { ui.sendFrame = $0 }
       .help(count > 0 ? tr("コメントを JSON に保存し、選んだ agent に対応を依頼する") : tr("行をクリックしてコメント"))
     }
 
@@ -2864,26 +2915,26 @@ import Observation
     private func runGit(
       _ commands: [(String, CommandInput)], label: String, confirmed: Bool = false
     ) {
-      guard gitOperation == nil, !commands.isEmpty else { return }
+      guard ui.gitOperation == nil, !commands.isEmpty else { return }
       let root = store.activeRoot
-      gitOperation = label; gitMessage = nil; gitFailed = false
+      ui.gitOperation = label; ui.gitMessage = nil; ui.gitFailed = false
       Task {
         let error = await store.performGitFromUI(commands, confirmed: confirmed)
-        gitOperation = nil
+        ui.gitOperation = nil
         guard store.activeRoot == root else { return }
-        gitFailed = error != nil
-        gitMessage = error ?? tr("%@が完了しました。", label)
+        ui.gitFailed = error != nil
+        ui.gitMessage = error ?? tr("%@が完了しました。", label)
         reloadChanges()
       }
     }
 
     private func reloadChanges() {
-      changesTask?.cancel()
+      ui.changesTask?.cancel()
       guard let root = store.activeRoot else {
-        changes = []; changesLoaded = nil; branch = nil; branches = []; sync = nil; diff = nil
+        ui.changes = []; ui.changesLoaded = nil; ui.branch = nil; ui.branches = []; ui.sync = nil; ui.diff = nil
         return
       }
-      changesTask = Task {
+      ui.changesTask = Task {
         try? await Task.sleep(for: .milliseconds(40))
         guard !Task.isCancelled else { return }
         async let loadedChanges = Task.detached(priority: .utility) { WorkbenchGit.statusChanges(root) }.value
@@ -2892,13 +2943,13 @@ import Observation
         async let loadedSync = Task.detached(priority: .utility) { WorkbenchGit.aheadBehind(root) }.value
         let snapshot = await (loadedChanges, loadedBranch, loadedBranches, loadedSync)
         guard !Task.isCancelled, store.activeRoot == root else { return }
-        changes = snapshot.0 ?? []; changesLoaded = snapshot.0 != nil; branch = snapshot.1; branches = snapshot.2; sync = snapshot.3
-        store.buffers.conflictedPaths = Set(changes.filter(\.conflicted).map(\.path))
+        ui.changes = snapshot.0 ?? []; ui.changesLoaded = snapshot.0 != nil; ui.branch = snapshot.1; ui.branches = snapshot.2; ui.sync = snapshot.3
+        store.buffers.conflictedPaths = Set(ui.changes.filter(\.conflicted).map(\.path))
         // A proposal (ADR-0022) is about a file that need not have changed yet; it stays until answered.
-        for target in st.diffTabs where target.proposal == nil && !changes.contains(where: { $0.path == target.path }) {
+        for target in st.diffTabs where target.proposal == nil && !ui.changes.contains(where: { $0.path == target.path }) {
           store.run("diff.close", diffInput(target))
         }
-        if diff != nil { loadDiff() }
+        if ui.diff != nil { loadDiff() }
       }
     }
 
@@ -2962,7 +3013,7 @@ import Observation
           // Project root: heading type, branch glyph, no chevron — it reads as a
           // section label, not one more row in the same list as its children.
           // Folds the whole tree (GUI-local); click-to-collapse is unchanged.
-          treeRow(depth: 0, selected: false, action: { rootFolded.toggle() }) {
+          treeRow(depth: 0, selected: false, action: { ui.rootFolded.toggle() }) {
             Text(st.project).font(SidebarStyle.heading).foregroundStyle(C.textTertiary)
             Spacer(minLength: 0)
             if let added = currentProject?.folders?.count, added > 0 {
@@ -2972,12 +3023,12 @@ import Observation
           .clairContextMenu(menus) {
             ClairMenuSpec(title: st.project, entries: [reviewMenu(tr("この Project をレビュー"), .project, disabled: !st.dirty.isEmpty)])
           }
-          if !rootFolded {
-            let ranks = explorerRanks
-            ForEach(visibleExplorerRows) { r in
+          if !ui.rootFolded {
+            let ranks = ui.explorerRanks
+            ForEach(ui.visibleExplorerRows) { r in
               if let f = r.file {
                 let on = st.active == f.path && !st.settingsOpen
-                treeRow(depth: r.depth, selected: on || explorerSel.contains(r.id), action: { explorerClick(r.id) { store.run("tab.open", ["path": .string(f.path)]) } }) {
+                treeRow(depth: r.depth, selected: on || ui.explorerSel.contains(r.id), action: { explorerClick(r.id) { store.run("tab.open", ["path": .string(f.path)]) } }) {
                   Color.clear.frame(width: 10)  // chevron slot: a file lines up with its sibling folders
                   FileIcon.forPath(f.path).image(size: 10, ink: on ? C.textSecondary : C.textTertiary).frame(width: 16)
                   Text(r.label).font(Typography.font(on ? Typography.sidebarStrong : Typography.sidebar)).foregroundStyle(Self.changeColor(ranks[f.path]) ?? (r.ignored ? C.textMuted : on ? C.textPrimary : C.textSecondary)).lineLimit(1)
@@ -2991,7 +3042,7 @@ import Observation
               } else {
                 // The root section starts open, so `expanded` records it folded.
                 let open = r.id == "." ? !st.expanded.contains(".") : st.expanded.contains(r.id)
-                treeRow(depth: r.depth, selected: explorerSel.contains(r.id), action: { explorerClick(r.id) { store.run("explorer.toggle", ["path": .string(r.id)]) } }) {
+                treeRow(depth: r.depth, selected: ui.explorerSel.contains(r.id), action: { explorerClick(r.id) { store.run("explorer.toggle", ["path": .string(r.id)]) } }) {
                   chevron(open: open)
                   FileIcon.folder(open: open).image(size: 11, ink: C.textTertiary).frame(width: 16)
                   Text(r.label).font(Typography.font(r.section ? Typography.sidebarStrong : Typography.sidebar)).foregroundStyle(Self.changeColor(ranks[r.id]) ?? (r.section ? C.textPrimary : r.ignored ? C.textMuted : C.textSecondary)).lineLimit(1)
@@ -3036,29 +3087,29 @@ import Observation
       .onKeyPress(keys: [.upArrow, .downArrow]) { press in
         explorerStep(press.key == .upArrow ? -1 : 1, extend: press.modifiers.contains(.shift)) ? .handled : .ignored
       }
-      .onChange(of: st.active) { explorerSel = [] }
-      .onChange(of: st.dirty) { explorerRanks = Self.changeRanks(st.files, dirty: st.dirty) }
-      .alert(tr("レビューを開始できませんでした"), isPresented: Binding(get: { reviewError != nil }, set: { if !$0 { reviewError = nil } })) {
+      .onChange(of: st.active) { ui.explorerSel = [] }
+      .onChange(of: st.dirty) { ui.explorerRanks = Self.changeRanks(st.files, dirty: st.dirty) }
+      .alert(tr("レビューを開始できませんでした"), isPresented: Binding(get: { ui.reviewError != nil }, set: { if !$0 { ui.reviewError = nil } })) {
         Button("OK") {}
-      } message: { Text(reviewError ?? "") }
+      } message: { Text(ui.reviewError ?? "") }
     }
 
     /// ⌘-click toggles a row, ⇧-click selects the range from the anchor; a plain click clears it and does `plain`.
     private func explorerClick(_ id: String, plain: () -> Void) {
       explorerFocused = true
       let mods = NSEvent.modifierFlags
-      if !mods.contains(.command) && !mods.contains(.shift) { explorerSel = []; explorerAnchor = id; explorerCursor = id; plain(); return }
-      (explorerSel, explorerAnchor) = Self.explorerSelect(visibleExplorerRows.map(\.id), sel: explorerSel, anchor: explorerAnchor, target: id, extend: mods.contains(.shift), toggle: mods.contains(.command))
-      explorerCursor = id
+      if !mods.contains(.command) && !mods.contains(.shift) { ui.explorerSel = []; ui.explorerAnchor = id; ui.explorerCursor = id; plain(); return }
+      (ui.explorerSel, ui.explorerAnchor) = Self.explorerSelect(ui.visibleExplorerRows.map(\.id), sel: ui.explorerSel, anchor: ui.explorerAnchor, target: id, extend: mods.contains(.shift), toggle: mods.contains(.command))
+      ui.explorerCursor = id
     }
 
     private func explorerStep(_ delta: Int, extend: Bool) -> Bool {
-      let ids = visibleExplorerRows.map(\.id)
-      let from = explorerCursor ?? st.active
+      let ids = ui.visibleExplorerRows.map(\.id)
+      let from = ui.explorerCursor ?? st.active
       guard !ids.isEmpty else { return false }
       let i = from.flatMap { ids.firstIndex(of: $0) }.map { min(max($0 + delta, 0), ids.count - 1) } ?? 0
-      (explorerSel, explorerAnchor) = Self.explorerSelect(ids, sel: explorerSel, anchor: explorerAnchor ?? from, target: ids[i], extend: extend, toggle: false)
-      explorerCursor = ids[i]
+      (ui.explorerSel, ui.explorerAnchor) = Self.explorerSelect(ids, sel: ui.explorerSel, anchor: ui.explorerAnchor ?? from, target: ids[i], extend: extend, toggle: false)
+      ui.explorerCursor = ids[i]
       return true
     }
 
@@ -3072,36 +3123,36 @@ import Observation
 
     /// The menu for a right-click inside a multi-selection: acts on every selected row.
     private func multiMenu(_ id: String) -> ClairMenuSpec? {
-      guard explorerSel.count > 1, explorerSel.contains(id) else { return nil }
-      let paths = visibleExplorerRows.map(\.id).filter(explorerSel.contains)
+      guard ui.explorerSel.count > 1, ui.explorerSel.contains(id) else { return nil }
+      let paths = ui.visibleExplorerRows.map(\.id).filter(ui.explorerSel.contains)
       return ClairMenuSpec(title: tr("%@ 項目", "\(paths.count)"), entries: [
         agentItems(paths),
         .item(tr("パスをコピー")) { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(paths.joined(separator: "\n"), forType: .string) },
         .separator,
-        .item(tr("選択を解除")) { explorerSel = [] },
+        .item(tr("選択を解除")) { ui.explorerSel = [] },
       ])
     }
 
     private func rebuildExplorer() {
-      explorerTask?.cancel()
-      explorerRanks = Self.changeRanks(st.files, dirty: st.dirty)
+      ui.explorerTask?.cancel()
+      ui.explorerRanks = Self.changeRanks(st.files, dirty: st.dirty)
       let files = st.files, project = st.project, roots = currentProject?.folderPrefixes ?? []
       let rootName = currentProject.map { ($0.path as NSString).lastPathComponent }
-      explorerTask = Task {
+      ui.explorerTask = Task {
         let rows = await Task.detached(priority: .utility) { Self.explorerRows(for: files, roots: roots, rootName: rootName) }.value
         guard !Task.isCancelled, st.project == project, st.files == files else { return }
-        explorerRows = rows
+        ui.explorerRows = rows
         rebuildVisibleExplorer()
       }
     }
 
     private func rebuildVisibleExplorer() {
-      explorerVisibilityTask?.cancel()
-      let rows = explorerRows, expanded = st.expanded
-      explorerVisibilityTask = Task {
+      ui.explorerVisibilityTask?.cancel()
+      let rows = ui.explorerRows, expanded = st.expanded
+      ui.explorerVisibilityTask = Task {
         let visible = await Task.detached(priority: .utility) { Self.visibleExplorerRows(rows, expanded: expanded) }.value
-        guard !Task.isCancelled, explorerRows == rows, st.expanded == expanded else { return }
-        visibleExplorerRows = visible
+        guard !Task.isCancelled, ui.explorerRows == rows, st.expanded == expanded else { return }
+        ui.visibleExplorerRows = visible
       }
     }
 
@@ -3157,12 +3208,12 @@ import Observation
         ? [.item(tr("タブを閉じる"), shortcut: "⌘W") { store.run("tab.close", ["path": .string(path)]) },
            .item(tr("分割して開く")) { store.run("tab.activate", ["path": .string(path)]); store.run("pane.splitRight") }]
         : [.item(tr("開く")) { store.run("tab.open", ["path": .string(path)]) }]
-      let change = changes.first { $0.path == path }
+      let change = ui.changes.first { $0.path == path }
       e.append(.item(tr("変更を確認"), disabled: change == nil) {
         if let c = change { openDiff(DiffTarget(path: c.path, staged: c.staged && !c.unstaged, untracked: c.untracked)) }
       })
-      e.append(.item(tr("比較対象として選択")) { compareBase = path })
-      if let base = compareBase, base != path {
+      e.append(.item(tr("比較対象として選択")) { ui.compareBase = path })
+      if let base = ui.compareBase, base != path {
         e.append(.item(tr("%@ と比較", name(base))) { openDiff(DiffTarget(path: path, staged: false, untracked: false, against: base)) })
       }
       e.append(reviewMenu(tr("このファイルをレビュー"), .file(path), disabled: st.dirty.contains(path)))
@@ -3344,7 +3395,7 @@ import Observation
             // The まとめて回答 button is the owner's answer.
             let r = store.run("ask.answer", input, confirmed: true)
             if case .failure(let e) = r { menus.ask(ClairDialog(title: tr("回答できませんでした"), message: e.message) { _ in }) }
-            todos = ClairTodo.list()
+            ui.todos = ClairTodo.list()
           }.id("\(card)#\(sheet.state.rawValue)")
         } else {
           Text(tr("この判断シートは見つかりません")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
@@ -3408,14 +3459,14 @@ import Observation
               .background(C.debugBlue.opacity(0.16), in: RoundedRectangle(cornerRadius: Radius.control))
           }
           .buttonStyle(.hoverWash).help(tr("デバッグを開始"))
-          .disabled(debugMode == "attach" ? (Int(debugPID) ?? 0) <= 0 : !(st.active?.hasSuffix(".go") ?? false))
+          .disabled(ui.debugMode == "attach" ? (Int(ui.debugPID) ?? 0) <= 0 : !(st.active?.hasSuffix(".go") ?? false))
           Menu {
-            Button(tr("Go: 現在のファイル")) { debugMode = "debug" }
-            Button(tr("Go: 現在の package をテスト")) { debugMode = "test" }
-            Button(tr("プロセスに attach")) { debugMode = "attach" }
+            Button(tr("Go: 現在のファイル")) { ui.debugMode = "debug" }
+            Button(tr("Go: 現在の package をテスト")) { ui.debugMode = "test" }
+            Button(tr("プロセスに attach")) { ui.debugMode = "attach" }
           } label: {
             HStack(spacing: 6) {
-              Text(debugMode == "test" ? tr("Go: package テスト") : debugMode == "attach" ? tr("プロセスに attach") : tr("Go: 現在のファイル"))
+              Text(ui.debugMode == "test" ? tr("Go: package テスト") : ui.debugMode == "attach" ? tr("プロセスに attach") : tr("Go: 現在のファイル"))
                 .lineLimit(1)
               Spacer(minLength: 0)
               Image(systemName: "chevron.down").font(.system(size: Typography.chromeSize(9), weight: .semibold))
@@ -3429,8 +3480,8 @@ import Observation
           .menuStyle(.borderlessButton)
           .accessibilityLabel(tr("デバッグ構成"))
         }.padding(.horizontal, SidebarStyle.inset)
-        if debugMode == "attach" {
-          TextField(tr("プロセス ID (PID)"), text: $debugPID)
+        if ui.debugMode == "attach" {
+          TextField(tr("プロセス ID (PID)"), text: bind.debugPID)
             .textFieldStyle(.plain)
             .font(Typography.font(Typography.sidebar, family: .mono))
             .foregroundStyle(C.textPrimary)
@@ -3534,13 +3585,13 @@ import Observation
     }
 
     private func startDebugFromUI() {
-      if debugMode == "attach" {
-        guard let pid = Int(debugPID), pid > 0 else { return }
+      if ui.debugMode == "attach" {
+        guard let pid = Int(ui.debugPID), pid > 0 else { return }
         _ = store.run("debug.attach", ["pid": .int(pid)], confirmed: true)
       } else {
         guard let rel = st.active, rel.hasSuffix(".go"), let root = store.activeRoot else { return }
-        let program = debugMode == "test" ? URL(fileURLWithPath: root + "/" + rel).deletingLastPathComponent().path : root + "/" + rel
-        _ = store.run("debug.launch", ["program": .string(program), "mode": .string(debugMode)], confirmed: true)
+        let program = ui.debugMode == "test" ? URL(fileURLWithPath: root + "/" + rel).deletingLastPathComponent().path : root + "/" + rel
+        _ = store.run("debug.launch", ["program": .string(program), "mode": .string(ui.debugMode)], confirmed: true)
       }
     }
 
@@ -3593,7 +3644,7 @@ import Observation
 
     private func name(_ path: String) -> String { String(path.split(separator: "/").last ?? "") }
 
-    private struct LoadedDiff {
+    fileprivate struct LoadedDiff {
       let target: DiffTarget
       let root: String
       let model: DiffView.Model
@@ -3622,9 +3673,9 @@ import Observation
     }
 
     private func loadDiff(clear: Bool = true) {
-      diffTask?.cancel(); if clear { loadedDiff = nil }
-      guard let target = diff, let root = store.activeRoot else { return }
-      diffTask = Task {
+      ui.diffTask?.cancel(); if clear { ui.loadedDiff = nil }
+      guard let target = ui.diff, let root = store.activeRoot else { return }
+      ui.diffTask = Task {
         async let rendered = Task.detached(priority: .userInitiated) {
           DiffView.model(
             target.proposal.map { WorkbenchGit.proposalDiff(root, target.path, proposal: $0) }
@@ -3636,22 +3687,22 @@ import Observation
         }.value
         async let prefetched: Void = store.buffers.prefetch(target.path, root: root)
         let snapshot = await (rendered, lines, prefetched)
-        guard !Task.isCancelled, diff == target, store.activeRoot == root else { return }
+        guard !Task.isCancelled, ui.diff == target, store.activeRoot == root else { return }
         // Syntax colours are a second pass (a 5,000-line diff takes about a second): a first open shows the
         // plain diff at once, a refresh keeps the old coloured one until the new colours are ready.
-        if clear { loadedDiff = LoadedDiff(target: target, root: root, model: snapshot.0, fileLines: snapshot.1) }
+        if clear { ui.loadedDiff = LoadedDiff(target: target, root: root, model: snapshot.0, fileLines: snapshot.1) }
         let rows = snapshot.0.rows
         let colours = await Task.detached(priority: .userInitiated) { DiffView.highlight(rows, path: target.path) }.value
-        guard !Task.isCancelled, diff == target, store.activeRoot == root else { return }
+        guard !Task.isCancelled, ui.diff == target, store.activeRoot == root else { return }
         var model = snapshot.0
         model.highlighted = colours
-        loadedDiff = LoadedDiff(target: target, root: root, model: model, fileLines: snapshot.1)
+        ui.loadedDiff = LoadedDiff(target: target, root: root, model: model, fileLines: snapshot.1)
       }
     }
 
     /// The active diff tab, drawn by the editor pane that hosts it (`WorkbenchState.diffPane`).
     @ViewBuilder private var diffContent: some View {
-        if let d = diff, let root = store.activeRoot, let loaded = loadedDiff,
+        if let d = ui.diff, let root = store.activeRoot, let loaded = ui.loadedDiff,
           loaded.target == d, loaded.root == root
         {
           let fileLines = loaded.fileLines
@@ -3716,10 +3767,10 @@ import Observation
 
     private var main: some View {
       VStack(spacing: 0) {
-        if let r = review, let root = store.activeRoot {
+        if let r = ui.review, let root = store.activeRoot {
           reviewScreen(r, root: root)
         } else if st.panesClosed {
-          HomeView(shortcuts: homeShortcuts(st))
+          HomeView(shortcuts: homeShortcuts())
         } else {
         PaneView(
           node: st.tree.maximized.flatMap { id in st.tree.leaves.first { $0.id == id }.map { .leaf(id: $0.id, kind: $0.kind) } } ?? st.tree.root,
@@ -3730,15 +3781,15 @@ import Observation
           title: { terminalTabTitle(st.project, $0) },
           onRatio: { store.run("pane.setRatio", ["id": .int($0), "ratio": .double($1)]) },
           editor: activeEditor(),
-          diff: diff == nil ? nil : st.diffPane.map { ($0, AnyView(VStack(spacing: 0) { diffContent })) },
-          run: { _ = store.run($0, $1) }, dragging: $draggingPane, draggingTab: $draggingTab)
+          diff: ui.diff == nil ? nil : st.diffPane.map { ($0, AnyView(VStack(spacing: 0) { diffContent })) },
+          run: { _ = store.run($0, $1) }, dragging: bind.draggingPane, draggingTab: bind.draggingTab)
           // A drag dropped outside every pane (or on the tab bar) never reaches a zone: clear it once the mouse is up.
           // ponytail: polls the button while a drag is live; an NSDraggingSource end hook would be exact.
-          .task(id: draggingTab ?? draggingPane.map(String.init)) {
-            guard draggingTab != nil || draggingPane != nil else { return }
+          .task(id: ui.draggingTab ?? ui.draggingPane.map(String.init)) {
+            guard ui.draggingTab != nil || ui.draggingPane != nil else { return }
             while NSEvent.pressedMouseButtons & 1 != 0 { try? await Task.sleep(for: .milliseconds(100)) }
             try? await Task.sleep(for: .milliseconds(300))  // let the drop on a zone land first
-            if !Task.isCancelled { draggingTab = nil; draggingPane = nil }
+            if !Task.isCancelled { ui.draggingTab = nil; ui.draggingPane = nil }
           }
         }
       }
@@ -3746,7 +3797,7 @@ import Observation
         if debugControlsVisible { debugToolbar.padding(.top, 12) }
       }
       // However the review goes away (close, send, Project switch), its chat goes with it.
-      .onChange(of: review?.chatKey) { old, new in
+      .onChange(of: ui.review?.chatKey) { old, new in
         if let old, old != new { store.closeTerminal(old) }
       }
       .overlay(alignment: .leading) {
@@ -3754,13 +3805,13 @@ import Observation
         // Talking to agents happens in the IDE's own terminals; a card's "頼む" / "PR を作る" is typed into the focused one.
         // A persistent ZStack so the screen recedes and emerges (Motion `depth`) instead of popping.
         ZStack {
-        if sidebarMode == "concierge" {
+        if ui.sidebarMode == "concierge" {
           HStack(spacing: 0) {
-            let board = st.board(todos, now: Date())
+            let board = store.board(ui.todos)
             TodoBoardView(
               cards: board.cards, archived: board.archived, others: otherAgents(board.cards),
               agent: boardAgent, projects: Array(st.projects.map(\.name).reversed()),
-              run: { store.run($0, $1) }, confirm: { menus.ask($0) }, reload: { todos = ClairTodo.list() },
+              run: { store.run($0, $1) }, confirm: { menus.ask($0) }, reload: { ui.todos = ClairTodo.list() },
               request: { title, project, start in
                 var t = ClairTodo(path: ClairTodo.newPath(title: title), title: title)
                 t.project = project
@@ -3768,7 +3819,7 @@ import Observation
                 if start, case .failure(let e) = store.run("todo.run", ["path": .string(t.path)]) {
                   menus.ask(ClairDialog(title: tr("agent を起動できません"), message: e.message) { _ in })
                 }
-                todos = ClairTodo.list()
+                ui.todos = ClairTodo.list()
               },
               openAgent: focusConciergeChild,
               openPane: { card in
@@ -3778,7 +3829,7 @@ import Observation
                 leaveConcierge()
               },
               openFile: { path in store.run("file.open", ["path": .string(path)]) },
-              selected: $boardSelected, flash: boardFlash)
+              selected: bind.boardSelected, flash: ui.boardFlash)
             .paneCard(focused: false)
             if !store.conciergeFiles.isEmpty {
               conciergeGap
@@ -3807,7 +3858,7 @@ import Observation
           .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.98)))
         }
         }
-        .animation(reduceMotion ? nil : .easeOut(duration: Motion.screenDuration), value: sidebarMode == "concierge")
+        .animation(reduceMotion ? nil : .easeOut(duration: Motion.screenDuration), value: ui.sidebarMode == "concierge")
       }
     }
 
@@ -3834,17 +3885,17 @@ import Observation
         }.scrollIndicators(.never).frame(height: 44)
         Divider()
         if let f = store.conciergeFile, f.project == st.project, f.path == st.active {
-          if conciergePreviews.contains(f) {
+          if ui.conciergePreviews.contains(f) {
             MarkdownPreviewPane(buffers: store.buffers, root: store.activeRoot, path: f.path,
               theme: st.choices["previewTheme"], fontSize: Double(st.choices["previewFontSize"] ?? "") ?? 13)
               .overlay(alignment: .topTrailing) {
-                Button { conciergePreviews.remove(f) } label: { Image(systemName: "pencil") }
+                Button { ui.conciergePreviews.remove(f) } label: { Image(systemName: "pencil") }
                   .buttonStyle(.borderless).help(tr("エディタに戻る")).accessibilityLabel(tr("エディタに戻る")).padding(8)
               }
           } else {
             // The eye button previews in this column; the workspace preview pane sits hidden under the concierge.
             {
-              var e = activeEditor(onPreview: MarkdownPreview.isMarkdown(f.path) ? { conciergePreviews.insert(f) } : nil)
+              var e = activeEditor(onPreview: MarkdownPreview.isMarkdown(f.path) ? { ui.conciergePreviews.insert(f) } : nil)
               e.alwaysShowsPreview = true
               return e
             }()
@@ -3860,13 +3911,13 @@ import Observation
 
     /// A history chat tab in the editor; a restored tab finds its chat before showing it.
     @ViewBuilder private func historyTab(_ id: String) -> some View {
-      if let chat = historyTabs[id] {
+      if let chat = ui.historyTabs[id] {
         AgentChatView(history: chat, fontSize: editorStyle.size + 2,
           onResume: st.projects.first(where: { $0.path == chat.project }).map { p in { resume(chat, in: p.name) } })
           .id(chat.id)
       } else {
         ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity).background(C.canvas)
-          .task(id: id) { if let found = await AgentHistoryStore.shared.find(id) { historyTabs[id] = found } }
+          .task(id: id) { if let found = await AgentHistoryStore.shared.find(id) { ui.historyTabs[id] = found } }
       }
     }
 
@@ -3887,7 +3938,7 @@ import Observation
         onDefinition: { store.run("editor.definition") },
         onPreview: onPreview ?? { store.run("editor.markdownPreview") },
         onEdit: { store.edited($0) }, onCaret: { store.editorSelectionChanged($0, $1, in: $2) }, previews: st.previews, editorFiles: st.editorFiles,
-        home: homeShortcuts(st), history: { AnyView(historyTab($0)) }, custom: { customTab($0) })
+        home: homeShortcuts(), history: { AnyView(historyTab($0)) }, custom: { customTab($0) })
     }
 
     /// Requested breakpoints of the active file; the adapter's line wins once it answers.
@@ -3903,10 +3954,11 @@ import Observation
     ]
 
     /// Home screen rows (new Project, or every pane closed): commands with a bound key, in this order.
-    private func homeShortcuts(_ st: WorkbenchState) -> [HomeView.Row] {
-      ["terminal.show", "palette.files", "palette.commands", "sidebar.toggle", "pane.splitRight"].compactMap { id in
+    private func homeShortcuts() -> [HomeView.Row] {
+      var keys = WorkbenchState(); keys.shortcuts = st.shortcuts  // only the shortcuts: `st.all` depends on every field
+      return ["terminal.show", "palette.files", "palette.commands", "sidebar.toggle", "pane.splitRight"].compactMap { id in
         CommandRegistry.workbench.commands.first { $0.id == id }.flatMap { d in
-          st.shortcut(for: d).map { (tr(d.title), $0, { [store] in store.performFromUI(id) }) }
+          keys.shortcut(for: d).map { (tr(d.title), $0, { [store] in store.performFromUI(id) }) }
         }
       }
     }
@@ -3948,9 +4000,9 @@ import Observation
               switchRow(tr("サウンドを鳴らす"), "notifySound")
             }
             SettingsCard(title: tr("テスト")) {
-              SettingsRow(title: tr("テスト通知を送る"), note: notificationTestResult ?? tr("macOS の通知許可と表示を確認します。")) {
+              SettingsRow(title: tr("テスト通知を送る"), note: ui.notificationTestResult ?? tr("macOS の通知許可と表示を確認します。")) {
                 Button(tr("送信")) {
-                  store.sendTestNotification { notificationTestResult = $0 ? tr("送信しました。表示されない場合は システム設定 → 通知 → Clair を確認してください。") : tr("送信できませんでした。システム設定 → 通知 → Clair で許可してください（アプリ bundle 以外では動きません）。") }
+                  store.sendTestNotification { ui.notificationTestResult = $0 ? tr("送信しました。表示されない場合は システム設定 → 通知 → Clair を確認してください。") : tr("送信できませんでした。システム設定 → 通知 → Clair で許可してください（アプリ bundle 以外では動きません）。") }
                 }
               }
             }
@@ -3984,7 +4036,7 @@ import Observation
               // Full-width block: the rows sit under the title instead of squeezing into the trailing control slot.
               VStack(alignment: .leading, spacing: 8) {
                 SettingsRow(title: tr("拡張子の言語"), note: tr("組み込みの判定より優先されます。開き直したファイルから反映されます。")) { EmptyView() }
-                ForEach($associationRows) { $row in
+                ForEach(bind.associationRows) { $row in
                   HStack(spacing: 8) {
                     TextField("tpl", text: $row.ext).textFieldStyle(.plain)
                       .padding(.horizontal, 8).frame(width: 160, height: RowHeight.default)
@@ -3994,18 +4046,18 @@ import Observation
                       ForEach(EditorLanguageID.allCases, id: \.rawValue) { Text($0.rawValue).tag($0.rawValue) }
                     }
                     .labelsHidden().controlSize(.large).frame(width: 180)
-                    Button { associationRows.removeAll { $0.id == row.id } } label: { Image(systemName: "minus.circle") }
+                    Button { ui.associationRows.removeAll { $0.id == row.id } } label: { Image(systemName: "minus.circle") }
                       .buttonStyle(.plain).foregroundStyle(C.textTertiary).accessibilityLabel(tr("削除"))
                   }
                 }
-                Button { associationRows.append(AssociationDraft(ext: "", lang: EditorLanguageID.terraform.rawValue)) } label: { Image(systemName: "plus") }
+                Button { ui.associationRows.append(AssociationDraft(ext: "", lang: EditorLanguageID.terraform.rawValue)) } label: { Image(systemName: "plus") }
                   .accessibilityLabel(tr("追加"))
               }
               .padding(.bottom, 12)
                 .onAppear {
-                  associationRows = st.fileAssociations.sorted { $0.key < $1.key }.map { AssociationDraft(ext: $0.key, lang: $0.value) }
+                  ui.associationRows = st.fileAssociations.sorted { $0.key < $1.key }.map { AssociationDraft(ext: $0.key, lang: $0.value) }
                 }
-                .onChange(of: associationRows) { _, rows in
+                .onChange(of: ui.associationRows) { _, rows in
                   let text = rows.map { "\($0.ext)=\($0.lang)" }.joined(separator: ",")
                   store.run("settings.fileAssociations", ["value": .string(text)])
                 }
@@ -4049,7 +4101,7 @@ import Observation
       SettingsCard(title: tr("連携")) {
         SettingsRow(
           title: tr("clair コマンドをインストール"),
-          note: integrationNotes["command"] ?? (ClairDaemonLauncher.isCommandInstalled
+          note: ui.integrationNotes["command"] ?? (ClairDaemonLauncher.isCommandInstalled
             ? tr("インストール済み(%@)。", ClairDaemonLauncher.commandLink.path)
             : tr("%@ にリンクし、ターミナルやAgentからClairを操作できるようにします。", ClairDaemonLauncher.commandLink.path))
         ) {
@@ -4059,25 +4111,25 @@ import Observation
               do { try ClairDaemonLauncher.installCommand(); note = tr("インストールしました(%@)。", ClairDaemonLauncher.commandLink.path) } catch {
                 note = error.localizedDescription
               }
-              await MainActor.run { integrationNotes["command"] = note }
+              await MainActor.run { ui.integrationNotes["command"] = note }
             }
           }
         }
         SettingsRow(
           title: tr("Agent skill をインストール"),
-          note: integrationNotes["skill"] ?? (ClairSkills.isInstalled()
+          note: ui.integrationNotes["skill"] ?? (ClairSkills.isInstalled()
             ? tr("インストール済み(~/.claude/skills, ~/.agents/skills)。")
             : tr("clair-agents / clair-preview skill を ~/.claude/skills と ~/.agents/skills に置きます。"))
         ) {
           Button(ClairSkills.isInstalled() ? tr("再インストール") : tr("インストール")) {
-            do { try ClairSkills.install(); integrationNotes["skill"] = tr("インストールしました。") } catch {
-              integrationNotes["skill"] = tr("インストールできません: %@", error.localizedDescription)
+            do { try ClairSkills.install(); ui.integrationNotes["skill"] = tr("インストールしました。") } catch {
+              ui.integrationNotes["skill"] = tr("インストールできません: %@", error.localizedDescription)
             }
           }
         }
         SettingsRow(
           title: tr("Claude Code の Ctrl+G で Clair を使う"),
-          note: integrationNotes["editor"] ?? (ClairClaudeEditor.isInstalled()
+          note: ui.integrationNotes["editor"] ?? (ClairClaudeEditor.isInstalled()
             ? tr("設定済み(~/.claude/settings.json の env.VISUAL)。タブを閉じると Claude に戻ります。")
             : tr("~/.claude/settings.json の env.VISUAL に「%@」を設定します。", ClairClaudeEditor.command))
         ) {
@@ -4085,13 +4137,13 @@ import Observation
           Button(installed ? tr("アンインストール") : tr("インストール")) {
             do {
               if installed { try ClairClaudeEditor.uninstall() } else { try ClairClaudeEditor.install() }
-              integrationNotes["editor"] = installed ? tr("アンインストールしました。") : tr("インストールしました。Claude Code を再起動すると有効になります。")
-            } catch { integrationNotes["editor"] = tr("インストールできません: %@", error.localizedDescription) }
+              ui.integrationNotes["editor"] = installed ? tr("アンインストールしました。") : tr("インストールしました。Claude Code を再起動すると有効になります。")
+            } catch { ui.integrationNotes["editor"] = tr("インストールできません: %@", error.localizedDescription) }
           }
         }
         SettingsRow(
           title: tr("Claude Code の状態を Clair に知らせる"),
-          note: integrationNotes["hooks"] ?? (ClairClaudeHooks.isInstalled()
+          note: ui.integrationNotes["hooks"] ?? (ClairClaudeHooks.isInstalled()
             ? tr("設定済み(~/.claude/settings.json の hooks)。作業中・入力待ち・完了を Agents 一覧に示します。")
             : tr("~/.claude/settings.json に hooks を追加し、作業中・入力待ち・完了を Agents 一覧に示します。既存の hooks は残します。"))
         ) {
@@ -4099,8 +4151,8 @@ import Observation
           Button(installed ? tr("アンインストール") : tr("インストール")) {
             do {
               if installed { try ClairClaudeHooks.uninstall() } else { try ClairClaudeHooks.install() }
-              integrationNotes["hooks"] = installed ? tr("アンインストールしました。") : tr("インストールしました。Claude Code を再起動すると有効になります。")
-            } catch { integrationNotes["hooks"] = tr("インストールできません: %@", error.localizedDescription) }
+              ui.integrationNotes["hooks"] = installed ? tr("アンインストールしました。") : tr("インストールしました。Claude Code を再起動すると有効になります。")
+            } catch { ui.integrationNotes["hooks"] = tr("インストールできません: %@", error.localizedDescription) }
           }
         }
       }
@@ -4220,8 +4272,8 @@ import Observation
 
     private var quotaMeter: some View {
       let now = Date()
-      let top = ProviderQuota.tightest(quota)
-      let stale = quota.contains { $0.isStale(now: now) }
+      let top = ProviderQuota.tightest(ui.quota)
+      let stale = ui.quota.contains { $0.isStale(now: now) }
       return HStack(spacing: 6) {
         if let top {
           let tint = stale ? C.textMuted : quotaTint(top.window.usedPercent)
@@ -4231,18 +4283,18 @@ import Observation
             .overlay(alignment: .leading) { Capsule().fill(tint).frame(width: 48 * min(max(1 - top.window.usedPercent / 100, 0), 1)) }
           Text(tr("残り%@%", top.window.remainingPercent)).fontWeight(.semibold).foregroundStyle(tint)
         } else {
-          Text(quota.isEmpty ? tr("利用枠を取得中…") : tr("利用枠 —")).foregroundStyle(C.textMuted)
+          Text(ui.quota.isEmpty ? tr("利用枠を取得中…") : tr("利用枠 —")).foregroundStyle(C.textMuted)
         }
       }
       .font(Typography.font(Typography.sidebar)).monospacedDigit()  // one step above the bar's 11pt: the number the owner reads most (2026-10-13)
       .footerItem(capsule: true)
-      .onHover { quotaHovered = $0 }
-      .popover(isPresented: $quotaHovered, arrowEdge: .top) {
+      .onHover { ui.quotaHovered = $0 }
+      .popover(isPresented: bind.quotaHovered, arrowEdge: .top) {
         VStack(alignment: .leading, spacing: 12) {
-          if quota.isEmpty {
+          if ui.quota.isEmpty {
             Text(tr("利用枠を取得中…")).foregroundStyle(C.textTertiary)
           }
-          ForEach(quota, id: \.provider) { provider in
+          ForEach(ui.quota, id: \.provider) { provider in
             VStack(alignment: .leading, spacing: 8) {
               HStack {
                 quotaProviderIcon(provider.provider, size: 20)
@@ -4377,14 +4429,14 @@ import Observation
             .contentShape(RoundedRectangle(cornerRadius: Radius.overlay))
         }
         .buttonStyle(.plain)
-        .offset(x: noticeDrag?.id == n.id ? noticeDrag!.x : 0)
+        .offset(x: ui.noticeDrag?.id == n.id ? ui.noticeDrag!.x : 0)
         .highPriorityGesture(
           DragGesture(minimumDistance: 6)
-            .onChanged { noticeDrag = (n.id, max(0, $0.translation.width)) }
+            .onChanged { ui.noticeDrag = (n.id, max(0, $0.translation.width)) }
             .onEnded { v in
               withAnimation(reduceMotion ? nil : .easeOut(duration: Motion.overlayDuration)) {
                 if max(v.translation.width, v.predictedEndTranslation.width) > 100 { store.noticeStack.removeAll { $0 == n.id } }
-                noticeDrag = nil
+                ui.noticeDrag = nil
               }
             })
         .transition(.move(edge: .trailing).combined(with: .opacity))
@@ -4432,35 +4484,35 @@ import Observation
 
     private var changeCounts: String {
       tr("ステージ済み %@ · 未ステージ %@ · 未追跡 %@",
-        changes.filter(\.staged).count, changes.filter { $0.unstaged && !$0.untracked }.count, changes.filter(\.untracked).count)
+        ui.changes.filter(\.staged).count, ui.changes.filter { $0.unstaged && !$0.untracked }.count, ui.changes.filter(\.untracked).count)
     }
 
     private func loadHeadInfo() async {
       guard let root = store.activeRoot else { return }
       let info = await Task.detached(priority: .utility) { WorkbenchGit.headInfo(root) }.value
-      if store.activeRoot == root { headInfo = info }
+      if store.activeRoot == root { ui.headInfo = info }
     }
 
     @ViewBuilder private func branchHover(_ branch: String) -> some View {
       Text(branch).font(Typography.font(Typography.title)).foregroundStyle(C.textPrimary)
-      Text(headInfo?.upstream.map { tr("追跡: %@", $0) } ?? tr("追跡ブランチなし")).foregroundStyle(C.textTertiary)
-      if let head = headInfo?.head { Text(head).lineLimit(2) }
-      if st.isRepo { Text(changes.isEmpty ? tr("未コミットの変更なし") : changeCounts).foregroundStyle(C.textTertiary) }
+      Text(ui.headInfo?.upstream.map { tr("追跡: %@", $0) } ?? tr("追跡ブランチなし")).foregroundStyle(C.textTertiary)
+      if let head = ui.headInfo?.head { Text(head).lineLimit(2) }
+      if st.isRepo { Text(ui.changes.isEmpty ? tr("未コミットの変更なし") : changeCounts).foregroundStyle(C.textTertiary) }
       Text(tr("クリックでブランチを切り替え / 作成")).foregroundStyle(C.textMuted)
         .task { await loadHeadInfo() }
     }
 
     @ViewBuilder private var syncHover: some View {
-      if let info = headInfo, info.upstream != nil {
-        ForEach([(tr("Pull %@ 件", sync?.behind ?? info.incoming.count), info.incoming, sync?.behind ?? 0),
-                 (tr("Push %@ 件", sync?.ahead ?? info.outgoing.count), info.outgoing, sync?.ahead ?? 0)], id: \.0) { title, commits, total in
+      if let info = ui.headInfo, info.upstream != nil {
+        ForEach([(tr("Pull %@ 件", ui.sync?.behind ?? info.incoming.count), info.incoming, ui.sync?.behind ?? 0),
+                 (tr("Push %@ 件", ui.sync?.ahead ?? info.outgoing.count), info.outgoing, ui.sync?.ahead ?? 0)], id: \.0) { title, commits, total in
           Text(title).font(Typography.font(Typography.title)).foregroundStyle(C.textPrimary)
           ForEach(commits, id: \.self) { Text($0).lineLimit(1).truncationMode(.tail) }
           if total > commits.count { Text(tr("ほか %@ 件", total - commits.count)).foregroundStyle(C.textMuted) }
         }
         Text(info.fetchedAt.map { tr("最終 fetch: %@", $0.formatted(.relative(presentation: .named))) } ?? tr("まだ fetch していません"))
           .foregroundStyle(C.textTertiary)
-      } else if headInfo != nil {
+      } else if ui.headInfo != nil {
         Text(tr("追跡ブランチがありません")).foregroundStyle(C.textTertiary)
       } else {
         Text(tr("読み込み中…")).foregroundStyle(C.textMuted)
@@ -4481,7 +4533,7 @@ import Observation
         if spans.isEmpty { Text(tr("問題はありません")).foregroundStyle(C.textTertiary) }
         ForEach(Array(spans.prefix(8).enumerated()), id: \.offset) { _, span in
           let line = snapshot.flatMap { try? $0.position(at: span.range.lowerBound, columnUnit: GraphemeUnit.self, rounding: .down) }.map { $0.line.value + 1 }
-          Button { if let line { footerHover = nil; store.buffers.reveal(rel, line: line) } } label: {
+          Button { if let line { ui.footerHover = nil; store.buffers.reveal(rel, line: line) } } label: {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
               Image(systemName: span.severity == .error ? "xmark.circle.fill" : "exclamationmark.triangle.fill")
                 .foregroundStyle(span.severity == .error ? C.danger : C.attention)
@@ -4499,7 +4551,7 @@ import Observation
       // Waiting first: those are the ones that need the owner.
       ForEach(agents.sorted { ($0.status == .attention || $0.status == .blocked ? 0 : 1) < ($1.status == .attention || $1.status == .blocked ? 0 : 1) }) { a in
         let (label, tint) = statusLabel(a.status)
-        Button { footerHover = nil; store.run("pane.focus", ["id": .int(a.pane)]) } label: {
+        Button { ui.footerHover = nil; store.run("pane.focus", ["id": .int(a.pane)]) } label: {
           HStack(alignment: .firstTextBaseline, spacing: 6) {
             Circle().fill(tint).frame(width: 6, height: 6)
             VStack(alignment: .leading, spacing: 2) {
@@ -4543,40 +4595,40 @@ import Observation
         if st.settingsOpen {
           Text(tr("設定 · %@", tr(st.section))).footerItem()
         } else {
-          if let branch {
-            Button { footerHover = nil; store.run("git.branches") } label: {
+          if let branch = ui.branch {
+            Button { ui.footerHover = nil; store.run("git.branches") } label: {
               HStack(spacing: 4) {
                 GitBranchGlyph().stroke(style: StrokeStyle(lineWidth: 1.4, lineCap: .round, lineJoin: .round))
                   .frame(width: 11, height: 11)
                 Text(branch)
               }.footerItem(capsule: true)
             }
-            .buttonStyle(.hoverWash).fixedSize(horizontal: true, vertical: false).disabled(gitOperation != nil)
+            .buttonStyle(.hoverWash).fixedSize(horizontal: true, vertical: false).disabled(ui.gitOperation != nil)
             .accessibilityHint(tr("ブランチを切り替え / 作成"))
-            .footerPopover("branch", $footerHover) { branchHover(branch) }
+            .footerPopover("branch", bind.footerHover) { branchHover(branch) }
           }
           if st.isRepo {
             // VS Code-style sync: one button shows ↓behind ↑ahead and runs pull then push.
             Button { runGit([("git.pull", [:]), ("git.push", [:])], label: "Sync", confirmed: true) } label: {
               HStack(spacing: 4) {
                 Image(systemName: "arrow.triangle.2.circlepath").font(Typography.font(Typography.chrome))
-                if let sync, sync.behind + sync.ahead > 0 { Text("\(sync.behind)↓ \(sync.ahead)↑") }
+                if let sync = ui.sync, sync.behind + sync.ahead > 0 { Text("\(sync.behind)↓ \(sync.ahead)↑") }
               }.footerItem(capsule: true)
-            }.buttonStyle(.hoverWash).disabled(gitOperation != nil).accessibilityHint(tr("同期 (Pull → Push)"))
-            .footerPopover("sync", $footerHover) { syncHover }
-            if !changes.isEmpty {
-              Button { sidebarMode = "shield" } label: {
+            }.buttonStyle(.hoverWash).disabled(ui.gitOperation != nil).accessibilityHint(tr("同期 (Pull → Push)"))
+            .footerPopover("sync", bind.footerHover) { syncHover }
+            if !ui.changes.isEmpty {
+              Button { ui.sidebarMode = "shield" } label: {
                 HStack(spacing: 4) {
                   Image(systemName: "plusminus").font(Typography.font(Typography.chrome))
-                  Text("\(changes.count)")
+                  Text("\(ui.changes.count)")
                 }.footerItem(capsule: true)
               }
               .buttonStyle(.hoverWash).help(changeCounts + "\n" + tr("クリックで変更パネルを開く"))
-              .accessibilityLabel(tr("未コミットの変更 %@ 件", changes.count))
+              .accessibilityLabel(tr("未コミットの変更 %@ 件", ui.changes.count))
             }
-            if let gitOperation { ProgressView().controlSize(.small).help(tr("%@中", gitOperation)) }
+            if let gitOperation = ui.gitOperation { ProgressView().controlSize(.small).help(tr("%@中", gitOperation)) }
             // Failures only: a success toast is noise here (owner, 2026-09-24); the Git panel still shows it.
-            if let gitMessage, gitFailed, gitOperation == nil {
+            if let gitMessage = ui.gitMessage, ui.gitFailed, ui.gitOperation == nil {
               HStack(spacing: 4) {
                 Image(systemName: "exclamationmark.triangle")
                 Text(gitMessage).lineLimit(1).truncationMode(.tail)
@@ -4584,7 +4636,7 @@ import Observation
               .foregroundStyle(C.attention)
               .frame(maxWidth: 260, alignment: .leading)
               .footerItem()
-              .footerPopover("gitMessage", $footerHover) {
+              .footerPopover("gitMessage", bind.footerHover) {
                 Text(gitMessage).foregroundStyle(C.attention).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
               }
             }
@@ -4617,21 +4669,21 @@ import Observation
             .help(tr("言語モード — クリックでこのファイルの言語を指定"))
           }
           // One HStack, not a Group: a Group would hang a popover on each of its children.
-          HStack(spacing: 10) { languageStatus }.footerItem().footerPopover("language", $footerHover) { languageHover }
+          HStack(spacing: 10) { languageStatus }.footerItem().footerPopover("language", bind.footerHover) { languageHover }
         }
         Spacer()
         ClairResourceMeter { terminalTabTitle($0, $1) }  // same name as the terminal's tab
         if !quotaAgents.isEmpty { quotaMeter }
-        Button { sidebarMode = "terminal" } label: {
+        Button { ui.sidebarMode = "terminal" } label: {
           HStack(spacing: 4) {
             if waiting > 0 { Circle().fill(C.attention).frame(width: 6, height: 6) }
             Text(tr("%@ セッション", agents.count) + (waiting > 0 ? tr(" · 入力待ち %@", waiting) : ""))
           }.footerItem(capsule: true)
         }.buttonStyle(.hoverWash)
-        .footerPopover("sessions", $footerHover) { sessionsHover(agents) }
+        .footerPopover("sessions", bind.footerHover) { sessionsHover(agents) }
         noticeButton
         Text("v" + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev")).footerItem()
-          .footerPopover("version", $footerHover) { versionHover }
+          .footerPopover("version", bind.footerHover) { versionHover }
       }
       .font(Typography.font(Typography.chrome)).monospacedDigit().foregroundStyle(C.textTertiary)
       // Glass: centred in the strip up to the panels' bottom edge, not pressed against the window's.
@@ -4644,10 +4696,10 @@ import Observation
       // Off the main actor, every 5 min while the toggle is on; turning it off cancels the loop.
       .task(id: quotaAgents) {
         let agents = quotaAgents
-        guard !agents.isEmpty else { quota = []; return }
+        guard !agents.isEmpty else { ui.quota = []; return }
         while !Task.isCancelled {
-          let previous = quota
-          quota = await Task.detached(priority: .utility) { await ProviderQuota.fetchAll(previous: previous, agents: agents) }.value
+          let previous = ui.quota
+          ui.quota = await Task.detached(priority: .utility) { await ProviderQuota.fetchAll(previous: previous, agents: agents) }.value
           try? await Task.sleep(for: .seconds(300))
         }
       }
@@ -4655,7 +4707,7 @@ import Observation
 
     // MARK: palette (⌘K commands, ⌘P files)
 
-    private func items(_ p: WorkbenchState.Palette) -> [PaletteItem] { paletteItems(p, query: query) }
+    private func items(_ p: WorkbenchState.Palette) -> [PaletteItem] { paletteItems(p, query: ui.query) }
 
     /// `items` with the query as a parameter, so the palette's glide rule can
     /// compare the visible list against what a keystroke *would* show before
@@ -4665,17 +4717,17 @@ import Observation
       case .symbols: return store.languageItems
       case .branches:
         let q = q0.trimmingCharacters(in: .whitespaces)
-        let rows = branches.filter { q.isEmpty || $0.lowercased().contains(q.lowercased()) }.map {
+        let rows = ui.branches.filter { q.isEmpty || $0.lowercased().contains(q.lowercased()) }.map {
           // The checked-out branch just closes the palette (switching to it would be a no-op that can still fail on dirty buffers).
-          $0 == branch ? PaletteItem(title: $0, hint: tr("現在"), id: "palette.close", input: [:])
+          $0 == ui.branch ? PaletteItem(title: $0, hint: tr("現在"), id: "palette.close", input: [:])
             : PaletteItem(title: $0, hint: "", id: "git.switch", input: ["name": .string($0)])
         }
-        guard !q.isEmpty, !branches.contains(q) else { return rows }
+        guard !q.isEmpty, !ui.branches.contains(q) else { return rows }
         return rows + [PaletteItem(title: tr("新しいブランチを作成: %@", q), hint: "", id: "git.branchCreate", input: ["name": .string(q)])]
       case .references:  // references, file symbols and problems: match the location or the name
         let q = q0.lowercased()
         return store.languageItems.filter { q.isEmpty || $0.hint.lowercased().contains(q) || $0.title.lowercased().contains(q) }
-      default: return store.registry.paletteItems(p, query: q0, state: st)
+      default: return store.registry.paletteItems(p, query: q0, state: st.all)
       }
     }
 
@@ -4688,31 +4740,31 @@ import Observation
         VStack(spacing: 0) {
           HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").font(Typography.font(Typography.sidebar)).foregroundStyle(C.textMuted)
-            TextField("", text: Binding(get: { query }, set: { v in
+            TextField("", text: Binding(get: { ui.query }, set: { v in
               // arc's GLIDE_ROWS rule: surviving rows close their gaps with a
               // glide when every one lands within a viewport of its old place;
               // a long jump snaps like a search-result list. Decided before the
               // mutation, so the change carries the right transaction.
               let glide = PaletteGlide.shouldGlide(previous: items(p).map(\.paletteKey), current: paletteItems(p, query: v).map(\.paletteKey))
-              withAnimation(reduceMotion ? nil : glide ? .spring(duration: 0.4, bounce: 0) : nil) { query = v }
+              withAnimation(reduceMotion ? nil : glide ? .spring(duration: 0.4, bounce: 0) : nil) { ui.query = v }
               // A fresh query snaps the highlight back to the top.
-              selection = 0
-              paletteHighlight = 0
+              ui.selection = 0
+              ui.paletteHighlight = 0
             }))
               .focused($paletteFocused).task(id: p) { await focusField { paletteFocused = true } }
               .textFieldStyle(.plain).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textPrimary)
               .onSubmit { run(p) }
-              .onKeyPress(.downArrow) { moveSelection(min(selection + 1, max(list.count - 1, 0))); return .handled }
-              .onKeyPress(.upArrow) { moveSelection(max(selection - 1, 0)); return .handled }
+              .onKeyPress(.downArrow) { moveSelection(min(ui.selection + 1, max(list.count - 1, 0))); return .handled }
+              .onKeyPress(.upArrow) { moveSelection(max(ui.selection - 1, 0)); return .handled }
               .onKeyPress(.escape) { store.run("palette.close"); return .handled }
             Text(tr("%@ 件", list.count)).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
           }
           // ⌘T: ask the language servers as the query changes (debounced; a newer query cancels this one).
-          .task(id: p == .symbols ? query : nil) {
+          .task(id: p == .symbols ? ui.query : nil) {
             guard p == .symbols else { return }
             try? await Task.sleep(for: .milliseconds(120))
             guard !Task.isCancelled else { return }
-            await store.searchSymbols(query)
+            await store.searchSymbols(ui.query)
           }
           .padding(.horizontal, 8).frame(height: RowHeight.control)
           .background(C.chromeRaised, in: RoundedRectangle(cornerRadius: Radius.control))
@@ -4729,12 +4781,12 @@ import Observation
                 .fill(C.surfaceActive)
                 .frame(height: RowHeight.control)
                 .padding(.horizontal, 8)
-                .offset(y: CGFloat(min(paletteHighlight, max(list.count - 1, 0))) * RowHeight.control)
+                .offset(y: CGFloat(min(ui.paletteHighlight, max(list.count - 1, 0))) * RowHeight.control)
                 .opacity(list.isEmpty ? 0 : 1)
                 .animation(reduceMotion ? nil : .easeOut(duration: list.isEmpty ? 0.1 : 0.08), value: list.isEmpty)
               LazyVStack(spacing: 0) {
                 ForEach(Array(list.enumerated()), id: \.element.paletteKey) { i, it in
-                let on = i == selection
+                let on = i == ui.selection
                 HStack(spacing: 8) {
                   if p == .files || p == .compare || p == .recent { FileIcon.forPath(it.title).image(size: 11, ink: C.textTertiary).frame(width: 14) }
                   if p == .branches {
@@ -4763,11 +4815,11 @@ import Observation
                 .padding(.horizontal, 8).frame(height: RowHeight.control)
                 .contentShape(Rectangle())
                 .onHover { over in
-                  guard over, i != selection else { return }
-                  selection = i
-                  withAnimation(reduceMotion ? nil : .easeOut(duration: Motion.screenDuration)) { paletteHighlight = i }
+                  guard over, i != ui.selection else { return }
+                  ui.selection = i
+                  withAnimation(reduceMotion ? nil : .easeOut(duration: Motion.screenDuration)) { ui.paletteHighlight = i }
                 }
-                .onTapGesture { selection = i; run(p) }
+                .onTapGesture { ui.selection = i; run(p) }
                 }
               }.padding(.horizontal, 8).padding(.bottom, 8)
             }
@@ -4775,19 +4827,19 @@ import Observation
               // The frame follows the list height on arc's smooth spring, so
               // filtering closes the gap instead of snapping. The first
               // measurement just lands — animating it would fight the 90ms open.
-              if paletteMeasured { paletteContentHeight = h }
+              if ui.paletteMeasured { ui.paletteContentHeight = h }
               else {
-                paletteMeasured = true
+                ui.paletteMeasured = true
                 var t = Transaction(); t.disablesAnimations = true
-                withTransaction(t) { paletteContentHeight = h }
+                withTransaction(t) { ui.paletteContentHeight = h }
               }
             }
-          }.onChange(of: selection) {
-            guard list.indices.contains(selection) else { return }
-            proxy.scrollTo(list[selection].paletteKey)
+          }.onChange(of: ui.selection) {
+            guard list.indices.contains(ui.selection) else { return }
+            proxy.scrollTo(list[ui.selection].paletteKey)
           } }
-          .frame(height: min(max(paletteContentHeight, 40), 420))
-          .animation(reduceMotion ? nil : .spring(duration: 0.4, bounce: 0), value: min(max(paletteContentHeight, 40), 420))
+          .frame(height: min(max(ui.paletteContentHeight, 40), 420))
+          .animation(reduceMotion ? nil : .spring(duration: 0.4, bounce: 0), value: min(max(ui.paletteContentHeight, 40), 420))
           HStack(spacing: 8) {
             ForEach([(tr("コマンド"), WorkbenchState.Palette.commands), (tr("ファイルへ移動"), .files)], id: \.1) { label, mode in
               Button { store.run(mode == .commands ? "palette.commands" : "palette.files") } label: {
@@ -4810,8 +4862,8 @@ import Observation
     /// Keyboard moves slide the palette highlight to the row in 70ms (arc's
     /// command palette); the pointer's spring lives in the row's `onHover`.
     private func moveSelection(_ next: Int) {
-      selection = next
-      withAnimation(reduceMotion ? nil : .timingCurve(0.16, 1, 0.3, 1, duration: 0.07)) { paletteHighlight = next }
+      ui.selection = next
+      withAnimation(reduceMotion ? nil : .timingCurve(0.16, 1, 0.3, 1, duration: 0.07)) { ui.paletteHighlight = next }
     }
 
     /// Reads the list now, not the one captured at the last render: Return right after a keystroke, or an IME commit,
@@ -4820,8 +4872,8 @@ import Observation
       // Return while composing Japanese commits the text; marked text never reaches `query`, so it is not a submit.
       if (NSApp.keyWindow?.firstResponder as? NSTextView)?.hasMarkedText() == true { return }
       let list = items(p)
-      guard selection < list.count else { return }
-      let it = list[selection]
+      guard ui.selection < list.count else { return }
+      let it = list[ui.selection]
       store.run("palette.close")
       switch it.id {
       case "git.switch": runGit([(it.id, it.input)], label: tr("ブランチ切替"))
@@ -4875,6 +4927,15 @@ import Observation
 
   /// Sits behind titlebar tabs/group chips so a press on their empty parts reaches the item, not `TitlebarArea`'s
   /// performDrag underneath. The window server's own titlebar drag is stopped by AppDelegate's TitlebarDragShield.
+  /// A part of the shell that re-renders on what its own body reads, not whenever the shell does: one `state` write
+  /// re-rendered the whole shell (~6 ms in a debug build), and agents write several times a second.
+  private struct ShellRegion<Key: Hashable, Content: View>: View, @MainActor Equatable {
+    let key: Key
+    let content: () -> Content
+    static func == (l: Self, r: Self) -> Bool { l.key == r.key }
+    var body: some View { content() }
+  }
+
   /// Status bar "Ln, Col (N 文字選択)". Its own view so a caret move re-renders this text, not the whole shell.
   private struct CaretStatus: View {
     let buffers: EditorBuffers

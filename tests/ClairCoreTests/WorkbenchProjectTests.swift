@@ -200,6 +200,14 @@ final class WorkbenchProjectTests: XCTestCase {
     let files = WorkbenchFiles.scan(a)
     XCTAssertEqual(files.map(\.path), ["cache/big.bin", "src/.env", "src/main.swift", ".gitignore"])
     XCTAssertEqual(files.map(\.status), ["!", "!", "U", "U"])
+    // The capped folder's events cannot change the tree, so the watcher drops them; a listed ignored file's still count.
+    XCTAssertEqual(WorkbenchFiles.cappedIgnored(a), ["huge/"])
+    let w = try XCTUnwrap(FileWatcher(root: a) { _ in })
+    let real = URL(fileURLWithPath: a).resolvingSymlinksInPath().path
+    let resolved = realpath(a, nil).map { p in defer { free(p) }; return String(cString: p) } ?? real
+    XCTAssertNil(w.relative(resolved + "/huge/f1"))
+    XCTAssertEqual(w.relative(resolved + "/cache/big.bin"), "cache/big.bin")
+    XCTAssertEqual(w.relative(resolved + "/huge"), "huge", "the folder itself going away still rescans")
   }
 
   func testTreeOrderFoldersFirstThenNames() {

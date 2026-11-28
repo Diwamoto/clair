@@ -1,0 +1,81 @@
+import ClairWorkspace
+import Foundation
+
+/// Field-level observation of `ClairWorkbenchStore.state`.
+///
+/// `WorkbenchState` stays one value (the registry mutates it, the IPC snapshots it, persistence encodes it), but a
+/// view that reads only `files` must not re-render when a terminal title changes: with one observed `state`, every
+/// write re-rendered the whole shell. Each field below has its own observation slot; a write notifies the slots of the
+/// fields it changed, plus `allStateSlot`, which is what reading `state` as a whole (or an unlisted field) depends on.
+/// So a field missing here is only coarser, never stale.
+extension ClairWorkbenchStore {
+  private typealias Field = (path: PartialKeyPath<WorkbenchState>, same: (WorkbenchState, WorkbenchState) -> Bool)
+  private static func field<T: Equatable>(_ path: KeyPath<WorkbenchState, T>) -> Field {
+    (path, { $0[keyPath: path] == $1[keyPath: path] })
+  }
+
+  private static let fields: [Field] = [
+    field(\.files), field(\.projects), field(\.project), field(\.layouts), field(\.tree), field(\.panesClosed),
+    field(\.tabs), field(\.active), field(\.recent), field(\.editorContext), field(\.browserContext),
+    field(\.browserReveal), field(\.browserNavigationGeneration), field(\.favorites), field(\.fileProposals),
+    field(\.untitled), field(\.diffTabs), field(\.activeDiff), field(\.tabOrder), field(\.dirty), field(\.expanded),
+    field(\.collapsedGroups), field(\.launches), field(\.closedTabs), field(\.previews), field(\.editorFiles),
+    field(\.detectedLaunches), field(\.paneTitles), field(\.agentReports), field(\.notices), field(\.settingsOpen),
+    field(\.noticesOpen), field(\.decisionSheet), field(\.debugNavigationGeneration), field(\.sidebarHidden),
+    field(\.debugPhase), field(\.section), field(\.palette), field(\.navigation), field(\.toggles), field(\.choices),
+    field(\.fonts), field(\.shortcuts), field(\.fileAssociations), field(\.languageOverrides),
+  ]
+  static let allStateSlot = fields.count
+
+  private static let index: [PartialKeyPath<WorkbenchState>: Int] = Dictionary(
+    uniqueKeysWithValues: fields.enumerated().map { ($0.element.path, $0.offset) })
+
+  /// Computed properties views read, by the stored fields they are computed from. Anything else unlisted is `all`.
+  private static let derived: [PartialKeyPath<WorkbenchState>: [PartialKeyPath<WorkbenchState>]] = {
+    let layout: [PartialKeyPath<WorkbenchState>] = [\.tree, \.tabs, \.active, \.diffTabs, \.activeDiff, \.tabOrder, \.editorFiles]
+    return [
+      \.titlebarTabs: layout, \.selectedTitlebarTab: layout, \.diffPane: layout,
+      \.isRepo: [\.projects, \.project],
+      \.usedAgents: [\.toggles],
+      \.agentSessions: [\.layouts, \.launches, \.project, \.detectedLaunches, \.notices, \.agentReports, \.paneTitles],
+    ]
+  }()
+
+  /// The observation slots a read of `field` depends on.
+  static func slots(reading field: PartialKeyPath<WorkbenchState>) -> [Int] {
+    if let i = index[field] { return [i] }
+    if let deps = derived[field] { return deps.compactMap { index[$0] } }
+    return [allStateSlot]
+  }
+
+  /// The slots a write from `old` to `new` notifies: every changed field, and always `all` (as any write did before).
+  static func changedSlots(_ old: WorkbenchState, _ new: WorkbenchState) -> [Int] {
+    fields.indices.filter { !fields[$0].same(old, new) } + [allStateSlot]
+  }
+
+  /// What `WorkbenchState.board` is computed from: the cards' agent panes and their states, not titles or files.
+  static let boardFields: [PartialKeyPath<WorkbenchState>] = [
+    \.projects, \.project, \.layouts, \.tree, \.tabs, \.active, \.dirty, \.expanded, \.launches, \.panesClosed,
+    \.diffTabs, \.activeDiff, \.tabOrder, \.previews, \.editorFiles, \.recent, \.detectedLaunches, \.notices,
+    \.agentReports, \.choices,
+  ]
+
+  /// The board (#82) depending only on `boardFields`: through `state` it re-rendered the board screen and the ⌥⌘Y/N
+  /// keys on every write, re-reading every card's files each time.
+  func board(_ todos: [ClairTodo]) -> (cards: [TodoBoardCard], archived: [TodoBoardCard]) {
+    for slot in Set(Self.boardFields.flatMap { Self.slots(reading: $0) }) { access(keyPath: Self.stateSlot(slot)) }
+    return unobservedState.board(todos, now: Date())
+  }
+
+  private static let slotPaths: [KeyPath<ClairWorkbenchStore, Int>] = (0...allStateSlot).map { \.[stateSlot: $0] }
+  static func stateSlot(_ slot: Int) -> KeyPath<ClairWorkbenchStore, Int> { slotPaths[slot] }
+}
+
+/// `st.files` in a view: reads one field of the store's state and depends on that field only.
+/// Methods of `WorkbenchState` are not reachable through it; call them on `st.all` (depends on every field).
+@MainActor @dynamicMemberLookup struct ClairStateReader {
+  let store: ClairWorkbenchStore
+  subscript<T>(dynamicMember field: KeyPath<WorkbenchState, T>) -> T { store.read(field) }
+  /// The whole state, for a method call: depends on every field.
+  var all: WorkbenchState { store.state }
+}

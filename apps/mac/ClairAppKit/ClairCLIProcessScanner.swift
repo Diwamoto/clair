@@ -20,7 +20,23 @@
       return shells.compactMapValues { profile(shell: $0, processes: processes) }
     }
 
-    static func profiles(keys: [String]) -> [String: String] { profiles(shells: shells(keys: keys)) }
+    /// Every window asks every 2 s about the same terminals: one process snapshot, and one daemon round trip per key,
+    /// serve them all for `profileTTL`. Advisory only — `terminal(of:)` (who an IPC caller is) never reads this cache.
+    private static let profileLock = NSLock()
+    nonisolated(unsafe) private static var profileCache: (at: TimeInterval, shells: [String: Int32], processes: [ProcessInfo])?
+    static let profileTTL: TimeInterval = 1.5
+
+    static func profiles(keys: [String]) -> [String: String] {
+      let now = Foundation.ProcessInfo.processInfo.systemUptime
+      return profileLock.withLock {
+        var cache = profileCache.flatMap { now - $0.at < profileTTL ? $0 : nil } ?? (at: now, shells: [:], processes: snapshot())
+        let missing = keys.filter { cache.shells[$0] == nil }
+        if !missing.isEmpty { cache.shells.merge(shells(keys: missing)) { $1 } }
+        profileCache = cache
+        let wanted = Set(keys)
+        return cache.shells.filter { wanted.contains($0.key) }.compactMapValues { profile(shell: $0, processes: cache.processes) }
+      }
+    }
 
     private static func shells(keys: [String]) -> [String: Int32] {
       let client = ClairDaemonControlClient(paths: ClairDaemonLauncher.paths)

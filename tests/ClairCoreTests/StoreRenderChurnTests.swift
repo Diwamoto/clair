@@ -42,6 +42,21 @@
       XCTAssertEqual(store.menuKeys.shortcuts["sidebar.toggle"], "⌃⌘S")
     }
 
+    func testAFieldReaderIsNotifiedOnlyByThatField() {
+      let store = ClairWorkbenchStore(persistAt: nil)
+      var n = 0
+      func touchFiles() { n += 1; store.state.files = [WorkbenchFile(path: "f\(n).txt", status: nil)] }
+      XCTAssertFalse(notifies({ _ = store.read(\.files) }) { store.state.paneTitles["p#1"] = "◐ x" })
+      XCTAssertFalse(notifies({ _ = store.activeRoot }) { store.state.agentReports["p#1"] = nil; store.state.dirty.insert("x") })
+      XCTAssertTrue(notifies({ _ = store.read(\.files) }) { touchFiles() })
+      XCTAssertTrue(notifies({ _ = store.state }) { store.state.paneTitles["p#2"] = "y" }, "the whole state still follows every write")
+      // A derived property follows the fields it is computed from; one not listed follows every field.
+      XCTAssertTrue(notifies({ _ = store.read(\.agentSessions) }) { store.state.paneTitles["p#3"] = "z" })
+      XCTAssertFalse(notifies({ _ = store.read(\.agentSessions) }) { touchFiles() })
+      XCTAssertFalse(notifies({ _ = store.board([]) }) { store.state.paneTitles["p#4"] = "w"; touchFiles() })
+      XCTAssertTrue(notifies({ _ = store.read(\.findTargetsFocusedPane) }) { touchFiles() })
+    }
+
     func testTitlesAreCoalescedAndKeyedByTheirOwnProject() async throws {
       let store = ClairWorkbenchStore(persistAt: nil)
       for frame in ["◐ build", "◓ build", "◑ build"] { store.title(project: "hidden", pane: 1, frame) }

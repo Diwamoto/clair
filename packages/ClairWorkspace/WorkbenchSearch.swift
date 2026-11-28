@@ -175,13 +175,13 @@ extension WorkbenchState {
 public final class FileWatcher: @unchecked Sendable {
   private var stream: FSEventStreamRef?
   /// (watched realpath, root-relative prefix): `""` for the root, `../docs/` for an added folder.
-  private let roots: [(path: String, prefix: String)]
+  private let roots: [(path: String, prefix: String, folder: String)]
   private let onChange: @Sendable (Set<String>) -> Void
 
   public init?(root: String, folders: [String] = [], latency: TimeInterval = 0.2, onChange: @escaping @Sendable (Set<String>) -> Void) {
     // FSEvents reports /private/var, which Foundation would strip
     func real(_ p: String) -> String { realpath(p, nil).map { c in defer { free(c) }; return String(cString: c) } ?? p }
-    roots = [(real(root), "")] + folders.map { (real($0), WorkbenchFiles.relative($0, from: root) + "/") }
+    roots = [(real(root), "", root)] + folders.map { (real($0), WorkbenchFiles.relative($0, from: root) + "/", $0) }
     self.onChange = onChange
     var ctx = FSEventStreamContext(version: 0, info: Unmanaged.passUnretained(self).toOpaque(), retain: nil, release: nil, copyDescription: nil)
     let cb: FSEventStreamCallback = { _, info, n, paths, _, _ in
@@ -206,6 +206,7 @@ public final class FileWatcher: @unchecked Sendable {
     guard let r = roots.first(where: { path.hasPrefix($0.path + "/") }) else { return nil }
     let inner = String(path.dropFirst(r.path.count + 1))
     if FileWatcher.isGitState(inner) { return r.prefix + inner }
+    if WorkbenchFiles.cappedIgnored(r.folder).contains(where: { inner.hasPrefix($0) }) { return nil }
     return WorkbenchFiles.isSkipped(inner) ? nil : r.prefix + inner
   }
 
