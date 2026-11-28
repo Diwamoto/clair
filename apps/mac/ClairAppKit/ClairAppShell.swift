@@ -106,8 +106,21 @@ import Observation
   /// risk parks the call in `pending` until the native confirmation approves it.
   @MainActor @Observable public final class ClairWorkbenchStore {
     public var state = WorkbenchState() {
-      didSet { ClairLanguage.current = ClairLanguage(rawValue: state.choices["language"] ?? "") ?? .english }
+      didSet {
+        ClairLanguage.current = ClairLanguage(rawValue: state.choices["language"] ?? "") ?? .english
+        let menu = MenuKeys(shortcuts: state.shortcuts, language: state.choices["language"])
+        if menu != menuKeys { menuKeys = menu }
+      }
     }
+    /// What the menu bar reads. Reading `state` itself rebuilt every menu on each `state` write (a keystroke, a
+    /// terminal title), so the menu bar watches only the values its items are made of.
+    struct MenuKeys: Equatable { var shortcuts: [String: String] = [:], language: String? }
+    private(set) var menuKeys = MenuKeys()
+
+    /// Writes `state` without re-rendering anything, for values no view shows that change on every keystroke or
+    /// caret move (the editor context Claude Code and `editor.context` read). Any observed `state` write re-renders the
+    /// whole shell. ponytail: relies on the `@Observable` macro's `_state` storage; a store split by concern replaces it.
+    private func setUnobserved(_ change: (inout WorkbenchState) -> Void) { change(&_state) }
     public var pending: (id: String, input: CommandInput)?
     public var lastError: CommandError?
     public let registry = CommandRegistry.workbench
@@ -121,10 +134,10 @@ import Observation
       else { return }
       let length = first.range.upperBound.value - first.range.lowerBound.value
       let text = first.isEmpty || length > 16_384 ? nil : try? snapshot.text(in: first.range)
-      state.editorContext = EditorContext(
+      setUnobserved { $0.editorContext = EditorContext(
         path: URL(fileURLWithPath: root).appending(path: path).standardizedFileURL.path,
         startLine: start.line.value + 1, startColumn: start.column.value,
-        endLine: end.line.value + 1, endColumn: end.column.value, selectedText: text)
+        endLine: end.line.value + 1, endColumn: end.column.value, selectedText: text) }
       broadcastSelection()
     }
     let reviews = ReviewStore()
@@ -359,6 +372,7 @@ import Observation
         }
       }
       state.dropProposalTabs()
+      menuKeys = MenuKeys(shortcuts: state.shortcuts, language: state.choices["language"])  // `didSet` does not run in init
       // Only the running app announces itself to Claude Code; a test's store must not write ~/.claude/ide.
       if Self.main === self, persistURL != nil, Bundle.main.bundleURL.pathExtension == "app" { startClaudeIDE() }
     }
@@ -905,8 +919,9 @@ import Observation
 
     /// U05: called by the editor surface on every committed edit.
     func edited(_ path: String) {
-      state.dirty.insert(path)
-      if state.active == path { state.editorContext = nil }
+      // Every keystroke lands here: only the first one of a clean file is a visible change.
+      if !state.dirty.contains(path) { state.dirty.insert(path) }
+      if state.active == path, state.editorContext != nil { setUnobserved { $0.editorContext = nil } }
     }  // the GUI owns dirty; never persisted (principle 8)
 
     /// `editor.format`, and ⌘S when 保存時に整形 is on. Reformats the buffer outside the live view's
@@ -1123,6 +1138,7 @@ import Observation
       watched = key
       scanGeneration += 1
       let generation = scanGeneration
+      if let gap = scanCooldown { gap.perform(); gap.cancel() }  // the switched-to Project scans now, not after the gap
       guard let root = project?.path else { watcher = nil; return }
       watcher = FileWatcher(root: root, folders: folders) { [weak self] paths in
         // Scan (directory walk + `git status`) off the main thread; only the state swap runs on it.
@@ -1138,6 +1154,8 @@ import Observation
     }
 
     private(set) var scanning = false
+    /// The gap after a scan; run early when the shown Project changes.
+    @ObservationIgnored private var scanCooldown: DispatchWorkItem?
     /// Bumped when a watched `.git/` file changes, so the Git view reloads even when the file list is unchanged (a branch switch).
     private(set) var gitRevision = 0
     private var pendingScan: (
@@ -1193,10 +1211,14 @@ import Observation
               self.pendingScan = pending
             } else { self.pendingScan = (paths, root, generation, preserveDirty) }
           }
-          // Agents writing nonstop would otherwise rescan back to back (a full core, 3 git spawns per scan).
+          // Agents writing nonstop would otherwise rescan back to back (a full core, 3 git spawns per scan, and a
+          // shell re-render plus 4 Git-panel spawns per changed tree). Always, not only when an event arrived mid-scan:
+          // an agent saving every 300 ms lands between scans and rescanned 3 times a second. The first change of a quiet
+          // project still scans at once, and a Project switch ends the gap (`watchProject`).
           // ponytail: fixed 1 s gap; scale it with the scan's own duration if huge trees still saturate.
-          let cooldown: Double = self.pendingScan?.generation == generation ? 1 : 0
-          DispatchQueue.main.asyncAfter(deadline: .now() + cooldown) {
+          let resume = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.scanCooldown = nil
             self.scanning = false
             if let pending = self.pendingScan {
               self.pendingScan = nil
@@ -1205,13 +1227,33 @@ import Observation
                 preserveDirty: pending.preserveDirty)
             }
           }
+          self.scanCooldown = resume
+          // A scan of a Project switched away from leaves no gap before the new one's.
+          if generation == self.scanGeneration { DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: resume) } else { resume.perform() }
         }
       }
     }
 
-    public func title(pane: Int, _ title: String) {
-      let key = NotificationLog.paneKey(state.project, pane)
-      if state.paneTitles[key] != title { state.paneTitles[key] = title }
+    /// A working agent animates its title (Claude Code's spinner mark) several times a second, and each `state` write
+    /// re-renders the whole shell: titles are applied together at most every 0.5 s.
+    @ObservationIgnored private var pendingTitles: [String: String] = [:]
+    @ObservationIgnored private var titleFlush: Task<Void, Never>?
+    /// `project`: the pane's own, captured when its view was built. A Project switched away from keeps its terminals
+    /// (and their title callbacks); keyed by the shown Project they wrote over that Project's pane of the same id.
+    public func title(project: String, pane: Int, _ title: String) {
+      pendingTitles[NotificationLog.paneKey(project, pane)] = title
+      guard titleFlush == nil else { return }
+      titleFlush = Task { [weak self] in
+        try? await Task.sleep(for: .milliseconds(500))
+        self?.flushTitles()
+      }
+    }
+
+    private func flushTitles() {
+      titleFlush?.cancel(); titleFlush = nil
+      let changed = pendingTitles.filter { state.paneTitles[$0.key] != $0.value }
+      pendingTitles = [:]
+      if !changed.isEmpty { state.paneTitles.merge(changed) { $1 } }
     }
 
     /// Only facts from an agent running in a Clair terminal can produce a macOS notification.
@@ -1271,6 +1313,7 @@ import Observation
 
     /// The agent's name and the terminal's own title (OSC 0/2, e.g. Claude Code's "✳ topic") for a notice.
     private func noticeSource(_ project: String, _ pane: Int) -> (agent: String, session: String) {
+      if !pendingTitles.isEmpty { flushTitles() }  // a notice names the title the agent set just before it
       let agent = state.agentLaunch(in: project, pane: pane)
       let name = agent.map { AgentProfile.named($0.profile)?.title ?? $0.profile } ?? "Claude Code"
       let osc = state.paneTitles[NotificationLog.paneKey(project, pane)]
@@ -1441,7 +1484,8 @@ import Observation
     ]
 
     @ViewBuilder private func items(_ m: Menu) -> some View {
-      let state = store?.state ?? WorkbenchState()
+      // Only `menuKeys`, never `store.state`: the menu bar is rebuilt whenever a value it read changes.
+      let state = store.map { var s = WorkbenchState(); s.shortcuts = $0.menuKeys.shortcuts; return s } ?? WorkbenchState()
       ForEach(CommandRegistry.workbench.commands.filter { Self.menu($0.id) == m && state.shortcut(for: $0) != nil }, id: \.id) { d in
         Button(tr(Self.titles[d.id] ?? d.title)) { store?.performFromUI(d.id) }
           .keyboardShortcut(Self.shortcut(state.shortcut(for: d)!))
@@ -1759,10 +1803,12 @@ import Observation
         }
       }
       .background {
+        // `board` reads every card's files: once per render, not twice. ⌥⌘Y/N answer off the board too.
+        let blocked = todos.isEmpty ? [] : st.board(todos, now: Date()).cards.filter { $0.state == .blocked }.map(\.todo.path)
         BoardApprovalKeys(
-          blocked: st.board(todos, now: Date()).cards.filter { $0.state == .blocked }.map(\.todo.path),
+          blocked: blocked,
           onBoard: conciergeBoard, selected: $boardSelected, answer: answerApproval)
-          .onChange(of: st.board(todos, now: Date()).cards.filter { $0.state == .blocked }.map(\.todo.path)) { _, blocked in
+          .onChange(of: blocked) { _, blocked in
             // The agent moved on (answered in its own terminal, or exited): the preview no longer describes a question.
             if let p = approvalPreview, !blocked.contains(p.path) { approvalPreview = nil }
           }
@@ -3680,7 +3726,7 @@ import Observation
           // No pane is focused under settings, so a rebuilt editor/terminal cannot take the keyboard back; closing refocuses it.
           focused: st.settingsOpen ? -1 : st.tree.focused, launches: st.launches, project: store.activeRoot ?? st.project, onFocus: { store.run("pane.focus", ["id": .int($0)]) },
           onFacts: { store.facts(pane: $0, bells: $1, exit: $2, notification: $3) },
-          onTitle: { store.title(pane: $0, $1) },
+          onTitle: { [project = st.project] in store.title(project: project, pane: $0, $1) },
           title: { terminalTabTitle(st.project, $0) },
           onRatio: { store.run("pane.setRatio", ["id": .int($0), "ratio": .double($1)]) },
           editor: activeEditor(),
@@ -4492,7 +4538,6 @@ import Observation
     private var statusBar: some View {
       let agents = st.agentSessions.filter { $0.project == st.project && !$0.status.isExited }
       let waiting = agents.filter { $0.status == .attention }.count
-      let caret = st.active.flatMap { store.buffers.caret[$0] }
       // Items pad themselves (`footerItem`), so 4 + 4 + 4 keeps the old 12pt gap with hover areas almost touching.
       return HStack(spacing: 4) {
         if st.settingsOpen {
@@ -4545,10 +4590,7 @@ import Observation
             }
           }
           if !st.dirty.isEmpty { Text(tr("未保存 %@", st.dirty.count)).foregroundStyle(C.attention).footerItem() }
-          if let caret {
-            let selected = st.active.flatMap { store.buffers.selected[$0] }
-            Text("Ln \(caret.line), Col \(caret.col)" + (selected.map { $0.lines > 1 ? tr(" (%@ 文字選択, %@ 行)", $0.chars, $0.lines) : tr(" (%@ 文字選択)", $0.chars) } ?? "")).footerItem()
-          }
+          if let path = st.active { CaretStatus(buffers: store.buffers, path: path) }
           if let path = st.active, let ending = store.buffers.lineEnding(path), ending == .lf || ending == .crlf {
             Menu {
               Button("LF") { store.buffers.convertLineEndings(path, to: .lf) }.disabled(ending == .lf)
@@ -4833,6 +4875,18 @@ import Observation
 
   /// Sits behind titlebar tabs/group chips so a press on their empty parts reaches the item, not `TitlebarArea`'s
   /// performDrag underneath. The window server's own titlebar drag is stopped by AppDelegate's TitlebarDragShield.
+  /// Status bar "Ln, Col (N 文字選択)". Its own view so a caret move re-renders this text, not the whole shell.
+  private struct CaretStatus: View {
+    let buffers: EditorBuffers
+    let path: String
+    var body: some View {
+      if let caret = buffers.caret[path] {
+        let selected = buffers.selected[path]
+        Text("Ln \(caret.line), Col \(caret.col)" + (selected.map { $0.lines > 1 ? tr(" (%@ 文字選択, %@ 行)", $0.chars, $0.lines) : tr(" (%@ 文字選択)", $0.chars) } ?? "")).footerItem()
+      }
+    }
+  }
+
   private struct NoWindowDrag: NSViewRepresentable {
     func makeNSView(context: Context) -> NSView { NSView() }
     func updateNSView(_ nsView: NSView, context: Context) {}
