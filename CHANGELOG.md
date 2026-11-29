@@ -6,6 +6,20 @@ All notable changes to Clair are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.59.0] - 2026-11-30
+
+### Added
+- The editor font picker now lists every installed font family, not just monospaced ones. The terminal font still lists monospaced fonts only.
+
+### Changed
+- Clair stays responsive while agents are busy: typing, moving the caret, terminal title updates and agent reports no longer redraw the whole window.
+
+### Fixed
+- `clair open` with several paths now opens each of them in order, instead of printing usage and opening nothing.
+- Folders named `target` now show in the explorer.
+- ⌘F puts the cursor in the find field as soon as the panel opens.
+- The main window reopens at its last size and position after it was closed and opened again.
+
 ## [0.58.0] - 2026-11-27
 
 ### Added
@@ -993,7 +1007,8 @@ First public release of Clair, a native macOS workbench for coding with AI agent
 - **Mobile companion (preview)**: iOS app that pairs with the Mac to follow agent conversations, review diffs and attach to terminal sessions.
 - **Updates**: installed apps check for signed updates and install them on restart.
 
-[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.58.0...HEAD
+[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.59.0...HEAD
+[0.59.0]: https://github.com/Diwamoto/clair/compare/v0.58.0...v0.59.0
 [0.58.0]: https://github.com/Diwamoto/clair/compare/v0.57.1...v0.58.0
 [0.57.1]: https://github.com/Diwamoto/clair/compare/v0.57.0...v0.57.1
 [0.57.0]: https://github.com/Diwamoto/clair/compare/v0.56.0...v0.57.0
