@@ -132,41 +132,32 @@
     }
   }
 
-  /// An agent tab's screen in the vertical tab column: its last lines, read once a second while shown.
+  /// An agent tab in the vertical tab column, with the board card's window onto its screen. Always: the tab and its
+  /// screen are one card, clicked anywhere to focus the pane; folded, the screen goes but its height stays, so rows
+  /// do not move. Hover: the card floats beside the tab.
   struct AgentTabScreen: ViewModifier {
-    let key: String?
+    let agent: BoardAgent?
     let always: Bool
+    let compact: Bool
+    let selected: Bool
     let hovered: Bool
+    let activate: () -> Void
     let onHover: (Bool) -> Void
 
     func body(content: Content) -> some View {
-      if let key {
-        VStack(alignment: .leading, spacing: 4) {
+      if let agent, always {
+        VStack(alignment: .leading, spacing: 0) {
           content
-          if always { Screen(key: key) }
+          CardScreen(agent: agent, path: "").padding([.horizontal, .bottom], compact ? 0 : 6).opacity(compact ? 0 : 1)
+            .contentShape(Rectangle()).onTapGesture(perform: activate)
         }
-        .onHover(perform: onHover)
-        .popover(isPresented: .constant(!always && hovered), arrowEdge: .trailing) { Screen(key: key).frame(width: 420).padding(8) }
-      } else { content }
-    }
-
-    struct Screen: View {
-      let key: String
-      @State private var text = ""
-      var body: some View {
-        Text(verbatim: text.isEmpty ? tr("画面を読めませんでした") : text)
-          .font(.system(size: 9, design: .monospaced)).foregroundStyle(C.textSecondary)
-          .lineLimit(CardScreen.lines).frame(maxWidth: .infinity, alignment: .bottomLeading)
-          .padding(6).clipped()
-          .modifier(Boxed(fill: W.soft, line: L.hairline, radius: Radius.control))
-          .accessibilityLabel(text)
-          .task(id: key) {
-            while !Task.isCancelled {
-              text = ClairGhosttySurfaceView.screenText(key: key).map(CardScreen.tail) ?? ""
-              try? await Task.sleep(for: .seconds(1))
-            }
+        .modifier(Boxed(fill: compact ? .clear : selected ? C.surfaceActive : C.surfaceHover, line: compact ? .clear : selected ? L.ring : L.hairline))
+      } else if let agent, !compact {
+        content.onHover(perform: onHover)
+          .popover(isPresented: .constant(hovered), arrowEdge: .trailing) {
+            CardScreen(agent: agent, path: "").frame(width: 360).padding(8)
           }
-      }
+      } else { content }
     }
   }
 
@@ -185,6 +176,8 @@
         if !text.isEmpty || agent != nil {
           Text(verbatim: text).font(.system(size: 9, design: .monospaced)).foregroundStyle(C.textSecondary)
             .lineLimit(agent == nil ? 4 : Self.lines)
+            // A terminal row is one line: clip it rather than wrap, or a narrow box shows the first wraps, not the last rows.
+            .fixedSize(horizontal: agent != nil, vertical: false)
             .frame(maxWidth: .infinity, alignment: agent == nil ? .topLeading : .bottomLeading)
             .frame(height: agent == nil ? nil : 72, alignment: .bottomLeading)
             .padding(8).clipped()
