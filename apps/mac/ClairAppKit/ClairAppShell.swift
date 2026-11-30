@@ -1874,9 +1874,9 @@ import Observation
     }
 
     /// タブの配置 = 縦 (owner, 2026-11-26): the strip has nothing left to hold, so the sidebar and panels rise to the
-    /// window's top and the traffic lights sit over the tab column / activity bar — unless the folded rail is alone on
-    /// the concierge screen, too narrow for them.
-    private var titlebarHidden: Bool { verticalTabs && (!tabColumnCollapsed || ui.sidebarMode != "concierge") }
+    /// window's top and the traffic lights sit over the tab column / activity bar. The board rises too (owner,
+    /// 2026-11-30), folded rail included.
+    private var titlebarHidden: Bool { verticalTabs }
 
     private var titlebarStrip: some View {
       HStack(spacing: 0) {
@@ -2112,13 +2112,14 @@ import Observation
                 let title = tab == .graph(id) ? tr("コミットグラフ")
                   : tab == .preview(id) ? previewTabTitle(p.name, id) : terminalTabTitle(p.name, id)
                 let agent = st.agentSessions.first { $0.project == p.name && $0.pane == id && !$0.status.isExited }
+                let focus = {
+                  leaveConciergeOverlay()
+                  if !active { store.run("project.switch", ["name": .string(p.name)]) }
+                  store.run("pane.focus", ["id": .int(id)])
+                }
                 FileTabButton(
                   path: tab.dragID, name: title, selected: selectedTab == tab, dirty: false,
-                  onActivate: {
-                    leaveConciergeOverlay()
-                    if !active { store.run("project.switch", ["name": .string(p.name)]) }
-                    store.run("pane.focus", ["id": .int(id)])
-                  },
+                  onActivate: focus,
                   onClose: {
                     if !active { store.run("project.switch", ["name": .string(p.name)]) }
                     store.run("pane.focus", ["id": .int(id)]); store.run("pane.close")
@@ -2126,8 +2127,9 @@ import Observation
                   providerIcon: tab == .terminal(id) ? agent?.title : nil,
                   onMove: active ? { from in store.run("tab.reorder", ["source": .string(from), "target": .string(tab.dragID)]) } : nil)
                 .help(title)
-                .modifier(agentTabScreen(vertical && !compact && tab == .terminal(id) && agent != nil
-                  ? ClairWorkbenchStore.terminalKey(root: p.path, pane: id) : nil))
+                .modifier(agentTabScreen(vertical && tab == .terminal(id) ? agent.map { a in
+                  (session: a, title: title, key: ClairWorkbenchStore.terminalKey(root: p.path, pane: id)) } : nil,
+                  compact: compact, selected: selectedTab == tab, activate: focus))
               case .diff(let target):
                 FileTabButton(
                   path: tab.dragID,
@@ -2235,10 +2237,11 @@ import Observation
     }
 
     /// The vertical column's agent tab shows the end of its screen: below the tab always, or beside it on hover.
-    private func agentTabScreen(_ key: String?) -> AgentTabScreen {
+    private func agentTabScreen(_ agent: BoardAgent?, compact: Bool, selected: Bool, activate: @escaping () -> Void) -> AgentTabScreen {
       let mode = st.choices["agentTabPreview"] ?? "ホバーで表示"
-      return AgentTabScreen(key: mode == "表示しない" ? nil : key, always: mode == "常に表示",
-        hovered: key != nil && ui.hoveredAgentTab == key,
+      let key = agent?.key
+      return AgentTabScreen(agent: mode == "表示しない" ? nil : agent, always: mode == "常に表示", compact: compact, selected: selected,
+        hovered: key != nil && ui.hoveredAgentTab == key, activate: activate,
         onHover: { inside in ui.hoveredAgentTab = inside ? key : ui.hoveredAgentTab == key ? nil : ui.hoveredAgentTab })
     }
 
