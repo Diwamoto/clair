@@ -6,9 +6,9 @@ import SwiftUI
   import UIKit
 #endif
 
-/// Settings → 外観 (spec §5.11 colour scheme). Every token is scheme-aware
-/// (`Color(hex:light:)`), so switching only has to set the app appearance:
-/// SwiftUI, the editor and the terminal repaint from it without a restart.
+/// The colour scheme Clair draws in. Every token is scheme-aware (`Color(hex:light:)`), so switching only has to
+/// set the app appearance: SwiftUI, the editor and the terminal repaint from it without a restart. The Mac shell
+/// always applies `.dark` (the Liquid Glass wallpaper is black); the light definitions stay for previews.
 public enum ColorSchemeChoice: String, CaseIterable, Sendable {
   case dark = "ダーク", light = "ライト", system = "システム"
 

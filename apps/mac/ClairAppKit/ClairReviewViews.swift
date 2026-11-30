@@ -376,7 +376,7 @@
             .foregroundStyle(canCommit ? C.textPrimary : C.textMuted)
             .frame(maxWidth: .infinity).frame(height: RowHeight.default)
             .controlFill()
-        }.buttonStyle(HoverWashStyle(radius: Radius.pill(Radius.control))).disabled(!canCommit).padding(.horizontal, SidebarStyle.inset)
+        }.buttonStyle(HoverWashStyle(radius: Radius.pill)).disabled(!canCommit).padding(.horizontal, SidebarStyle.inset)
       }.padding(.vertical, 8)
     }
 

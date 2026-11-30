@@ -40,9 +40,9 @@ public enum Typography {
     .system(size: chromeSize(spec.size), weight: spec.weight, design: family == .sans ? .default : .monospaced)
   }
 
-  /// A chrome type size for the current material: Liquid Glass sets chrome 11 → 12 and micro 9 → 10
-  /// (canvas Tokens `GLASS の中身`, 2026-11-10); every other size, and flat, pass through.
+  /// A chrome type size: Liquid Glass sets chrome 11 → 12 and micro 9 → 10 (canvas Tokens `GLASS の中身`,
+  /// 2026-11-10); every other size passes through.
   public static func chromeSize(_ size: CGFloat) -> CGFloat {
-    DesignTokens.glassActive && (size == 11 || size == 9) ? size + 1 : size
+    size == 11 || size == 9 ? size + 1 : size
   }
 }

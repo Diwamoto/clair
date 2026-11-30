@@ -11,14 +11,14 @@ enum SidebarStyle {
   static let indent: CGFloat = 12
   /// Where a row's text (and every heading) starts: inset + inner padding.
   static let lead: CGFloat = 16
-  // Computed through `Typography.font`, so the 11pt step follows the material (12 under Liquid Glass) like the rest of the chrome.
+  // Computed through `Typography.font`, so the 11pt step reads 12 (Liquid Glass) like the rest of the chrome.
   static var title: Font { Typography.font(Typography.sidebar) }
   static var titleStrong: Font { Typography.font(Typography.sidebarStrong) }
   static var detail: Font { Typography.font(Typography.chrome) }
   static var heading: Font { Typography.font(Typography.chromeStrong) }
 }
 
-/// A row: inset, rounded, hover wash, glass-aware selection. `trailing` sits over the row (not inside the
+/// A row: inset, rounded, hover wash, selection. `trailing` sits over the row (not inside the
 /// Button label, where the row's click would swallow it) and gets the hover state; hover lives here, so
 /// pointer motion re-renders one row, not the list.
 struct SidebarRow<Content: View, Trailing: View>: View {
@@ -29,7 +29,6 @@ struct SidebarRow<Content: View, Trailing: View>: View {
   let content: () -> Content
   let trailing: (_ hovered: Bool) -> Trailing
   @State private var hovered = false
-  @Environment(\.clairGlass) private var glass
 
   init(depth: Int = 0, selected: Bool = false, height: CGFloat? = SidebarStyle.rowHeight, action: @escaping () -> Void,
               @ViewBuilder content: @escaping () -> Content, @ViewBuilder trailing: @escaping (_ hovered: Bool) -> Trailing = { _ in EmptyView() }) {
@@ -52,9 +51,9 @@ struct SidebarRow<Content: View, Trailing: View>: View {
       HStack(spacing: 8) { trailing(hovered) }.padding(.trailing, SidebarStyle.lead - SidebarStyle.inset)
     }
     .padding(.horizontal, SidebarStyle.inset)
-    // Glass: one hairline guide per level, under each ancestor's chevron (canvas Tokens `GLASS の中身`).
+    // One hairline guide per level, under each ancestor's chevron (canvas Tokens `GLASS の中身`).
     .background(alignment: .leading) {
-      if glass, depth > 0 {
+      if depth > 0 {
         HStack(spacing: SidebarStyle.indent - 1) {
           ForEach(0..<depth, id: \.self) { _ in Rectangle().fill(DesignTokens.Glass.guide).frame(width: 1) }
         }.padding(.leading, SidebarStyle.lead + 5)
@@ -102,7 +101,7 @@ struct SidebarHeading<Accessory: View>: View {
 extension View {
   /// A sidebar text field or picker: one ground and one inset for every panel (commit message, chat search, debug).
   func sidebarField() -> some View {
-    fieldWell(DesignTokens.Color.surfaceActive, radius: Radius.control, edged: false).padding(.horizontal, SidebarStyle.inset)
+    fieldWell(radius: Radius.control).padding(.horizontal, SidebarStyle.inset)
   }
 }
 

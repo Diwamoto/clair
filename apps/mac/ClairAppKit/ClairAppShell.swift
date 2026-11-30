@@ -47,7 +47,7 @@ import Observation
   extension View {
     /// One status-bar item: hit and hover area runs the bar's full height and a few points either side,
     /// so a popover or tooltip does not need the pointer on the glyphs themselves.
-    /// `capsule`: something you can press — under glass it is drawn as a capsule; what you only read stays bare text.
+    /// `capsule`: something you can press — drawn as a capsule; what you only read stays bare text.
     func footerItem(capsule: Bool = false) -> some View { modifier(FooterItem(capsule: capsule)) }
 
     /// A status-bar item's hover popover, shown while the pointer is on it (one at a time via `hovered`).
@@ -59,9 +59,8 @@ import Observation
 
   private struct FooterItem: ViewModifier {
     let capsule: Bool
-    @Environment(\.clairGlass) private var glass
     func body(content: Content) -> some View {
-      if glass && capsule {
+      if capsule {
         content.padding(.horizontal, 8).frame(height: RowHeight.compact).background(DesignTokens.Glass.capsuleFill, in: Capsule())
           .padding(.horizontal, 2).frame(maxHeight: .infinity).contentShape(Rectangle())
       } else {
@@ -1672,8 +1671,6 @@ import Observation
     private var bind: Bindable<UI> { Bindable(ui) }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    /// 素材 = Liquid Glass, unless the system asks for reduced transparency (then the flat chrome stands in).
-    private var glass: Bool { MaterialChoice(setting: st.choices["material"]) == .glass && !reduceTransparency }
     @State private var store: ClairWorkbenchStore
     private var st: ClairStateReader { ClairStateReader(store: store) }
     @FocusState private var paletteFocused: Bool
@@ -1717,13 +1714,13 @@ import Observation
     /// and the globals `tr` and the design tokens read. A region re-renders when this changes or when a value its own
     /// body read changes (`st` fields, `ui`, `store`); otherwise the shell's re-render skips it.
     private struct RegionKey: Hashable {
-      var reduceMotion: Bool, reduceTransparency: Bool, glass: Bool, language: String?
+      var reduceMotion: Bool, reduceTransparency: Bool, language: String?
       var sidebarWidth: Double, tabColumnWidth: Double, tabColumnCollapsed: Bool, conciergeEditorWidth: Double
       var paletteFocused: Bool, explorerFocused: Bool
     }
     private var regionKey: RegionKey {
       RegionKey(
-        reduceMotion: reduceMotion, reduceTransparency: reduceTransparency, glass: glass, language: st.choices["language"],
+        reduceMotion: reduceMotion, reduceTransparency: reduceTransparency, language: st.choices["language"],
         sidebarWidth: sidebarWidth, tabColumnWidth: tabColumnWidth, tabColumnCollapsed: tabColumnCollapsed,
         conciergeEditorWidth: conciergeEditorWidth, paletteFocused: paletteFocused, explorerFocused: explorerFocused)
     }
@@ -1732,8 +1729,6 @@ import Observation
     }
 
     public var body: some View {
-      // Before any child is built: Radius and Typography read the material from here.
-      let _ = (DesignTokens.glassActive = glass)
       VStack(spacing: 0) {
         // Mock `sheet` motion: settings comes over the top (scale 1.04 → 1 + fade).
         // Settings covers the workbench instead of replacing it: tearing the
@@ -1749,10 +1744,9 @@ import Observation
               let sidebarShown = !st.sidebarHidden && ui.sidebarMode != "concierge"
               if sidebarShown {
                 region { sidebar }
-                if !glass { Rectangle().fill(C.surfaceActive).frame(width: 1) }
               }
               region { main }.readingPanel(tiled: ui.review == nil && !st.panesClosed)
-                .padding(.leading, glass && !sidebarShown ? DesignTokens.Glass.inset : 0)
+                .padding(.leading, sidebarShown ? 0 : DesignTokens.Glass.inset)
             }
           }
           .allowsHitTesting(!st.settingsOpen)
@@ -1762,11 +1756,10 @@ import Observation
               region { settingsHeader }
               HStack(spacing: 0) {
                 region { settingsPanel }
-                if !glass { Rectangle().fill(L.hairline).frame(width: 1) }
                 region { settingsMain }.readingPanel()
               }
             }
-            .background { if glass { GlassWallpaper() } else { C.canvas } }
+            .background { GlassWallpaper() }
             .background(ResignWorkbenchFocus())
             .transition(.opacity.combined(with: .scale(scale: 1.04)))
             // A ZStack child being removed loses its place on top, so closing played behind the workbench (unseen).
@@ -1776,8 +1769,7 @@ import Observation
         .animation(reduceMotion ? nil : .easeOut(duration: Motion.screenDuration), value: st.settingsOpen)
         region { statusBar }
       }
-      .background { if glass { GlassWallpaper() } else { C.canvas } }
-      .environment(\.clairGlass, glass)
+      .background { GlassWallpaper() }
       .frame(minWidth: 900, minHeight: 560)
       .clairMenuHost(menus)
       .overlay {
@@ -1809,10 +1801,8 @@ import Observation
         }.onChange(of: store.nameRequest) { nameUntitled() }.padding(.trailing, 16).padding(.bottom, ChromeBudget.statusBar + 12) }
       .animation(reduceMotion ? nil : .easeOut(duration: Motion.overlayDuration), value: stackedNotices.map(\.id))
       .animation(reduceMotion ? nil : .easeOut(duration: Motion.overlayDuration), value: store.update)
-      // The glass wallpaper is black, so 素材 = Liquid Glass draws in the dark scheme whatever 外観 says.
-      .onChange(of: [st.choices["appearance"], st.choices["material"]], initial: true) { _, _ in
-        ColorSchemeChoice(setting: MaterialChoice(setting: st.choices["material"]) == .glass ? ColorSchemeChoice.dark.rawValue : st.choices["appearance"]).apply()
-      }
+      // The glass wallpaper is black, so Clair always draws in the dark scheme.
+      .onAppear { ColorSchemeChoice.dark.apply() }
       .onChange(of: st.fileAssociations, initial: true) { _, v in EditorLanguageID.associations = v }
       .onChange(of: st.languageOverrides, initial: true) { _, v in EditorLanguageID.overrides = v }
       .onChange(of: terminalStyle, initial: true) { _, v in ClairGhosttySurfaceView.style = v }
@@ -1900,9 +1890,8 @@ import Observation
         if verticalTabs { Spacer(minLength: 0) } else {
           GeometryReader { g in
             ScrollView(.horizontal, showsIndicators: false) {
-              HStack(spacing: glass ? 8 : 4) {
+              HStack(spacing: 8) {
                 ForEach(Array(tabGroups.enumerated()), id: \.element.0.name) { n, g in
-                  if n > 0, !glass { Rectangle().fill(Color(white: 0.95, opacity: 0.09)).frame(width: 1, height: 22).padding(.horizontal, 4) }
                   projectGroup(g.0, colorKey: g.1)
                 }
                 openFolderButton
@@ -1917,12 +1906,9 @@ import Observation
           if !verticalTabs { screenSwitch(compact: false); titlebarActions }
         }.padding(.horizontal, 12)
       }
-      // Glass: centred in the strip down to the panels' top edge (the native lights follow, see AppDelegate).
+      // Centred in the strip down to the panels' top edge (the native lights follow, see AppDelegate).
       .frame(height: ChromeBudget.titlebar + ChromeBudget.glassReach).padding(.bottom, -ChromeBudget.glassReach)
       .background(TitlebarArea())
-      .chromeBackground()
-      .overlay(alignment: .bottom) { if !glass { Rectangle().fill(C.surfaceActive).frame(height: 1) } }
-      .onChange(of: glass) { NotificationCenter.default.post(name: Notification.Name("ClairLayoutTitlebar"), object: nil) }
     }
 
     /// 設定 › 一般 › タブの配置.
@@ -1949,9 +1935,9 @@ import Observation
           Spacer(minLength: 0)
           Text("⌘⇧F").font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
         }
-        .padding(.horizontal, glass ? 12 : 8).frame(maxWidth: .infinity).frame(height: glass || verticalTabs ? RowHeight.control : RowHeight.default)
-        .fieldWell(radius: Radius.pill())
-      }.buttonStyle(HoverWashStyle(radius: Radius.pill())).help(tr("検索"))
+        .padding(.horizontal, 12).frame(maxWidth: .infinity).frame(height: RowHeight.control)
+        .fieldWell(radius: Radius.pill)
+      }.buttonStyle(HoverWashStyle(radius: Radius.pill)).help(tr("検索"))
     }
 
     /// Board ⇄ IDE. Vertical tabs carry it in the column; folded, it shows only the current screen.
@@ -1979,7 +1965,7 @@ import Observation
             .background {
               // The peek floats over the activity bar and sidebar, so it needs a ground of its own.
               if tabColumnCollapsed && ui.tabColumnPeek {
-                Group { if glass { GlassWallpaper() } else { DesignTokens.Color.chrome } }
+                GlassWallpaper()
                   .shadow(color: .black.opacity(0.35), radius: 12, x: 4)
               }
             }
@@ -2031,16 +2017,14 @@ import Observation
       .background(alignment: .top) { if titlebarHidden { TitlebarArea().frame(height: ChromeBudget.titlebar) } }
       .frame(maxHeight: .infinity)
       .environment(\.clairTabWidth, compact ? .icon : .fill)
-      .chromeBackground()
       .clipped()
-      .overlay(alignment: .trailing) { if !glass { Rectangle().fill(C.surfaceActive).frame(width: 1) } }
     }
 
     private func titlebarAction(_ icon: String, _ help: String, on: Bool, _ action: @escaping () -> Void) -> some View {
       Button(action: action) {
         Image(systemName: icon).font(Typography.font(Typography.sidebar)).foregroundStyle(on ? C.chromeInk : C.textMuted)
-          .frame(width: RowHeight.control, height: RowHeight.control).controlFill(on: on, flatRadius: Radius.card)
-      }.buttonStyle(HoverWashStyle(radius: Radius.pill())).help(help)
+          .frame(width: RowHeight.control, height: RowHeight.control).controlFill(on: on)
+      }.buttonStyle(HoverWashStyle(radius: Radius.pill)).help(help)
     }
 
     private static func groupHelp(_ name: String, switches: Bool, folded: Bool) -> String {
@@ -2081,10 +2065,10 @@ import Observation
             .font(Typography.font(Typography.chromeStrong)).foregroundStyle(active ? C.textPrimary : C.textSecondary)
             .lineLimit(1).truncationMode(.tail).fixedSize(horizontal: !vertical, vertical: false)
             .padding(.horizontal, compact ? 0 : 10).frame(width: compact ? RowHeight.control : nil).frame(height: RowHeight.default)
-            // Glass: the vessel around the whole group carries the colour, so the chip itself is bare. Vertical groups
+            // The vessel around the whole group carries the colour, so the chip itself is bare. Vertical groups
             // have no vessel (Chrome: a coloured label and a coloured line down the tabs), so the chip keeps its colour.
-            .background(glass && !vertical ? .clear : color.opacity(active ? 0.22 : 0.1), in: RoundedRectangle(cornerRadius: Radius.card))
-            .overlay(RoundedRectangle(cornerRadius: Radius.card).stroke(glass && !vertical ? .clear : color.opacity(active ? 0.55 : 0.28)))
+            .background(vertical ? color.opacity(active ? 0.22 : 0.1) : .clear, in: RoundedRectangle(cornerRadius: Radius.card))
+            .overlay(RoundedRectangle(cornerRadius: Radius.card).stroke(vertical ? color.opacity(active ? 0.55 : 0.28) : .clear))
           .overlay(alignment: .topTrailing) {
             // Only agents waiting for input badge the chip; plain bells / exits stay in the notification popover.
             let waiting = st.agentSessions.filter { $0.project == p.name && $0.status == .attention }.count
@@ -2094,7 +2078,7 @@ import Observation
             }
           }
         }
-        .overlay(ui.hoveredGroup == p.name ? DesignTokens.Wash.selected : .clear, in: RoundedRectangle(cornerRadius: Radius.pill()))
+        .overlay(ui.hoveredGroup == p.name ? DesignTokens.Wash.selected : .clear, in: RoundedRectangle(cornerRadius: Radius.pill))
         .contentShape(Rectangle())
         .onHover { ui.hoveredGroup = $0 ? p.name : ui.hoveredGroup == p.name ? nil : ui.hoveredGroup }
         .onTapGesture(perform: activate)
@@ -2102,7 +2086,7 @@ import Observation
         .help(Self.groupHelp(p.displayName, switches: switches, folded: folded))
         .background(NoWindowDrag())
         // Dropping a chip on another moves that Project's group into its place; the ring marks the drop target like a tab's.
-        .overlay(RoundedRectangle(cornerRadius: Radius.pill()).stroke(ui.groupDropTarget == p.name ? L.ring : .clear, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: Radius.pill).stroke(ui.groupDropTarget == p.name ? L.ring : .clear, lineWidth: 1))
         .onDrag { NSItemProvider(object: NSString(string: Self.groupDragPrefix + p.name)) }
         .onDrop(of: [.text], isTargeted: Binding(
           get: { ui.groupDropTarget == p.name },
@@ -2118,7 +2102,6 @@ import Observation
         if !folded {
           (vertical ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 4))) {
             ForEach(Array(orderedTabs.enumerated()), id: \.element) { i, tab in
-              if i > 0, !glass, !vertical { Rectangle().fill(L.chromeSoft).frame(width: 1, height: 18) }
               switch tab {
               case .file(let path):
                 fileTab(path, projectActive: active, project: p.name,
@@ -2171,10 +2154,10 @@ import Observation
         }
       }
       .frame(maxWidth: vertical ? .infinity : nil, alignment: .leading)
-      // Glass: one tinted vessel holds the chip and its tabs (canvas Tokens `GLASS の中身`). Horizontal only.
-      .padding(.horizontal, glass && !vertical ? 4 : 0).frame(height: glass && !vertical ? 36 : nil)
-      .background(glass && !vertical ? color.opacity(active ? 0.16 : 0.07) : .clear, in: Capsule())
-      .overlay(Capsule().stroke(glass && !vertical ? color.opacity(active ? 0.5 : 0.24) : .clear))
+      // One tinted vessel holds the chip and its tabs (canvas Tokens `GLASS の中身`). Horizontal only.
+      .padding(.horizontal, vertical ? 0 : 4).frame(height: vertical ? nil : 36)
+      .background(vertical ? .clear : color.opacity(active ? 0.16 : 0.07), in: Capsule())
+      .overlay(Capsule().stroke(vertical ? .clear : color.opacity(active ? 0.5 : 0.24)))
     }
 
     private func isNestedWorktree(_ p: WorkbenchProject) -> Bool {
@@ -2354,24 +2337,22 @@ import Observation
     /// pair, and icons are bigger now that they own a whole column.
     private var activityBar: some View {
       VStack(spacing: 0) {
-        // Glass: the icons sit in a floating capsule only as tall as they are; the column keeps its 48pt cell.
-        VStack(spacing: glass ? 4 : 2) {
+        // The icons sit in a floating capsule only as tall as they are; the column keeps its 48pt cell.
+        VStack(spacing: 4) {
           ForEach(["folder", Self.browserMode, HTMLToolsSidebar.mode, "shield", "terminal", "ladybug"], id: \.self) { icon in
             activityBarButton(icon)
           }
         }
-        .padding(.vertical, glass ? 4 : 0).frame(width: glass ? DesignTokens.Glass.railWidth : nil)
-        .glassPanel(.clear, radius: DesignTokens.Glass.railWidth / 2, inset: 0)
+        .padding(.vertical, 4).frame(width: DesignTokens.Glass.railWidth)
+        .glassPanel(radius: DesignTokens.Glass.railWidth / 2, inset: 0)
         // ponytail: no overflow "…" menu — the Workbench shows it only when nav items overflow; four always fit here.
         Spacer(minLength: 0)
       }
-      .padding(.vertical, glass ? DesignTokens.Glass.inset : 8)
+      .padding(.vertical, DesignTokens.Glass.inset)
       // Vertical tabs: the traffic lights can reach over the activity bar once the strip is gone.
       .padding(.top, titlebarHidden ? ChromeBudget.titlebar : 0)
       .background(alignment: .top) { if titlebarHidden { TitlebarArea().frame(height: ChromeBudget.titlebar) } }
       .frame(width: ChromeBudget.activityBarWidth).frame(maxHeight: .infinity)
-      .chromeBackground()
-      .overlay(alignment: .trailing) { if !glass { Rectangle().fill(C.surfaceActive).frame(width: 1) } }
       // ⌥⌘B shows the browser's panel. Here, not on the body's modifier chain (already at the type checker's limit);
       // the activity bar is on screen even while ⌘B hides the sidebar.
       .onChange(of: st.browserNavigationGeneration) {
@@ -2416,9 +2397,9 @@ import Observation
             Label(tr("コミットグラフを開く"), systemImage: "point.3.connected.trianglepath.dotted")
               .foregroundStyle(C.textPrimary)
               .frame(maxWidth: .infinity).frame(height: RowHeight.default)
-              .controlFill(edged: true)
+              .controlFill()
           }
-            .buttonStyle(HoverWashStyle(radius: Radius.pill(Radius.control)))
+            .buttonStyle(HoverWashStyle(radius: Radius.pill))
             .padding(.horizontal, 12).padding(.vertical, 8)
         }
         }
@@ -2470,8 +2451,6 @@ import Observation
       }
       .frame(height: ChromeBudget.titlebar + ChromeBudget.glassReach).padding(.bottom, -ChromeBudget.glassReach)
       .background(TitlebarArea())
-      .chromeBackground()
-      .overlay(alignment: .bottom) { if !glass { Rectangle().fill(L.hairline).frame(height: 1) } }
     }
 
     private var settingsPanel: some View {
@@ -2499,7 +2478,6 @@ import Observation
       .padding(.horizontal, 8).padding(.vertical, 16)
       .frame(width: 240)
       .glassPanel()
-      .overlay(alignment: .trailing) { if !glass { Rectangle().fill(L.chrome).frame(width: 1) } }
     }
 
     private var searchPattern: SearchPattern {
@@ -3504,7 +3482,7 @@ import Observation
             .foregroundStyle(C.textSecondary)
             .padding(.horizontal, 8)
             .frame(maxWidth: .infinity, minHeight: SidebarStyle.rowHeight, alignment: .leading)
-            .fieldWell(C.surfaceActive, radius: Radius.control, edged: false)
+            .fieldWell(radius: Radius.control)
           }
           .menuStyle(.borderlessButton)
           .accessibilityLabel(tr("デバッグ構成"))
@@ -3874,7 +3852,7 @@ import Observation
             // ponytail: one shared scratch shell in ~; per-chat shells or a draggable height if one is not enough.
             if store.conciergeTerminal {
               VStack(spacing: 0) {
-                if glass { Color.clear.frame(height: DesignTokens.Glass.inset) } else { Divider() }
+                Color.clear.frame(height: DesignTokens.Glass.inset)
                 ClairGhosttySurface(
                   // A plain shell: the command stays empty, since `ClairGhosttySurface` wraps it in `clair attach` itself.
                   launch: ("", NSHomeDirectory()), sessionKey: Self.scratchKey, focused: true)
@@ -3884,9 +3862,9 @@ import Observation
             }
           }
           // Opaque: the panes stay mounted underneath, and the translucent divider let their terminal text show through.
-          // Glass: each column is its own card (like the workbench panes) with the wallpaper between them.
+          // Each column is its own card (like the workbench panes) with the wallpaper between them.
           // ponytail: the wallpaper restarts at this frame, so its glow sits a little off the window's; fine at a 10pt gap.
-          .background { if glass { GlassWallpaper() } else { C.canvas } }
+          .background { GlassWallpaper() }
           .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.98)))
         }
         }
@@ -3896,10 +3874,8 @@ import Observation
 
     private static let scratchKey = "concierge-scratch"
 
-    /// Between the concierge screen's columns: a hairline, or a wallpaper gap between glass cards.
-    @ViewBuilder private var conciergeGap: some View {
-      if glass { Color.clear.frame(width: DesignTokens.Glass.inset) } else { Divider() }
-    }
+    /// Between the concierge screen's columns: a wallpaper gap between glass cards.
+    private var conciergeGap: some View { Color.clear.frame(width: DesignTokens.Glass.inset) }
 
     /// Right of the board: tabs for the files opened from the concierge screen, over the real editor. ponytail: language
     /// features use the file's Project root, but the buffers are keyed by relative path, so two Projects' same-named files collide.
@@ -4019,8 +3995,6 @@ import Observation
               choiceRow(tr("拡大したペインの割合"), "focusExpandRatio")
             }
             SettingsCard(title: tr("インターフェース")) {
-              choiceRow(tr("外観"), "appearance", note: tr("エディタ、ターミナル、サイドバーの配色をまとめて切り替えます。"))
-              choiceRow(tr("素材"), "material", note: tr("Liquid Glass は黒い壁紙の上にガラスのパネルを浮かべます。すぐに切り替わります。"))
               choiceRow(tr("タブの配置"), "tabLayout", note: tr("縦にすると、タブを titlebar から左端の列へ移します。列は幅を変えられ、たたむとアイコンだけになります。"))
               if verticalTabs { choiceRow(tr("エージェントタブの画面"), "agentTabPreview", note: tr("縦のタブ列で、エージェントのタブにその画面の最後の数行を出します。")) }
               choiceRow(tr("言語"), "language")
@@ -4778,11 +4752,10 @@ import Observation
           .footerPopover("version", bind.footerHover) { versionHover }
       }
       .font(Typography.font(Typography.chrome)).monospacedDigit().foregroundStyle(C.textTertiary)
-      // Glass: centred in the strip up to the panels' bottom edge, not pressed against the window's.
+      // Centred in the strip up to the panels' bottom edge, not pressed against the window's.
       .padding(.horizontal, 8).frame(height: ChromeBudget.statusBar + ChromeBudget.glassReach)
-      .background(ClairChannel.current == .dev ? Color.orange.opacity(0.14) : .clear).chromeBackground()  // Dev is told apart at a glance (owner, 2026-09-27)
+      .background(ClairChannel.current == .dev ? Color.orange.opacity(0.14) : .clear)  // Dev is told apart at a glance (owner, 2026-09-27)
       .padding(.top, -ChromeBudget.glassReach)
-      .overlay(alignment: .top) { if !glass { Rectangle().fill(C.surfaceActive).frame(height: 1) } }
       // Here, not on `body`: its modifier chain is at the type-checker's limit. The status bar is always mounted.
       .onChange(of: store.gitRevision) { reloadChanges() }
       // Off the main actor, every 5 min while the toggle is on; turning it off cancels the loop.
@@ -5060,7 +5033,6 @@ import Observation
     var compact = false
     let toggle: () -> Void
     @Namespace private var lens
-    @Environment(\.clairGlass) private var glass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -5075,7 +5047,7 @@ import Observation
               .overlay(alignment: .topTrailing) { if compact && waiting { Circle().fill(C.attention).frame(width: 6, height: 6).offset(x: -3, y: 3) } }
           }
         }
-        .padding(2).fieldWell(radius: Radius.pill())
+        .padding(2).fieldWell(radius: Radius.pill)
       }
       .buttonStyle(.plain)
       .keyboardShortcut("0", modifiers: [.command, .control])
@@ -5089,7 +5061,7 @@ import Observation
         .frame(width: 28, height: RowHeight.control - 4)
         .background {
           if on {
-            Capsule().fill(glass ? DesignTokens.Glass.capsuleSelected : W.selected).matchedGeometryEffect(id: "lens", in: lens)
+            Capsule().fill(DesignTokens.Glass.capsuleSelected).matchedGeometryEffect(id: "lens", in: lens)
           }
         }
     }
@@ -5100,10 +5072,9 @@ import Observation
     let on: Bool
     let enabled: Bool
     let action: () -> Void
-    @Environment(\.clairGlass) private var glass
 
     var body: some View {
-      let side: CGFloat = glass ? RowHeight.control : ChromeBudget.cellControl
+      let side = RowHeight.control
       Button(action: action) {
         Group {
           if icon == "concierge" {
@@ -5120,10 +5091,10 @@ import Observation
         }
           .foregroundStyle(on ? C.chromeInk : C.textMuted)
           .frame(width: side, height: side)
-          .background(on ? (glass ? DesignTokens.Glass.capsuleSelected : W.selected) : .clear, in: RoundedRectangle(cornerRadius: Radius.pill()))
+          .background(on ? DesignTokens.Glass.capsuleSelected : .clear, in: Capsule())
           .opacity(enabled ? 1 : 0.35)
       }
-      .buttonStyle(HoverWashStyle(radius: Radius.pill())).disabled(!enabled).help(enabled ? "" : tr("準備中"))
+      .buttonStyle(HoverWashStyle(radius: Radius.pill)).disabled(!enabled).help(enabled ? "" : tr("準備中"))
     }
   }
 
@@ -5218,7 +5189,6 @@ import Observation
     @State private var isHovered = false
     @State private var isDropTarget = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.clairGlass) private var glass
     @Environment(\.clairTabWidth) private var width
 
     var body: some View {
@@ -5241,15 +5211,15 @@ import Observation
         }
         if width == .icon { Spacer(minLength: 0) }
       }
-      // Glass: a 26pt capsule inside the group's vessel; flat: the 38pt cell control.
-      .padding(.horizontal, width == .icon ? 0 : glass ? 12 : 8).frame(width: width == .icon ? RowHeight.control : fill ? nil : 200, height: glass || fill ? RowHeight.default : ChromeBudget.cellControl)
+      // A 26pt capsule inside the group's vessel.
+      .padding(.horizontal, width == .icon ? 0 : 12).frame(width: width == .icon ? RowHeight.control : fill ? nil : 200, height: RowHeight.default)
       .background(
-        selected ? (glass ? DesignTokens.Glass.capsuleSelected : W.selected) : isHovered ? (glass ? DesignTokens.Glass.capsuleFill : W.soft) : .clear,
-        in: RoundedRectangle(cornerRadius: Radius.pill()))
+        selected ? DesignTokens.Glass.capsuleSelected : isHovered ? DesignTokens.Glass.capsuleFill : .clear,
+        in: RoundedRectangle(cornerRadius: Radius.pill))
       .background(NoWindowDrag())
       .contentShape(Rectangle())
       // Same feel as the pane header drag: a card-shaped ghost of the tab and a ring on the drop target.
-      .overlay(RoundedRectangle(cornerRadius: Radius.pill()).stroke(isDropTarget ? L.ring : .clear, lineWidth: 1))
+      .overlay(RoundedRectangle(cornerRadius: Radius.pill).stroke(isDropTarget ? L.ring : .clear, lineWidth: 1))
       .onDrag({
         onDragStart?()
         // The reorder id first: a tab bar drop loads the first string it finds.
@@ -5469,7 +5439,6 @@ import Observation
     /// Only first children all the way down: the anchored editor slot (`PaneTree.replaceFocusedEditor`).
     var leftmost = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.clairGlass) private var glass
     @State private var shown = false
 
     /// The pane just before a divider names it (`PaneTree.setRatio`).
@@ -5485,8 +5454,8 @@ import Observation
       let h = axis == .horizontal
       PaneView(node: a, focused: focused, launches: launches, project: project, onFocus: onFocus, onFacts: onFacts, onTitle: onTitle, title: title, onRatio: onRatio, editor: editor, diff: diff, run: run, dragging: $dragging, draggingTab: $draggingTab, leftmost: leftmost)
         .frame(width: h ? total * ratio : nil, height: h ? nil : total * ratio)
-      // Glass: the wallpaper shows between pane cards instead of a hairline.
-      Rectangle().fill(glass ? .clear : L.paneDivider).frame(width: h ? (glass ? DesignTokens.Glass.inset : 1) : nil, height: h ? nil : (glass ? DesignTokens.Glass.inset : 1))
+      // The wallpaper shows between pane cards.
+      Color.clear.frame(width: h ? DesignTokens.Glass.inset : nil, height: h ? nil : DesignTokens.Glass.inset)
       PaneView(node: b, focused: focused, launches: launches, project: project, onFocus: onFocus, onFacts: onFacts, onTitle: onTitle, title: title, onRatio: onRatio, editor: editor, diff: diff, run: run, dragging: $dragging, draggingTab: $draggingTab, leftmost: false)
     }
 

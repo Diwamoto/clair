@@ -1,16 +1,13 @@
 import CoreGraphics
 
-/// Desktop corner radius — 3 steps (`radius` in `tokens.ts` / checklist
-/// §2.3).
-///
-/// Under Liquid Glass the steps are 8 / 10 / 13 (canvas Tokens `GLASS の中身`, 2026-11-10): a panel is 18,
-/// so what sits inside it is its radius minus the padding, not the flat 4-6-10.
+/// Desktop corner radius — 3 steps, 8 / 10 / 13 (canvas Tokens `GLASS の中身`, 2026-11-10): a glass panel
+/// is 18, so what sits inside it is its radius minus the padding.
 public enum Radius {
-  public static var control: CGFloat { DesignTokens.glassActive ? 8 : 4 }
-  public static var card: CGFloat { DesignTokens.glassActive ? 10 : 6 }
-  public static var overlay: CGFloat { DesignTokens.glassActive ? 13 : 10 }
-  /// A pressable control's corner: the flat step, or a capsule under glass (a rounded rectangle clamps to one).
-  public static func pill(_ flat: CGFloat = Radius.card) -> CGFloat { DesignTokens.glassActive ? 999 : flat }
+  public static let control: CGFloat = 8
+  public static let card: CGFloat = 10
+  public static let overlay: CGFloat = 13
+  /// A pressable control's corner: a capsule (a rounded rectangle clamps to one).
+  public static let pill: CGFloat = 999
 }
 
 /// Desktop spacing scale — 8 steps (`space` in `tokens.ts` / checklist
@@ -45,14 +42,13 @@ public enum ChromeBudget {
   /// 2026-09-20 amendment).
   public static let activityBarWidth: CGFloat = cell
   public static let statusBar: CGFloat = 26
-  /// Under glass the panels float `Glass.inset` clear of the bars, so a bar's items centre in the strip
-  /// between the window edge and the panels: the bar reaches this much further toward them. 0 when flat.
-  public static var glassReach: CGFloat { DesignTokens.glassActive ? DesignTokens.Glass.inset : 0 }
+  /// The panels float `Glass.inset` clear of the bars, so a bar's items centre in the strip between the
+  /// window edge and the panels: the bar reaches this much further toward them.
+  public static let glassReach: CGFloat = DesignTokens.Glass.inset
 }
 
 /// Mobile-only dimensions (checklist §2.6, "Tokens artboard MOBILE 節").
-/// Mobile uses its own radius rule (card 10 / button+field 8), distinct
-/// from the desktop 4-6-10 scale above.
+/// Mobile uses its own radius rule (card 10 / button+field 8).
 public enum MobileMetrics {
   public static let viewportWidth: CGFloat = 390
   public static let viewportHeight: CGFloat = 844

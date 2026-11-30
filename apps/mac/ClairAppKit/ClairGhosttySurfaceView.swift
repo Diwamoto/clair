@@ -334,7 +334,7 @@ import Foundation
     private var isLight: Bool { effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .aqua }
     private var appliedLight: Bool?
 
-    /// E18: the app appearance changed (Settings → 外観, or the OS when following it) — repaint the live
+    /// E18: the app appearance changed — repaint the live
     /// terminal in the other scheme without restarting its shell.
     public override func viewDidChangeEffectiveAppearance() {
       super.viewDidChangeEffectiveAppearance()

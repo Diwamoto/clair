@@ -4,22 +4,12 @@ import XCTest
 /// Verifies radius/spacing/chrome-budget/mobile-metric primitives against
 /// checklist §2.3, §2.4 and §2.6.
 final class SpacingRadiusTests: XCTestCase {
-  func testDesktopRadiusMatchesChecklist() {
-    XCTAssertEqual(Radius.control, 4)
-    XCTAssertEqual(Radius.card, 6)
-    XCTAssertEqual(Radius.overlay, 10)
-    XCTAssertEqual(Radius.pill(), 6)
-    XCTAssertEqual(Typography.chromeSize(11), 11)
-  }
-
   /// Canvas Tokens `GLASS の中身` (2026-11-10): radius 8 / 10 / 13, pressables are capsules, chrome type 12 / 10.
   func testGlassStepsRadiusAndChromeType() {
-    DesignTokens.glassActive = true
-    defer { DesignTokens.glassActive = false }
     XCTAssertEqual(Radius.control, 8)
     XCTAssertEqual(Radius.card, 10)
     XCTAssertEqual(Radius.overlay, 13)
-    XCTAssertEqual(Radius.pill(), 999)
+    XCTAssertEqual(Radius.pill, 999)
     XCTAssertEqual([9, 11, 12, 13].map(Typography.chromeSize), [10, 12, 12, 13])
   }
 
@@ -51,8 +41,7 @@ final class SpacingRadiusTests: XCTestCase {
   }
 
   func testMobileRadiusDiffersFromDesktopRadius() {
-    // §2.6: mobile uses card 10 / button+field 8, a different rule from
-    // the desktop 4-6-10 scale above — these must not be aliased together.
+    // §2.6: mobile uses card 10 / button+field 8, its own rule — these must not be aliased together.
     XCTAssertEqual(MobileMetrics.Radius.card, 10)
     XCTAssertEqual(MobileMetrics.Radius.button, 8)
     XCTAssertEqual(MobileMetrics.Radius.field, 8)

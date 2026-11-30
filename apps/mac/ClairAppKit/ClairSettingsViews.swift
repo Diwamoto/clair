@@ -39,12 +39,11 @@
     }
   }
 
-  /// A closed set of more than two values; selection is lightness only (`surfaceActive`), no new hue.
+  /// A closed set of more than two values; selection is lightness only (a capsule thumb), no new hue.
   struct SettingsSegmented: View {
     let options: [String]
     let value: String
     let onChange: (String) -> Void
-    @Environment(\.clairGlass) private var glass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var thumb
     var body: some View {
@@ -54,19 +53,17 @@
           Button { onChange(o) } label: {
             Text(tr(o)).font(Typography.font(on ? Typography.sidebarStrong : Typography.sidebar))
               .foregroundStyle(on ? C.textPrimary : C.textSecondary)
-              .padding(.horizontal, glass ? 12 : 10).frame(height: glass ? RowHeight.default : RowHeight.control)
-              // Glass: a capsule thumb that glides between options inside a capsule track.
+              .padding(.horizontal, 12).frame(height: RowHeight.default)
+              // A capsule thumb that glides between options inside a capsule track.
               .background {
-                if on, glass { Capsule().fill(DesignTokens.Glass.capsuleSelected).matchedGeometryEffect(id: "thumb", in: thumb) }
-                else if on { C.surfaceActive }
+                if on { Capsule().fill(DesignTokens.Glass.capsuleSelected).matchedGeometryEffect(id: "thumb", in: thumb) }
               }
-          }.buttonStyle(HoverWashStyle(radius: Radius.pill(0)))
+          }.buttonStyle(HoverWashStyle(radius: Radius.pill))
         }
       }
-      .padding(glass ? 4 : 0)
-      .background(glass ? DesignTokens.Glass.capsuleFill : .clear)
-      .clipShape(RoundedRectangle(cornerRadius: Radius.pill(Radius.control)))
-      .overlay(RoundedRectangle(cornerRadius: Radius.pill(Radius.control)).stroke(glass ? .clear : L.hairline))
+      .padding(4)
+      .background(DesignTokens.Glass.capsuleFill)
+      .clipShape(Capsule())
       .animation(reduceMotion ? nil : .easeOut(duration: Motion.screenDuration), value: value)
     }
   }

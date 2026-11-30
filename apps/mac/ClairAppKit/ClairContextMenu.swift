@@ -299,7 +299,7 @@
             Button(action: confirm) {
               Text(dialog.confirm).font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textPrimary)
                 .padding(.horizontal, 12).frame(height: RowHeight.default)
-                .controlFill(flatRadius: Radius.card)
+                .controlFill()
             }.buttonStyle(.hoverWash).keyboardShortcut(dialog.initial == nil ? .defaultAction : nil)
           }
         }
