@@ -6,6 +6,11 @@ All notable changes to Clair are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.61.1] - 2026-11-30
+
+### Fixed
+- Agent screen previews on the board and in the vertical tab column stay inside their column instead of spilling out and overlapping.
+
 ## [0.61.0] - 2026-11-30
 
 ### Added
@@ -1031,7 +1036,8 @@ First public release of Clair, a native macOS workbench for coding with AI agent
 - **Mobile companion (preview)**: iOS app that pairs with the Mac to follow agent conversations, review diffs and attach to terminal sessions.
 - **Updates**: installed apps check for signed updates and install them on restart.
 
-[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.61.0...HEAD
+[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.61.1...HEAD
+[0.61.1]: https://github.com/Diwamoto/clair/compare/v0.61.0...v0.61.1
 [0.61.0]: https://github.com/Diwamoto/clair/compare/v0.60.0...v0.61.0
 [0.60.0]: https://github.com/Diwamoto/clair/compare/v0.59.1...v0.60.0
 [0.59.1]: https://github.com/Diwamoto/clair/compare/v0.59.0...v0.59.1
