@@ -133,8 +133,8 @@
   }
 
   /// An agent tab in the vertical tab column, with the board card's window onto its screen. Always: the tab and its
-  /// screen are one card, clicked anywhere to focus the pane; folded, the screen goes but its height stays, so rows
-  /// do not move. Hover: the card floats beside the tab.
+  /// screen are one card, clicked anywhere to focus the pane; folded, the screen becomes a minimap of the same height,
+  /// so rows do not move. Hover: the card floats beside the tab.
   struct AgentTabScreen: ViewModifier {
     let agent: BoardAgent?
     let always: Bool
@@ -148,7 +148,7 @@
       if let agent, always {
         VStack(alignment: .leading, spacing: 0) {
           content
-          CardScreen(agent: agent, path: "").padding([.horizontal, .bottom], compact ? 0 : 6).opacity(compact ? 0 : 1)
+          CardScreen(agent: agent, path: "", minimap: compact).padding([.horizontal, .bottom], compact ? 0 : 6)
             .contentShape(Rectangle()).onTapGesture(perform: activate)
         }
         .modifier(Boxed(fill: compact ? .clear : selected ? C.surfaceActive : C.surfaceHover, line: compact ? .clear : selected ? L.ring : L.hairline))
@@ -166,6 +166,8 @@
   struct CardScreen: View {
     let agent: BoardAgent?
     let path: String
+    /// Draw the rows as bars, for the folded column's icon-wide card.
+    var minimap = false
     @State private var screen = ""
     @State private var head = ""
     @State private var warm = false
@@ -173,7 +175,9 @@
     var body: some View {
       let text = agent == nil ? head : screen
       Group {
-        if !text.isEmpty || agent != nil {
+        if minimap, let agent {
+          ScreenMinimap(text: text, waiting: agent.session.status == .blocked || agent.session.status == .attention)
+        } else if !text.isEmpty || agent != nil {
           Text(verbatim: text).font(.system(size: 9, design: .monospaced)).foregroundStyle(C.textSecondary)
             .lineLimit(agent == nil ? 4 : Self.lines)
             // A terminal row is one line: clip it rather than wrap, or a narrow box shows the first wraps, not the last rows.
@@ -212,6 +216,20 @@
       return rows.suffix(lines).joined(separator: "\n")
     }
 
+    /// Columns a minimap bar spans at full width; longer rows are cut there.
+    nonisolated static let minimapColumns = 48
+    /// Each row of a screen tail as a bar: where its text starts and how long it runs, as fractions of the width.
+    /// A blank row is a zero-length bar. Characters are counted, not display cells: close enough for a sketch.
+    nonisolated static func bars(_ text: String) -> [(indent: CGFloat, length: CGFloat)] {
+      guard !text.isEmpty else { return [] }
+      let cols = CGFloat(minimapColumns)
+      return text.split(separator: "\n", omittingEmptySubsequences: false).map { row in
+        let indent = min(row.prefix { $0 == " " }.count, minimapColumns)
+        let length = min(row.count - indent, minimapColumns - indent)
+        return (CGFloat(indent) / cols, length > 0 ? CGFloat(length) / cols : 0)
+      }
+    }
+
     /// The first lines of a TODO file after its front matter.
     nonisolated static func bodyStart(_ path: String) -> String {
       let rows = ((try? String(contentsOfFile: path, encoding: .utf8)) ?? "").split(separator: "\n", omittingEmptySubsequences: false)
@@ -219,6 +237,27 @@
       if rows.first?.trimmingCharacters(in: .whitespaces) == "---",
          let end = rows.dropFirst().firstIndex(where: { $0.trimmingCharacters(in: .whitespaces) == "---" }) { body = rows[(end + 1)...] }
       return body.prefix(4).joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+  }
+
+  /// A screen tail drawn as one bar per row, the height of `CardScreen`'s text: the folded column's agent card.
+  /// It moves while the agent writes and turns the attention colour while it waits on you.
+  struct ScreenMinimap: View {
+    let text: String
+    let waiting: Bool
+
+    var body: some View {
+      Canvas { ctx, size in
+        let pitch = size.height / CGFloat(CardScreen.lines)
+        for (i, bar) in CardScreen.bars(text).reversed().enumerated() where bar.length > 0 {
+          let y = size.height - CGFloat(i + 1) * pitch + (pitch - 3) / 2
+          let rect = CGRect(x: bar.indent * size.width, y: y, width: max(2, bar.length * size.width), height: 3)
+          ctx.fill(Path(roundedRect: rect, cornerRadius: 1.5), with: .color(waiting ? C.attention : C.textMuted))
+        }
+      }
+      .frame(height: 72).padding(8)
+      .modifier(Boxed(fill: W.soft, line: waiting ? C.attention.opacity(0.6) : L.hairline, radius: Radius.control))
+      .accessibilityHidden(true)
     }
   }
 
