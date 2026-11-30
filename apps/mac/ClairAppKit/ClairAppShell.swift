@@ -1727,7 +1727,8 @@ import Observation
           VStack(spacing: 0) {
             region { titlebar }
             HStack(spacing: 0) {
-              if verticalTabs { region { tabColumnSlot } }
+              // zIndex outside the region: the peek floats over the activity bar and sidebar, which are HStack siblings of the region.
+              if verticalTabs { region { tabColumnSlot }.zIndex(1) }
               if ui.sidebarMode != "concierge" { region { activityBar } }
               // The concierge is its own screen (the control plane), not a panel of a Project's workspace.
               let sidebarShown = !st.sidebarHidden && ui.sidebarMode != "concierge"
@@ -1983,7 +1984,6 @@ import Observation
               .frame(width: 6).offset(x: 3)
           }
         }
-        .zIndex(1)
         .animation(reduceMotion ? nil : .easeOut(duration: Motion.screenDuration), value: tabColumnCollapsed)
     }
 
