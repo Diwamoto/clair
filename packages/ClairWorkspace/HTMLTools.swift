@@ -12,6 +12,9 @@ public enum HTMLTools {
 
   static let builtin: [(name: String, html: String)] = [("terraform-plan.html", terraformPlan)]
 
+  /// The editor tab listing every tool as a searchable card with a live preview.
+  public static let galleryTab = "tools:"
+
   public static func folder(home: URL = .homeDirectory) -> URL { home.appending(path: ".clair/tools") }
   public static var builtinFolder: URL { ClairChannel.current.dataURL.appending(path: "tools") }
 

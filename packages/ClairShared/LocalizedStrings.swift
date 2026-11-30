@@ -863,6 +863,11 @@ extension LocalizedStrings {
     "HTML ツール一覧": "List HTML Tools",
     "HTML ツールを追加": "Add HTML Tool",
     "HTML ツールを開く": "Open HTML Tool",
+    "HTML ツールの一覧を開く": "Open HTML Tools Gallery",
+    "一覧を開く": "Open Gallery",
+    "HTML ツール": "HTML Tools",
+    "ツールを検索": "Search tools",
+    "一致するツールはありません": "No matching tools",
     // ADR-0025: file browser and agent file proposals
     "よく使う項目": "Favorites",
     "よく使う項目に追加": "Add to Favorites",

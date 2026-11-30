@@ -1335,6 +1335,10 @@ extension CommandRegistry {
       toCallerProject(&s, i)
       return openToolPane(&s, copy)
     },
+    cmd("tool.gallery", "HTML ツールの一覧を開く", .read, ai: false) { s, _ in
+      s.openTab(HTMLTools.galleryTab)
+      return .ok
+    },
     cmd("tool.open", "HTML ツールを開く", .additive, ai: false, params: [CommandParam("name", .string), CommandParam("parent", .string, required: false)], palette: false,
         preflight: { _, i throws(CommandError) in
           try require(HTMLTools.find(i["name"]!.string!) != nil, "no HTML tool \(i["name"]!.string!)"); return .additive

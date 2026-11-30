@@ -98,11 +98,15 @@
     let html: String
     let directory: URL?
     var reload = 0
+    /// A card's preview: the page laid out 4× wider than the view and shrunk to fit, and never takes the mouse.
+    var thumbnail = false
     var onFocus: () -> Void = {}
 
     /// The web view takes the mouse, so the pane's SwiftUI tap never sees a click inside it.
     final class FocusingWebView: WKWebView {
       var onFocus: () -> Void = {}
+      var passive = false
+      override func hitTest(_ point: NSPoint) -> NSView? { passive ? nil : super.hitTest(point) }
       override func mouseDown(with event: NSEvent) {
         onFocus()
         super.mouseDown(with: event)
@@ -123,6 +127,8 @@
 
     func updateNSView(_ webView: FocusingWebView, context: Context) {
       webView.onFocus = onFocus
+      webView.passive = thumbnail
+      webView.pageZoom = thumbnail ? 0.25 : 1
       let files = context.coordinator.files
       guard context.coordinator.loadedHTML != html || files.directory != directory || context.coordinator.reload != reload else { return }
       context.coordinator.loadedHTML = html

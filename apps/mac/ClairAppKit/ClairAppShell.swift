@@ -2255,9 +2255,10 @@ import Observation
       // ADR-0025: a browser tab is named after the folder its columns start from; a proposal stays marked until answered.
       let browser = FileBrowser.root(tab: path) != nil ? store.browser(path) : nil
       let proposal = FileProposal.id(tab: path).flatMap { st.fileProposals[$0] }
-      let label = browser.map { ($0.root as NSString).lastPathComponent }
+      let gallery = path == HTMLTools.galleryTab
+      let label = gallery ? tr("HTML ツール") : browser.map { ($0.root as NSString).lastPathComponent }
         ?? (FileProposal.id(tab: path) != nil ? tr("整理の提案") : historyID == nil ? name(path) : chat?.title ?? tr("チャット履歴"))
-      let icon: String? = browser != nil ? Self.browserMode : FileProposal.id(tab: path) != nil ? "sparkles" : historyID == nil ? nil : "bubble.left.and.bubble.right"
+      let icon: String? = gallery ? HTMLToolsSidebar.mode : browser != nil ? Self.browserMode : FileProposal.id(tab: path) != nil ? "sparkles" : historyID == nil ? nil : "bubble.left.and.bubble.right"
       return FileTabButton(
         path: WorkbenchTab.file(path).dragID, name: label, selected: selected, dirty: dirty || proposal?.state == .pending,
         onActivate: {
@@ -2379,13 +2380,8 @@ import Observation
           HTMLToolsSidebar(
             current: st.tree.leaves.first { $0.id == st.tree.focused && $0.kind == .preview }.flatMap { st.previews[$0.id] },
             open: { store.run("tool.open", ["name": .string($0)]) },
-            add: { paths in
-              for p in paths {
-                if case .failure(let e) = store.run("tool.add", ["path": .string(p), "open": .bool(false)]) {
-                  menus.ask(ClairDialog(title: tr("追加できませんでした"), message: e.message) { _ in })
-                }
-              }
-            },
+            gallery: { store.run("tool.gallery") },
+            add: addTools,
             menus: menus)
         } else {
         // Lazy: a Project can list thousands of files, and an eager tree makes accessibility traversal (and layout) block the main thread.
@@ -3416,8 +3412,20 @@ import Observation
       .transition(.move(edge: .trailing).combined(with: .opacity))
     }
 
+    /// Dropped `.html` files into the HTML tools (ADR-0033), from the panel or the gallery tab.
+    private func addTools(_ paths: [String]) {
+      for p in paths {
+        if case .failure(let e) = store.run("tool.add", ["path": .string(p), "open": .bool(false)]) {
+          menus.ask(ClairDialog(title: tr("追加できませんでした"), message: e.message) { _ in })
+        }
+      }
+    }
+
     /// Tabs that are not files: a browser's columns, or an agent's file-operation proposal.
     private func customTab(_ path: String) -> AnyView? {
+      if path == HTMLTools.galleryTab {
+        return AnyView(HTMLToolsGallery(open: { store.run("tool.open", ["name": .string($0)]) }, add: addTools, menus: menus))
+      }
       if FileBrowser.root(tab: path) != nil {
         return AnyView(FileBrowserView(model: store.browser(path), tab: path, reveal: st.browserReveal, menus: menus, host: browserHost).id(path))
       }

@@ -32,6 +32,10 @@ superseded_by: []
   の葉で、対象は絶対パス。エディタで開いていない HTML のプレビューはディスクの内容を出す。
 - パネルへ `.html` をドロップすると `~/.clair/tools` にコピーする(同名は上書き。作り直した HTML はもう一度
   ドロップする)。マイツールの右クリックは 開く / Finder で表示 / ゴミ箱に入れる。
+- パネル先頭の「一覧を開く」(command `tool.gallery`、read、AI 不可)はエディタに「HTML ツール」タブ(`tools:`。
+  1 つだけで、もう一度開くと前に出す)を開く。全ツールをカードで並べ、カードはページそのもの(ツールのペインと同じ
+  WebView を縮小し、マウスは受けない)のプレビューとファイル名・標準/マイツールを出す。上の検索欄はファイル名で
+  絞り込む。カードのクリック・右クリック・ドロップはパネルの行と同じ(2026-12-01 オーナー依頼、HTMLToolsGallery artboard)。
 - command: `tool.list`(read、AI 可)、`tool.add path [open]`(additive、AI 不可。コピーして既定で開く)、
   `tool.open name`(additive、AI 不可。ファイル名か絶対パス)。`tool.add` / `tool.open` は `file.preview` と同じく
   CLI からは GUI の承認カードを通り、MCP には出さない(ページは JavaScript を実行する)。

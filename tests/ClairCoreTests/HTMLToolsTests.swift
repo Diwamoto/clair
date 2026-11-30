@@ -47,4 +47,14 @@ final class HTMLToolsTests: XCTestCase {
     XCTAssertEqual(s.tree.leaves.map(\.id), [only])
     XCTAssertFalse(s.panesClosed)
   }
+
+  func testGalleryIsOneVirtualTab() throws {
+    let r = CommandRegistry.workbench
+    var s = WorkbenchState()
+    _ = try r.execute("tool.gallery", [:], state: &s).get()
+    _ = try r.execute("tool.gallery", [:], state: &s).get()
+    XCTAssertEqual(s.active, HTMLTools.galleryTab)
+    XCTAssertEqual(s.tabs.filter { $0 == HTMLTools.galleryTab }.count, 1, "asking again brings the same tab forward")
+    XCTAssertTrue(FileBrowser.isVirtualTab(HTMLTools.galleryTab), "not a Project file, so a rescan keeps it")
+  }
 }
