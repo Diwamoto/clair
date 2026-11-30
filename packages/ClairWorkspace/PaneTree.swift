@@ -33,7 +33,7 @@ public struct PaneTree: Sendable, Equatable, Codable {
   private var nextID: Int
 
   /// editor (left, 0.62) | terminal for an agent (top right) / terminal (bottom right, 0.55).
-  /// Not the default: a Project opens on a single editor showing the home screen (`init(single:)`).
+  /// Not the default: a Project opens on `recommended` or a single editor showing the home screen (`init(single:)`).
   public init() {
     root = .split(
       axis: .horizontal, ratio: 0.62,
@@ -44,6 +44,14 @@ public struct PaneTree: Sendable, Equatable, Codable {
         second: .leaf(id: 3, kind: .terminal)))
     focused = 1
     nextID = 4
+  }
+
+  /// A newly opened Project (setting `projectLayout` おすすめ): editor (left, 0.6) | terminal in the Project root, focused.
+  public static var recommended: PaneTree {
+    var t = PaneTree(single: .editor)
+    t.focus(t.split(1, .horizontal, kind: .terminal))
+    t.setRatio(splitContaining: 1, 0.6)
+    return t
   }
 
   /// One pane of `kind`: what the empty workspace reopens into.

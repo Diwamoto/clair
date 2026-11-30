@@ -368,6 +368,7 @@ final class WorkbenchCommandTests: XCTestCase {
 
   func testOpeningADiffBringsBackAnEditorPane() throws {
     var state = WorkbenchState()
+    state.choices["projectLayout"] = "空"
     state.tree = PaneTree(single: .terminal)
     state.tabs = []; state.active = nil
     let diff = WorkbenchDiffTab(path: "first.swift", staged: false, untracked: false)
@@ -393,6 +394,7 @@ final class WorkbenchCommandTests: XCTestCase {
 
   func testTerminalShortcutOpensOnlyOneAndSplitShortcutsKeepTheirDirections() throws {
     var state = WorkbenchState()
+    state.choices["projectLayout"] = "空"
     state.tree = PaneTree(single: .editor)
     state.panesClosed = true
 
@@ -494,8 +496,24 @@ final class WorkbenchCommandTests: XCTestCase {
     XCTAssertEqual(r.execute("tab.split", ["path": .string("b.swift"), "target": .int(terminal), "edge": .string("left")], state: &s).failure?.code, .preconditionFailed)
   }
 
+  func testNewProjectOpensOnTheChosenLayout() throws {
+    var s = WorkbenchState()  // おすすめ by default: editor | terminal, the terminal focused
+    s.openProject(WorkbenchProject(name: "a", path: "/tmp/a"), scanFiles: false)
+    XCTAssertEqual(s.tree.leaves.map(\.kind), [.editor, .terminal])
+    XCTAssertEqual(s.tree.focused, s.tree.leaves.last?.id)
+    try r.execute("pane.focus", ["id": .int(s.tree.leaves[0].id)], state: &s).get()
+    XCTAssertEqual(s.tree.leaves.map(\.kind), [.editor, .terminal], "the empty editor stays beside the terminal")
+    s.openProject(WorkbenchProject(name: "w", path: "/tmp/w", origin: "/tmp/a"), scanFiles: false)
+    XCTAssertEqual(s.tree.leaves.map(\.kind), [.editor], "a managed worktree keeps closing itself when idle")
+
+    s.choices["projectLayout"] = "空"
+    s.openProject(WorkbenchProject(name: "b", path: "/tmp/b"), scanFiles: false)
+    XCTAssertEqual(s.tree.leaves.map(\.kind), [.editor])
+  }
+
   func testClosingEmptyEditorRemovesItOnlyBesideOtherPanes() throws {
     var s = WorkbenchState()
+    s.choices["projectLayout"] = "空"
     s.tree = PaneTree()  // editor | terminals
     let file = s.active!
     try r.execute("tab.close", state: &s).get()
@@ -511,6 +529,7 @@ final class WorkbenchCommandTests: XCTestCase {
 
   func testHomeScreenShowsOnlyWhenNothingElseIsOnScreen() throws {
     var s = WorkbenchState()
+    s.choices["projectLayout"] = "空"
     s.tree = PaneTree()  // editor 1 | terminals, one open file
     try r.execute("pane.splitRight", state: &s).get()
     XCTAssertEqual(s.tree.leaves.map(\.kind), [.editor, .editor, .terminal, .terminal])
@@ -523,12 +542,14 @@ final class WorkbenchCommandTests: XCTestCase {
 
     // Editors only: one empty editor stays as the home screen.
     var editors = WorkbenchState()
+    editors.choices["projectLayout"] = "空"
     try r.execute("pane.splitRight", state: &editors).get()
     try r.execute("tab.close", state: &editors).get()
     XCTAssertEqual(editors.tree.leaves.map(\.kind), [.editor])
 
     // A preview or graph beside the empty editor also replaces the home screen.
     var preview = WorkbenchState()
+    preview.choices["projectLayout"] = "空"
     preview.tree.split(preview.tree.focused, .horizontal, kind: .preview)
     preview.active = nil
     XCTAssertEqual(preview.tree.leaves.map(\.kind), [.preview])

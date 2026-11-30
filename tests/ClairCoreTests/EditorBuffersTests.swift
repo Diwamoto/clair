@@ -91,6 +91,7 @@
     func testCommandWClosesActiveFileAndSelectsAnother() throws {
       let path = try root(["a.txt": Data("a".utf8), "b.txt": Data("b".utf8)])
       let store = ClairWorkbenchStore(persistAt: nil)
+      store.state.choices["projectLayout"] = "空"
       _ = try store.run("project.open", ["path": .string(path)]).get()
       _ = try store.run("file.open", ["path": .string(path + "/a.txt")]).get()
       _ = try store.run("file.open", ["path": .string(path + "/b.txt")]).get()
@@ -105,6 +106,7 @@
     func testHomeRowThatOpensAPaneClosesTheEmptyEditor() throws {
       let path = try root(["a.txt": Data("a".utf8)])
       let store = ClairWorkbenchStore(persistAt: nil)
+      store.state.choices["projectLayout"] = "空"
       _ = try store.run("project.open", ["path": .string(path)]).get()
       XCTAssertNil(store.state.active)
       store.performFromUI("sidebar.toggle")  // opens no pane: the empty editor stays

@@ -68,6 +68,7 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
     "notifyWhenActive": "Clair が前面のときも通知", "notifySound": "通知のサウンド", "language": "言語",
     "autoEqualize": "ペインを均等に再配置", "focusExpand": "フォーカスしたペインを拡大", "focusExpandRatio": "拡大したペインの割合",
     "previewTheme": "Markdown プレビューのテーマ", "board.doneDays": "Done に出す日数", "previewFontSize": "Markdown プレビューの文字サイズ",
+    "projectLayout": "新しい Project のレイアウト",
   ].merging(AgentProfile.all.map { (agentKey($0.id), "\($0.title) を使う") }) { a, _ in a }
     .merging(autoApproveCommands.map { (autoApproveKey($0.key), "承認なしで許可: \($0.value)") }) { a, _ in a }
   // agent registry: `defaultAgent` reads its choices from the `AgentProfile` registry instead of
@@ -90,6 +91,7 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
     "previewTheme": ["アプリに合わせる", "ライト", "ダーク"],
     "board.doneDays": ["7", "14", "30", "3"],
     "previewFontSize": ["11", "12", "13", "14", "16", "18"],
+    "projectLayout": ["おすすめ", "空"],  // a Project with no saved layout: editor | terminal, or the home screen alone
   ]
   /// Font family per surface (`editor`, `terminal`); "" is the system monospaced font.
   public static let fontKeys = ["editor", "terminal"]
@@ -150,9 +152,11 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
   }
   /// The home screen (an empty editor) shows only when nothing else is on screen: with no file
   /// open, empty editors beside any other pane go away, and opening a file brings one back.
+  /// The recommended layout keeps one empty editor beside the other panes (it is the editor slot of that layout).
   public mutating func dropEmptyEditors() {
     guard active == nil, activeDiff == nil else { return }  // an editor showing a diff is not empty
     tree.closeExtraEditors()
+    guard choices["projectLayout"] == "空" else { return }
     guard tree.leaves.contains(where: { $0.kind != .editor }), let editor = tree.leaves.first(where: { $0.kind == .editor }) else { return }
     tree.close(editor.id)
   }

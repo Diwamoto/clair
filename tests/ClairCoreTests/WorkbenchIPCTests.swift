@@ -37,7 +37,7 @@ final class WorkbenchIPCTests: XCTestCase {
     XCTAssertEqual(try cli(["open", dir.appending(path: "f.md").path + ":12:3"], url).error, nil)
     guard case .pane? = try cli(["pane.splitRight"], url).result else { return XCTFail("split") }
     guard case .snapshot(let s)? = try cli(["state.snapshot"], url).result else { return XCTFail("no snapshot") }
-    XCTAssertEqual(s.tree.leaves.count, WorkbenchState().tree.leaves.count + 1)
+    XCTAssertEqual(s.tree.leaves.count, PaneTree.recommended.leaves.count + 1)  // the new Project opens on おすすめ
     XCTAssertEqual(s.active, "f.md")  // no Project owned it, so its folder became one
     // machine-readable error, state untouched
     XCTAssertEqual(try cli(["pane.focus", "id=99"], url).error?.code, .preconditionFailed)

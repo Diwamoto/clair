@@ -363,6 +363,8 @@ extension WorkbenchState {
     let cached = filesCache[p.name]
     files = cached ?? (scanFiles ? WorkbenchFiles.scan(p.path, folders: p.folders ?? []) : [])
     var l = layouts[p.name] ?? ProjectLayout()
+    // A managed worktree keeps the single editor: a terminal would stop it closing itself when left idle (above).
+    if layouts[p.name] == nil, p.origin == nil, choices["projectLayout"] != "空" { l.tree = .recommended }
     // With a deferred first scan, keep restored tabs until the background result tells us which
     // paths still exist. Cached and synchronous trees can be reconciled immediately.
     if cached != nil || scanFiles {

@@ -58,7 +58,7 @@ final class WorkbenchProjectTests: XCTestCase {
     r.execute("pane.splitRight", state: &s)
     let aTree = s.tree
     open(try folder("b", ["two.txt"]), &s)
-    XCTAssertEqual(s.tree, PaneTree(single: .editor)); XCTAssertEqual(s.tabs, [])
+    XCTAssertEqual(s.tree, .recommended); XCTAssertEqual(s.tabs, [])
     s.panesClosed = true  // closing every pane in b must not blank a
     r.execute("project.switch", ["name": .string("a")], state: &s)
     XCTAssertEqual(s.tree, aTree); XCTAssertEqual(s.tabs, ["one.txt"]); XCTAssertEqual(s.active, "one.txt")
@@ -139,6 +139,7 @@ final class WorkbenchProjectTests: XCTestCase {
   func testInvalidTreeAndRestoreLayoutOff() throws {
     let a = try folder("a", ["f"])
     var s = WorkbenchState()
+    s.choices["projectLayout"] = "空"  // a single editor, so the JSON below has a `"focused":1` to corrupt
     open(a, &s)
     let url = tmp.appending(path: "ws.json")
     try s.save(to: url)

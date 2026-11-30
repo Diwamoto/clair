@@ -3995,6 +3995,7 @@ import Observation
           case "一般":
             SettingsCard(title: tr("ワークスペース")) {
               switchRow(tr("前回のレイアウトを復元"), "restoreLayout", note: tr("Projectごとのファイル、ターミナル、分割位置を再開します。"))
+              choiceRow(tr("新しい Project のレイアウト"), "projectLayout", note: tr("おすすめはファイルツリーとエディタの右に、その Project のターミナルを開きます。空はホーム画面だけで始めます。"))
               switchRow(tr("閉じる前に確認"), "confirmClose", note: tr("実行中のターミナルや未保存のエディタを閉じる前に確認します。"))
               switchRow(tr("ペインを均等に再配置"), "autoEqualize", note: tr("分割（⌘D / ⌘⇧D）や閉じたあと、ペインを等分の大きさに並べ直します。"))
               switchRow(tr("フォーカスしたペインを拡大"), "focusExpand", note: tr("フォーカスを移したペインを大きくし、同じ向きに並ぶ他のペインを細くします。境界線をダブルクリックすると等分に戻ります。"))
