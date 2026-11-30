@@ -3844,7 +3844,9 @@ import Observation
                 leaveConcierge()
               },
               openFile: { path in store.run("file.open", ["path": .string(path)]) },
-              selected: bind.boardSelected, flash: ui.boardFlash)
+              selected: bind.boardSelected, flash: ui.boardFlash,
+              // The risen board starts right of the folded rail, under the traffic lights (76pt, as the strip reserves).
+              lightsInset: titlebarHidden && tabColumnCollapsed ? 76 - ChromeBudget.activityBarWidth : 0)
             .paneCard(focused: false)
             if !store.conciergeFiles.isEmpty {
               conciergeGap

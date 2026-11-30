@@ -310,6 +310,8 @@
     @Binding var selected: String?
     /// The card an approval key just answered.
     let flash: String?
+    /// Extra room at the header's start while the window's traffic lights sit over it (folded tab column).
+    var lightsInset: CGFloat = 0
     @State private var waitingOnly = false
     @State private var project = ""
     @State private var query = ""
@@ -424,7 +426,7 @@
         .menuStyle(.button).buttonStyle(HoverWashStyle(radius: Radius.card)).menuIndicator(.hidden).fixedSize()
         .accessibilityLabel(tr("Project"))
       }
-      .padding(.horizontal, Self.pad).frame(height: 52)
+      .padding(.horizontal, Self.pad).padding(.leading, lightsInset).frame(height: 52)
     }
 
     /// A header filter: a hairline chip, filled while it narrows the board.
