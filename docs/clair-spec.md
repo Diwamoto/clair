@@ -300,7 +300,7 @@ macOS の `NSTextInputClient` は行ローカルの UTF-16 空間で答える(�
 - Markdown preview のテーマ(アプリに合わせる / ライト / ダーク)と本文の文字サイズ(見出し・コードも同じ比率)は設定 › エディタで選べる
 - Markdown preview の ```` ```mermaid ```` fence は WebView / JS を使わず native に描画する(flowchart と sequenceDiagram。未対応の図はコードブロックのまま表示)
 - CSV / TSV の表エディタ(preview と同じボタン・⌘⇧V で開き、セル編集は buffer への 1 undo 単位の書き戻し。保存は通常の ⌘S)
-- HTML / HTM のプレビュー(preview と同じボタン・⌘⇧V で開き、未保存 buffer の内容と JavaScript の動作を表示)。相対パスの local file 参照(`<link>` / `<script>` / `fetch` / ES module)はプレビュー対象ファイルと同じフォルダ内のみ解決できる(Project の外のファイルも自身のフォルダ。`..` や symlink でそのフォルダの外へは出られない)。Clair が専用 scheme でそのフォルダのファイルだけを返す。プレビュー内でのページ遷移は許可しない。JavaScript とリモートリソースはネットワーク通信できる。WebView は非永続のデータストアを使う。明示的にクリックした http/https/mailto リンクは既定のアプリで開く。WebView は editor の入力・描画経路に使用しない
+- HTML / HTM のプレビュー(preview と同じボタン・⌘⇧V で開き、未保存 buffer の内容と JavaScript の動作を表示)。相対パスの local file 参照(`<link>` / `<script>` / `fetch` / ES module)はプレビュー対象ファイルと同じフォルダ内のみ解決できる(Project の外のファイルも自身のフォルダ。`..` や symlink でそのフォルダの外へは出られない)。Clair が専用 scheme でそのフォルダのファイルだけを返す。プレビュー内でのページ遷移は許可しない。JavaScript とリモートリソースはネットワーク通信できる。WebView は非永続のデータストアを使う。明示的にクリックした http/https/mailto リンクは既定のアプリで開く。フォーカス中の HTML プレビュー(WebView 内のクリックでもフォーカスする)でウインドウの再起動のキー(既定 ⌘R)を押すと、ウインドウを再起動せずそのプレビューだけを再読み込みする(editor で開いていないファイルはディスクから、同じフォルダのファイルも読み直す。2026-11-30 オーナー依頼)。WebView は editor の入力・描画経路に使用しない
 - 画像の表示(UTF-8 テキストでなく NSImage が読めるファイルは editor tab で読み取り専用に表示し、pane より大きければ縮小、拡大はしない。SVG はテキストとして開く)
 - 定義ジャンプの直接操作(⌘+click、F12、前後の位置へ戻る/進む)
 - 言語機能(2026-10-03 オーナー依頼「LSP をめっちゃ強化」)。すべて generic LSP 経由で、server のない言語では出さない
@@ -402,7 +402,7 @@ adapter は追加層である([ADR-0002](decisions/0002-layered-agent-remote-con
 - raw replay は alternate screen、サイズ、scrollback を考慮する
 - update 再起動中も PTY/session を維持し、新 process へ reattach する
 - window を閉じても background service は継続し、明示的な Clair 終了で停止する。⌘Q は確認してから終了するが、ログアウト・再起動・システム終了(macOS アップデートを含む)では確認を出さずに終了し、次の起動で保存済み workspace と agent の resume から復元する(2026-10-22 オーナー依頼)。window を閉じて開き直しても editor の未保存 buffer と preview の対象ファイルは残る(preview の対象は workspace に保存し、再起動後も復元する)。window は閉じて開き直しても(`clair open`・Finder から開いたときも)前回の大きさと位置で開く(2026-11-27 オーナー依頼)
-- コマンドパレットからウインドウのみ、またはアプリ全体を再起動できる。ウインドウの再起動(既定 ⌘R)は editor buffer と daemon session を保持して表示を作り直す。アプリの再起動は未保存の editor 変更がある場合は実行せず、保存済み workspace と daemon session に再接続する
+- コマンドパレットからウインドウのみ、またはアプリ全体を再起動できる。ウインドウの再起動(既定 ⌘R。キーはフォーカス中の HTML プレビューではそのプレビューの再読み込みになる)は editor buffer と daemon session を保持して表示を作り直す。アプリの再起動は未保存の editor 変更がある場合は実行せず、保存済み workspace と daemon session に再接続する
 - terminal の ⌘クリックは http/https を既定のブラウザで、既存ファイルのパス(`file://`、絶対、`~/`、pane の起動 cwd からの相対。`:行:列` 付き可)を Clair の editor で開く。それ以外の scheme や local file の実行は行わない
 - agent 実行中は電源接続時に idle sleep を抑止する(battery 時は設定)
 - `clair attach` は daemon の応答が control timeout を超えても pane を終了せず、同じ

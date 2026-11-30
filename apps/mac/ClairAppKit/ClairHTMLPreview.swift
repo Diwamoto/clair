@@ -13,15 +13,18 @@
     let buffers: EditorBuffers
     let root: String?
     let path: String
+    let pane: Int
+    var onFocus: () -> Void = {}
 
     var body: some View {
+      let reload = HTMLPreviewReload.shared.tokens[pane] ?? 0
       if case .ready(let manager)? = buffers.peek(path) {
         let _ = buffers.edits[path]
-        HTMLWebView(html: manager.buffer.snapshot.string(), directory: HTMLPreviewPane.directory(root: root, path: path))
+        HTMLWebView(html: manager.buffer.snapshot.string(), directory: HTMLPreviewPane.directory(root: root, path: path), reload: reload, onFocus: onFocus)
           .accessibilityLabel(tr("HTML プレビュー"))
       } else if let html = diskHTML {
         // Not open in an editor (an HTML tool's pane, ADR-0033): the file as saved.
-        HTMLWebView(html: html, directory: HTMLPreviewPane.directory(root: root, path: path))
+        HTMLWebView(html: html, directory: HTMLPreviewPane.directory(root: root, path: path), reload: reload, onFocus: onFocus)
           .accessibilityLabel(tr("HTML プレビュー"))
       } else {
         Text(tr("HTML ファイルを開くとプレビューを表示します。"))
@@ -45,6 +48,14 @@
       return URL(fileURLWithPath: (file as NSString).deletingLastPathComponent, isDirectory: true)
         .standardizedFileURL.resolvingSymlinksInPath()
     }
+  }
+
+  /// ⌘R on a focused HTML preview pane: bumps that pane's token, so the page (and the file, when read from disk)
+  /// loads again with fresh sibling files.
+  @MainActor @Observable final class HTMLPreviewReload {
+    static let shared = HTMLPreviewReload()
+    private(set) var tokens: [Int: Int] = [:]
+    func reload(pane: Int) { tokens[pane, default: 0] += 1 }
   }
 
   /// Serves the preview's sibling files under `clair-preview://file/…`, confined to one folder. Clair reads the
@@ -86,29 +97,43 @@
   struct HTMLWebView: NSViewRepresentable {
     let html: String
     let directory: URL?
+    var reload = 0
+    var onFocus: () -> Void = {}
+
+    /// The web view takes the mouse, so the pane's SwiftUI tap never sees a click inside it.
+    final class FocusingWebView: WKWebView {
+      var onFocus: () -> Void = {}
+      override func mouseDown(with event: NSEvent) {
+        onFocus()
+        super.mouseDown(with: event)
+      }
+    }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
-    func makeNSView(context: Context) -> WKWebView {
+    func makeNSView(context: Context) -> FocusingWebView {
       let configuration = WKWebViewConfiguration()
       configuration.websiteDataStore = .nonPersistent()
       configuration.defaultWebpagePreferences.allowsContentJavaScript = true
       configuration.setURLSchemeHandler(context.coordinator.files, forURLScheme: HTMLPreviewFiles.scheme)
-      let webView = WKWebView(frame: .zero, configuration: configuration)
+      let webView = FocusingWebView(frame: .zero, configuration: configuration)
       webView.navigationDelegate = context.coordinator
       return webView
     }
 
-    func updateNSView(_ webView: WKWebView, context: Context) {
+    func updateNSView(_ webView: FocusingWebView, context: Context) {
+      webView.onFocus = onFocus
       let files = context.coordinator.files
-      guard context.coordinator.loadedHTML != html || files.directory != directory else { return }
+      guard context.coordinator.loadedHTML != html || files.directory != directory || context.coordinator.reload != reload else { return }
       context.coordinator.loadedHTML = html
+      context.coordinator.reload = reload
       files.directory = directory
       webView.loadHTMLString(html, baseURL: directory == nil ? nil : HTMLPreviewFiles.base)
     }
 
     final class Coordinator: NSObject, WKNavigationDelegate {
       var loadedHTML: String?
+      var reload = 0
       let files = HTMLPreviewFiles()
 
       func webView(

@@ -823,6 +823,16 @@ import Observation
       languageItems = found.prefix(200).map { item($0, root: root) }
     }
 
+    /// Reloads the focused pane when it is an HTML preview; false otherwise.
+    func reloadFocusedHTMLPreview() -> Bool {
+      let pane = state.tree.focused
+      guard !state.panesClosed, !conciergeShown, state.tree.leaves.first(where: { $0.id == pane })?.kind == .preview,
+        let path = (state.previews[pane] ?? state.active)?.lowercased(), path.hasSuffix(".html") || path.hasSuffix(".htm")
+      else { return false }
+      HTMLPreviewReload.shared.reload(pane: pane)
+      return true
+    }
+
     /// Menu/palette entry point. Saving may materialise and write a 10 MiB snapshot, so the native
     /// UI acknowledges the shortcut immediately and completes the durable write off-main.
     public func performFromUI(_ id: String, _ input: CommandInput = [:]) {
@@ -1511,7 +1521,11 @@ import Observation
       // Only `menuKeys`, never `store.state`: the menu bar is rebuilt whenever a value it read changes.
       let state = store.map { var s = WorkbenchState(); s.shortcuts = $0.menuKeys.shortcuts; return s } ?? WorkbenchState()
       ForEach(CommandRegistry.workbench.commands.filter { Self.menu($0.id) == m && state.shortcut(for: $0) != nil }, id: \.id) { d in
-        Button(tr(Self.titles[d.id] ?? d.title)) { store?.performFromUI(d.id) }
+        Button(tr(Self.titles[d.id] ?? d.title)) {
+          // The Restart Window key on a focused HTML preview reloads only that page; the menu click and palette still restart.
+          if d.id == "window.restart", NSApp.currentEvent?.type == .keyDown, store?.reloadFocusedHTMLPreview() == true { return }
+          store?.performFromUI(d.id)
+        }
           .keyboardShortcut(Self.shortcut(state.shortcut(for: d)!))
           .disabled(store == nil)
       }
@@ -5477,7 +5491,7 @@ import Observation
             }).id(ClairWorkbenchStore.terminalKey(root: project, pane: id)) }  // one surface per terminal leaf, attached to the daemon shell keyed by project#pane; .id rebuilds it on a project switch (updateNSView never re-attaches)
             else if kind == .graph { CommitGraphPane(root: project) }
             else if kind == .preview, let path = editor.previews[id] ?? editor.path, TableFile.separator(path) != nil { TablePane(buffers: editor.buffers, path: path, onEdit: editor.onEdit) }
-            else if kind == .preview, let path = editor.previews[id] ?? editor.path, path.lowercased().hasSuffix(".html") || path.lowercased().hasSuffix(".htm") { HTMLPreviewPane(buffers: editor.buffers, root: editor.root, path: path) }
+            else if kind == .preview, let path = editor.previews[id] ?? editor.path, path.lowercased().hasSuffix(".html") || path.lowercased().hasSuffix(".htm") { HTMLPreviewPane(buffers: editor.buffers, root: editor.root, path: path, pane: id, onFocus: { if id != focused { onFocus(id) } }) }
             else if kind == .preview { MarkdownPreviewPane(buffers: editor.buffers, root: editor.root, path: editor.previews[id] ?? editor.path,
               theme: editor.previewTheme, fontSize: editor.previewFontSize) }
             else if let diff, diff.pane == id { diff.view }
