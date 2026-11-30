@@ -6,6 +6,29 @@ import XCTest
 final class WorkbenchCommandTests: XCTestCase {
   let r = CommandRegistry.workbench
 
+  /// The board switch, the activity bar's panels and the HTML preview reload are commands (palette, keys, CLI).
+  func testScreenPanelAndPreviewReloadAreCommands() throws {
+    var s = WorkbenchState()
+    XCTAssertEqual(r.commands.first { $0.id == "board.toggle" }?.shortcut, "⌃⌘0")
+    for (id, name) in [("board.toggle", "board"), ("explorer.show", "explorer"), ("tool.showPanel", "tools"),
+                       ("git.showChanges", "changes"), ("history.showPanel", "chats")] {
+      XCTAssertFalse(try XCTUnwrap(r.commands.first { $0.id == id }).aiAvailable, id)
+      _ = try r.execute(id, state: &s).get()
+      _ = try r.execute(id, state: &s).get()
+      XCTAssertEqual(s.shellRequests[name], 2, id)
+    }
+
+    s.tree = PaneTree(single: .editor)
+    XCTAssertThrowsError(try r.execute("preview.reload", state: &s).get(), "an editor is not an HTML preview")
+    let preview = s.tree.split(s.tree.focused, .horizontal, kind: .preview)
+    s.previews[preview] = "page.html"
+    s.tree.focus(preview)
+    _ = try r.execute("preview.reload", state: &s).get()
+    XCTAssertEqual(s.previewReloads, [preview: 1])
+    s.previews[preview] = "notes.md"
+    XCTAssertThrowsError(try r.execute("preview.reload", state: &s).get(), "a Markdown preview does not reload")
+  }
+
   func testPaletteCommandsUseEnglishNameWithTitleLabel() {
     let s = WorkbenchState()
     let en = r.paletteItems(.commands, query: "split right", state: s).first { $0.id == "pane.splitRight" }

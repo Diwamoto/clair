@@ -13,11 +13,11 @@
     let buffers: EditorBuffers
     let root: String?
     let path: String
-    let pane: Int
+    /// `WorkbenchState.previewReloads` for this pane: a bump loads the page (and its sibling files) again.
+    var reload = 0
     var onFocus: () -> Void = {}
 
     var body: some View {
-      let reload = HTMLPreviewReload.shared.tokens[pane] ?? 0
       if case .ready(let manager)? = buffers.peek(path) {
         let _ = buffers.edits[path]
         HTMLWebView(html: manager.buffer.snapshot.string(), directory: HTMLPreviewPane.directory(root: root, path: path), reload: reload, onFocus: onFocus)
@@ -48,14 +48,6 @@
       return URL(fileURLWithPath: (file as NSString).deletingLastPathComponent, isDirectory: true)
         .standardizedFileURL.resolvingSymlinksInPath()
     }
-  }
-
-  /// ⌘R on a focused HTML preview pane: bumps that pane's token, so the page (and the file, when read from disk)
-  /// loads again with fresh sibling files.
-  @MainActor @Observable final class HTMLPreviewReload {
-    static let shared = HTMLPreviewReload()
-    private(set) var tokens: [Int: Int] = [:]
-    func reload(pane: Int) { tokens[pane, default: 0] += 1 }
   }
 
   /// Serves the preview's sibling files under `clair-preview://file/…`, confined to one folder. Clair reads the

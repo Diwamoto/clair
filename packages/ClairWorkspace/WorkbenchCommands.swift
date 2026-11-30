@@ -229,6 +229,11 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
   public var decisionSheet: String?
   /// Transient UI navigation request. The sidebar selection itself belongs to the app shell.
   public var debugNavigationGeneration = 0
+  /// Screen and sidebar-panel requests by name (`board` flips board ⇄ IDE; `explorer` `tools` `changes` `chats` show
+  /// that panel), bumped by `board.toggle` and the `*.show…` commands; the shell owns the selection. Transient.
+  public var shellRequests: [String: Int] = [:]
+  /// HTML preview pane id → reload count (`preview.reload`); each bump loads the page and its sibling files again. Transient.
+  public var previewReloads: [Int: Int] = [:]
   /// ⌘B hides the sidebar panel (activity bar stays). Transient.
   public var sidebarHidden = false
   public var debugPhase = "idle"  // transient; refreshed by the GUI before a debugger command
@@ -306,6 +311,14 @@ extension WorkbenchState {
     let base = baseFontSize(kind)
     let zoom = Int(Self.fontSize(base, zoom: (fontZoom[pane] ?? 0) + delta) - base)
     fontZoom[pane] = zoom == 0 ? nil : zoom
+  }
+
+  /// The focused pane when it is an HTML preview (`preview.reload`), else nil.
+  var focusedHTMLPreview: Int? {
+    let pane = tree.focused
+    guard !panesClosed, tree.leaves.first(where: { $0.id == pane })?.kind == .preview,
+      let path = previews[pane] ?? active, HTMLTools.isHTML(path) else { return nil }
+    return pane
   }
 
   /// `⇧⌘d` → `⌘⇧D`. nil unless it is one key plus at least one of ⌃⌥⌘ (a bare or shift-only key would eat typing).
@@ -1716,6 +1729,20 @@ extension CommandRegistry {
     // the live adapter; these commands validate targets before it performs I/O.
     cmd("debug.open", "実行とデバッグ", .read, ai: false) { s, _ in
       s.debugNavigationGeneration += 1; return .ok
+    },
+    // The board ⇄ IDE switch and the activity bar's panels: the shell owns which is showing, so these only ask.
+    cmd("board.toggle", "ボードと IDE を切り替え", .read, ai: false, shortcut: "⌃⌘0") { s, _ in s.shellRequests["board", default: 0] += 1; return .ok },
+    cmd("explorer.show", "エクスプローラーを表示", .read, ai: false) { s, _ in s.shellRequests["explorer", default: 0] += 1; return .ok },
+    cmd("tool.showPanel", "HTML ツールを表示", .read, ai: false) { s, _ in s.shellRequests["tools", default: 0] += 1; return .ok },
+    cmd("git.showChanges", "変更を表示", .read, ai: false) { s, _ in s.shellRequests["changes", default: 0] += 1; return .ok },
+    cmd("history.showPanel", "チャットを表示", .read, ai: false) { s, _ in s.shellRequests["chats", default: 0] += 1; return .ok },
+    // The Restart Window key (⌘R) on a focused HTML preview lands here (the menu routes it); the palette and CLI too.
+    // User-only like `file.preview`: the page runs JavaScript.
+    cmd("preview.reload", "HTML プレビューを再読み込み", .read, ai: false,
+        preflight: { s, _ throws(CommandError) in
+          try require(s.focusedHTMLPreview != nil, tr("フォーカス中のペインは HTML プレビューではありません")); return .read
+        }) { s, _ in
+      s.previewReloads[s.focusedHTMLPreview!, default: 0] += 1; return .ok
     },
     cmd("debug.launch", "Go をデバッグ起動", .external, ai: false,
         params: [CommandParam("program", .string), CommandParam("mode", .string, required: false, allowed: ["debug", "test", "exec"])], palette: false,

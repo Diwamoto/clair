@@ -824,11 +824,7 @@ import Observation
 
     /// Reloads the focused pane when it is an HTML preview; false otherwise.
     func reloadFocusedHTMLPreview() -> Bool {
-      let pane = state.tree.focused
-      guard !state.panesClosed, !conciergeShown, state.tree.leaves.first(where: { $0.id == pane })?.kind == .preview,
-        let path = (state.previews[pane] ?? state.active)?.lowercased(), path.hasSuffix(".html") || path.hasSuffix(".htm")
-      else { return false }
-      HTMLPreviewReload.shared.reload(pane: pane)
+      guard !conciergeShown, case .success = run("preview.reload") else { return false }
       return true
     }
 
@@ -1513,7 +1509,7 @@ import Observation
       "editor.codeAction": "Quick Fix…", "editor.rename": "Rename Symbol", "editor.fileSymbols": "Go to Symbol in File…",
       "editor.problems": "Show Problems", "editor.hover": "Show Hover", "agent.mention": "Send Selection to Claude Code",
       "tab.next": "Next Tab", "tab.previous": "Previous Tab", "pane.focusNext": "Focus Next Pane",
-      "pane.focusPrevious": "Focus Previous Pane", "finder.open": "Open File Browser",
+      "pane.focusPrevious": "Focus Previous Pane", "finder.open": "Open File Browser", "board.toggle": "Toggle Board",
     ]
 
     @ViewBuilder private func items(_ m: Menu) -> some View {
@@ -1855,6 +1851,7 @@ import Observation
       // #78: here, not on the body's chain (at the type checker's limit). The titlebar stays mounted on both screens.
       // Also #78. A file opened while the concierge chat covers the panes would land hidden behind it.
       .onChange(of: ui.sidebarMode, initial: true) { _, mode in store.conciergeShown = mode == "concierge" }
+      .onChange(of: st.shellRequests) { answerShellRequests($0, $1) }
       .onChange(of: st.active) {
         if !store.conciergeFiles.contains(where: { $0.project == st.project && $0.path == st.active }) { leaveConciergeOverlay() }
       }
@@ -1942,10 +1939,28 @@ import Observation
 
     /// Board ⇄ IDE. Vertical tabs carry it in the column; folded, it shows only the current screen.
     private func screenSwitch(compact: Bool) -> some View {
-      ScreenSwitch(concierge: conciergeBoard, waiting: st.agentSessions.contains { $0.status == .blocked }, compact: compact) {
-        ui.sidebarMode = conciergeBoard ? "folder" : "concierge"
-        if !conciergeBoard, st.sidebarHidden { store.run("sidebar.toggle") }
+      ScreenSwitch(concierge: conciergeBoard, waiting: st.agentSessions.contains { $0.status == .blocked }, compact: compact,
+        shortcut: boardShortcut, toggle: toggleBoard)
+    }
+
+    private var boardShortcut: String? {
+      var keys = WorkbenchState(); keys.shortcuts = st.shortcuts  // only the shortcuts, like `homeShortcuts`
+      return CommandRegistry.workbench.commands.first { $0.id == "board.toggle" }.flatMap { keys.shortcut(for: $0) }
+    }
+
+    /// `board.toggle` and the panel commands (`WorkbenchState.shellRequests`): each name whose count moved.
+    private func answerShellRequests(_ old: [String: Int], _ new: [String: Int]) {
+      let panels = ["explorer": "folder", "tools": HTMLToolsSidebar.mode, "changes": "shield", "chats": "terminal"]
+      for (name, n) in new where old[name] != n {
+        if name == "board" { withAnimation(reduceMotion ? nil : .spring(duration: Motion.screenDuration, bounce: 0.25)) { toggleBoard() } }
+        else if let icon = panels[name] { showPanel(icon) }
       }
+    }
+
+    /// The screen switch and `board.toggle` (⌃⌘0).
+    private func toggleBoard() {
+      ui.sidebarMode = conciergeBoard ? "folder" : "concierge"
+      if !conciergeBoard, st.sidebarHidden { store.run("sidebar.toggle") }
     }
 
     @ViewBuilder private var titlebarActions: some View {
@@ -2363,15 +2378,18 @@ import Observation
     }
 
     private func activityBarButton(_ icon: String) -> some View {
-      return ActivityBarButton(icon: icon, on: ui.sidebarMode == icon && !st.settingsOpen, enabled: true) {
-        ui.sidebarMode = icon
-        if st.sidebarHidden { store.run("sidebar.toggle") }  // any activity-bar click brings the ⌘B-hidden sidebar back
-        if icon == "folder", st.activeDiff != nil, let path = st.active {
-          store.run("tab.activate", ["path": .string(path)])
-        }
-        if icon == "shield" { reloadChanges() }
-        if icon == "ladybug" { store.run("debug.open") }
+      ActivityBarButton(icon: icon, on: ui.sidebarMode == icon && !st.settingsOpen, enabled: true) { showPanel(icon) }
+    }
+
+    /// An activity-bar click, or a command asking for that panel (`explorer.show`, `git.showChanges`, … via `shellRequests`).
+    private func showPanel(_ icon: String) {
+      ui.sidebarMode = icon
+      if st.sidebarHidden { store.run("sidebar.toggle") }  // any activity-bar click brings the ⌘B-hidden sidebar back
+      if icon == "folder", st.activeDiff != nil, let path = st.active {
+        store.run("tab.activate", ["path": .string(path)])
       }
+      if icon == "shield" { reloadChanges() }
+      if icon == "ladybug" { store.run("debug.open") }
     }
 
     private var sidebar: some View {
@@ -3953,7 +3971,7 @@ import Observation
         },
         onDefinition: { store.run("editor.definition") },
         onPreview: onPreview ?? { store.run("editor.markdownPreview") },
-        onEdit: { store.edited($0) }, onCaret: { store.editorSelectionChanged($0, $1, in: $2) }, previews: st.previews, editorFiles: st.editorFiles,
+        onEdit: { store.edited($0) }, onCaret: { store.editorSelectionChanged($0, $1, in: $2) }, previews: st.previews, previewReloads: st.previewReloads, editorFiles: st.editorFiles,
         paneFontSizes: paneFontSizes,
         home: homeShortcuts(), history: { AnyView(historyTab($0)) }, custom: { customTab($0) })
     }
@@ -5047,12 +5065,14 @@ import Observation
   /// feedback). Both now share the `washSelected` tint and there is no
   /// rule; see checklist §2.4, 2026-09-20 amendment.
   /// ADR-0028: the titlebar switch between the board (control plane) and the IDE (a Project workspace).
-  /// A lens slides between the two icons; a dot on the board side while an agent waits on you. ⌃⌘0 flips it.
+  /// A lens slides between the two icons; a dot on the board side while an agent waits on you. `board.toggle` (⌃⌘0) flips it.
   // ponytail: matchedGeometryEffect approximates the Liquid Glass morph; use `glassEffect` once the minimum macOS is 26.
   private struct ScreenSwitch: View {
     let concierge: Bool
     let waiting: Bool
     var compact = false
+    /// `board.toggle`'s key (⌃⌘0 unless reassigned); the menu bar owns the key itself.
+    var shortcut: String?
     let toggle: () -> Void
     @Namespace private var lens
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -5072,8 +5092,7 @@ import Observation
         .padding(2).fieldWell(radius: Radius.pill)
       }
       .buttonStyle(.plain)
-      .keyboardShortcut("0", modifiers: [.command, .control])
-      .help(concierge ? tr("IDE に切り替え (⌃⌘0)") : tr("ボードに切り替え (⌃⌘0)"))
+      .help((concierge ? tr("IDE に切り替え") : tr("ボードに切り替え")) + (shortcut.map { " (\($0))" } ?? ""))
       .accessibilityLabel(concierge ? tr("IDE に切り替え") : tr("ボードに切り替え"))
     }
 
@@ -5504,7 +5523,7 @@ import Observation
             }).id(ClairWorkbenchStore.terminalKey(root: project, pane: id)) }  // one surface per terminal leaf, attached to the daemon shell keyed by project#pane; .id rebuilds it on a project switch (updateNSView never re-attaches)
             else if kind == .graph { CommitGraphPane(root: project) }
             else if kind == .preview, let path = editor.previews[id] ?? editor.path, TableFile.separator(path) != nil { TablePane(buffers: editor.buffers, path: path, onEdit: editor.onEdit) }
-            else if kind == .preview, let path = editor.previews[id] ?? editor.path, path.lowercased().hasSuffix(".html") || path.lowercased().hasSuffix(".htm") { HTMLPreviewPane(buffers: editor.buffers, root: editor.root, path: path, pane: id, onFocus: { if id != focused { onFocus(id) } }) }
+            else if kind == .preview, let path = editor.previews[id] ?? editor.path, path.lowercased().hasSuffix(".html") || path.lowercased().hasSuffix(".htm") { HTMLPreviewPane(buffers: editor.buffers, root: editor.root, path: path, reload: editor.previewReloads[id] ?? 0, onFocus: { if id != focused { onFocus(id) } }) }
             else if kind == .preview { MarkdownPreviewPane(buffers: editor.buffers, root: editor.root, path: editor.previews[id] ?? editor.path,
               theme: editor.previewTheme, fontSize: editor.previewFontSize) }
             else if let diff, diff.pane == id { diff.view }

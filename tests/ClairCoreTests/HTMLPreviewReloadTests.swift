@@ -11,9 +11,8 @@
       store.state.active = "page.html"
       guard case .success(.pane(let pane)) = store.run("editor.markdownPreview") else { return XCTFail("no preview pane") }
       _ = store.run("pane.focus", ["id": .int(pane)])
-      let before = HTMLPreviewReload.shared.tokens[pane] ?? 0
       XCTAssertTrue(store.reloadFocusedHTMLPreview())
-      XCTAssertEqual(HTMLPreviewReload.shared.tokens[pane], before + 1)
+      XCTAssertEqual(store.state.previewReloads[pane], 1)
 
       store.state.previews[pane] = "notes.md"
       XCTAssertFalse(store.reloadFocusedHTMLPreview(), "a Markdown preview restarts the window as before")

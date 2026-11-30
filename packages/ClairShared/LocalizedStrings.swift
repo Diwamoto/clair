@@ -227,6 +227,9 @@ extension LocalizedStrings {
     "参照を検索": "Find References", "ドキュメントを整形": "Format Document", "通知を既読にする": "Mark Notifications Read",
     "通知履歴を消去": "Clear Notification History", "Project の通知をミュート": "Mute Project Notifications",
     "ターミナルの通知をミュート": "Mute Terminal Notifications", "実行とデバッグ": "Run and Debug",
+    "ボードと IDE を切り替え": "Toggle Board and IDE", "エクスプローラーを表示": "Show Explorer", "HTML ツールを表示": "Show HTML Tools",
+    "変更を表示": "Show Changes", "チャットを表示": "Show Chats", "HTML プレビューを再読み込み": "Reload HTML Preview",
+    "フォーカス中のペインは HTML プレビューではありません": "The focused pane is not an HTML preview",
     "Go をデバッグ起動": "Debug Go", "Go プロセスに接続": "Attach to Go Process", "ブレークポイントを切り替え": "Toggle Breakpoint",
     "デバッグスレッドを選択": "Select Debug Thread", "スタックフレームを選択": "Select Stack Frame", "変数を展開": "Expand Variable",
     "デバッグを続行": "Continue Debugging", "デバッグを一時停止": "Pause Debugging", "ステップオーバー": "Step Over",
@@ -979,6 +982,7 @@ extension LocalizedStrings {
       "user-only: MCP には公開しません。Clair のターミナルから実行すると Clair での承認を待ちます。",
     // Menu bar titles (ClairAppShell `titles`)
     "Open File Browser": "ファイルブラウザを開く",
+    "Toggle Board": "ボードと IDE を切り替え",
     "Settings…": "設定…", "Save": "保存", "Reopen Closed Tab": "閉じたタブを再度開く",
     "Close Tab or Pane": "タブまたはペインを閉じる", "Open Recent…": "最近開いたファイル…", "Compare With…": "比較…",
     "Restart Window": "ウインドウを再起動", "Restart App": "アプリを再起動", "Investigate Last Crash": "前回のクラッシュを調査", "Find": "検索", "Find in Project": "Project を検索",

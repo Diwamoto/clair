@@ -300,7 +300,7 @@ macOS の `NSTextInputClient` は行ローカルの UTF-16 空間で答える(�
 - Markdown preview のテーマ(アプリに合わせる / ライト / ダーク)と本文の文字サイズ(見出し・コードも同じ比率)は設定 › エディタで選べる
 - Markdown preview の ```` ```mermaid ```` fence は WebView / JS を使わず native に描画する(flowchart と sequenceDiagram。未対応の図はコードブロックのまま表示)
 - CSV / TSV の表エディタ(preview と同じボタン・⌘⇧V で開き、セル編集は buffer への 1 undo 単位の書き戻し。保存は通常の ⌘S)
-- HTML / HTM のプレビュー(preview と同じボタン・⌘⇧V で開き、未保存 buffer の内容と JavaScript の動作を表示)。相対パスの local file 参照(`<link>` / `<script>` / `fetch` / ES module)はプレビュー対象ファイルと同じフォルダ内のみ解決できる(Project の外のファイルも自身のフォルダ。`..` や symlink でそのフォルダの外へは出られない)。Clair が専用 scheme でそのフォルダのファイルだけを返す。プレビュー内でのページ遷移は許可しない。JavaScript とリモートリソースはネットワーク通信できる。WebView は非永続のデータストアを使う。明示的にクリックした http/https/mailto リンクは既定のアプリで開く。フォーカス中の HTML プレビュー(WebView 内のクリックでもフォーカスする)でウインドウの再起動のキー(既定 ⌘R)を押すと、ウインドウを再起動せずそのプレビューだけを再読み込みする(editor で開いていないファイルはディスクから、同じフォルダのファイルも読み直す。2026-11-30 オーナー依頼)。WebView は editor の入力・描画経路に使用しない
+- HTML / HTM のプレビュー(preview と同じボタン・⌘⇧V で開き、未保存 buffer の内容と JavaScript の動作を表示)。相対パスの local file 参照(`<link>` / `<script>` / `fetch` / ES module)はプレビュー対象ファイルと同じフォルダ内のみ解決できる(Project の外のファイルも自身のフォルダ。`..` や symlink でそのフォルダの外へは出られない)。Clair が専用 scheme でそのフォルダのファイルだけを返す。プレビュー内でのページ遷移は許可しない。JavaScript とリモートリソースはネットワーク通信できる。WebView は非永続のデータストアを使う。明示的にクリックした http/https/mailto リンクは既定のアプリで開く。フォーカス中の HTML プレビュー(WebView 内のクリックでもフォーカスする)でウインドウの再起動のキー(既定 ⌘R)を押すと、ウインドウを再起動せずそのプレビューだけを再読み込みする(`preview.reload`。palette・CLI からも呼べ、AI 不可。editor で開いていないファイルはディスクから、同じフォルダのファイルも読み直す。2026-11-30 オーナー依頼)。WebView は editor の入力・描画経路に使用しない
 - 画像の表示(UTF-8 テキストでなく NSImage が読めるファイルは editor tab で読み取り専用に表示し、pane より大きければ縮小、拡大はしない。SVG はテキストとして開く)
 - 定義ジャンプの直接操作(⌘+click、F12、前後の位置へ戻る/進む)
 - 言語機能(2026-10-03 オーナー依頼「LSP をめっちゃ強化」)。すべて generic LSP 経由で、server のない言語では出さない
@@ -444,7 +444,7 @@ adapter は追加層である([ADR-0002](decisions/0002-layered-agent-remote-con
   実行し、どの Project でもないときは無効にする。再開コマンド
   (`cd <directory> && <resume コマンド>`)は常にコピーできる。チャットのタブは
   ファイルタブと同じく ⌘W で閉じ、⌘⇧T で開き直せる
-- ボード(titlebar 右端の切り替えボタン、⌃⌘0)は TODO の看板(#78)を sidebar を持たない専用画面に全幅で出す
+- ボード(titlebar 右端の切り替えボタン、⌃⌘0 = `board.toggle`)は TODO の看板(#78)を sidebar を持たない専用画面に全幅で出す
   ([ADR-0031](decisions/0031-board-screen.md)、2026-11-24 オーナー依頼。それまでのコンシェルジュ画面の会話の列は廃止)。
   agent との会話はカードの agent のターミナル(クイックルックか IDE の pane)で行い、ボード画面にチャットは置かない。ファイルを開くと右にエディタ列が加わる(閉じると消えて幅はボードに戻る。
   幅はドラッグで変えられ保存する)。エディタ列は本物のエディタをファイルタブ付きで出し、Project のバッファを共有するため同じファイルを Project 側で
@@ -473,7 +473,7 @@ adapter は追加層である([ADR-0002](decisions/0002-layered-agent-remote-con
   `agent.close` や ⌘W でペインを閉じると `sbx rm --force` で sandbox を捨てる。worktree は残り、`worktree.remove` で片付ける。
   承認の境界は通常の `agent.launch` と同じ(external)。Project を閉じた・Clair が落ちたなどで残った sandbox は、`agent.sandboxes.prune`(read、AI 可、MCP からも呼べる)で、`sbx ls` の `clair-*` のうち開いているペインの launch に無いものを `sbx rm --force` で消す(`sbx` が無ければ何もしない)。
 - Clair は起動時にボード画面を開く(Project の workspace は降りていく詳細画面)。titlebar 右端の切り替えボタン(ボードと IDE の
-  2つのアイコンの上を選択の塗りが滑る。IDE 表示中に入力待ちの agent がいればボード側に点)と ⌃⌘0 で、ボードと Project の workspace を
+  2つのアイコンの上を選択の塗りが滑る。IDE 表示中に入力待ちの agent がいればボード側に点)と ⌃⌘0(`board.toggle`)で、ボードと Project の workspace を
   行き来する。ボードの画面では activity bar を出さない。
   ボード画面([ADR-0032](decisions/0032-one-agent-per-card.md)、#82)は TODO(カード)を全 Project 横断の看板に並べ、カード1枚を agent 1体に
   任せる。列は状態で、Inbox(agent が無い)/ 実行中 / 判断待ち(未回答の判断シートか承認待ち)/ 完了 / 未完了(`failed`・異常終了・
@@ -555,6 +555,7 @@ adapter は追加層である([ADR-0002](decisions/0002-layered-agent-remote-con
 - 設定画面にある各設定(toggle・選択肢・section)と `clair` コマンド / Agent skill の
   インストール・アンインストールは palette からも実行できる
 - shortcut は任意 command へユーザーが割り当てられる
+- activity bar の各パネルも command で開く(すべて read、AI 不可): `explorer.show`・`finder.open`(ファイルブラウザ)・`tool.showPanel`(HTML ツール)・`git.showChanges`(変更)・`history.showPanel`(チャット)・`debug.open`。⌘B で隠したサイドバーも出し、ボード画面からは IDE に移る(2026-12-01 オーナー依頼)
 - ⌘⇧N(`project.choose`、File ▸ Open Project…)で folder picker を開き、選んだ任意の folder を
   `project.open` で Project として開く。titlebar の「+」も同じ
 - ⌘N(`file.new`、File ▸ New File)は VS Code と同じく、ディスクには何も作らず空の `Untitled-N`(N=1,2,…)をタブで開き、

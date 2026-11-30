@@ -491,6 +491,8 @@
     let onCaret: (String, TextSelectionSet, TextSnapshot) -> Void
     /// Preview pane id → the file it shows (`WorkbenchState.previews`).
     var previews: [Int: String] = [:]
+    /// Preview pane id → reload count (`WorkbenchState.previewReloads`).
+    var previewReloads: [Int: Int] = [:]
     /// Split editor pane id → the file it keeps showing (`WorkbenchState.editorFiles`); other editors show `path`.
     var editorFiles: [Int: String] = [:]
     /// Pane id → its own font size (⌘= / ⌘- in that pane, `WorkbenchState.fontZoom`); other panes use `style.size`.
