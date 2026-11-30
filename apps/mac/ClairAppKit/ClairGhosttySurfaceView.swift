@@ -244,6 +244,8 @@ import Foundation
         let surface = try newApp.retainSurface(config)
         ghosttyApp = newApp
         ghosttySurface = surface
+        appliedFontZoom = 0
+        applyFontZoom()
       } catch {
         lastReportedError = String(describing: error)
         app?.close()
@@ -296,7 +298,23 @@ import Foundation
         guard style != oldValue else { return }
         themePaths = writeThemes()
         for v in live.allObjects { v.reloadConfig() }
+        // A pane with its own size keeps it through the reload; move it by the same steps from the new base.
+        for v in live.allObjects where v.appliedFontZoom != 0 { v.applyFontZoom(force: true) }
       }
+    }
+
+    /// Pane id → points over `style.size` (`WorkbenchState.fontZoom`, the visible Project's panes).
+    static var fontZoom: [Int: Int] = [:] {
+      didSet { for v in byPane.values { v.view?.applyFontZoom() } }
+    }
+    private var appliedFontZoom = 0
+    /// Sizes this surface for its pane with Ghostty's per-surface font size, which a config reload keeps.
+    private func applyFontZoom(force: Bool = false) {
+      guard let surface = ghosttySurface else { return }
+      let zoom = pane.flatMap { Self.fontZoom[$0] } ?? 0
+      guard force || zoom != appliedFontZoom else { return }
+      appliedFontZoom = zoom
+      surface.bindingAction(zoom == 0 ? "reset_font_size" : "set_font_size:\(WorkbenchState.fontSize(Self.style.size, zoom: zoom))")
     }
 
     /// Every surface, kept or not: a style change must reach unkept panes too.
@@ -864,7 +882,7 @@ import Foundation
     /// ponytail: pane ids are per-Project; only the visible Project's tree is mounted, so a flat map is enough.
     nonisolated(unsafe) private static var byPane: [Int: Weak] = [:]
     private struct Weak { weak var view: ClairGhosttySurfaceView? }
-    static func register(_ v: ClairGhosttySurfaceView, pane: Int) { byPane[pane] = Weak(view: v); v.pane = pane }
+    static func register(_ v: ClairGhosttySurfaceView, pane: Int) { byPane[pane] = Weak(view: v); v.pane = pane; v.applyFontZoom() }
     private var pane: Int?
 
     /// ⌘F: runs a Ghostty search action (`search:<needle>`, `navigate_search:…`, `end_search`) on `pane`'s surface.

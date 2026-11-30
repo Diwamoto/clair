@@ -172,18 +172,44 @@ final class WorkbenchCommandTests: XCTestCase {
     XCTAssertEqual(empty.palette, .search)
   }
 
-  func testZoomStepsEditorFontSizeWithinChoicesAndReloadIsCommandR() throws {
+  func testZoomStepsOnlyTheFocusedPaneAndReloadIsCommandR() throws {
     var state = WorkbenchState()
+    state.tree = PaneTree()  // editor 1 | terminals 2, 3
     XCTAssertEqual(r.commands.first { $0.id == "window.restart" }?.shortcut, "⌘R")
     _ = try r.execute("editor.zoomIn", state: &state).get()
-    XCTAssertEqual(state.choices["editorFontSize"], "13")
-    XCTAssertEqual(state.choices["terminalFontSize"], "14")
-    for _ in 0..<100 { _ = try r.execute("editor.zoomInAlt", state: &state).get() }
-    XCTAssertEqual(state.choices["editorFontSize"], "100")
-    for _ in 0..<200 { _ = try r.execute("editor.zoomOut", state: &state).get() }
-    XCTAssertEqual(state.choices["editorFontSize"], "1")
-    XCTAssertEqual(state.choices["terminalFontSize"], "1")
+    XCTAssertEqual(state.fontSize(pane: 1, .editor), 13)
+    XCTAssertEqual(state.fontSize(pane: 2, .terminal), 13)  // other panes and the settings stay
+    XCTAssertEqual(state.choices["editorFontSize"], "12")
+    state.tree.focus(2)
+    for _ in 0..<200 { _ = try r.execute("editor.zoomInAlt", state: &state).get() }
+    XCTAssertEqual(state.fontSize(pane: 2, .terminal), 100)
+    for _ in 0..<300 { _ = try r.execute("editor.zoomOut", state: &state).get() }
+    XCTAssertEqual(state.fontSize(pane: 2, .terminal), 1)
+    XCTAssertEqual(state.fontSize(pane: 3, .terminal), 13)
+    _ = try r.execute("editor.zoomReset", state: &state).get()
+    XCTAssertNil(state.fontZoom[2])
+    XCTAssertEqual(state.fontZoom, [1: 1])
+    // A pane's steps sit on the setting: a new base moves the zoomed pane with it.
+    _ = try r.execute("settings.choose", ["key": .string("editorFontSize"), "value": .string("20")], state: &state).get()
+    XCTAssertEqual(state.fontSize(pane: 1, .editor), 21)
+    // Saved with the Project's layout.
+    let layout = try JSONDecoder().decode(ProjectLayout.self, from: JSONEncoder().encode(state.layout))
+    XCTAssertEqual(layout.fontZoom, [1: 1])
     XCTAssertEqual(WorkbenchState.canonicalShortcut("⌘+"), "⌘+")
+  }
+
+  func testFontSizeSettingTakesAnyNumberInRange() {
+    var s = WorkbenchState()
+    for v in ["15", "12.5", "1", "100"] {
+      XCTAssertEqual(r.execute("settings.choose", ["key": .string("terminalFontSize"), "value": .string(v)], state: &s), .success(.ok))
+      XCTAssertEqual(s.choices["terminalFontSize"], v)
+    }
+    for v in ["0", "101", "abc", "", "nan", "inf"] {
+      guard case .failure = r.execute("settings.choose", ["key": .string("editorFontSize"), "value": .string(v)], state: &s) else {
+        return XCTFail("\(v) is out of range")
+      }
+    }
+    XCTAssertEqual(s.choices["editorFontSize"], "12")
   }
 
   func testTabShortcutsCycleFilesAndTerminalsInTitlebarOrder() throws {

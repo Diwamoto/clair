@@ -493,6 +493,8 @@
     var previews: [Int: String] = [:]
     /// Split editor pane id → the file it keeps showing (`WorkbenchState.editorFiles`); other editors show `path`.
     var editorFiles: [Int: String] = [:]
+    /// Pane id → its own font size (⌘= / ⌘- in that pane, `WorkbenchState.fontZoom`); other panes use `style.size`.
+    var paneFontSizes: [Int: CGFloat] = [:]
     /// Shortcut rows for the home screen shown while no file is open; empty keeps the plain note.
     var home: [HomeView.Row] = []
     /// Renders a history chat tab (`AgentHistory.tabPath`) by chat id.
@@ -579,6 +581,7 @@
         // The debugger marks belong to the active file.
         pane.path = file; pane.debugLine = nil; pane.debugBreakpoints = []
       }
+      if let size = paneFontSizes[id] { pane.style.size = size }
       pane.focused = focused
       pane.onFocus = onFocus
       pane.onClose = onClose

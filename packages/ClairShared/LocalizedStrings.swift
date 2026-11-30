@@ -89,6 +89,8 @@ extension LocalizedStrings {
     "文字サイズ": "Font size",
     "Markdown プレビュー": "Markdown Preview", "テーマ": "Theme", "アプリに合わせる": "Match app",
     "本文の大きさ。見出しやコードも同じ比率で変わります。": "Body text size. Headings and code scale with it.",
+    "⌘= / ⌘- はフォーカス中のペインだけを変えます。⌘0 でこの大きさに戻ります。": "⌘= / ⌘- change only the focused pane. ⌘0 returns it to this size.",
+    "文字サイズを元に戻す": "Reset Font Size",
     "Markdown プレビューのテーマ": "Markdown preview theme", "Markdown プレビューの文字サイズ": "Markdown preview font size",
     "行番号を表示": "Show line numbers",
     "編集": "Editing",

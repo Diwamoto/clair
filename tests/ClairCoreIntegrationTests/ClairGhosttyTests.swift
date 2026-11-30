@@ -301,6 +301,27 @@ final class ClairGhosttyTests: XCTestCase {
       surface.close()
       app.close()
     }
+
+    /// A pane's own font size (⌘= / ⌘-) is Ghostty's per-surface `set_font_size`; `reset_font_size` returns to the config's.
+    func testPerSurfaceFontSizeActionsResizeCells() throws {
+      try XCTSkipUnless(isVendoredEnvironment)
+      let runtime = GhosttyRuntime()
+      try runtime.activate()
+      let view = NSView(frame: NSRect(x: 0, y: 0, width: 640, height: 400))
+      view.wantsLayer = true
+      let app = try runtime.retainApp()
+      defer { app.close() }
+      let surface = try app.retainSurface(GhosttySurfaceConfig(
+        platform: .macOS(Unmanaged.passUnretained(view).toOpaque()), fontSize: 13,
+        workingDirectory: NSTemporaryDirectory(), command: "/bin/sh"))
+      defer { surface.close() }
+      try surface.setSize(widthPixels: 640, heightPixels: 400)
+      let base = try surface.size().cellHeightPixels
+      XCTAssertTrue(surface.bindingAction("set_font_size:26.5"))
+      XCTAssertGreaterThan(try surface.size().cellHeightPixels, base)
+      XCTAssertTrue(surface.bindingAction("reset_font_size"))
+      XCTAssertEqual(try surface.size().cellHeightPixels, base)
+    }
   #endif
 
   func testResourcesAreMissingBeforeVendor() {

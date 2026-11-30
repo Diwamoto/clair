@@ -208,6 +208,8 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
   /// Split editor pane id → the file it keeps showing. The editor without an entry is the current one and shows `active`;
   /// focusing a pinned editor makes it current (`syncEditorFiles`), so the focused editor always shows the active tab.
   public var editorFiles: [Int: String] = [:]
+  /// Pane id → points added to that pane's base font size (editor or terminal setting) by ⌘= / ⌘-; persisted like `editorFiles`.
+  public var fontZoom: [Int: Int] = [:]
   /// CLI agents started by hand in Clair terminals. Refreshed from live process facts, never saved.
   public var detectedLaunches: [String: [Int: AgentLaunch]] = [:]
   /// Latest OSC 0/2 window title per `NotificationLog.paneKey`, as Ghostty shows in its tab. Transient.
@@ -269,12 +271,27 @@ extension WorkbenchState {
   static let shortcutModifiers = ["⌃", "⌥", "⌘", "⇧"]  // canonical order; matches the registry defaults
   static let shortcutKeys = Set("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789,./;'[]-=+`\\→←↑↓")
 
-  /// ⌘= / ⌘-: editor and terminal one point up or down together, each within 1...100 (the settings segments stay presets inside that range).
-  mutating func stepEditorFontSize(_ delta: Int) {
-    for (key, fallback) in [("editorFontSize", 12), ("terminalFontSize", 13)] {
-      let size = Int(choices[key] ?? "") ?? fallback
-      choices[key] = String(min(max(size + delta, 1), 100))
-    }
+  /// Font sizes the settings accept: any number of points in this range, fractions included.
+  public static let fontSizeRange = 1.0...100.0
+  static let fontSizeKeys = ["editorFontSize", "terminalFontSize"]
+  /// The settings' base size for a pane of `kind`: terminals follow the terminal setting, everything else the editor's.
+  public func baseFontSize(_ kind: PaneKind) -> Double {
+    kind == .terminal ? Double(choices["terminalFontSize"] ?? "") ?? 13 : Double(choices["editorFontSize"] ?? "") ?? 12
+  }
+  /// A pane's font size: the settings' `base` plus its own ⌘= / ⌘- steps, within `fontSizeRange`.
+  public static func fontSize(_ base: Double, zoom: Int?) -> Double {
+    min(max(base + Double(zoom ?? 0), fontSizeRange.lowerBound), fontSizeRange.upperBound)
+  }
+  public func fontSize(pane: Int, _ kind: PaneKind) -> Double { Self.fontSize(baseFontSize(kind), zoom: fontZoom[pane]) }
+
+  /// ⌘= / ⌘-: the focused pane alone one point up or down, within `fontSizeRange`; nil `delta` (⌘0) returns it to the base.
+  mutating func stepFontSize(_ delta: Int?) {
+    fontZoom = fontZoom.filter { id, _ in tree.leaves.contains { $0.id == id } }  // closed panes
+    let pane = tree.focused
+    guard let delta, let kind = tree.leaves.first(where: { $0.id == pane })?.kind else { fontZoom[pane] = nil; return }
+    let base = baseFontSize(kind)
+    let zoom = Int(Self.fontSize(base, zoom: (fontZoom[pane] ?? 0) + delta) - base)
+    fontZoom[pane] = zoom == 0 ? nil : zoom
   }
 
   /// `⇧⌘d` → `⌘⇧D`. nil unless it is one key plus at least one of ⌃⌥⌘ (a bare or shift-only key would eat typing).
@@ -575,7 +592,7 @@ extension CommandRegistry {
       return .pane(pane.id)
     }
     if s.panesClosed {
-      s.tree = PaneTree(single: .preview); s.editorFiles = [:]; s.previews = [:]; s.panesClosed = false
+      s.tree = PaneTree(single: .preview); s.editorFiles = [:]; s.previews = [:]; s.fontZoom = [:]; s.panesClosed = false
     } else {
       if s.tree.maximized != nil { s.tree.toggleMaximize() }
       s.tree.focus(s.tree.split(s.tree.focused, .horizontal, kind: .preview))
@@ -693,6 +710,7 @@ extension CommandRegistry {
       s.tree.swapLeaves(a, b)
       (s.launches[a], s.launches[b]) = (s.launches[b], s.launches[a])
       (s.editorFiles[a], s.editorFiles[b]) = (s.editorFiles[b], s.editorFiles[a])
+      (s.fontZoom[a], s.fontZoom[b]) = (s.fontZoom[b], s.fontZoom[a])
       return .ok
     },
     // The leftmost editor is replaced on close; open buffers remain available.
@@ -731,7 +749,7 @@ extension CommandRegistry {
     },
     cmd("pane.open", "ペインを開く", .additive, params: [CommandParam("kind", .string, allowed: ["editor", "terminal"])]) { s, i in
       s.tree = PaneTree(single: .editor)
-      s.editorFiles = [:]  // ids restart with the new tree
+      s.editorFiles = [:]; s.fontZoom = [:]  // ids restart with the new tree
       if i["kind"]!.string! == "terminal" { s.tree.splitFocused(.horizontal, kind: .terminal) }
       s.panesClosed = false
       return .pane(s.tree.focused)
@@ -1497,7 +1515,11 @@ extension CommandRegistry {
         params: [CommandParam("key", .string, allowed: WorkbenchState.choiceOptions.keys.sorted()), CommandParam("value", .string)],
         preflight: { _, i throws(CommandError) in
           let key = i["key"]?.string ?? "", v = i["value"]?.string ?? ""
-          try require(WorkbenchState.choiceOptions[key]?.contains(v) == true, tr("%@ に %@ は選べません", key, v))
+          // Font sizes take any number in range; the options are only the palette's presets.
+          let ok = WorkbenchState.fontSizeKeys.contains(key)
+            ? Double(v).map { $0.isFinite && WorkbenchState.fontSizeRange.contains($0) } == true
+            : WorkbenchState.choiceOptions[key]?.contains(v) == true
+          try require(ok, tr("%@ に %@ は選べません", key, v))
           return .write
         }) { s, i in
       s.choices[i["key"]!.string!] = i["value"]!.string!; return .ok
@@ -1515,10 +1537,12 @@ extension CommandRegistry {
       s.fileAssociations = WorkbenchState.parseAssociations(i["value"]!.string!); return .ok
     },
     cmd("sidebar.toggle", "サイドバーの表示切替", .read, ai: false, shortcut: "⌘B") { s, _ in s.sidebarHidden.toggle(); return .ok },
-    cmd("editor.zoomIn", "文字を大きく", .read, ai: false, shortcut: "⌘=") { s, _ in s.stepEditorFontSize(1); return .ok },
+    // The focused pane only: each pane keeps its own size (`fontZoom`).
+    cmd("editor.zoomIn", "文字を大きく", .read, ai: false, shortcut: "⌘=") { s, _ in s.stepFontSize(1); return .ok },
     // ⌘+ for layouts where + is its own key (JIS), like palette.commandsAlt.
-    cmd("editor.zoomInAlt", "文字を大きく", .read, ai: false, shortcut: "⌘+", palette: false) { s, _ in s.stepEditorFontSize(1); return .ok },
-    cmd("editor.zoomOut", "文字を小さく", .read, ai: false, shortcut: "⌘-") { s, _ in s.stepEditorFontSize(-1); return .ok },
+    cmd("editor.zoomInAlt", "文字を大きく", .read, ai: false, shortcut: "⌘+", palette: false) { s, _ in s.stepFontSize(1); return .ok },
+    cmd("editor.zoomOut", "文字を小さく", .read, ai: false, shortcut: "⌘-") { s, _ in s.stepFontSize(-1); return .ok },
+    cmd("editor.zoomReset", "文字サイズを元に戻す", .read, ai: false, shortcut: "⌘0") { s, _ in s.stepFontSize(nil); return .ok },
     cmd("window.restart", "ウインドウを再起動", .write, ai: false, shortcut: "⌘R") { s, _ in s.palette = nil; return .ok },
     cmd("app.restart", "アプリを再起動", .external, ai: false) { s, _ in s.palette = nil; return .ok },
     cmd("app.investigateCrash", "前回のクラッシュを調査", .external, ai: false) { s, _ in s.palette = nil; return .ok },

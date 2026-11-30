@@ -1492,7 +1492,7 @@ import Observation
     static let titles: [String: String] = [
       "settings.open": "Settings…", "file.new": "New File", "file.save": "Save", "tab.reopenClosed": "Reopen Closed Tab",
       "project.choose": "Open Project…", "pane.close": "Close Tab or Pane", "palette.recent": "Open Recent…", "palette.compare": "Compare With…",
-      "window.restart": "Restart Window", "editor.zoomIn": "Zoom In", "editor.zoomInAlt": "Zoom In", "editor.zoomOut": "Zoom Out", "app.restart": "Restart App", "app.investigateCrash": "Investigate Last Crash",
+      "window.restart": "Restart Window", "editor.zoomIn": "Zoom In", "editor.zoomInAlt": "Zoom In", "editor.zoomOut": "Zoom Out", "editor.zoomReset": "Actual Size", "app.restart": "Restart App", "app.investigateCrash": "Investigate Last Crash",
       "palette.find": "Find", "editor.replace": "Replace", "palette.search": "Find in Project", "editor.format": "Format Document",
       "editor.fold": "Fold", "editor.unfold": "Unfold", "editor.foldAll": "Fold All", "editor.unfoldAll": "Unfold All",
       "sidebar.toggle": "Toggle Sidebar", "palette.commands": "Command Palette", "palette.commandsAlt": "Command Palette",
@@ -1802,6 +1802,7 @@ import Observation
       .onChange(of: st.fileAssociations, initial: true) { _, v in EditorLanguageID.associations = v }
       .onChange(of: st.languageOverrides, initial: true) { _, v in EditorLanguageID.overrides = v }
       .onChange(of: terminalStyle, initial: true) { _, v in ClairGhosttySurfaceView.style = v }
+      .onChange(of: st.fontZoom, initial: true) { _, v in ClairGhosttySurfaceView.fontZoom = v }
       .onChange(of: st.palette) {
         ui.query = ""; ui.selection = 0; ui.paletteHighlight = 0; ui.paletteMeasured = false
         if st.palette == .search { ui.searchSelection = 0; runSearch() }
@@ -3759,7 +3760,7 @@ import Observation
             onClose: { closeDiff() },
             editor: d.staged ? nil : EditorPane(
               buffers: store.buffers, root: root, path: d.path, focused: !st.settingsOpen && st.tree.focused == st.diffPane,
-              softWrap: st.toggles["softWrap"] == true, style: editorStyle,
+              softWrap: st.toggles["softWrap"] == true, style: editorStyle(pane: st.diffPane),
               onEdit: { store.edited($0) },
               onCaret: { store.editorSelectionChanged($0, $1, in: $2) }),
             onSave: d.staged ? nil : {
@@ -3952,6 +3953,7 @@ import Observation
         onDefinition: { store.run("editor.definition") },
         onPreview: onPreview ?? { store.run("editor.markdownPreview") },
         onEdit: { store.edited($0) }, onCaret: { store.editorSelectionChanged($0, $1, in: $2) }, previews: st.previews, editorFiles: st.editorFiles,
+        paneFontSizes: paneFontSizes,
         home: homeShortcuts(), history: { AnyView(historyTab($0)) }, custom: { customTab($0) })
     }
 
@@ -4036,7 +4038,7 @@ import Observation
           case "エディタ":
             SettingsCard(title: tr("表示")) {
               fontRow("editor")
-              choiceRow(tr("文字サイズ"), "editorFontSize")
+              fontSizeRow("editorFontSize")
               switchRow(tr("行番号を表示"), "lineNumbers")
             }
             SettingsCard(title: tr("Markdown プレビュー")) {
@@ -4080,7 +4082,7 @@ import Observation
           case "ターミナル":
             SettingsCard(title: tr("表示")) {
               fontRow("terminal")
-              choiceRow(tr("文字サイズ"), "terminalFontSize")
+              fontSizeRow("terminalFontSize")
               choiceRow(tr("カーソルの形"), "terminalCursorStyle")
               switchRow(tr("カーソルを点滅"), "terminalCursorBlink", note: tr("シェルやアプリが形・点滅を指定したときはそちらが優先されます。"))
             }
@@ -4234,19 +4236,47 @@ import Observation
         }
         .labelsHidden().controlSize(.large).frame(width: 220)
       }
-    }
-
       FontPreview(terminal: key == "terminal", family: current, size: CGFloat(size))
       }
+    }
+
     private var editorStyle: EditorStyle {
       EditorStyle(family: st.fonts["editor"] ?? "", size: CGFloat(Double(st.choices["editorFontSize"] ?? "") ?? 12),
         lineNumbers: st.toggles["lineNumbers"] != false, showWhitespace: st.toggles["showWhitespace"] == true)
+    }
+
+    /// `pane`'s editor style: its own ⌘= / ⌘- size over the settings' one.
+    private func editorStyle(pane: Int?) -> EditorStyle {
+      var s = editorStyle
+      if let pane { s.size = CGFloat(WorkbenchState.fontSize(Double(s.size), zoom: st.fontZoom[pane])) }
+      return s
+    }
+    private var paneFontSizes: [Int: CGFloat] {
+      let base = Double(editorStyle.size)
+      return st.fontZoom.mapValues { CGFloat(WorkbenchState.fontSize(base, zoom: $0)) }
     }
 
     private var terminalStyle: ClairGhosttySurfaceView.Style {
       .init(family: st.fonts["terminal"] ?? "", size: Double(st.choices["terminalFontSize"] ?? "") ?? 13,
         cursor: ["バー": "bar", "下線": "underline"][st.choices["terminalCursorStyle"] ?? ""] ?? "block",
         blink: st.toggles["terminalCursorBlink"] != false)
+    }
+
+    /// Any size in points, fractions included; Return or leaving the field applies it, an invalid entry reverts.
+    private func fontSizeRow(_ key: String) -> some View {
+      let r = WorkbenchState.fontSizeRange
+      return SettingsRow(title: tr("文字サイズ"), note: tr("⌘= / ⌘- はフォーカス中のペインだけを変えます。⌘0 でこの大きさに戻ります。")) {
+        HStack(spacing: 6) {
+          TextField(tr("文字サイズ"), value: Binding(get: { Double(st.choices[key] ?? "") ?? 12 }, set: { v in
+            let v = min(max(v, r.lowerBound), r.upperBound)
+            store.run("settings.choose", ["key": .string(key), "value": .string(v == v.rounded() ? String(Int(v)) : String(v))])
+          }), format: .number.grouping(.never)).textFieldStyle(.plain).multilineTextAlignment(.trailing)
+            .padding(.horizontal, 8).frame(width: 72, height: RowHeight.default)
+            .background(RoundedRectangle(cornerRadius: Radius.control).fill(C.surfaceActive))
+            .labelsHidden()
+          Text(verbatim: "pt").font(Typography.font(Typography.sidebar)).foregroundStyle(C.textTertiary)
+        }
+      }
     }
 
     private func choiceRow(_ title: String, _ key: String, note: String? = nil) -> some View {
