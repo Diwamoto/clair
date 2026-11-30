@@ -38,6 +38,7 @@ extension EditorLanguageID {
     case .toml: LanguageServerCommand(executable: "taplo", arguments: ["lsp", "stdio"])
     case .markdown: LanguageServerCommand(executable: "marksman", arguments: ["server"])
     case .sql: LanguageServerCommand(executable: "sqls")
+    case .csv, .tsv: nil
     }
   }
 

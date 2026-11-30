@@ -33,7 +33,8 @@ final class FileIconTests: XCTestCase {
 
   func testEveryLogoInTheTableHasAPath() {
     for p in ["a.go", "a.swift", "a.ts", "a.js", "a.py", "a.rs", "a.md", "a.json", "a.yml", "a.toml",
-              "a.html", "a.css", "a.sh", "Dockerfile", ".gitignore", "package.json"] {
+              "a.html", "a.css", "a.sh", "Dockerfile", ".gitignore", "package.json",
+              "a.rb", "a.java", "a.php", "a.tf", "a.c"] {
       XCTAssertFalse(SimpleIcons.paths[symbol(p)]?.isEmpty ?? true, p)
     }
   }
@@ -41,5 +42,14 @@ final class FileIconTests: XCTestCase {
   func testFolderIcons() {
     XCTAssertEqual(FileIcon.folder(open: true).symbol, "folder")
     XCTAssertEqual(FileIcon.folder(open: false).symbol, "folder.fill")
+  }
+
+  /// The status-bar language menu: every `EditorLanguageID` gets a real icon, not the generic page.
+  func testEveryEditorLanguageHasAnIcon() {
+    for id in ["swift", "go", "typescript", "javascript", "python", "json", "markdown", "rust", "shell", "ruby",
+               "java", "php", "terraform", "html", "yaml", "css", "toml", "c", "sql", "csv", "tsv"] {
+      XCTAssertNotEqual(FileIcon.forLanguage(id), .generic, id)
+    }
+    XCTAssertEqual(FileIcon.forLanguage("csv"), FileIcon.forPath("data.CSV"))
   }
 }

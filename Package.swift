@@ -178,6 +178,8 @@ let clairTargets: [Target] = [
       "ClairEditorLanguageTOML",
       "ClairEditorLanguageC",
       "ClairEditorLanguageSQL",
+      "ClairEditorLanguageCSV",
+      "ClairEditorLanguageTSV",
       .product(name: "SwiftTreeSitter", package: "SwiftTreeSitter"),
       .product(name: "TreeSitter", package: "tree-sitter"),
       .product(name: "LanguageServerProtocol", package: "LanguageServerProtocol"),
@@ -281,6 +283,16 @@ let clairTargets: [Target] = [
   ),
   .target(
     name: "ClairEditorLanguageSQL", path: "packages/ClairEditorLanguageSQL",
+    publicHeadersPath: "include",
+    cSettings: [.headerSearchPath("src")]
+  ),
+  .target(
+    name: "ClairEditorLanguageCSV", path: "packages/ClairEditorLanguageCSV",
+    publicHeadersPath: "include",
+    cSettings: [.headerSearchPath("src")]
+  ),
+  .target(
+    name: "ClairEditorLanguageTSV", path: "packages/ClairEditorLanguageTSV",
     publicHeadersPath: "include",
     cSettings: [.headerSearchPath("src")]
   ),

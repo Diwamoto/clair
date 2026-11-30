@@ -4717,7 +4717,9 @@ import Observation
               Button(tr("自動検出")) { store.run("editor.language", ["language": .string("")]) }.disabled(picked == nil)
               Divider()
               ForEach(EditorLanguageID.allCases, id: \.rawValue) { id in
-                Button(id.rawValue) { store.run("editor.language", ["language": .string(id.rawValue)]) }.disabled(picked == id.rawValue)
+                Button { store.run("editor.language", ["language": .string(id.rawValue)]) } label: {
+                  Label { Text(id.rawValue) } icon: { FileIcon.forLanguage(id.rawValue).menuImage() }
+                }.disabled(picked == id.rawValue)
               }
             } label: { Text(EditorLanguageID.detect(path: path)?.rawValue ?? tr("プレーンテキスト")).footerItem(capsule: true) }
             .menuStyle(.button).buttonStyle(.hoverWash).menuIndicator(.hidden).fixedSize(horizontal: true, vertical: false)

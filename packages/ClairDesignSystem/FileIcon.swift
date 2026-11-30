@@ -19,7 +19,32 @@ public struct FileIcon: Equatable, Sendable {
     }
   }
 
+  #if os(macOS)
+  /// The icon as a template `Image`, for `Menu` items (an `NSMenu` draws images, not shapes).
+  public func menuImage(size: CGFloat = 14) -> Image {
+    guard let logo = SimpleIcons.paths[symbol] else { return Image(systemName: symbol) }
+    let image = NSImage(size: NSSize(width: size, height: size), flipped: true) { rect in
+      guard let cg = NSGraphicsContext.current?.cgContext else { return false }
+      cg.addPath(logo.applying(CGAffineTransform(scaleX: rect.width / 24, y: rect.height / 24)).cgPath)
+      cg.fillPath()
+      return true
+    }
+    image.isTemplate = true
+    return Image(nsImage: image)
+  }
+  #endif
+
   public static let generic = FileIcon(symbol: "doc.text")
+
+  /// The icon for an editor language id (`EditorLanguageID.rawValue`): its logo when the id is a
+  /// Simple Icons slug, else the table below, else generic.
+  public static func forLanguage(_ id: String) -> FileIcon {
+    FileIcon(symbol: byLanguage[id] ?? (SimpleIcons.paths[id] != nil ? id : generic.symbol))
+  }
+
+  private static let byLanguage: [String: String] = [
+    "shell": "gnubash", "html": "html5", "java": "openjdk", "sql": "cylinder", "csv": "tablecells", "tsv": "tablecells",
+  ]
 
   public static func folder(open: Bool) -> FileIcon {
     FileIcon(symbol: open ? "folder" : "folder.fill")
@@ -48,5 +73,8 @@ public struct FileIcon: Equatable, Sendable {
     "py": "python", "rs": "rust", "md": "markdown", "markdown": "markdown", "json": "json", "jsonc": "json",
     "yaml": "yaml", "yml": "yaml", "toml": "toml", "html": "html5", "css": "css",
     "sh": "gnubash", "bash": "gnubash", "zsh": "gnubash", "dockerfile": "docker",
+    "rb": "ruby", "rake": "ruby", "gemspec": "ruby", "java": "openjdk", "php": "php",
+    "tf": "terraform", "tfvars": "terraform", "hcl": "terraform", "c": "c", "h": "c",
+    "sql": "cylinder", "csv": "tablecells", "tsv": "tablecells",
   ]
 }

@@ -208,6 +208,7 @@ public final class SyntaxHighlighter {
       return ["compound_statement", "struct_specifier", "enum_specifier", "union_specifier",
               "initializer_list", "preproc_if", "preproc_ifdef"].contains(type)
     case .sql: return ["statement", "subquery", "cte"].contains(type)
+    case .csv, .tsv: return false
     }
   }
 
@@ -218,6 +219,7 @@ public final class SyntaxHighlighter {
     // swallows `Query.init` failures into `nil` rather than crashing a
     // parse) means no spans, not a crash: `INV-PERF-005`'s "欠けても正しさは
     // 損なわれない" (missing highlights degrade the view, never correctness).
+    if languageID == .csv || languageID == .tsv { return columnSpans(tree: tree) }
     guard let query else { return [] }
     // A node captured by several patterns keeps one pattern's capture. Most
     // vendored queries list the generic `(identifier) @variable` first and
@@ -247,6 +249,28 @@ public final class SyntaxHighlighter {
         range: TextUTF8Range(UTF8Offset(Int($0.key.lowerBound)), UTF8Offset(Int($0.key.upperBound))),
         kind: $0.value.kind)
     }
+  }
+
+  /// Rainbow CSV: each row's n-th field gets the n-th colour of a fixed cycle, so a column
+  /// reads as one colour down the file. A walk, not a query: a query would need a pattern per column.
+  static func columnSpans(tree: Tree) -> [EditorHighlightSpan] {
+    let cycle: [EditorTokenKind] = [.plain, .function, .string, .keyword, .number, .type, .special, .tag]
+    var spans: [EditorHighlightSpan] = []
+    tree.rootNode?.enumerateChildren { row in
+      guard row.nodeType == "row" else { return }
+      var column = 0
+      row.enumerateChildren { field in
+        guard field.nodeType == "field" else { return }
+        let bytes = field.byteRange
+        if bytes.upperBound > bytes.lowerBound {
+          spans.append(EditorHighlightSpan(
+            range: TextUTF8Range(UTF8Offset(Int(bytes.lowerBound)), UTF8Offset(Int(bytes.upperBound))),
+            kind: cycle[column % cycle.count]))
+        }
+        column += 1
+      }
+    }
+    return spans
   }
 
   /// `#eq?` / `#match?` / `#any-of?` against the captured text. SwiftTreeSitter's

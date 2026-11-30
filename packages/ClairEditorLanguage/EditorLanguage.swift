@@ -1,5 +1,6 @@
 import ClairEditorLanguageC
 import ClairEditorLanguageCSS
+import ClairEditorLanguageCSV
 import ClairEditorLanguageGo
 import ClairEditorLanguageHTML
 import ClairEditorLanguageJava
@@ -14,6 +15,7 @@ import ClairEditorLanguageSQL
 import ClairEditorLanguageShell
 import ClairEditorLanguageSwift
 import ClairEditorLanguageTOML
+import ClairEditorLanguageTSV
 import ClairEditorLanguageTerraform
 import ClairEditorLanguageTypeScript
 import ClairEditorLanguageYAML
@@ -24,7 +26,7 @@ import SwiftTreeSitter
 /// file's extension (or, for shell, its shebang) — see `detect(path:contents:)`.
 public enum EditorLanguageID: String, Sendable, CaseIterable {
   case swift, go, typescript, javascript, python, json, markdown, rust, shell, ruby, java, php, terraform,
-    html, yaml, css, toml, c, sql
+    html, yaml, css, toml, c, sql, csv, tsv
 
   /// The grammar + query pair for this language, built once and cached
   /// (`Query` compilation is expensive — E05's `SyntaxParser` doc comment on
@@ -86,6 +88,8 @@ public enum EditorLanguageID: String, Sendable, CaseIterable {
     case "toml": return .toml
     case "c", "h": return .c
     case "sql": return .sql
+    case "csv": return .csv
+    case "tsv", "tab": return .tsv
     case "":
       // No extension: only shell identifies itself this way, via shebang.
       if let shebangLine, shebangLine.hasPrefix("#!"), shebangLine.contains("sh") {
@@ -167,6 +171,11 @@ public struct EditorGrammar: Sendable {
       return EditorGrammar(language: Language(tree_sitter_c()), queryText: HighlightQueries.c)
     case .sql:
       return EditorGrammar(language: Language(tree_sitter_sql()), queryText: HighlightQueries.sql)
+    // No query: `SyntaxHighlighter.columnSpans` colours these by column.
+    case .csv:
+      return EditorGrammar(language: Language(tree_sitter_csv()), queryText: "")
+    case .tsv:
+      return EditorGrammar(language: Language(tree_sitter_tsv()), queryText: "")
     }
   }
 }

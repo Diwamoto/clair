@@ -169,9 +169,10 @@ final class EditorLanguageLSPTests: XCTestCase {
     XCTAssertEqual(LanguageServerClient.path(LanguageServerClient.uri("/tmp/a b/main.go")), "/tmp/a b/main.go")
   }
 
-  func testEveryLanguageHasAServerAndGoIsFirstClass() {
+  func testEveryCodeLanguageHasAServerAndGoIsFirstClass() {
     XCTAssertEqual(EditorLanguageID.go.languageServer?.executable, "gopls")
-    for id in EditorLanguageID.allCases { XCTAssertNotNil(id.languageServer, id.rawValue) }
+    // CSV/TSV are data, not code: no server.
+    for id in EditorLanguageID.allCases where ![.csv, .tsv].contains(id) { XCTAssertNotNil(id.languageServer, id.rawValue) }
     XCTAssertEqual(EditorLanguageID.shell.lspLanguageID, "shellscript")
     XCTAssertNil(LanguageServerCommand(executable: "clair-no-such-server").resolve(path: "/usr/bin:/bin"))
   }

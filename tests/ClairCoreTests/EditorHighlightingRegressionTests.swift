@@ -257,6 +257,16 @@ final class EditorHighlightingRegressionTests: XCTestCase {
     XCTAssertEqual(try paintedKind(of: "null", in: source, path: "a.json"), .special)
   }
 
+  /// Rainbow CSV: a column keeps one colour down the file, quoted commas stay inside their field.
+  func testCSVAndTSVColourEachColumn() throws {
+    let csv = "name,age,city\n\"Doe, J\",42,Tokyo\n"
+    XCTAssertEqual(try paintedKind(of: "age", in: csv, path: "a.csv"), .function)
+    XCTAssertEqual(try paintedKind(of: "42", in: csv, path: "a.csv"), .function)
+    XCTAssertEqual(try paintedKind(of: " J", in: csv, path: "a.csv"), .plain)
+    XCTAssertEqual(try paintedKind(of: "Tokyo", in: csv, path: "a.csv"), .string)
+    XCTAssertEqual(try paintedKind(of: "b", in: "a\tb\n", path: "a.tsv"), .function)
+  }
+
   /// `#any-of?` / `#eq?` predicates must filter: before they were evaluated,
   /// the terraform query's `bool`/`string`/... pattern painted every identifier yellow.
   func testTerraformEvaluatesQueryPredicates() throws {
