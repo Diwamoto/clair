@@ -51,6 +51,9 @@ import Foundation
     private var markedSelection = NSRange(location: 0, length: 0)
     private var interpretingKey = false
     private var committedText: String?
+    /// Keys whose press the input method consumed (⏎ that commits 「？」): their release is not sent either, or a
+    /// kitty-keyboard TUI such as Claude Code reads the lone ⏎ release as Enter.
+    private var imeSwallowed: Set<UInt16> = []
 
     private let launch: (command: String, cwd: String)?
 
@@ -465,6 +468,7 @@ import Foundation
           if let text = committedText, !text.isEmpty, !event.modifierFlags.contains(.command) {
             var key = Self.ghosttyKeyEvent(event, action: action)
             if wasComposing {
+              imeSwallowed.insert(event.keyCode)
               key = GhosttyKeyEvent(
                 action: action, mods: [], consumedMods: [], keyCode: 0,
                 text: text, unshiftedCodepoint: 0)
@@ -476,6 +480,8 @@ import Foundation
             try ghosttySurface.sendKey(key)
           } else if !wasComposing && !hasMarkedText() {
             try ghosttySurface.sendKey(Self.ghosttyKeyEvent(event, action: action))
+          } else {
+            imeSwallowed.insert(event.keyCode)
           }
         } catch {
           lastReportedError = String(describing: error)
@@ -493,7 +499,7 @@ import Foundation
     }
 
     public override func keyUp(with event: NSEvent) {
-      guard let ghosttySurface, !hasMarkedText() else { return }
+      guard imeSwallowed.remove(event.keyCode) == nil, let ghosttySurface, !hasMarkedText() else { return }
       do { try ghosttySurface.sendKey(Self.ghosttyKeyEvent(event, action: .release)) } catch {
         lastReportedError = String(describing: error)
       }
