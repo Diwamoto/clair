@@ -6,6 +6,20 @@ All notable changes to Clair are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.61.0] - 2026-11-30
+
+### Added
+- Settings shows a preview of the chosen font under the editor and terminal font pickers.
+
+### Changed
+- Editor and terminal font sizes accept any value from 1 to 100 pt, fractions included, instead of a fixed list.
+- ⌘= / ⌘- now zoom only the focused pane, and ⌘0 returns it to the font size setting. Zoomed panes follow when the setting changes.
+
+### Fixed
+- Pressing Return to commit Japanese input such as 「？」 no longer also sends Enter to the terminal.
+- With the vertical tab column folded, the board reaches the top of the window.
+- An agent tab's always-on preview is one card with its tab: clicking anywhere on it focuses the pane, and it keeps its height in the folded column.
+
 ## [0.60.0] - 2026-11-30
 
 ### Added
@@ -1017,7 +1031,8 @@ First public release of Clair, a native macOS workbench for coding with AI agent
 - **Mobile companion (preview)**: iOS app that pairs with the Mac to follow agent conversations, review diffs and attach to terminal sessions.
 - **Updates**: installed apps check for signed updates and install them on restart.
 
-[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.60.0...HEAD
+[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.61.0...HEAD
+[0.61.0]: https://github.com/Diwamoto/clair/compare/v0.60.0...v0.61.0
 [0.60.0]: https://github.com/Diwamoto/clair/compare/v0.59.1...v0.60.0
 [0.59.1]: https://github.com/Diwamoto/clair/compare/v0.59.0...v0.59.1
 [0.59.0]: https://github.com/Diwamoto/clair/compare/v0.58.0...v0.59.0
