@@ -1599,6 +1599,7 @@ import Observation
       var headInfo: WorkbenchGit.HeadInfo?
       var groupDropTarget: String?
       var hoveredGroup: String?
+      var hoveredAgentTab: String?
       /// Origin Projects whose managed worktrees are unfolded into sub-groups (GUI-local; folded by default).
       var openWorktrees: Set<String> = []
       var noticeDrag: (id: Int, x: CGFloat)?
@@ -2125,6 +2126,8 @@ import Observation
                   providerIcon: tab == .terminal(id) ? agent?.title : nil,
                   onMove: active ? { from in store.run("tab.reorder", ["source": .string(from), "target": .string(tab.dragID)]) } : nil)
                 .help(title)
+                .modifier(agentTabScreen(vertical && !compact && tab == .terminal(id) && agent != nil
+                  ? ClairWorkbenchStore.terminalKey(root: p.path, pane: id) : nil))
               case .diff(let target):
                 FileTabButton(
                   path: tab.dragID,
@@ -2229,6 +2232,14 @@ import Observation
 
     private func previewPath(_ project: String, _ pane: Int) -> String? {
       project == st.project ? st.previews[pane] : st.layouts[project]?.previews[pane]
+    }
+
+    /// The vertical column's agent tab shows the end of its screen: below the tab always, or beside it on hover.
+    private func agentTabScreen(_ key: String?) -> AgentTabScreen {
+      let mode = st.choices["agentTabPreview"] ?? "ホバーで表示"
+      return AgentTabScreen(key: mode == "表示しない" ? nil : key, always: mode == "常に表示",
+        hovered: key != nil && ui.hoveredAgentTab == key,
+        onHover: { inside in ui.hoveredAgentTab = inside ? key : ui.hoveredAgentTab == key ? nil : ui.hoveredAgentTab })
     }
 
     private func terminalTabTitle(_ project: String, _ pane: Int) -> String {
@@ -3988,6 +3999,7 @@ import Observation
               choiceRow(tr("外観"), "appearance", note: tr("エディタ、ターミナル、サイドバーの配色をまとめて切り替えます。"))
               choiceRow(tr("素材"), "material", note: tr("Liquid Glass は黒い壁紙の上にガラスのパネルを浮かべます。すぐに切り替わります。"))
               choiceRow(tr("タブの配置"), "tabLayout", note: tr("縦にすると、タブを titlebar から左端の列へ移します。列は幅を変えられ、たたむとアイコンだけになります。"))
+              if verticalTabs { choiceRow(tr("エージェントタブの画面"), "agentTabPreview", note: tr("縦のタブ列で、エージェントのタブにその画面の最後の数行を出します。")) }
               choiceRow(tr("言語"), "language")
               switchRow(tr("ステータスバーの利用枠を隠す"), "hideQuota")
             }

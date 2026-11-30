@@ -74,6 +74,8 @@ extension LocalizedStrings {
     "外観": "Appearance",
     "素材": "Material", "クラシック": "Classic",
     "タブ列を広げる": "Expand tabs", "タブ列をたたむ": "Collapse tabs",
+    "エージェントタブの画面": "Agent tab screen", "画面を読めませんでした": "Couldn't read the screen", "ホバーで表示": "On hover", "常に表示": "Always", "表示しない": "Never",
+    "縦のタブ列で、エージェントのタブにその画面の最後の数行を出します。": "In the vertical tab column, agent tabs show the last lines of their screen.",
     "タブの配置": "Tab layout", "横": "Horizontal", "縦": "Vertical",
     "縦にすると、タブを titlebar から左端の列へ移します。列は幅を変えられ、たたむとアイコンだけになります。": "Vertical moves the tabs from the titlebar into a resizable column at the left edge that folds down to icons.",
     "Liquid Glass は黒い壁紙の上にガラスのパネルを浮かべます。すぐに切り替わります。": "Liquid Glass floats glass panels over a black wallpaper. Takes effect immediately.",

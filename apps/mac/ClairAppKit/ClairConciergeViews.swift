@@ -132,9 +132,47 @@
     }
   }
 
+  /// An agent tab's screen in the vertical tab column: its last lines, read once a second while shown.
+  struct AgentTabScreen: ViewModifier {
+    let key: String?
+    let always: Bool
+    let hovered: Bool
+    let onHover: (Bool) -> Void
+
+    func body(content: Content) -> some View {
+      if let key {
+        VStack(alignment: .leading, spacing: 4) {
+          content
+          if always { Screen(key: key) }
+        }
+        .onHover(perform: onHover)
+        .popover(isPresented: .constant(!always && hovered), arrowEdge: .trailing) { Screen(key: key).frame(width: 420).padding(8) }
+      } else { content }
+    }
+
+    struct Screen: View {
+      let key: String
+      @State private var text = ""
+      var body: some View {
+        Text(verbatim: text.isEmpty ? tr("画面を読めませんでした") : text)
+          .font(.system(size: 9, design: .monospaced)).foregroundStyle(C.textSecondary)
+          .lineLimit(CardScreen.lines).frame(maxWidth: .infinity, alignment: .bottomLeading)
+          .padding(6).clipped()
+          .modifier(Boxed(fill: W.soft, line: L.hairline, radius: Radius.control))
+          .accessibilityLabel(text)
+          .task(id: key) {
+            while !Task.isCancelled {
+              text = ClairGhosttySurfaceView.screenText(key: key).map(CardScreen.tail) ?? ""
+              try? await Task.sleep(for: .seconds(1))
+            }
+          }
+      }
+    }
+  }
+
   /// A card's window onto its agent: the last lines of the pane's screen, read once a second (no colour, read-only).
   /// A card without an agent shows the start of its TODO body.
-  private struct CardScreen: View {
+  struct CardScreen: View {
     let agent: BoardAgent?
     let path: String
     @State private var screen = ""
