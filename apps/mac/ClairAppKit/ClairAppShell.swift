@@ -5190,8 +5190,10 @@ import Observation
     @State private var isDropTarget = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.clairTabWidth) private var width
+    @Environment(\.clairTabCardHovered) private var cardHovered
 
     var body: some View {
+      let hovered = cardHovered ?? isHovered
       let tint = selected ? C.chromeInk : C.textTertiary
       let fill = width != .fixed
       HStack(spacing: 4) {
@@ -5206,15 +5208,15 @@ import Observation
           }
           .buttonStyle(.hoverWash)
           .help(tr("閉じる"))
-          .opacity((selected || isHovered) ? 1 : 0)
-          .allowsHitTesting(selected || isHovered)
+          .opacity((selected || hovered) ? 1 : 0)
+          .allowsHitTesting(selected || hovered)
         }
         if width == .icon { Spacer(minLength: 0) }
       }
       // A 26pt capsule inside the group's vessel.
       .padding(.horizontal, width == .icon ? 0 : 12).frame(width: width == .icon ? RowHeight.control : fill ? nil : 200, height: RowHeight.default)
       .background(
-        selected ? DesignTokens.Glass.capsuleSelected : isHovered ? DesignTokens.Glass.capsuleFill : .clear,
+        selected ? DesignTokens.Glass.capsuleSelected : cardHovered == nil && isHovered ? DesignTokens.Glass.capsuleFill : .clear,
         in: RoundedRectangle(cornerRadius: Radius.pill))
       .background(NoWindowDrag())
       .contentShape(Rectangle())
@@ -5549,4 +5551,6 @@ extension EnvironmentValues {
     get { self[TabWidthKey.self] }
     set { self[TabWidthKey.self] = newValue }
   }
+  /// Set while a tab sits inside an always-shown agent card: the card owns the hover, so the tab paints no wash of its own.
+  @Entry var clairTabCardHovered: Bool? = nil
 }

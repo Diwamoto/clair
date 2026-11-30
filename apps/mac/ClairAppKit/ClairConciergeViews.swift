@@ -147,10 +147,13 @@
     func body(content: Content) -> some View {
       if let agent, always {
         VStack(alignment: .leading, spacing: 0) {
-          content
+          content.environment(\.clairTabCardHovered, hovered)
           CardScreen(agent: agent, path: "", minimap: compact).padding([.horizontal, .bottom], compact ? 0 : 6)
             .contentShape(Rectangle()).onTapGesture(perform: activate)
         }
+        // The whole card is the hover target, title and screen alike.
+        .background(hovered ? DesignTokens.Glass.capsuleFill : .clear, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+        .onHover(perform: onHover)
         .modifier(Boxed(fill: compact ? .clear : selected ? C.surfaceActive : C.surfaceHover, line: compact ? .clear : selected ? L.ring : L.hairline))
       } else if let agent, !compact {
         content.onHover(perform: onHover)
