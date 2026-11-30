@@ -25,20 +25,43 @@ extension EditorLanguageID {
     case .python: LanguageServerCommand(executable: "pyright-langserver", arguments: ["--stdio"])
     case .rust: LanguageServerCommand(executable: "rust-analyzer")
     case .swift: LanguageServerCommand(executable: "sourcekit-lsp")
-    case .c: LanguageServerCommand(executable: "clangd")
+    case .c, .cpp: LanguageServerCommand(executable: "clangd")
     case .ruby: LanguageServerCommand(executable: "ruby-lsp")
     case .java: LanguageServerCommand(executable: "jdtls")
     case .php: LanguageServerCommand(executable: "intelephense", arguments: ["--stdio"])
     case .terraform: LanguageServerCommand(executable: "terraform-ls", arguments: ["serve"])
-    case .shell: LanguageServerCommand(executable: "bash-language-server", arguments: ["start"])
-    case .json: LanguageServerCommand(executable: "vscode-json-language-server", arguments: ["--stdio"])
+    case .bash, .sh: LanguageServerCommand(executable: "bash-language-server", arguments: ["start"])
+    case .json, .jsonc: LanguageServerCommand(executable: "vscode-json-language-server", arguments: ["--stdio"])
     case .html: LanguageServerCommand(executable: "vscode-html-language-server", arguments: ["--stdio"])
     case .css: LanguageServerCommand(executable: "vscode-css-language-server", arguments: ["--stdio"])
     case .yaml: LanguageServerCommand(executable: "yaml-language-server", arguments: ["--stdio"])
     case .toml: LanguageServerCommand(executable: "taplo", arguments: ["lsp", "stdio"])
     case .markdown: LanguageServerCommand(executable: "marksman", arguments: ["server"])
     case .sql: LanguageServerCommand(executable: "sqls")
-    case .csv, .tsv: nil
+    case .kotlin: LanguageServerCommand(executable: "kotlin-language-server")
+    case .scala: LanguageServerCommand(executable: "metals")
+    case .csharp: LanguageServerCommand(executable: "csharp-ls")
+    case .dart: LanguageServerCommand(executable: "dart", arguments: ["language-server"])
+    case .lua: LanguageServerCommand(executable: "lua-language-server")
+    case .elixir: LanguageServerCommand(executable: "elixir-ls")
+    case .zig: LanguageServerCommand(executable: "zls")
+    case .haskell: LanguageServerCommand(executable: "haskell-language-server-wrapper", arguments: ["--lsp"])
+    case .perl: LanguageServerCommand(executable: "perlnavigator", arguments: ["--stdio"])
+    case .r: LanguageServerCommand(executable: "R", arguments: ["--slave", "-e", "languageserver::run()"])
+    case .nix: LanguageServerCommand(executable: "nil")
+    case .powershell: nil  // PowerShellEditorServices needs a bundle path, not one executable
+    case .xml: LanguageServerCommand(executable: "lemminx")
+    case .vue: LanguageServerCommand(executable: "vue-language-server", arguments: ["--stdio"])
+    case .svelte: LanguageServerCommand(executable: "svelteserver", arguments: ["--stdio"])
+    case .graphql: LanguageServerCommand(executable: "graphql-lsp", arguments: ["server", "-m", "stream"])
+    case .proto: LanguageServerCommand(executable: "buf", arguments: ["lsp", "serve"])
+    case .dockerfile: LanguageServerCommand(executable: "docker-langserver", arguments: ["--stdio"])
+    case .cmake: LanguageServerCommand(executable: "neocmakelsp", arguments: ["--stdio"])
+    case .gomod: LanguageServerCommand(executable: "gopls")
+    // Data and config formats without a mainstream server.
+    case .csv, .tsv, .json5, .zsh, .fish, .ini, .properties, .dotenv, .makefile, .just, .nginx, .sshconfig,
+      .gitignore, .gitattributes, .gitconfig, .requirements, .gosum, .diff:
+      nil
     }
   }
 
@@ -47,7 +70,8 @@ extension EditorLanguageID {
     switch self {
     case .typescript: "typescript"
     case .javascript: "javascript"
-    case .shell: "shellscript"
+    case .bash, .sh, .zsh: "shellscript"
+    case .gomod: "go.mod"
     default: rawValue
     }
   }

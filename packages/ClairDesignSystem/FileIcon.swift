@@ -43,7 +43,12 @@ public struct FileIcon: Equatable, Sendable {
   }
 
   private static let byLanguage: [String: String] = [
-    "shell": "gnubash", "html": "html5", "java": "openjdk", "sql": "cylinder", "csv": "tablecells", "tsv": "tablecells",
+    "bash": "gnubash", "sh": "gnubash", "html": "html5", "java": "openjdk", "sql": "cylinder", "csv": "tablecells",
+    "tsv": "tablecells", "cpp": "cplusplus", "csharp": "dotnet", "vue": "vuedotjs", "nix": "nixos", "fish": "fishshell",
+    "powershell": "terminal", "proto": "shippingbox", "jsonc": "json", "json5": "json", "ini": "gearshape",
+    "properties": "gearshape", "sshconfig": "key", "requirements": "pypi", "dockerfile": "docker", "makefile": "hammer",
+    "just": "list.bullet.rectangle", "gitignore": "git", "gitattributes": "git", "gitconfig": "git", "gomod": "go",
+    "gosum": "go", "diff": "plus.forwardslash.minus",
   ]
 
   public static func folder(open: Bool) -> FileIcon {
@@ -64,7 +69,8 @@ public struct FileIcon: Equatable, Sendable {
 
   private static let byName: [String: String] = [
     "makefile": "hammer", "go.mod": "go", "go.sum": "go", "package.json": "npm",
-    ".gitignore": "git", ".gitattributes": "git", ".editorconfig": "gearshape", ".env": "gearshape",
+    ".gitignore": "git", ".gitattributes": "git", ".editorconfig": "gearshape", ".env": "dotenv",
+    ".zshrc": "zsh", ".bashrc": "gnubash", "cmakelists.txt": "cmake", "requirements.txt": "pypi",
   ]
 
   private static let byExtension: [String: String] = [
@@ -72,9 +78,16 @@ public struct FileIcon: Equatable, Sendable {
     "js": "javascript", "jsx": "javascript", "mjs": "javascript", "cjs": "javascript",
     "py": "python", "rs": "rust", "md": "markdown", "markdown": "markdown", "json": "json", "jsonc": "json",
     "yaml": "yaml", "yml": "yaml", "toml": "toml", "html": "html5", "css": "css",
-    "sh": "gnubash", "bash": "gnubash", "zsh": "gnubash", "dockerfile": "docker",
+    "sh": "gnubash", "bash": "gnubash", "zsh": "zsh", "dockerfile": "docker",
     "rb": "ruby", "rake": "ruby", "gemspec": "ruby", "java": "openjdk", "php": "php",
     "tf": "terraform", "tfvars": "terraform", "hcl": "terraform", "c": "c", "h": "c",
     "sql": "cylinder", "csv": "tablecells", "tsv": "tablecells",
+    "cpp": "cplusplus", "cc": "cplusplus", "cxx": "cplusplus", "hpp": "cplusplus", "hh": "cplusplus",
+    "cs": "dotnet", "kt": "kotlin", "kts": "kotlin", "dart": "dart", "lua": "lua", "ex": "elixir", "exs": "elixir",
+    "zig": "zig", "hs": "haskell", "graphql": "graphql", "gql": "graphql", "proto": "shippingbox", "vue": "vuedotjs",
+    "svelte": "svelte", "scala": "scala", "sbt": "scala", "nix": "nixos", "pl": "perl", "pm": "perl", "r": "r",
+    "fish": "fishshell", "ps1": "terminal", "xml": "xml", "plist": "xml", "cmake": "cmake", "ini": "gearshape",
+    "cfg": "gearshape", "conf": "gearshape", "properties": "gearshape", "env": "dotenv", "diff": "plus.forwardslash.minus",
+    "patch": "plus.forwardslash.minus", "json5": "json",
   ]
 }

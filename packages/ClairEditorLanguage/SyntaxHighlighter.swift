@@ -18,7 +18,7 @@ enum CaptureMapping {
   static func kind(for nameComponents: [String], in language: EditorLanguageID? = nil) -> EditorTokenKind {
     guard let first = nameComponents.first else { return .plain }
     // Atom One Dark's json.less paints true/false/null cyan, not constant orange.
-    if language == .json, first == "constant" { return .special }
+    if language == .json || language == .jsonc, first == "constant" { return .special }
     // HCL attribute names and object keys: `variable.*` is One Dark red.
     if language == .terraform, nameComponents == ["variable", "member"] { return .tag }
     // YAML / TOML mapping keys: One Dark paints them red, like JSON keys.
@@ -183,11 +183,11 @@ public final class SyntaxHighlighter {
               "method_definition", "arrow_function", "function_expression", "if_statement",
               "for_statement", "for_in_statement", "while_statement", "do_statement",
               "switch_statement", "try_statement", "interface_declaration", "enum_declaration"].contains(type)
-    case .json: return ["object", "array"].contains(type)
+    case .json, .jsonc: return ["object", "array"].contains(type)
     case .rust:
       return ["function_item", "struct_item", "enum_item", "impl_item", "trait_item", "mod_item",
               "if_expression", "for_expression", "while_expression", "loop_expression", "match_expression"].contains(type)
-    case .shell:
+    case .bash, .sh, .dotenv:
       return ["function_definition", "if_statement", "for_statement", "while_statement",
               "case_statement", "c_style_for_statement"].contains(type)
     case .java:
@@ -209,6 +209,11 @@ public final class SyntaxHighlighter {
               "initializer_list", "preproc_if", "preproc_ifdef"].contains(type)
     case .sql: return ["statement", "subquery", "cte"].contains(type)
     case .csv, .tsv: return false
+    // ponytail: name-pattern guess for the 2026-11-30 grammars; give one a list above if it folds badly.
+    default:
+      return type.hasSuffix("block") || type.hasSuffix("body") || type.hasSuffix("_list") && type.contains("declaration")
+        || ["compound_statement", "element", "object", "array", "table", "section", "function_definition",
+            "class_definition", "if_statement", "for_statement", "while_statement"].contains(type)
     }
   }
 
@@ -226,7 +231,7 @@ public final class SyntaxHighlighter {
     // specific patterns after it (nvim-treesitter: last wins); Go, Rust and
     // JSON keep upstream tree-sitter-highlight order (first wins). Within one
     // pattern the first capture stays (`@comment @spell`).
-    let firstWins = [.go, .rust, .json].contains(languageID)
+    let firstWins = [.go, .rust, .json, .jsonc].contains(languageID)
     var winners: [Range<UInt32>: (pattern: Int, kind: EditorTokenKind)] = [:]
     let cursor = query.execute(in: tree)
     while let match = cursor.next() {

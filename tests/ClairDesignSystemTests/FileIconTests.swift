@@ -34,7 +34,9 @@ final class FileIconTests: XCTestCase {
   func testEveryLogoInTheTableHasAPath() {
     for p in ["a.go", "a.swift", "a.ts", "a.js", "a.py", "a.rs", "a.md", "a.json", "a.yml", "a.toml",
               "a.html", "a.css", "a.sh", "Dockerfile", ".gitignore", "package.json",
-              "a.rb", "a.java", "a.php", "a.tf", "a.c"] {
+              "a.rb", "a.java", "a.php", "a.tf", "a.c", "a.cpp", "a.cs", "a.kt", "a.dart", "a.lua", "a.ex", "a.zig",
+              "a.hs", "a.graphql", "a.vue", "a.svelte", "a.scala", "a.nix", "a.pl", "a.r", "a.zsh", "a.fish", "a.xml",
+              "a.cmake", ".env", "requirements.txt"] {
       XCTAssertFalse(SimpleIcons.paths[symbol(p)]?.isEmpty ?? true, p)
     }
   }
@@ -46,8 +48,12 @@ final class FileIconTests: XCTestCase {
 
   /// The status-bar language menu: every `EditorLanguageID` gets a real icon, not the generic page.
   func testEveryEditorLanguageHasAnIcon() {
-    for id in ["swift", "go", "typescript", "javascript", "python", "json", "markdown", "rust", "shell", "ruby",
-               "java", "php", "terraform", "html", "yaml", "css", "toml", "c", "sql", "csv", "tsv"] {
+    for id in ["swift", "go", "typescript", "javascript", "python", "json", "jsonc", "json5", "markdown", "rust", "ruby",
+               "java", "kotlin", "scala", "php", "c", "cpp", "csharp", "dart", "lua", "elixir", "zig", "haskell", "perl",
+               "r", "nix", "bash", "zsh", "sh", "fish", "powershell", "html", "xml", "vue", "svelte", "css", "graphql",
+               "proto", "sql", "terraform", "yaml", "toml", "ini", "properties", "dotenv", "csv", "tsv", "dockerfile",
+               "makefile", "cmake", "just", "nginx", "sshconfig", "gitignore", "gitattributes", "gitconfig",
+               "requirements", "gomod", "gosum", "diff"] {
       XCTAssertNotEqual(FileIcon.forLanguage(id), .generic, id)
     }
     XCTAssertEqual(FileIcon.forLanguage("csv"), FileIcon.forPath("data.CSV"))

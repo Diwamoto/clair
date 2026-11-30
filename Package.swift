@@ -180,6 +180,42 @@ let clairTargets: [Target] = [
       "ClairEditorLanguageSQL",
       "ClairEditorLanguageCSV",
       "ClairEditorLanguageTSV",
+      "ClairEditorLanguageCpp",
+      "ClairEditorLanguageCSharp",
+      "ClairEditorLanguageKotlin",
+      "ClairEditorLanguageDart",
+      "ClairEditorLanguageLua",
+      "ClairEditorLanguageElixir",
+      "ClairEditorLanguageZig",
+      "ClairEditorLanguageHaskell",
+      "ClairEditorLanguageDockerfile",
+      "ClairEditorLanguageMake",
+      "ClairEditorLanguageXML",
+      "ClairEditorLanguageGraphQL",
+      "ClairEditorLanguageProto",
+      "ClairEditorLanguageVue",
+      "ClairEditorLanguageSvelte",
+      "ClairEditorLanguageScala",
+      "ClairEditorLanguageNix",
+      "ClairEditorLanguagePerl",
+      "ClairEditorLanguageR",
+      "ClairEditorLanguageINI",
+      "ClairEditorLanguageProperties",
+      "ClairEditorLanguageGitignore",
+      "ClairEditorLanguageGitattributes",
+      "ClairEditorLanguageGitConfig",
+      "ClairEditorLanguageSSHConfig",
+      "ClairEditorLanguageNginx",
+      "ClairEditorLanguageJSON5",
+      "ClairEditorLanguageRequirements",
+      "ClairEditorLanguageGoMod",
+      "ClairEditorLanguageGoSum",
+      "ClairEditorLanguageCMake",
+      "ClairEditorLanguageJust",
+      "ClairEditorLanguageDiff",
+      "ClairEditorLanguageFish",
+      "ClairEditorLanguagePowerShell",
+      "ClairEditorLanguageZsh",
       .product(name: "SwiftTreeSitter", package: "SwiftTreeSitter"),
       .product(name: "TreeSitter", package: "tree-sitter"),
       .product(name: "LanguageServerProtocol", package: "LanguageServerProtocol"),
@@ -293,6 +329,186 @@ let clairTargets: [Target] = [
   ),
   .target(
     name: "ClairEditorLanguageTSV", path: "packages/ClairEditorLanguageTSV",
+    publicHeadersPath: "include",
+    cSettings: [.headerSearchPath("src")]
+  ),
+  .target(
+    name: "ClairEditorLanguageCpp", path: "packages/ClairEditorLanguageCpp",
+    publicHeadersPath: "include",
+    cSettings: [.headerSearchPath("src")]
+  ),
+  .target(
+    name: "ClairEditorLanguageCSharp", path: "packages/ClairEditorLanguageCSharp",
+    publicHeadersPath: "include",
+    cSettings: [.headerSearchPath("src")]
+  ),
+  .target(
+    name: "ClairEditorLanguageKotlin", path: "packages/ClairEditorLanguageKotlin",
+    publicHeadersPath: "include",
+    cSettings: [.headerSearchPath("src")]
+  ),
+  .target(
+    name: "ClairEditorLanguageDart", path: "packages/ClairEditorLanguageDart",
+    publicHeadersPath: "include",
+    cSettings: [.headerSearchPath("src")]
+  ),
+  .target(
+    name: "ClairEditorLanguageLua", path: "packages/ClairEditorLanguageLua",
+    publicHeadersPath: "include",
+    cSettings: [.headerSearchPath("src")]
+  ),
+  .target(
+    name: "ClairEditorLanguageElixir", path: "packages/ClairEditorLanguageElixir",
+    publicHeadersPath: "include",
+    cSettings: [.headerSearchPath("src")]
+  ),
+  .target(
+    name: "ClairEditorLanguageZig", path: "packages/ClairEditorLanguageZig",
+    publicHeadersPath: "include",
+    cSettings: [.headerSearchPath("src")]
+  ),
+  .target(
+    name: "ClairEditorLanguageHaskell", path: "packages/ClairEditorLanguageHaskell",
+    publicHeadersPath: "include",
+    cSettings: [.headerSearchPath("src")]
+  ),
+  .target(
+    name: "ClairEditorLanguageDockerfile", path: "packages/ClairEditorLanguageDockerfile",
+    publicHeadersPath: "include",
+    cSettings: [.headerSearchPath("src")]
+  ),
+  .target(
+    name: "ClairEditorLanguageMake", path: "packages/ClairEditorLanguageMake",
+    publicHeadersPath: "include",
+    cSettings: [.headerSearchPath("src")]
+  ),
+  .target(
+    name: "ClairEditorLanguageXML", path: "packages/ClairEditorLanguageXML",
+    publicHeadersPath: "include",
+    cSettings: [.headerSearchPath("src")]
+  ),
+  .target(
+    name: "ClairEditorLanguageGraphQL", path: "packages/ClairEditorLanguageGraphQL",
+    publicHeadersPath: "include",
+    cSettings: [.headerSearchPath("src")]
+  ),
+  .target(
+    name: "ClairEditorLanguageProto", path: "packages/ClairEditorLanguageProto",
+    publicHeadersPath: "include",
+    cSettings: [.headerSearchPath("src")]
+  ),
+  .target(
+    name: "ClairEditorLanguageVue", path: "packages/ClairEditorLanguageVue",
+    publicHeadersPath: "include",
+    cSettings: [.headerSearchPath("src")]
+  ),
+  .target(
+    name: "ClairEditorLanguageSvelte", path: "packages/ClairEditorLanguageSvelte",
+    publicHeadersPath: "include",
+    cSettings: [.headerSearchPath("src")]
+  ),
+  .target(
+    name: "ClairEditorLanguageScala", path: "packages/ClairEditorLanguageScala",
+    publicHeadersPath: "include",
+    cSettings: [.headerSearchPath("src")]
+  ),
+  .target(
+    name: "ClairEditorLanguageNix", path: "packages/ClairEditorLanguageNix",
+    publicHeadersPath: "include",
+    cSettings: [.headerSearchPath("src")]
+  ),
+  .target(
+    name: "ClairEditorLanguagePerl", path: "packages/ClairEditorLanguagePerl",
+    publicHeadersPath: "include",
+    cSettings: [.headerSearchPath("src")]
+  ),
+  .target(
+    name: "ClairEditorLanguageR", path: "packages/ClairEditorLanguageR",
+    publicHeadersPath: "include",
+    cSettings: [.headerSearchPath("src")]
+  ),
+  .target(
+    name: "ClairEditorLanguageINI", path: "packages/ClairEditorLanguageINI",
+    publicHeadersPath: "include",
+    cSettings: [.headerSearchPath("src")]
+  ),
+  .target(
+    name: "ClairEditorLanguageProperties", path: "packages/ClairEditorLanguageProperties",
+    publicHeadersPath: "include",
+    cSettings: [.headerSearchPath("src")]
+  ),
+  .target(
+    name: "ClairEditorLanguageGitignore", path: "packages/ClairEditorLanguageGitignore",
+    publicHeadersPath: "include",
+    cSettings: [.headerSearchPath("src")]
+  ),
+  .target(
+    name: "ClairEditorLanguageGitattributes", path: "packages/ClairEditorLanguageGitattributes",
+    publicHeadersPath: "include",
+    cSettings: [.headerSearchPath("src")]
+  ),
+  .target(
+    name: "ClairEditorLanguageGitConfig", path: "packages/ClairEditorLanguageGitConfig",
+    publicHeadersPath: "include",
+    cSettings: [.headerSearchPath("src")]
+  ),
+  .target(
+    name: "ClairEditorLanguageSSHConfig", path: "packages/ClairEditorLanguageSSHConfig",
+    publicHeadersPath: "include",
+    cSettings: [.headerSearchPath("src")]
+  ),
+  .target(
+    name: "ClairEditorLanguageNginx", path: "packages/ClairEditorLanguageNginx",
+    publicHeadersPath: "include",
+    cSettings: [.headerSearchPath("src")]
+  ),
+  .target(
+    name: "ClairEditorLanguageJSON5", path: "packages/ClairEditorLanguageJSON5",
+    publicHeadersPath: "include",
+    cSettings: [.headerSearchPath("src")]
+  ),
+  .target(
+    name: "ClairEditorLanguageRequirements", path: "packages/ClairEditorLanguageRequirements",
+    publicHeadersPath: "include",
+    cSettings: [.headerSearchPath("src")]
+  ),
+  .target(
+    name: "ClairEditorLanguageGoMod", path: "packages/ClairEditorLanguageGoMod",
+    publicHeadersPath: "include",
+    cSettings: [.headerSearchPath("src")]
+  ),
+  .target(
+    name: "ClairEditorLanguageGoSum", path: "packages/ClairEditorLanguageGoSum",
+    publicHeadersPath: "include",
+    cSettings: [.headerSearchPath("src")]
+  ),
+  .target(
+    name: "ClairEditorLanguageCMake", path: "packages/ClairEditorLanguageCMake",
+    publicHeadersPath: "include",
+    cSettings: [.headerSearchPath("src")]
+  ),
+  .target(
+    name: "ClairEditorLanguageJust", path: "packages/ClairEditorLanguageJust",
+    publicHeadersPath: "include",
+    cSettings: [.headerSearchPath("src")]
+  ),
+  .target(
+    name: "ClairEditorLanguageDiff", path: "packages/ClairEditorLanguageDiff",
+    publicHeadersPath: "include",
+    cSettings: [.headerSearchPath("src")]
+  ),
+  .target(
+    name: "ClairEditorLanguageFish", path: "packages/ClairEditorLanguageFish",
+    publicHeadersPath: "include",
+    cSettings: [.headerSearchPath("src")]
+  ),
+  .target(
+    name: "ClairEditorLanguagePowerShell", path: "packages/ClairEditorLanguagePowerShell",
+    publicHeadersPath: "include",
+    cSettings: [.headerSearchPath("src")]
+  ),
+  .target(
+    name: "ClairEditorLanguageZsh", path: "packages/ClairEditorLanguageZsh",
     publicHeadersPath: "include",
     cSettings: [.headerSearchPath("src")]
   ),

@@ -304,14 +304,14 @@ macOS の `NSTextInputClient` は行ローカルの UTF-16 空間で答える(�
 - 画像の表示(UTF-8 テキストでなく NSImage が読めるファイルは editor tab で読み取り専用に表示し、pane より大きければ縮小、拡大はしない。SVG はテキストとして開く)
 - 定義ジャンプの直接操作(⌘+click、F12、前後の位置へ戻る/進む)
 - 言語機能(2026-10-03 オーナー依頼「LSP をめっちゃ強化」)。すべて generic LSP 経由で、server のない言語では出さない
-  - 言語ごとの既定 server: gopls / typescript-language-server / pyright / rust-analyzer / sourcekit-lsp / clangd / ruby-lsp / jdtls / intelephense / terraform-ls / bash-language-server / vscode-{json,html,css}-language-server / yaml-language-server / taplo / marksman。PATH にないものは状態表示だけで動かない
+  - 言語ごとの既定 server: gopls / typescript-language-server / pyright / rust-analyzer / sourcekit-lsp / clangd / ruby-lsp / jdtls / intelephense / terraform-ls / bash-language-server / vscode-{json,html,css}-language-server / yaml-language-server / taplo / marksman / kotlin-language-server / metals / csharp-ls / dart language-server / lua-language-server / elixir-ls / zls / haskell-language-server / perlnavigator / R languageserver / nil / lemminx / vue-language-server / svelteserver / graphql-lsp / buf lsp / docker-langserver / neocmakelsp。データ・設定形式(CSV、INI、.gitignore など)と zsh / fish / PowerShell には既定 server を持たない。PATH にないものは状態表示だけで動かない
   - hover: 修飾キーなしで単語の上に 450 ms 止めると補完と同じ見た目の popup に表示。`editor.hover` でキャレット位置
   - 引数のヒント: server の trigger 文字(`(` `,` 等)で開き、呼び出しの中にいる間は編集・移動に追従、Esc で閉じる
   - 補完: snippet は展開して最初の stop を選択(Tab での stop 移動はしない)。auto-import 等の追加編集は同じ 1 undo 単位で適用
   - rename(F2 / `editor.rename`): prepareRename の範囲に入力欄を出し、確定で workspace 全体の編集を適用する
   - クイックフィックス(⌘. / `editor.codeAction`): 選択範囲かキャレットの code action を一覧し、選ぶと編集と server command を実行する
   - server からの編集(rename、code action、`workspace/applyEdit`)は、active Project で開いている buffer へは未保存の 1 transaction として、それ以外のファイルへは disk へ直接書く。file の作成・改名・削除を含む編集は適用しない
-  - ファイルの言語は拡張子(と設定の «拡張子の言語»)から自動で決め、status bar の言語メニュー(`editor.language`、各言語にファイルアイコンと同じアイコン)でファイルごとに指定し直せる。CSV / TSV は列ごとに色を循環させて塗る(rainbow、language server なし)。指定はファイルの絶対パスごとに保存され、ハイライト・language server・整形のすべてがそれに従う
+  - ファイルの言語は拡張子(と設定の «拡張子の言語»)から自動で決め、status bar の言語メニュー(`editor.language`、プログラミング言語 / シェル / Web・マークアップ / データ・設定 / ビルド・Git のサブメニュー、各言語にファイルアイコンと同じアイコン)でファイルごとに指定し直せる。言語は vendored tree-sitter grammar のある 60 種(2026-11-30 オーナー依頼「マイナーなやつも含めてめっちゃ」): 主要言語に加え C++ / C# / Kotlin / Dart / Lua / Elixir / Zig / Haskell / Scala / Perl / R / Nix、シェルは bash / zsh / sh / fish / PowerShell を別の言語として扱い(zsh・fish・PowerShell は専用 grammar、sh と .env は bash の grammar)、Vue / Svelte / XML / GraphQL / Protobuf、設定・ビルド系(JSONC / JSON5 / INI / properties / .env / Dockerfile / Makefile / CMake / justfile / nginx / ssh config / .gitignore / .gitattributes / git config / requirements.txt / go.mod / go.sum / diff)。判定はファイル名(`Makefile`、`.zshrc`、`.env.*`、`CMakeLists.txt` など)、拡張子の順。旧名 `shell` で保存された指定は `bash` として読む。CSV / TSV は列ごとに色を循環させて塗る(rainbow、language server なし)。指定はファイルの絶対パスごとに保存され、ハイライト・language server・整形のすべてがそれに従う
   - 整形(`editor.format`)はその言語で行う: JSON・SQL は内蔵 formatter、それ以外は server の formatting。保存時に整形は server の結果を受け取ってから再保存する
   - ファイル内のシンボル(⌘⇧O)と問題の一覧(⌘⇧M、開いている文書の診断を重要度順)を参照一覧と同じ palette に出す
   - 保存時に `didSave` を送る

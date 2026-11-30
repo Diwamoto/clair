@@ -265,7 +265,7 @@
         (.typescript, "function run(): void {\n  const values = [\n    1,\n    2\n  ];\n}\n", 1),
         (.json, "{\n  \"values\": [\n    1,\n    2\n  ]\n}\n", nil),
         (.rust, "fn run() {\n  let values = [\n    1,\n    2\n  ];\n}\n", 1),
-        (.shell, "run() {\n  values=(\n    one\n    two\n  )\n}\n", 1),
+        (.bash, "run() {\n  values=(\n    one\n    two\n  )\n}\n", 1),
         (.java, "class Example {\n  int[] values = {\n    1,\n    2\n  };\n}\n", 1),
         (.php, "<?php\nfunction run() {\n  $values = [\n    1,\n    2\n  ];\n}\n", 2),
         (.terraform, "resource \"test\" \"example\" {\n  tags = {\n    one = \"1\"\n    two = \"2\"\n  }\n}\n", nil),

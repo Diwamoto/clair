@@ -200,11 +200,11 @@ final class EditorHighlightingRegressionTests: XCTestCase {
 
   func testUndetectedExtensionLeavesHighlightingEmptyNotCrashing() {
     XCTAssertNil(EditorLanguageID.detect(path: "notes.txt"))
-    XCTAssertNil(EditorLanguageID.detect(path: "Makefile"))
+    XCTAssertNil(EditorLanguageID.detect(path: "LICENSE"))
   }
 
   func testShellDetectsFromShebangWithNoExtension() {
-    XCTAssertEqual(EditorLanguageID.detect(path: "run", shebangLine: "#!/bin/bash"), .shell)
+    XCTAssertEqual(EditorLanguageID.detect(path: "run", shebangLine: "#!/bin/bash"), .bash)
     XCTAssertNil(EditorLanguageID.detect(path: "run", shebangLine: nil))
   }
 
@@ -255,6 +255,83 @@ final class EditorHighlightingRegressionTests: XCTestCase {
     XCTAssertEqual(try paintedKind(of: "1", in: source, path: "a.json"), .number)
     XCTAssertEqual(try paintedKind(of: "true", in: source, path: "a.json"), .special)
     XCTAssertEqual(try paintedKind(of: "null", in: source, path: "a.json"), .special)
+  }
+
+  /// Every grammar's query compiles against it (`EditorGrammar` swallows a failure into no colour).
+  func testEveryLanguageQueryCompiles() throws {
+    for id in EditorLanguageID.allCases where ![.csv, .tsv].contains(id) {
+      XCTAssertNotNil(id.grammar.query, id.rawValue)
+    }
+  }
+
+  /// One real line or two per 2026-11-30 language: the query must paint something, not just compile.
+  func testAddedLanguagesPaintRealSnippets() throws {
+    let snippets: [(String, String)] = [
+      ("a.cpp", "#include <vector>\nclass A { public: int f() { return 1; } };\n"),
+      ("a.cs", "using System;\nclass A { int F() => 1; }\n"),
+      ("a.kt", "fun main() { val x = \"hi\" }\n"),
+      ("a.dart", "void main() { var x = 'hi'; }\n"),
+      ("a.lua", "local function f() return 'x' end\n"),
+      ("a.ex", "defmodule A do\n  def f, do: :ok\nend\n"),
+      ("a.zig", "const std = @import(\"std\");\npub fn main() void {}\n"),
+      ("a.hs", "module Main where\nmain = putStrLn \"hi\"\n"),
+      ("Dockerfile", "FROM alpine:3\nRUN echo hi\n"),
+      ("Makefile", "all: build\n\techo \"done\"\n"),
+      ("a.xml", "<?xml version=\"1.0\"?>\n<a href=\"x\">t</a>\n"),
+      ("a.graphql", "query Q { user(id: 1) { name } }\n"),
+      ("a.proto", "syntax = \"proto3\";\nmessage A { string n = 1; }\n"),
+      ("a.vue", "<template><div class=\"a\">hi</div></template>\n"),
+      ("a.svelte", "<div class=\"a\">{name}</div>\n"),
+      ("a.scala", "object A { def f: Int = 1 }\n"),
+      ("a.nix", "{ pkgs }: { x = \"y\"; }\n"),
+      ("a.pl", "my $x = \"hi\";\nprint $x;\n"),
+      ("a.r", "f <- function(x) { x + 1 }\n"),
+      ("a.ini", "[core]\nkey = value\n"),
+      ("a.properties", "# c\nkey=value\n"),
+      (".gitignore", "# build\n*.o\n/dist/\n"),
+      (".gitattributes", "*.png binary\n"),
+      (".gitconfig", "[user]\n\tname = x\n"),
+      ("/h/.ssh/config", "Host github.com\n  User git\n"),
+      ("nginx.conf", "server { listen 80; }\n"),
+      ("a.json5", "{ a: 1, // c\n}\n"),
+      ("requirements.txt", "requests>=2.0\n"),
+      ("go.mod", "module x\n\ngo 1.22\n"),
+      ("go.sum", "golang.org/x/text v0.3.0 h1:abc=\n"),
+      ("CMakeLists.txt", "project(x)\nset(A \"b\")\n"),
+      ("justfile", "build:\n  echo \"hi\"\n"),
+      ("a.diff", "--- a\n+++ b\n-x\n+y\n"),
+      ("a.fish", "function f\n  echo \"hi\"\nend\n"),
+      ("a.ps1", "function F { Write-Host \"hi\" }\n"),
+      ("a.zsh", "autoload -Uz compinit\nfunction f() { echo \"hi\" }\n"),
+      (".env", "# c\nKEY=\"value\"\n"),
+      ("a.sh", "echo \"hi\"\n"),
+      ("a.jsonc", "{ // c\n \"a\": 1 }\n"),
+    ]
+    for (path, source) in snippets {
+      let id = try XCTUnwrap(EditorLanguageID.detect(path: path), path)
+      let spans = try SyntaxHighlighter(languageID: id).reset(to: TextBuffer(source).snapshot)
+      XCTAssertTrue(spans.contains { $0.kind != .plain }, "\(path): \(spans.map(\.kind))")
+    }
+  }
+
+  func testMenuGroupsListEveryLanguageOnce() {
+    let listed = EditorLanguageID.menuGroups.flatMap(\.ids)
+    XCTAssertEqual(listed.count, Set(listed).count)
+    XCTAssertEqual(Set(listed), Set(EditorLanguageID.allCases))
+  }
+
+  func testDetectsByNameExtensionAndShebang() {
+    let cases: [(String, EditorLanguageID?)] = [
+      ("Makefile", .makefile), ("CMakeLists.txt", .cmake), ("Dockerfile.dev", .dockerfile), (".env.local", .dotenv),
+      (".zshrc", .zsh), ("a.zsh", .zsh), ("a.sh", .sh), ("a.bash", .bash), ("a.fish", .fish), ("tsconfig.json", .jsonc),
+      ("requirements-dev.txt", .requirements), ("/r/.git/config", .gitconfig), ("/h/.ssh/config", .sshconfig),
+      (".gitignore", .gitignore), ("go.mod", .gomod), ("a.HPP", .cpp), ("App.vue", .vue), ("Info.plist", .xml),
+      ("notes.txt", nil),
+    ]
+    for (path, want) in cases { XCTAssertEqual(EditorLanguageID.detect(path: path), want, path) }
+    XCTAssertEqual(EditorLanguageID.detect(path: "run", shebangLine: "#!/usr/bin/env zsh"), .zsh)
+    XCTAssertEqual(EditorLanguageID.detect(path: "run", shebangLine: "#!/bin/sh"), .sh)
+    XCTAssertEqual(EditorLanguageID.named("shell"), .bash)  // pre-2026-11-30 saved picks
   }
 
   /// Rainbow CSV: a column keeps one colour down the file, quoted commas stay inside their field.
