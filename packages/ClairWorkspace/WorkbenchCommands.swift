@@ -587,6 +587,13 @@ extension CommandRegistry {
     return (p, nil)
   }
 
+  /// An HTML preview or tool asked for from a Clair terminal (`parent`, set by the GUI from the caller) opens in that
+  /// terminal's Project, not whichever one is shown; a file another open Project owns still goes to its owner.
+  private static func toCallerProject(_ s: inout WorkbenchState, _ i: CommandInput) {
+    guard let parent = i["parent"]?.string, let p = try? s.launchHome(parent).project, p.name != s.project else { return }
+    s.switchProject(to: p, scanFiles: false)
+  }
+
   /// An HTML tool's pane (a `.preview` leaf on its absolute path): focus the one already showing it, else split
   /// the focused pane; with every pane closed it becomes the only pane.
   static func openToolPane(_ s: inout WorkbenchState, _ path: String) -> CommandResult {
@@ -1277,7 +1284,7 @@ extension CommandRegistry {
     },
     // Terminal agents may request this with `clair preview`; the CLI gate asks before executing HTML/JS.
     cmd("file.preview", "HTML をプレビュー", .additive, ai: false,
-        params: [CommandParam("path", .string)], palette: false,
+        params: [CommandParam("path", .string), CommandParam("parent", .string, required: false)], palette: false,
         preflight: { _, i throws(CommandError) in
           let path = i["path"]!.string!
           guard let file = WorkbenchProject.normalizedFile(path) else { throw CommandError(.preconditionFailed, "not a file \(path)") }
@@ -1285,6 +1292,7 @@ extension CommandRegistry {
           return .additive
         }) { s, i in
       let path = WorkbenchProject.normalizedFile(i["path"]!.string!)!
+      toCallerProject(&s, i)
       s.openFile(path)
       guard let active = s.active, let editor = s.tree.leaves.first(where: { $0.kind == .editor }) else { return .ok }
       if let preview = s.tree.leaves.first(where: { $0.kind == .preview && s.previews[$0.id] == active }) {
@@ -1303,7 +1311,7 @@ extension CommandRegistry {
     },
     // User-only like `file.preview`: from a terminal it waits on an approval card (the page runs JavaScript).
     cmd("tool.add", "HTML ツールを追加", .additive, ai: false,
-        params: [CommandParam("path", .string), CommandParam("open", .bool, required: false)], palette: false,
+        params: [CommandParam("path", .string), CommandParam("open", .bool, required: false), CommandParam("parent", .string, required: false)], palette: false,
         preflight: { _, i throws(CommandError) in
           let path = i["path"]!.string!
           try require(HTMLTools.isHTML(path), tr("HTML ファイルを指定してください"))
@@ -1314,13 +1322,16 @@ extension CommandRegistry {
       do { copy = try HTMLTools.add(WorkbenchProject.normalizedFile(i["path"]!.string!)!) } catch {
         throw CommandError(.preconditionFailed, error.localizedDescription)
       }
-      return i["open"]?.bool == false ? .text(copy) : openToolPane(&s, copy)
+      if i["open"]?.bool == false { return .text(copy) }
+      toCallerProject(&s, i)
+      return openToolPane(&s, copy)
     },
-    cmd("tool.open", "HTML ツールを開く", .additive, ai: false, params: [CommandParam("name", .string)], palette: false,
+    cmd("tool.open", "HTML ツールを開く", .additive, ai: false, params: [CommandParam("name", .string), CommandParam("parent", .string, required: false)], palette: false,
         preflight: { _, i throws(CommandError) in
           try require(HTMLTools.find(i["name"]!.string!) != nil, "no HTML tool \(i["name"]!.string!)"); return .additive
         }) { s, i in
-      openToolPane(&s, HTMLTools.find(i["name"]!.string!)!.path)
+      toCallerProject(&s, i)
+      return openToolPane(&s, HTMLTools.find(i["name"]!.string!)!.path)
     },
     // ADR-0025: the file browser — Finder's column view as an editor tab (`finder:<folder>`), any folder on disk.
     cmd("finder.open", "ファイルブラウザを開く", .read, ai: false, params: [CommandParam("path", .string, required: false)],

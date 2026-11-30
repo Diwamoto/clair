@@ -25,6 +25,27 @@ final class WorkbenchAgentLaunchTests: XCTestCase {
     XCTAssertEqual(s.notices.unread(s.project), 0)
   }
 
+  // An HTML preview asked for from a terminal in a Project that is not shown opens in that terminal's Project.
+  func testPreviewFromTerminalOpensInCallersProject() throws {
+    var (s, root) = try opened()
+    let caller = s.project
+    let other = URL.temporaryDirectory.appending(path: "clair-preview-other-\(UUID().uuidString)").resolvingSymlinksInPath()
+    try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+    try r.execute("project.open", ["path": .string(other.path)], state: &s).get()
+    XCTAssertNotEqual(s.project, caller)
+    let html = URL.temporaryDirectory.appending(path: "clair-artifact-\(UUID().uuidString).html")
+    try "<h1>x</h1>".write(to: html, atomically: true, encoding: .utf8)
+    defer { try? FileManager.default.removeItem(at: html) }
+    let req = WorkbenchIPCRequest(command: "file.preview", input: ["path": .string(html.path)], caller: WorkbenchState.terminalKey(root, 2)).callerAsParent()
+    for id in ["tool.add", "tool.open"] {
+      XCTAssertEqual(WorkbenchIPCRequest(command: id, caller: "/r#2").callerAsParent().input["parent"], .string("/r#2"))
+    }
+    _ = try r.execute(req.command, req.input, state: &s).get()
+    XCTAssertEqual(s.project, caller)
+    XCTAssertEqual(s.tree.leaves.filter { $0.kind == .preview }.count, 1)
+    XCTAssertTrue(s.layouts[s.projects.first { $0.path == other.path }!.name]?.tree.leaves.allSatisfy { $0.kind != .preview } ?? true)
+  }
+
   // #72: a schedule launches into its Project without switching the shown one; a missing Project fails.
   func testLaunchIntoAnotherProjectKeepsTheShownOne() throws {
     var (s, _) = try opened()
