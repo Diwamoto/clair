@@ -5095,7 +5095,10 @@ import Observation
             GitBranchGlyph().stroke(style: StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round))
               .frame(width: 16, height: 16)
           } else {
-            Image(systemName: icon).font(.system(size: 16))
+            // The mode id stays the old symbol name (it is the sidebar's state key); only the glyph changed (2026-11-30 owner request).
+            Image(systemName: [
+              "terminal": "bubble.left.and.bubble.right", HTMLToolsSidebar.mode: "hammer", "ladybug": "play.circle",
+            ][icon] ?? icon).font(.system(size: 16))
           }
         }
           .foregroundStyle(on ? C.chromeInk : C.textMuted)
