@@ -310,8 +310,6 @@
     @Binding var selected: String?
     /// The card an approval key just answered.
     let flash: String?
-    /// Extra room at the header's start while the window's traffic lights sit over it (folded tab column).
-    var lightsInset: CGFloat = 0
     @State private var waitingOnly = false
     @State private var project = ""
     @State private var query = ""
@@ -426,7 +424,7 @@
         .menuStyle(.button).buttonStyle(HoverWashStyle(radius: Radius.card)).menuIndicator(.hidden).fixedSize()
         .accessibilityLabel(tr("Project"))
       }
-      .padding(.horizontal, Self.pad).padding(.leading, lightsInset).frame(height: 52)
+      .padding(.horizontal, Self.pad).frame(height: 52)
     }
 
     /// A header filter: a hairline chip, filled while it narrows the board.
@@ -622,6 +620,8 @@
         if c.pane != nil { Button(tr("ペインを開く")) { openPane(c) } }
         if let pr = c.todo.pr, let url = URL(string: pr), url.scheme == "https" { Button(tr("PR を開く")) { NSWorkspace.shared.open(url) } }
         if a == nil { Button(c.state == .idle ? tr("実行") : tr("会話を再開")) { runCard(c) } }
+        // A card the owner no longer needs, whatever its agent is doing: checked off, so it moves to 完了.
+        if c.state != .done { Divider(); Button(tr("完了にする")) { markDone(c) } }
       }
       .accessibilityElement(children: .contain)
       .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
@@ -684,6 +684,14 @@
       case .failure(let e):
         confirm(ClairDialog(title: tr("agent を起動できません"), message: e.message) { _ in })
       }
+    }
+
+    /// `done: true`: the card's state reads done (`cardState`), whatever its agent pane still shows.
+    private func markDone(_ c: TodoBoardCard) {
+      if case .failure(let e) = run("todo.update", ["path": .string(c.todo.path), "done": .bool(true)]) {
+        return confirm(ClairDialog(title: tr("完了にできません"), message: e.message) { _ in })
+      }
+      reload()
     }
 
     private func choose(_ name: String?) {

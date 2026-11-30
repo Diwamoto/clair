@@ -3858,15 +3858,16 @@ import Observation
                 leaveConcierge()
               },
               openFile: { path in store.run("file.open", ["path": .string(path)]) },
-              selected: bind.boardSelected, flash: ui.boardFlash,
-              // The risen board starts right of the folded rail, under the traffic lights (76pt, as the strip reserves).
-              lightsInset: titlebarHidden && tabColumnCollapsed ? 76 - ChromeBudget.activityBarWidth : 0)
+              selected: bind.boardSelected, flash: ui.boardFlash)
             .paneCard(focused: false)
             if !store.conciergeFiles.isEmpty {
               conciergeGap
               conciergeEditorColumn.paneCard(focused: false)
             }
           }
+          // Folded rail: the traffic lights reach past it, so the cards start under the titlebar, as the rail's icons do.
+          .padding(.top, titlebarHidden && tabColumnCollapsed ? ChromeBudget.titlebar : 0)
+          .background(alignment: .top) { if titlebarHidden && tabColumnCollapsed { TitlebarArea().frame(height: ChromeBudget.titlebar) } }
           .frame(maxHeight: .infinity)
           .safeAreaInset(edge: .bottom, spacing: 0) {
             // Unmounted when closed; the shell lives on in the daemon under its key, so ⌘J reattaches with its scrollback.
