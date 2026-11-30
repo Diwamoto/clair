@@ -4107,7 +4107,7 @@ import Observation
             SettingsCard(title: tr("シェルと承認")) {
               choiceRow(tr("デフォルトシェル"), "defaultShell")
               switchRow(tr("コマンド実行前に確認"), "terminalApprovals", note: tr("agentが実行するコマンドの承認プロンプト。"))
-              choiceRow(tr("スクロールバック"), "scrollback")
+              scrollbackRow
             }
             SettingsCard(title: tr("電源")) {
               switchRow(tr("バッテリー駆動中もエージェント実行中はスリープさせない"), "preventSleepOnBattery")
@@ -4277,7 +4277,23 @@ import Observation
     private var terminalStyle: ClairGhosttySurfaceView.Style {
       .init(family: st.fonts["terminal"] ?? "", size: Double(st.choices["terminalFontSize"] ?? "") ?? 13,
         cursor: ["バー": "bar", "下線": "underline"][st.choices["terminalCursorStyle"] ?? ""] ?? "block",
-        blink: st.toggles["terminalCursorBlink"] != false)
+        blink: st.toggles["terminalCursorBlink"] != false, scrollback: Int(st.choices["scrollbackLines"] ?? "") ?? 10000)
+    }
+
+    /// Any whole number of lines; Return or leaving the field applies it, an invalid entry reverts.
+    private var scrollbackRow: some View {
+      let r = WorkbenchState.scrollbackRange
+      return SettingsRow(title: tr("スクロールバック"), note: tr("遡れる行数です。多いほどメモリを使います。新しく開いたターミナルから反映されます。")) {
+        HStack(spacing: 6) {
+          TextField(tr("スクロールバック"), value: Binding(get: { Int(st.choices["scrollbackLines"] ?? "") ?? 10000 }, set: { v in
+            store.run("settings.choose", ["key": .string("scrollbackLines"), "value": .string(String(min(max(v, r.lowerBound), r.upperBound)))])
+          }), format: .number.grouping(.never)).textFieldStyle(.plain).multilineTextAlignment(.trailing)
+            .padding(.horizontal, 8).frame(width: 96, height: RowHeight.default)
+            .background(RoundedRectangle(cornerRadius: Radius.control).fill(C.surfaceActive))
+            .labelsHidden()
+          Text(tr("行")).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textTertiary)
+        }
+      }
     }
 
     /// Any size in points, fractions included; Return or leaving the field applies it, an invalid entry reverts.

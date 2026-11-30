@@ -206,14 +206,15 @@ import Testing
       #expect(bar.isHidden)  // idle: gets out of the way
     }
 
-    /// Settings › ターミナル › 表示: the font and cursor lines are keys libghostty accepts in every value we write.
+    /// Settings › ターミナル: the font, cursor and scrollback lines are keys libghostty accepts in every value we write.
     @Test(.enabled(if: GhosttyRuntime.isVendored)) @MainActor
     func terminalStyleLinesAreAcceptedConfig() throws {
       defer { ClairGhosttySurfaceView.style = .init() }
-      ClairGhosttySurfaceView.style = .init(family: "Menlo", size: 16, cursor: "underline", blink: false)
+      ClairGhosttySurfaceView.style = .init(family: "Menlo", size: 16, cursor: "underline", blink: false, scrollback: 25000)
       let path = try #require(ClairGhosttySurfaceView.themePaths[false])
       let text = try String(contentsOfFile: path, encoding: .utf8)
-      #expect(text.contains("font-family = Menlo\n") && text.contains("cursor-style = underline\n") && text.contains("cursor-style-blink = false\n"))
+      #expect(text.contains("font-family = Menlo\n") && text.contains("cursor-style = underline\n") && text.contains("cursor-style-blink = false\n")
+        && text.contains("scrollback-limit-lines = 25000\n"))
       let runtime = GhosttyRuntime()
       try runtime.activate()
       #expect(try runtime.withConfig { try $0.loadFileAndFinalize(path) } == 0)

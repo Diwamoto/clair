@@ -660,6 +660,25 @@ final class SettingsChoiceTests: XCTestCase {
     XCTAssertEqual(WorkbenchState.restore(from: url)?.choices["tabWidth"], "4")
   }
 
+  func testScrollbackTakesAnyLineCountAndFreeValuesSurviveRestore() throws {
+    let r = CommandRegistry.workbench; var s = WorkbenchState()
+    XCTAssertEqual(s.choices["scrollbackLines"], "10000")
+    for v in ["-1", "1000001", "1.5", "+5", "007", "abc", ""] {
+      guard case .failure = r.execute("settings.choose", ["key": .string("scrollbackLines"), "value": .string(v)], state: &s) else {
+        return XCTFail("\(v) is rejected")
+      }
+    }
+    for v in ["0", "1000000", "25000"] {
+      XCTAssertEqual(r.execute("settings.choose", ["key": .string("scrollbackLines"), "value": .string(v)], state: &s), .success(.ok))
+    }
+    _ = r.execute("settings.choose", ["key": .string("terminalFontSize"), "value": .string("15")], state: &s)
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent("ws-\(UUID()).json")
+    try s.save(to: url); defer { try? FileManager.default.removeItem(at: url) }
+    let restored = WorkbenchState.restore(from: url)?.choices
+    XCTAssertEqual(restored?["scrollbackLines"], "25000")
+    XCTAssertEqual(restored?["terminalFontSize"], "15")  // not a preset, still restored
+  }
+
   func testFontSizesDefaultToShippedSizesAndFontFamilyRoundTrips() throws {
     let r = CommandRegistry.workbench; var s = WorkbenchState()
     XCTAssertEqual(s.choices["editorFontSize"], "12")

@@ -287,10 +287,13 @@ import Foundation
       var size = 13.0
       var cursor = "block"  // Ghostty `cursor-style`: block, bar, underline
       var blink = true
+      var scrollback = 10000  // lines; Ghostty applies it to surfaces created after the change
       // `family` is validated free of control characters (`WorkbenchState.isValidFontFamily`), so it stays one line.
+      // The line count is the only limit: Ghostty's 50 MB byte cap would silently cut a large setting short.
       var config: String {
         (family.isEmpty ? "" : "font-family = \(family)\n")
           + "font-size = \(size)\ncursor-style = \(cursor)\ncursor-style-blink = \(blink)\n"
+          + "scrollback-limit-lines = \(scrollback)\nscrollback-limit-bytes = unlimited\n"
       }
     }
     static var style = Style() {

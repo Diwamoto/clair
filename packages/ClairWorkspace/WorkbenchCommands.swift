@@ -61,7 +61,7 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
     "preventSleepOnBattery": "バッテリー駆動中もエージェント実行中はスリープさせない", "formatOnSave": "保存時に整形",
     "showWhitespace": "空白文字を表示", "softWrap": "行の折り返し", "terminalApprovals": "コマンド実行前に確認",
     "defaultAgent": "既定のAgent", "approvalPolicy": "承認ポリシー", "tabWidth": "タブ幅", "defaultShell": "デフォルトシェル",
-    "scrollback": "スクロールバック", "appearance": "外観", "material": "素材", "tabLayout": "タブの配置", "agentTabPreview": "エージェントタブの画面",
+    "scrollbackLines": "スクロールバック", "appearance": "外観", "material": "素材", "tabLayout": "タブの配置", "agentTabPreview": "エージェントタブの画面",
     "lineNumbers": "行番号を表示", "terminalCursorBlink": "ターミナルのカーソルを点滅", "editorFontSize": "エディタの文字サイズ",
     "terminalFontSize": "ターミナルの文字サイズ", "terminalCursorStyle": "ターミナルのカーソルの形",
     "notifyEnabled": "通知を有効にする", "notifyOnBell": "入力待ち・通知要求で通知", "notifyOnExit": "終了で通知",
@@ -78,7 +78,9 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
     "approvalPolicy": ["毎回確認", "セッション中は許可", "自動承認"],
     "tabWidth": ["2", "4", "8"],
     "defaultShell": ["/bin/zsh", "/bin/bash"],
-    "scrollback": ["1000", "5000", "10000"],
+    // Any line count in `scrollbackRange`; these are the palette's presets. Renamed from `scrollback`, which never
+    // reached Ghostty, so its stored "1000" does not now cut everyone's history.
+    "scrollbackLines": ["10000", "1000", "5000", "100000"],
     "appearance": ["ダーク", "ライト", "システム"],  // E18; mirrors ClairDesignSystem.ColorSchemeChoice
     "material": ["クラシック", "Liquid Glass"],  // mirrors ClairDesignSystem.MaterialChoice
     "tabLayout": ["横", "縦"],  // 縦: the tab groups leave the titlebar for a column left of the activity bar
@@ -278,6 +280,15 @@ extension WorkbenchState {
   /// Font sizes the settings accept: any number of points in this range, fractions included.
   public static let fontSizeRange = 1.0...100.0
   static let fontSizeKeys = ["editorFontSize", "terminalFontSize"]
+  /// Terminal scrollback the settings accept: any whole number of lines (Ghostty `scrollback-limit-lines`).
+  public static let scrollbackRange = 0...1_000_000
+  /// Whether `key` may hold `v`: font sizes and scrollback take any value in range, every other choice one of its options.
+  public static func isValidChoice(_ key: String, _ v: String) -> Bool {
+    if fontSizeKeys.contains(key) { return Double(v).map { $0.isFinite && fontSizeRange.contains($0) } == true }
+    // Canonical digits only: the value goes into a Ghostty config line as is.
+    if key == "scrollbackLines" { return Int(v).map { scrollbackRange.contains($0) && String($0) == v } == true }
+    return choiceOptions[key]?.contains(v) == true
+  }
   /// The settings' base size for a pane of `kind`: terminals follow the terminal setting, everything else the editor's.
   public func baseFontSize(_ kind: PaneKind) -> Double {
     kind == .terminal ? Double(choices["terminalFontSize"] ?? "") ?? 13 : Double(choices["editorFontSize"] ?? "") ?? 12
@@ -1530,11 +1541,7 @@ extension CommandRegistry {
         params: [CommandParam("key", .string, allowed: WorkbenchState.choiceOptions.keys.sorted()), CommandParam("value", .string)],
         preflight: { _, i throws(CommandError) in
           let key = i["key"]?.string ?? "", v = i["value"]?.string ?? ""
-          // Font sizes take any number in range; the options are only the palette's presets.
-          let ok = WorkbenchState.fontSizeKeys.contains(key)
-            ? Double(v).map { $0.isFinite && WorkbenchState.fontSizeRange.contains($0) } == true
-            : WorkbenchState.choiceOptions[key]?.contains(v) == true
-          try require(ok, tr("%@ に %@ は選べません", key, v))
+          try require(WorkbenchState.isValidChoice(key, v), tr("%@ に %@ は選べません", key, v))
           return .write
         }) { s, i in
       s.choices[i["key"]!.string!] = i["value"]!.string!; return .ok
