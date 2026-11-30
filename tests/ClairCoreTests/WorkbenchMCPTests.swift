@@ -59,7 +59,10 @@ final class WorkbenchMCPTests: XCTestCase {
     let preview = call("file.preview", ["path": .string(html.path)], approve: false)
     XCTAssertEqual(preview.1, 1); XCTAssertEqual(preview.2, 0)
     XCTAssertEqual(call("file.preview", ["path": .string(html.path)], approve: true).2, 1)
-    XCTAssertEqual(gate("file.preview", ["path": .string(html.path)]).ran, 0)
+    // MCP offers it too, behind the same card (ADR-0027).
+    let mcpPreview = gate("file.preview", ["path": .string(html.path)])
+    XCTAssertEqual(mcpPreview.asked, 1); XCTAssertEqual(mcpPreview.ran, 0)
+    XCTAssertEqual(gate("file.preview", ["path": .string(html.path)], approve: true).ran, 1)
     var plainCLIAsked = 0
     let plainCLI = MCPGate.handle(
       WorkbenchIPCRequest(command: "file.preview", input: ["path": .string(html.path)]), registry: reg,

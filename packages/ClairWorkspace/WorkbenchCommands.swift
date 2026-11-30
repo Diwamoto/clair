@@ -39,6 +39,7 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
     "agent.launch": "エージェントの起動", "agent.send": "エージェントへの入力", "pane.close": "ペインを閉じる",
     "pane.move": "ペインの移動", "pane.swap": "ペインの入れ替え", "tab.close": "タブを閉じる", "diff.close": "差分タブを閉じる",
     "notice.markRead": "通知の既読", "todo.update": "TODO の更新",
+    "file.preview": "HTML のプレビュー", "tool.add": "HTML ツールの追加", "tool.open": "HTML ツールを開く",
   ]
   /// ADR-0027 addendum: on until the owner turns them off.
   static let autoApproveDefaults = ["todo.update"]
@@ -1292,13 +1293,14 @@ extension CommandRegistry {
       .text(WorkbenchProject.normalizedFile(i["path"]!.string!).map { s.isOpen($0) ? "open" : "closed" } ?? "closed")
     },
     // Terminal agents may request this with `clair preview`; the CLI gate asks before executing HTML/JS.
-    cmd("file.preview", "HTML をプレビュー", .additive, ai: false,
+    // `.write` so an agent's call waits on a card (the page runs JavaScript) unless the owner auto-approves it (ADR-0027).
+    cmd("file.preview", "HTML をプレビュー", .write,
         params: [CommandParam("path", .string), CommandParam("parent", .string, required: false)], palette: false,
         preflight: { _, i throws(CommandError) in
           let path = i["path"]!.string!
           guard let file = WorkbenchProject.normalizedFile(path) else { throw CommandError(.preconditionFailed, "not a file \(path)") }
           try require(file.lowercased().hasSuffix(".html") || file.lowercased().hasSuffix(".htm"), tr("HTML ファイルを指定してください"))
-          return .additive
+          return .write
         }) { s, i in
       let path = WorkbenchProject.normalizedFile(i["path"]!.string!)!
       toCallerProject(&s, i)
@@ -1318,14 +1320,14 @@ extension CommandRegistry {
     cmd("tool.list", "HTML ツール一覧", .read, palette: false) { _, _ in
       .text(todoJSON(HTMLTools.list().map { ["name": $0.name, "path": $0.path, "builtin": $0.builtin] as [String: Any] }))
     },
-    // User-only like `file.preview`: from a terminal it waits on an approval card (the page runs JavaScript).
-    cmd("tool.add", "HTML ツールを追加", .additive, ai: false,
+    // `.write` like `file.preview`: an agent's call waits on a card unless the owner auto-approves it.
+    cmd("tool.add", "HTML ツールを追加", .write,
         params: [CommandParam("path", .string), CommandParam("open", .bool, required: false), CommandParam("parent", .string, required: false)], palette: false,
         preflight: { _, i throws(CommandError) in
           let path = i["path"]!.string!
           try require(HTMLTools.isHTML(path), tr("HTML ファイルを指定してください"))
           try require(WorkbenchProject.normalizedFile(path) != nil, "not a file \(path)")
-          return .additive
+          return .write
         }) { s, i throws(CommandError) in
       let copy: String
       do { copy = try HTMLTools.add(WorkbenchProject.normalizedFile(i["path"]!.string!)!) } catch {
@@ -1339,9 +1341,9 @@ extension CommandRegistry {
       s.openTab(HTMLTools.galleryTab)
       return .ok
     },
-    cmd("tool.open", "HTML ツールを開く", .additive, ai: false, params: [CommandParam("name", .string), CommandParam("parent", .string, required: false)], palette: false,
+    cmd("tool.open", "HTML ツールを開く", .write, params: [CommandParam("name", .string), CommandParam("parent", .string, required: false)], palette: false,
         preflight: { _, i throws(CommandError) in
-          try require(HTMLTools.find(i["name"]!.string!) != nil, "no HTML tool \(i["name"]!.string!)"); return .additive
+          try require(HTMLTools.find(i["name"]!.string!) != nil, "no HTML tool \(i["name"]!.string!)"); return .write
         }) { s, i in
       toCallerProject(&s, i)
       return openToolPane(&s, HTMLTools.find(i["name"]!.string!)!.path)

@@ -27,6 +27,23 @@ public enum ClairClaudeEditor {
     try write(json, home)
   }
 
+  /// Claude Code's own prompt for the `mcp__clair__*` tools. Clair's approval card (and its per-command
+  /// auto-approve switches) still gates every write-or-above call, so one `permissions.allow` rule for the server is enough.
+  public static let clairTools = "mcp__clair"
+
+  public static func allowsClairTools(home: URL = .homeDirectory) -> Bool {
+    (((try? read(home))?["permissions"] as? [String: Any])?["allow"] as? [String])?.contains(clairTools) == true
+  }
+
+  public static func setAllowsClairTools(_ on: Bool, home: URL = .homeDirectory) throws {
+    var json = try read(home), permissions = json["permissions"] as? [String: Any] ?? [:]
+    var allow = (permissions["allow"] as? [String] ?? []).filter { $0 != clairTools }
+    if on { allow.append(clairTools) }
+    permissions["allow"] = allow.isEmpty ? nil : allow
+    json["permissions"] = permissions.isEmpty ? nil : permissions
+    try write(json, home)
+  }
+
   /// A missing file is `{}`; an unreadable one throws so it is never overwritten.
   static func read(_ home: URL) throws -> [String: Any] {
     guard let data = FileManager.default.contents(atPath: settings(home: home).path) else { return [:] }

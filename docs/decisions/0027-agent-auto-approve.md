@@ -41,3 +41,11 @@ AI 向け command のうち risk が write 以上のもの（`agent.launch`、`a
   それ以外の呼び出し元からの `stage` の変更は記録だけして起動しない。承認なしの `todo.update` が `agent.launch` の承認の抜け道にならないようにする。
 - `todo.skill`(列の skill の選択の記録)も既定で承認なしにする(設定で戻せる)。
 - コンシェルジュの `agent.launch` と `stage` による起動は、チャットの依頼 1 件につき 4 体目から、この設定にかかわらず承認カードを出す。
+
+## 追記(2026-12-01、オーナー依頼)
+
+- `file.preview` / `tool.add` / `tool.open` を risk write・AI 可にしてリストに足す(ADR-0033 の「MCP には出さない」を改める)。
+  既定は承認ありのまま。ページが JavaScript を実行するので、外すかはオーナーが選ぶ。
+- 同じカードに「Claude Code の確認なしで Clair のツールを使う」を置く。`~/.claude/settings.json` の `permissions.allow` に
+  `mcp__clair`(server 単位)を足し外しする。Claude Code 自身の確認だけを省き、write 以上の command は Clair の承認カードと
+  このリストのスイッチが引き続き決める。他の permissions は触らない。

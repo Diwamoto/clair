@@ -16,6 +16,11 @@ import Testing
     #expect(s.autoApproves("tab.close", risk: .write, caller: "root#1"))
     #expect(!s.autoApproves("tab.close", risk: .destructive, caller: "root#1"))  // dirty tab
     #expect(!s.autoApproves("git.commit", risk: .write, caller: "root#1"))
+    for id in ["file.preview", "tool.add", "tool.open"] {
+      #expect(!s.autoApproves(id, risk: .write, caller: "root#1"))
+      s.toggles[WorkbenchState.autoApproveKey(id)] = true
+      #expect(s.autoApproves(id, risk: .write, caller: "root#1"))
+    }
   }
 
   @Test func listedCommandsAreAIAvailableAndSettingsAreUserOnly() {

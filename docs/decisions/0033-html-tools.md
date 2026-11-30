@@ -39,6 +39,7 @@ superseded_by: []
 - command: `tool.list`(read、AI 可)、`tool.add path [open]`(additive、AI 不可。コピーして既定で開く)、
   `tool.open name`(additive、AI 不可。ファイル名か絶対パス)。`tool.add` / `tool.open` は `file.preview` と同じく
   CLI からは GUI の承認カードを通り、MCP には出さない(ページは JavaScript を実行する)。
+  → 2026-12-01 改訂: 3 つとも write・AI 可にし、MCP にも出す。承認カードは CLI・MCP とも残り、ADR-0027 の設定で外せる。
 - `clair-preview` skill は生成した HTML を `clair tool add path=…` で見せるよう案内する。
 - 標準の最初の 1 つは Terraform Plan Picker: `terraform` / `terragrunt plan` の出力(ANSI 色・terragrunt の行頭は
   そのまま)を貼ると、リソースごとの差分と作成/変更/置換/削除の絞り込みを出し、選んだものの `-target` 付き

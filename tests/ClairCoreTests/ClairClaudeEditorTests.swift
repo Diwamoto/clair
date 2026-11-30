@@ -21,4 +21,22 @@ final class ClairClaudeEditorTests: XCTestCase {
     XCTAssertThrowsError(try ClairClaudeEditor.install(home: home))  // unreadable: never overwritten
     XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), "{ // comment")
   }
+
+  func testAllowClairToolsKeepsTheUsersRules() throws {
+    let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let url = ClairClaudeEditor.settings(home: home)
+    try ClairClaudeEditor.setAllowsClairTools(true, home: home)  // no file yet
+    try ClairClaudeEditor.setAllowsClairTools(true, home: home)  // never duplicated
+    XCTAssertEqual(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: [String: [String]]], ["permissions": ["allow": ["mcp__clair"]]])
+    try ClairClaudeEditor.setAllowsClairTools(false, home: home)  // ours only: the empty keys go too
+    XCTAssertEqual(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: String], [:])
+
+    try Data(#"{"permissions":{"allow":["Bash(ls:*)"],"deny":["Read(.env)"]}}"#.utf8).write(to: url)
+    try ClairClaudeEditor.setAllowsClairTools(true, home: home)
+    XCTAssertTrue(ClairClaudeEditor.allowsClairTools(home: home))
+    try ClairClaudeEditor.setAllowsClairTools(false, home: home)
+    XCTAssertFalse(ClairClaudeEditor.allowsClairTools(home: home))
+    let p = (try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any])["permissions"] as! [String: [String]]
+    XCTAssertEqual(p, ["allow": ["Bash(ls:*)"], "deny": ["Read(.env)"]])
+  }
 }

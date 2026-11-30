@@ -128,6 +128,15 @@ extension LocalizedStrings {
     "承認なしで許可: 差分タブを閉じる": "Allow without approval: Close diff tabs",
     "承認なしで許可: 通知の既読": "Allow without approval: Mark notices read",
     "承認なしで許可: TODO の更新": "Allow without approval: Update TODOs", "承認なしで許可: 列の skill の記録": "Allow without approval: Record a column skill",
+    "HTML のプレビュー": "Preview HTML", "HTML ツールの追加": "Add HTML tools",
+    "承認なしで許可: HTML のプレビュー": "Allow without approval: Preview HTML",
+    "承認なしで許可: HTML ツールの追加": "Allow without approval: Add HTML tools",
+    "承認なしで許可: HTML ツールを開く": "Allow without approval: Open HTML Tool",
+    "Claude Code の確認なしで Clair のツールを使う": "Let Claude Code use Clair's tools without asking",
+    "設定済み(~/.claude/settings.json の permissions.allow)。書き込み以上の操作は下のスイッチがオフなら Clair が確認します。":
+      "Set (permissions.allow in ~/.claude/settings.json). Clair still asks before write-or-above actions whose switch below is off.",
+    "~/.claude/settings.json の permissions.allow に「%@」を追加します。書き込み以上の操作は下のスイッチがオフなら Clair が確認します。":
+      "Adds \"%@\" to permissions.allow in ~/.claude/settings.json. Clair still asks before write-or-above actions whose switch below is off.",
     "clair コマンドをインストール": "Install the clair command",
     "インストール済み(%@)。": "Installed (%@).",
     "%@ にリンクし、ターミナルやAgentからClairを操作できるようにします。": "Links it at %@ so terminals and agents can drive Clair.",

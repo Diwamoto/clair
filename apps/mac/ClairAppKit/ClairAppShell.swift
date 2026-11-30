@@ -4175,6 +4175,20 @@ import Observation
       }
       // ADR-0027: per-command opt-out of the MCP/CLI approval card, for agents in Clair terminals only.
       SettingsCard(title: tr("エージェントの操作を承認なしで許可")) {
+        SettingsRow(
+          title: tr("Claude Code の確認なしで Clair のツールを使う"),
+          note: ui.integrationNotes["permissions"] ?? (ClairClaudeEditor.allowsClairTools()
+            ? tr("設定済み(~/.claude/settings.json の permissions.allow)。書き込み以上の操作は下のスイッチがオフなら Clair が確認します。")
+            : tr("~/.claude/settings.json の permissions.allow に「%@」を追加します。書き込み以上の操作は下のスイッチがオフなら Clair が確認します。", ClairClaudeEditor.clairTools))
+        ) {
+          let on = ClairClaudeEditor.allowsClairTools()
+          Button(on ? tr("アンインストール") : tr("インストール")) {
+            do {
+              try ClairClaudeEditor.setAllowsClairTools(!on)
+              ui.integrationNotes["permissions"] = on ? tr("アンインストールしました。") : tr("インストールしました。Claude Code を再起動すると有効になります。")
+            } catch { ui.integrationNotes["permissions"] = tr("インストールできません: %@", error.localizedDescription) }
+          }
+        }
         ForEach(WorkbenchState.autoApproveCommands.sorted { $0.key < $1.key }, id: \.key) { id, title in
           switchRow(tr(title), WorkbenchState.autoApproveKey(id), note: id)
         }
