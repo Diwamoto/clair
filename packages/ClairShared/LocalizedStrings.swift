@@ -188,7 +188,7 @@ extension LocalizedStrings {
     "要(%@ 問)": "Needed (%@)", "不要": "Not needed", "報告せずに止まった": "Stopped without reporting", "実行": "Run",
     "agent を起動": "Start the agent", "会話を再開": "Resume the conversation", "agent を起動できません": "Can't start the agent",
     "その他のエージェント": "Other agents", "カードを検索": "Search cards", "過去の完了 %@ 件": "%@ earlier completed",
-    "失敗": "Failed",
+    "失敗": "Failed", "完了にする": "Mark as done", "完了にできません": "Cannot mark as done",
     "Project を設定できません": "Cannot set the Project", "Project を選ぶ": "Choose a Project",
     "ペインを右に分割": "Split Pane Right", "ペインを下に分割": "Split Pane Down", "ターミナルを開く": "Open Terminal", "ボードと並べて表示": "Show Beside the Board", "チャットだけを表示": "Show Chat Only",
     "ペインのフォーカスを右へ": "Focus Next Pane", "ペインのフォーカスを左へ": "Focus Previous Pane", "ペインにフォーカス": "Focus Pane",
