@@ -4224,7 +4224,9 @@ import Observation
       // The editor takes any installed family; the terminal grid needs fixed pitch.
       let pool = key == "editor" ? NSFontManager.shared.availableFontFamilies : Self.monospacedFamilies
       let families = pool + (current.isEmpty || pool.contains(current) ? [] : [current])
-      return SettingsRow(title: tr("フォント"), note: key == "editor"
+      let size = Double(st.choices[key == "editor" ? "editorFontSize" : "terminalFontSize"] ?? "") ?? (key == "editor" ? 12 : 13)
+      return VStack(spacing: 0) {
+      SettingsRow(title: tr("フォント"), note: key == "editor"
         ? tr("インストール済みのフォントから選びます。等幅以外では桁が揃いません。") : tr("インストール済みの等幅フォントから選びます。")) {
         Picker(tr("フォント"), selection: Binding(get: { current }, set: { store.run("settings.font", ["key": .string(key), "value": .string($0)]) })) {
           Text(tr("システム等幅")).tag("")
@@ -4234,6 +4236,8 @@ import Observation
       }
     }
 
+      FontPreview(terminal: key == "terminal", family: current, size: CGFloat(size))
+      }
     private var editorStyle: EditorStyle {
       EditorStyle(family: st.fonts["editor"] ?? "", size: CGFloat(Double(st.choices["editorFontSize"] ?? "") ?? 12),
         lineNumbers: st.toggles["lineNumbers"] != false, showWhitespace: st.toggles["showWhitespace"] == true)
