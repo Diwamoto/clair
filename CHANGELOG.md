@@ -6,6 +6,22 @@ All notable changes to Clair are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.62.0] - 2026-11-30
+
+### Added
+- Syntax highlighting for 36 more languages, including C++, C#, Kotlin, Dart, Lua, Elixir, Zig, Haskell, Scala, Perl, R, Nix, Vue, Svelte, XML, GraphQL, Protobuf, zsh, fish, PowerShell, Dockerfile, Makefile, CMake, INI, nginx and ssh config; files such as Makefile, .zshrc and .env are recognised by name.
+- CSV and TSV files colour each column differently so rows are easy to read.
+- The status-bar language menu groups languages into submenus and shows each language's icon; more languages get their own icon in the file tree.
+- ⌘R on a focused HTML preview reloads just that page instead of restarting the window.
+
+### Changed
+- A new Project opens with the explorer and editor plus a terminal in the Project root; a setting lets you keep the old empty start.
+
+### Fixed
+- `clair preview` and `clair tool` run from an agent open their pane in that agent's Project instead of whichever Project is showing.
+- With the vertical tab column folded, the board header no longer sits under the window's traffic-light buttons.
+- Clicking inside an HTML preview focuses its pane.
+
 ## [0.61.1] - 2026-11-30
 
 ### Fixed
@@ -1036,7 +1052,8 @@ First public release of Clair, a native macOS workbench for coding with AI agent
 - **Mobile companion (preview)**: iOS app that pairs with the Mac to follow agent conversations, review diffs and attach to terminal sessions.
 - **Updates**: installed apps check for signed updates and install them on restart.
 
-[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.61.1...HEAD
+[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.62.0...HEAD
+[0.62.0]: https://github.com/Diwamoto/clair/compare/v0.61.1...v0.62.0
 [0.61.1]: https://github.com/Diwamoto/clair/compare/v0.61.0...v0.61.1
 [0.61.0]: https://github.com/Diwamoto/clair/compare/v0.60.0...v0.61.0
 [0.60.0]: https://github.com/Diwamoto/clair/compare/v0.59.1...v0.60.0
