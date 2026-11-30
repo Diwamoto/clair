@@ -178,7 +178,8 @@
             .lineLimit(agent == nil ? 4 : Self.lines)
             // A terminal row is one line: clip it rather than wrap, or a narrow box shows the first wraps, not the last rows.
             .fixedSize(horizontal: agent != nil, vertical: false)
-            .frame(maxWidth: .infinity, alignment: agent == nil ? .topLeading : .bottomLeading)
+            // minWidth 0: without it the frame grows to the unwrapped row's width and the card spills out of its column.
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: agent == nil ? .topLeading : .bottomLeading)
             .frame(height: agent == nil ? nil : 72, alignment: .bottomLeading)
             .padding(8).clipped()
             .modifier(Boxed(fill: W.soft, line: L.hairline, radius: Radius.control))
