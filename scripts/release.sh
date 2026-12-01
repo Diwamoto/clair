@@ -109,12 +109,15 @@ if [[ -n "${CLAIR_CODESIGN_P12:-}" ]]; then
   security create-keychain -p clair "$keychain"
   security unlock-keychain -p clair "$keychain"
   security import "$sign_dir/c.p12" -k "$keychain" -P clair -T /usr/bin/codesign >/dev/null
+  # codesign finds identities through the search list; a CI runner's does not include the temp keychain.
+  security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
   security set-key-partition-list -S apple-tool:,apple: -k clair "$keychain" >/dev/null
   # The self-signed cert is untrusted, so name it by SHA-1 (codesign refuses an untrusted name lookup).
   identity="$(openssl pkcs12 -in "$sign_dir/c.p12" -passin pass:clair -nokeys -legacy 2>/dev/null ||
     openssl pkcs12 -in "$sign_dir/c.p12" -passin pass:clair -nokeys)"
   identity="$(openssl x509 -noout -fingerprint -sha1 <<<"$identity" | cut -d= -f2 | tr -d :)"
-  codesign --force --deep --keychain "$keychain" --sign "$identity" "$app"
+  codesign --force --deep --keychain "$keychain" --sign "$identity" "$app" ||
+    { security find-identity "$keychain" >&2; die "codesign could not use identity $identity"; }
   security delete-keychain "$keychain"; rm -rf "$sign_dir"
 else
   [[ "$publish" == 0 ]] || die "CLAIR_CODESIGN_P12 is required to publish (scripts/setup-codesign-cert.sh)"
