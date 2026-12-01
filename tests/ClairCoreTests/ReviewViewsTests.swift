@@ -143,6 +143,14 @@
       XCTAssertTrue(ClairAppShell.changeRanks(files, dirty: []).isEmpty)
     }
 
+    func testCappedFolderIsAnEmptyDimmedFolderInTreeOrder() {
+      let files = ["a/x.swift", "z.txt"].map { WorkbenchFile(path: $0, status: nil) }
+      let rows = ClairAppShell.explorerRows(for: files, capped: ["data", "a/out"])
+      XCTAssertEqual(rows.map(\.id), ["a", "a/out", "a/x.swift", "data", "z.txt"])
+      XCTAssertEqual(rows.filter(\.ignored).map(\.id), ["a/out", "data"])
+      XCTAssertTrue(rows.allSatisfy { $0.id == "a/x.swift" || $0.id == "z.txt" || $0.file == nil })
+    }
+
     func testAddedFolderIsOneTopLevelRow() {
       let files = ["main.go", "../../x/docs/a/b.md"].map { WorkbenchFile(path: $0, status: nil) }
       let rows = ClairAppShell.explorerRows(for: files, roots: ["../../x/docs"])

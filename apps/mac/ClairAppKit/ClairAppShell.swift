@@ -572,6 +572,10 @@ import Observation
           state.notices.markRead(project: state.project, pane: pane)
         }
         if id == "agent.report" { agentReported(input) }
+        // Opening a capped ignored folder (`data/` over 1000 files) lists it on a rescan.
+        if id == "explorer.toggle", case .string(let p)? = input["path"], state.expanded.contains(p), let root = activeRoot,
+          WorkbenchFiles.cappedFolders(root: root, folders: state.projects.first { $0.path == root }?.folders ?? []).contains(p)
+        { refreshProjectFiles() }
         // A launch (todo.run, scheduled, CLI) into a pane that is not on screen would otherwise wait for its surface.
         for (key, l) in launchCommands() where !launchedBefore.contains(key) {
           ClairDaemonLauncher.startHeadless(key: key, cwd: l.cwd, command: l.command)
@@ -1273,6 +1277,7 @@ import Observation
       }
       scanning = true
       let folders = state.projects.first { $0.path == root }?.folders ?? []
+      WorkbenchFiles.setOpened(state.expanded, root: root, folders: folders)
       DispatchQueue.global(qos: .utility).async { [weak self] in
         let files = (self?.scanFiles(root) ?? []) + WorkbenchFiles.scanFolders(folders, from: root)
         DispatchQueue.main.async {
@@ -3265,8 +3270,9 @@ import Observation
       ui.explorerRanks = Self.changeRanks(st.files, dirty: st.dirty)
       let files = st.files, project = st.project, roots = currentProject?.folderPrefixes ?? []
       let rootName = currentProject.map { ($0.path as NSString).lastPathComponent }
+      let capped = currentProject.map { WorkbenchFiles.cappedFolders(root: $0.path, folders: $0.folders ?? []) } ?? []
       ui.explorerTask = Task {
-        let rows = await Task.detached(priority: .utility) { Self.explorerRows(for: files, roots: roots, rootName: rootName) }.value
+        let rows = await Task.detached(priority: .utility) { Self.explorerRows(for: files, roots: roots, rootName: rootName, capped: capped) }.value
         guard !Task.isCancelled, st.project == project, st.files == files else { return }
         ui.explorerRows = rows
         rebuildVisibleExplorer()
@@ -3285,7 +3291,13 @@ import Observation
 
     /// `roots`: added folders' relative prefixes (`../docs`); each is one top-level row named after the folder.
     /// `rootName` (the explorer, with added folders): the root gets a section row `.` as their peer, its files one level in.
-    nonisolated static func explorerRows(for files: [WorkbenchFile], roots: [String] = [], rootName: String? = nil) -> [ExplorerRow] {
+    /// `capped`: ignored folders the scan left out whole (`data`); each gets an empty dimmed folder row that loads on open.
+    nonisolated static func explorerRows(for files: [WorkbenchFile], roots: [String] = [], rootName: String? = nil, capped: [String] = []) -> [ExplorerRow] {
+      var files = files
+      for c in capped {  // a `\0` child sorts the folder among its siblings and draws no row of its own
+        let p = c + "/\u{0}"
+        files.insert(WorkbenchFile(path: p, status: "!"), at: files.firstIndex { !WorkbenchFiles.treeOrder($0.path, p) } ?? files.count)
+      }
       var out: [ExplorerRow] = []
       let sections = rootName != nil && !roots.isEmpty
       if sections, let rootName { out.append(ExplorerRow(id: ".", label: rootName, depth: 1, file: nil, section: true)) }
@@ -3305,6 +3317,7 @@ import Observation
             if file.status != "!" { live.insert(id) }
           }
         }
+        if name == "\u{0}" { continue }
         out.append(ExplorerRow(id: file.path, label: name, depth: parts.count + indent, file: file, ignored: file.status == "!"))
       }
       for i in out.indices where out[i].file == nil && out[i].id != "." { out[i].ignored = !live.contains(out[i].id) }
@@ -3354,10 +3367,17 @@ import Observation
     /// VS Code-style explorer file operations. The FSEvents watcher rescans the tree afterwards.
     private func fileOps(_ path: String, dir: Bool) -> [ClairMenuEntry] {
       let parent = dir ? path : (path as NSString).deletingLastPathComponent
+      // The root's own .gitignore only: an added folder (`../docs/…`) is outside it.
+      let ignorable = st.isRepo && !path.hasPrefix("../") && ui.explorerRows.first { $0.id == path }?.ignored != true
       return [
         .item(tr("新しいファイル…")) { createItem(in: parent, folder: false) },
         .item(tr("新しいフォルダー…")) { createItem(in: parent, folder: true) },
         .separator,
+        .item(tr(".gitignore に追加"), disabled: !ignorable) {
+          guard let root = store.activeRoot else { return }
+          do { try WorkbenchFiles.addToGitignore(path, dir: dir, root: root) } catch { return fileError(error) }
+          store.refreshProjectFiles()
+        },
         .item(tr("名前を変更…")) { renameItem(path) },
         .item(tr("削除"), destructive: true) { trashItem(path, dir: dir) },
       ]

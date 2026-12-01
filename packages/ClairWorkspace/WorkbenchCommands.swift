@@ -11,6 +11,7 @@ import Foundation
 public struct WorkbenchFile: Sendable, Codable, Equatable {
   public let path: String
   public let status: String?
+  public init(path: String, status: String?) { self.path = path; self.status = status }
 }
 
 /// Transient editor context exposed to agents. Text is present only for an explicit selection.

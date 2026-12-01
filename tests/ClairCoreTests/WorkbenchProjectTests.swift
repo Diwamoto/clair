@@ -209,6 +209,23 @@ final class WorkbenchProjectTests: XCTestCase {
     XCTAssertNil(w.relative(resolved + "/huge/f1"))
     XCTAssertEqual(w.relative(resolved + "/cache/big.bin"), "cache/big.bin")
     XCTAssertEqual(w.relative(resolved + "/huge"), "huge", "the folder itself going away still rescans")
+    XCTAssertEqual(WorkbenchFiles.cappedFolders(root: a, folders: []), ["huge"])
+    // Opened in the explorer: listed whole on the next scan, and no longer capped.
+    WorkbenchFiles.setOpened(["huge"], root: a, folders: [])
+    defer { WorkbenchFiles.setOpened([], root: a, folders: []) }
+    XCTAssertEqual(WorkbenchFiles.scan(a).filter { $0.path.hasPrefix("huge/") }.count, big.count)
+    XCTAssertEqual(WorkbenchFiles.cappedIgnored(a), [])
+  }
+
+  func testAddToGitignoreAppendsAnchoredEscapedLine() throws {
+    let a = try folder("gia", [".gitignore"])
+    try Data("node_modules".utf8).write(to: URL(fileURLWithPath: a + "/.gitignore"))  // no trailing newline
+    try WorkbenchFiles.addToGitignore("data", dir: true, root: a)
+    try WorkbenchFiles.addToGitignore("src/a*[1].txt", dir: false, root: a)
+    XCTAssertEqual(try String(contentsOfFile: a + "/.gitignore", encoding: .utf8), "node_modules\n/data/\n/src/a\\*\\[1].txt\n")
+    let b = try folder("gib", ["x"])
+    try WorkbenchFiles.addToGitignore("x", dir: false, root: b)
+    XCTAssertEqual(try String(contentsOfFile: b + "/.gitignore", encoding: .utf8), "/x\n")
   }
 
   func testTreeOrderFoldersFirstThenNames() {

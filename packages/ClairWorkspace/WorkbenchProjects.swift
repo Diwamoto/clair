@@ -361,6 +361,7 @@ extension WorkbenchState {
     project = p.name
     // A revisited Project shows its last tree at once; the GUI rescans in the background (a scan walks the disk and runs `git status`).
     let cached = filesCache[p.name]
+    WorkbenchFiles.setOpened(layouts[p.name]?.expanded ?? [], root: p.path, folders: p.folders ?? [])
     files = cached ?? (scanFiles ? WorkbenchFiles.scan(p.path, folders: p.folders ?? []) : [])
     var l = layouts[p.name] ?? ProjectLayout()
     // A managed worktree keeps the single editor: a terminal would stop it closing itself when left idle (above).
@@ -445,7 +446,7 @@ public enum WorkbenchFiles {
         paths.append(rel)
       }
       var capped: [String] = []
-      ignored = ignoredFiles(base, capped: &capped)
+      ignored = ignoredFiles(base, open: cappedLock.withLock { opened[root] ?? [] }, capped: &capped)
       setCappedIgnored(root, capped)
       paths += ignored
     } else {
@@ -462,9 +463,10 @@ public enum WorkbenchFiles {
   }
 
   /// Gitignored files (status `!`): the explorer shows them dimmed, search and quick open leave them out.
-  /// ponytail: an ignored folder over `ignoredFolderCap` files (a build cache) is left out whole; lazy-load it on expand if that bites.
+  /// An ignored folder over `ignoredFolderCap` files (a build cache) is left out whole and shown as an empty dimmed
+  /// folder, unless it is in `open` (expanded in the explorer, root-relative, no trailing `/`): then it is listed whole.
   static let ignoredFolderCap = 1000
-  static func ignoredFiles(_ base: URL, capped: inout [String]) -> Set<String> {
+  static func ignoredFiles(_ base: URL, open: Set<String> = [], capped: inout [String]) -> Set<String> {
     let r = WorkbenchGit.run(base.path, ["ls-files", "-o", "-i", "--exclude-standard", "--directory", "-z"])
     guard r.ok else { return [] }
     var out = Set<String>()
@@ -480,14 +482,15 @@ public enum WorkbenchFiles {
       guard let e = FileManager.default.enumerator(at: url, includingPropertiesForKeys: Array(keys)) else { continue }
       let prefix = (realpath(url.path, nil).map { p in defer { free(p) }; return String(cString: p) } ?? url.path).count + 1  // enumerator yields realpaths
       var inner: [String] = []
+      let whole = open.contains(String(raw.dropLast()))
       for case let u as URL in e {
         if skipped.contains(u.lastPathComponent) { e.skipDescendants(); continue }
         let v = try? u.resourceValues(forKeys: keys)
         guard v?.isRegularFile == true, v?.isSymbolicLink != true else { continue }
         inner.append(raw + String(u.path.dropFirst(prefix)))
-        if inner.count > ignoredFolderCap { break }
+        if !whole, inner.count > ignoredFolderCap { break }
       }
-      if inner.count <= ignoredFolderCap { out.formUnion(inner) } else { capped.append(raw) }
+      if whole || inner.count <= ignoredFolderCap { out.formUnion(inner) } else { capped.append(raw) }
     }
     return out
   }
@@ -500,8 +503,38 @@ public enum WorkbenchFiles {
   static func cappedIgnored(_ root: String) -> [String] { cappedLock.withLock { capped[root] ?? [] } }
   private static func setCappedIgnored(_ root: String, _ dirs: [String]) { cappedLock.withLock { capped[root] = dirs } }
 
+  /// The capped folders of the last scan of `root` and its added `folders`, as explorer ids (`data`, `../docs/out`).
+  public static func cappedFolders(root: String, folders: [String]) -> [String] {
+    cappedIgnored(root).map { String($0.dropLast()) }
+      + folders.flatMap { f in cappedIgnored(f).map { relative(f, from: root) + "/" + $0.dropLast() } }
+  }
+
+  /// Explorer-expanded folders by scan root: a capped folder among them is listed whole by the next scan.
+  nonisolated(unsafe) private static var opened: [String: Set<String>] = [:]
+  public static func setOpened(_ expanded: Set<String>, root: String, folders: [String]) {
+    cappedLock.withLock {
+      opened[root] = expanded
+      for f in folders {
+        let p = relative(f, from: root) + "/"
+        opened[f] = Set(expanded.compactMap { $0.hasPrefix(p) ? String($0.dropFirst(p.count)) : nil })
+      }
+    }
+  }
+
+  /// Appends `path` (root-relative) to `root/.gitignore`, anchored to the root, glob characters escaped.
+  public static func addToGitignore(_ path: String, dir: Bool, root: String) throws {
+    var pattern = "/" + path.map { "\\*?[".contains($0) ? "\\\($0)" : String($0) }.joined()
+    if pattern.hasSuffix(" ") { pattern = String(pattern.dropLast()) + "\\ " }
+    if dir { pattern += "/" }
+    let url = URL(fileURLWithPath: root).appendingPathComponent(".gitignore")
+    // Only a missing file starts empty: an unreadable one must not be overwritten.
+    let old = FileManager.default.fileExists(atPath: url.path) ? try Data(contentsOf: url) : Data()
+    let lead = old.isEmpty || old.last == UInt8(ascii: "\n") ? "" : "\n"
+    try (old + Data((lead + pattern + "\n").utf8)).write(to: url, options: .atomic)
+  }
+
   /// Explorer order: in every directory, folders before files, each by name (case-insensitive, raw name breaks ties).
-  static func treeOrder(_ a: String, _ b: String) -> Bool {
+  public static func treeOrder(_ a: String, _ b: String) -> Bool {
     let x = a.split(separator: "/"), y = b.split(separator: "/")
     for i in 0..<min(x.count, y.count) {
       if x[i] == y[i] { continue }
