@@ -1359,6 +1359,14 @@ extension CommandRegistry {
         }) { s, i in
       let path = WorkbenchProject.normalizedFile(i["path"]!.string!)!
       toCallerProject(&s, i)
+      // Already previewing this file: only reload it — no tab open, no focus or layout change.
+      let root = s.projects.first(where: { $0.name == s.project })?.path ?? ""
+      if let open = s.tree.leaves.first(where: {
+        $0.kind == .preview && s.previews[$0.id].map { URL(fileURLWithPath: $0, relativeTo: URL(fileURLWithPath: root, isDirectory: true)).standardizedFileURL.path } == path
+      }) {
+        s.previewReloads[open.id, default: 0] += 1
+        return .ok
+      }
       s.openFile(path)
       guard let active = s.active, let editor = s.tree.leaves.first(where: { $0.kind == .editor }) else { return .ok }
       if let preview = s.tree.leaves.first(where: { $0.kind == .preview && s.previews[$0.id] == active }) {

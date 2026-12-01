@@ -119,6 +119,7 @@ final class MarkdownPreviewTests: XCTestCase {
     XCTAssertEqual(state.previews[state.tree.focused], state.active)
     _ = try registry.execute("file.preview", input, state: &state).get()
     XCTAssertEqual(state.tree.leaves.filter { $0.kind == .preview }.count, 1)
+    XCTAssertEqual(state.previewReloads[state.tree.focused], 1)
     XCTAssertEqual(registry.execute("file.preview", ["path": .string("/tmp/a.txt")], state: &state).failure?.code, .preconditionFailed)
     let target = URL.temporaryDirectory.appending(path: "clair-preview-\(UUID().uuidString).txt")
     let link = URL.temporaryDirectory.appending(path: "clair-preview-\(UUID().uuidString).html")
