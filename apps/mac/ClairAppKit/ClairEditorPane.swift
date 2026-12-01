@@ -18,6 +18,7 @@
     var size: CGFloat = 12
     var lineNumbers = true
     var showWhitespace = false
+    var minimap = true
 
     /// An uninstalled family falls back to the system monospaced font.
     var font: NSFont {
@@ -757,7 +758,7 @@
     }
     func makeCoordinator() -> Coordinator { Coordinator() }
 
-    func makeNSView(context: Context) -> NSScrollView {
+    func makeNSView(context: Context) -> EditorMinimapHost {
       let scroll = NSScrollView()
       scroll.hasVerticalScroller = true; scroll.hasHorizontalScroller = true
       scroll.scrollerStyle = .overlay; scroll.autohidesScrollers = true
@@ -864,10 +865,13 @@
         guard let view, let window = view.window else { return }
         window.makeFirstResponder(view)
       } }
-      return scroll
+      let host = EditorMinimapHost(scroll: scroll)
+      host.showsMinimap = style.minimap
+      return host
     }
 
-    func updateNSView(_ scroll: NSScrollView, context: Context) {
+    func updateNSView(_ host: EditorMinimapHost, context: Context) {
+      let scroll = host.scroll
       let becameFocused = focused && !context.coordinator.wasFocused
       context.coordinator.wasFocused = focused
       if becameFocused, let view = scroll.documentView as? ClairEditorView {

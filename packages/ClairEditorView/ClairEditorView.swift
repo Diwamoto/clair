@@ -334,9 +334,17 @@ import ClairEditorCore
 
     /// E15: the first visible document line (0-based) after each scroll, for a follower such as the Markdown preview.
     public var onTopLineChange: ((Int) -> Void)?
+    /// Repainted with every change this view repaints for, and on scroll (`EditorScrollView.showsMinimap`).
+    weak var minimap: EditorMinimapView?
+    public override func setNeedsDisplay(_ invalidRect: NSRect) {
+      super.setNeedsDisplay(invalidRect)
+      minimap?.needsDisplay = true
+    }
+    public override var needsDisplay: Bool { didSet { if needsDisplay { minimap?.needsDisplay = true } } }
 
     @objc private func handleClipViewBoundsChange() {
       syncFrameSize()
+      minimap?.needsDisplay = true
       onTopLineChange?(rowMap.line(atRow: Int(visibleRect.minY / lineHeight)).line)
     }
 

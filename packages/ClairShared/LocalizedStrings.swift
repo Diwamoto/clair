@@ -91,6 +91,8 @@ extension LocalizedStrings {
     "文字サイズを元に戻す": "Reset Font Size",
     "Markdown プレビューのテーマ": "Markdown preview theme", "Markdown プレビューの文字サイズ": "Markdown preview font size",
     "行番号を表示": "Show line numbers",
+    "ミニマップを表示": "Show minimap",
+    "エディタの右端にファイル全体の縮図を出します。クリックやドラッグでスクロールします。": "Shows an overview of the whole file at the editor's right edge. Click or drag it to scroll.",
     "編集": "Editing",
     "保存時に整形": "Format on save",
     "⌘S のタイミングでフォーマッタを実行します。": "Runs the formatter on ⌘S.",

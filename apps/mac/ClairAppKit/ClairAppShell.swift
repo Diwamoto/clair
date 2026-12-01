@@ -4058,6 +4058,7 @@ import Observation
               fontRow("editor")
               fontSizeRow("editorFontSize")
               switchRow(tr("行番号を表示"), "lineNumbers")
+              switchRow(tr("ミニマップを表示"), "minimap", note: tr("エディタの右端にファイル全体の縮図を出します。クリックやドラッグでスクロールします。"))
             }
             SettingsCard(title: tr("Markdown プレビュー")) {
               choiceRow(tr("テーマ"), "previewTheme")
@@ -4274,7 +4275,8 @@ import Observation
 
     private var editorStyle: EditorStyle {
       EditorStyle(family: st.fonts["editor"] ?? "", size: CGFloat(Double(st.choices["editorFontSize"] ?? "") ?? 12),
-        lineNumbers: st.toggles["lineNumbers"] != false, showWhitespace: st.toggles["showWhitespace"] == true)
+        lineNumbers: st.toggles["lineNumbers"] != false, showWhitespace: st.toggles["showWhitespace"] == true,
+        minimap: st.toggles["minimap"] != false)
     }
 
     /// `pane`'s editor style: its own ⌘= / ⌘- size over the settings' one.
