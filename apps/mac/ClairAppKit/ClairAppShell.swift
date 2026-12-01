@@ -5081,11 +5081,11 @@ import Observation
       Button { withAnimation(reduceMotion ? nil : .spring(duration: Motion.screenDuration, bounce: 0.25)) { toggle() } } label: {
         HStack(spacing: 0) {
           if !compact || concierge {
-            icon("rectangle.split.3x1", on: concierge)
+            icon("person.crop.rectangle.stack", on: concierge)
               .overlay(alignment: .topTrailing) { if waiting && !concierge { Circle().fill(C.attention).frame(width: 6, height: 6).offset(x: -3, y: 3) } }
           }
           if !compact || !concierge {
-            icon("chevron.left.forwardslash.chevron.right", on: !concierge)
+            icon("curlybraces", on: !concierge)
               .overlay(alignment: .topTrailing) { if compact && waiting { Circle().fill(C.attention).frame(width: 6, height: 6).offset(x: -3, y: 3) } }
           }
         }
