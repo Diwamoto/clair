@@ -43,7 +43,11 @@ terminal をそのまま使えることを保証し、その周囲に Project ow
 3. **Raw terminal を互換性の正本にする**。通常 shell、Claude Code、Codex、
    OpenCode が raw PTY として完全に使えることを優先する。agent 内容を TUI の
    screen scraping で推測しない。process lifecycle、bell、終了 code、公式 hooks
-   等、根拠のある情報だけを補助表示と通知に使う。
+   等、根拠のある情報だけを補助表示と通知に使う。例外として、Claude Code には、
+   利用者自身の改変されていない `claude` を公式の stream-json で動かす任意の
+   チャットビューを同じ会話の第二の画面として持つ。正本は terminal のままで、
+   チャットは `--resume` で同じ会話を行き来する
+   ([ADR-0035](decisions/0035-claude-chat-view.md))。
 4. **独自 editor が Clair の価値を作る**。外部 editor を前提にしない。agent に
    よる file 変更の live 反映、branch diff、merge、Project/pane integration を
    Clair 自身が所有する。VS Code extension 互換は目指さず、言語機能は LSP、
@@ -452,6 +456,33 @@ adapter は追加層である([ADR-0002](decisions/0002-layered-agent-remote-con
   実行し、どの Project でもないときは無効にする。再開コマンド
   (`cd <directory> && <resume コマンド>`)は常にコピーできる。チャットのタブは
   ファイルタブと同じく ⌘W で閉じ、⌘⇧T で開き直せる
+- Claude Code のチャットビュー([ADR-0035](decisions/0035-claude-chat-view.md))は、利用者自身の `claude` を
+  `claude -p --input-format stream-json --output-format stream-json --verbose --include-partial-messages
+  --permission-prompt-tool stdio`(新規は `--session-id`、再開は `--resume`)で Project root に起動し、同じ会話を
+  エディタのタブに出す。Clair は資格情報を読まず、保存せず、中継しない(login は Claude Code 自身)。raw terminal
+  が正本で、チャットは第二の画面。process は 1 タブにつき 1 つで GUI が所有する(daemon の PTY session とは違い、
+  タブを閉じるか Clair を終了すると終わる。会話は Claude の JSONL に残る。復元されたタブには process が無く、
+  「チャットを再開」で `--resume` から起動する)。
+  - 入口はすべて `agent.launch` と同じ承認境界の command `agent.chat [resume]`(external、AI 不可)を通る: 起動メニュー
+    (⌘K)の「Claude Code をチャットで起動」、Claude の履歴タブの「チャットで再開」(「ターミナルで再開」の隣)、
+    focus 中の Claude terminal の session id が hooks で分かっているときの「チャットで開く」。
+  - 画面は履歴チャットと同じ見た目で、依頼は右寄せの吹き出し、返答は到着順に流れる Markdown、tool 呼び出しは
+    名前と対象(command / path)の 1 行で結果は畳む、thinking は「途中経過」に畳む。下の入力欄は Return で送信、
+    Shift+Return で改行、IME の変換中の Return は確定だけで送信しない。画像(PNG / JPEG / TIFF)の ⌘V は
+    サムネイル付きで添付され(TIFF は PNG に変換)、送信時に base64 の image content block になる。文字の貼り付けは
+    通常どおり。実行中は停止ボタンと Ctrl+C が `interrupt` の control request を送る。
+  - 権限確認(`can_use_tool`)は発言の流れの中のカードに tool 名・入力(command / path / 編集は短い diff)と
+    「許可」「拒否」を出し、その button だけが `control_response`(allow は入力をそのまま返す、deny は message 付き)を返す。
+    提案があれば「このセッションでは常に許可」で、提案のうち `addRules` / `addDirectories` を destination
+    `session` にして返す(`setMode` は採らない)。何も自動では許可せず、答えのないカードは pending のまま残り、
+    その間タブとボードの切り替えボタンに入力待ちを出す。process が終わるとカードは取り消し済みになる。
+  - 見出しに session id(コピー可)と、「ターミナルで開く」(チャットの process を終え、同じ session を
+    `claude --resume` で terminal に開く。既存の resume と同じ承認境界)を置く。
+  - チャットでは使えない TUI 専用の操作(`/model` と `/resume` のピッカー、Shift+Tab のモード切替、Esc Esc の
+    巻き戻し、`@` のファイル補完、ステータスライン、mod の UI)は空の画面の注記に書く。スラッシュコマンドは
+    テキストとして送る。
+  - Clair の IDE 連携の環境変数(`CLAUDE_CODE_SSE_PORT` など)はチャットの process に渡さない(diff タブ経由の第二の
+    承認経路を作らない)。ボードのカード・⌥⌘Y / ⌥⌘N・通知はまだチャットに結びつけていない
 - ボード(titlebar 右端の切り替えボタン、⌃⌘0 = `board.toggle`)は TODO の看板(#78)を sidebar を持たない専用画面に全幅で出す
   ([ADR-0031](decisions/0031-board-screen.md)、2026-11-24 オーナー依頼。それまでのコンシェルジュ画面の会話の列は廃止)。
   agent との会話はカードの agent のターミナル(クイックルックか IDE の pane)で行い、ボード画面にチャットは置かない。ファイルを開くと右にエディタ列が加わる(閉じると消えて幅はボードに戻る。

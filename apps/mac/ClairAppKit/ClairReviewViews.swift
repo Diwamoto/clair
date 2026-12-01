@@ -1455,6 +1455,8 @@
     let fontSize: CGFloat
     /// nil when the chat cannot be resumed here (its directory is not a registered Project).
     let onResume: (() -> Void)?
+    /// ADR-0035: 「チャットで再開」, Claude Code chats only; nil elsewhere or when the directory is not a Project.
+    var onResumeChat: (() -> Void)? = nil
     @State private var transcript: [AgentHistory.Message]?
 
     var body: some View {
@@ -1476,6 +1478,10 @@
             Button { onResume?() } label: { Label(tr("ターミナルで再開"), systemImage: "arrow.uturn.forward") }
               .buttonStyle(.hoverWash).disabled(onResume == nil)
               .help(onResume == nil ? tr("このチャットのディレクトリを Project に追加すると再開できます") : tr("%@ をターミナルで開き、このチャットを再開", history.provider.rawValue))
+            if let onResumeChat {
+              Button { onResumeChat() } label: { Label(tr("チャットで再開"), systemImage: "bubble.left.and.bubble.right") }
+                .buttonStyle(.hoverWash).help(tr("このチャットを Clair のチャットビューで再開"))
+            }
           }
           if let command = history.resumeCommand {
             Button {

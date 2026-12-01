@@ -495,6 +495,18 @@ public struct CommandRegistry: Sendable {
     }
   }
 
+  /// ADR-0035: Claude Code as a chat, fresh or on the focused Claude terminal's conversation (only once its hooks reported the id).
+  private func chatItems(_ state: WorkbenchState) -> [PaletteItem] {
+    var items: [PaletteItem] = []
+    if state.usedAgents.contains(where: { $0.id == "claude" }) {
+      items.append(PaletteItem(title: tr("Claude Code をチャットで起動"), hint: "", id: "agent.chat", input: [:]))
+    }
+    if let l = state.agentLaunch(in: state.project, pane: state.tree.focused), l.profile == "claude", let session = l.session ?? l.resume {
+      items.append(PaletteItem(title: tr("チャットで開く"), hint: "", id: "agent.chat", input: ["resume": .string(session)]))
+    }
+    return items
+  }
+
   public func paletteItems(_ kind: WorkbenchState.Palette, query: String, state: WorkbenchState) -> [PaletteItem] {
     let q = query.lowercased()
     switch kind {
@@ -504,6 +516,7 @@ public struct CommandRegistry: Sendable {
         .filter { $0.matches(q) }
         + state.usedAgents.map { PaletteItem(title: tr("%@ を起動", $0.title), hint: "", id: "agent.launch", input: ["profile": .string($0.id)]) }
           .filter { $0.matches(q) }
+        + chatItems(state).filter { $0.matches(q) }
         + settingItems(state).filter { $0.matches(q) }
     case .files:
       // Recently opened files first (newest first) so an empty query is the history and ties favour it.
@@ -847,6 +860,19 @@ extension CommandRegistry {
       }
       if home.project.name == s.project { s.panesClosed = false }
       return i["parent"] == nil ? .pane(pane) : .text(WorkbenchState.terminalKey(home.project.path, pane))
+    },
+    // ADR-0035: Claude Code's chat view. Spawns the user's own `claude` (GUI-owned, headless stream-json) in the Project
+    // root, so it is approved like agent.launch; not AI-available (an agent opens panes, not a second UI on its session).
+    // The GUI starts the process from the id returned here (`ClairWorkbenchStore.run`).
+    cmd("agent.chat", "Claude Code をチャットで開く", .external, ai: false,
+        params: [CommandParam("resume", .string, required: false)], palette: false,
+        preflight: { _, i throws(CommandError) in
+          try require(i["resume"]?.string.map(AgentProfile.isSessionID) ?? true, "invalid session id")
+          return .external
+        }) { s, i in
+      let id = i["resume"]?.string ?? UUID().uuidString.lowercased()
+      s.openTab(ClaudeChat.tabPath(id))
+      return .text(id)
     },
     // V16: fan-in. `key` is the `root#pane` terminal key agent.launch returned.
     cmd("agent.status", "エージェントの状態", .read, params: [CommandParam("key", .string)], palette: false,

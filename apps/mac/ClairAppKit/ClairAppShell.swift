@@ -160,6 +160,8 @@ import Observation
     /// ADR-0022: the socket Claude Code connects to, and the proposed edits waiting for the user (by proposal path).
     let claudeIDE = ClaudeIDEServer()
     var proposals: [String: ClaudeProposal] = [:]
+    /// ADR-0035: the Claude Code chat processes, by tab id.
+    let chats = ClaudeChatHub()
     /// ADR-0025: each file browser tab's columns and history, kept while the tab is switched away. Not observed itself:
     /// the model is, so creating one while a view reads it does not re-render the reader.
     @ObservationIgnored private var browsers: [String: FileBrowserModel] = [:]
@@ -634,6 +636,9 @@ import Observation
         if id == "editor.problems" { showProblems() }
         if id == "project.choose" { chooseProject() }
         if id == "file.new", let p = state.active { buffers.openEmpty(p) }
+        // ADR-0035: `agent.chat` was approved by the registry; the process starts here, in the Project root.
+        if id == "agent.chat", case .success(.text(let chat)) = r, let root = activeRoot { chats.open(chat, cwd: root, resume: input["resume"] != nil) }
+        if id == "tab.close", case .string(let tab)? = input["path"], let chat = ClaudeChat.id(tab: tab) { chats.close(chat) }
         if id == "agent.mention" { mentionSelectionToClaude() }
         if id == "agent.ask" { askAgentAboutSelection() }
         if id == "terminal.askAgent" { askAgentAboutTerminalSelection() }
@@ -1984,7 +1989,7 @@ import Observation
 
     /// Board ⇄ IDE. Vertical tabs carry it in the column; folded, it shows only the current screen.
     private func screenSwitch(compact: Bool) -> some View {
-      ScreenSwitch(concierge: conciergeBoard, waiting: st.agentSessions.contains { $0.status == .blocked }, compact: compact,
+      ScreenSwitch(concierge: conciergeBoard, waiting: st.agentSessions.contains { $0.status == .blocked } || store.chats.waiting, compact: compact,
         shortcut: boardShortcut, toggle: toggleBoard)
     }
 
@@ -2316,11 +2321,14 @@ import Observation
       let browser = FileBrowser.root(tab: path) != nil ? store.browser(path) : nil
       let proposal = FileProposal.id(tab: path).flatMap { st.fileProposals[$0] }
       let gallery = path == HTMLTools.galleryTab
+      let claudeChat = ClaudeChat.id(tab: path)
       let label = gallery ? tr("HTML ツール") : browser.map { ($0.root as NSString).lastPathComponent }
-        ?? (FileProposal.id(tab: path) != nil ? tr("整理の提案") : historyID == nil ? name(path) : chat?.title ?? tr("チャット履歴"))
-      let icon: String? = gallery ? HTMLToolsSidebar.mode : browser != nil ? Self.browserMode : FileProposal.id(tab: path) != nil ? "sparkles" : historyID == nil ? nil : "bubble.left.and.bubble.right"
+        ?? (FileProposal.id(tab: path) != nil ? tr("整理の提案") : claudeChat != nil ? tr("Claude チャット") : historyID == nil ? name(path) : chat?.title ?? tr("チャット履歴"))
+      let icon: String? = gallery ? HTMLToolsSidebar.mode : browser != nil ? Self.browserMode : FileProposal.id(tab: path) != nil ? "sparkles" : historyID == nil && claudeChat == nil ? nil : "bubble.left.and.bubble.right"
+      // A chat waiting on a permission answer marks its tab like a pending proposal.
+      let chatWaiting = claudeChat.flatMap { store.chats.sessions[$0] }?.transcript.pending.isEmpty == false
       return FileTabButton(
-        path: WorkbenchTab.file(path).dragID, name: label, selected: selected, dirty: dirty || proposal?.state == .pending,
+        path: WorkbenchTab.file(path).dragID, name: label, selected: selected, dirty: dirty || proposal?.state == .pending || chatWaiting,
         onActivate: {
           leaveConciergeOverlay()
           if !projectActive { store.run("project.switch", ["name": .string(project)]) }
@@ -2328,7 +2336,7 @@ import Observation
         },
         onClose: { store.run("tab.close", ["path": .string(path)]) },
         // Reorder within the active group only; other groups' tabs live in saved layouts.
-        icon: icon, providerIcon: chat?.provider.rawValue,
+        icon: icon, providerIcon: claudeChat != nil ? AgentHistory.Provider.claude.rawValue : chat?.provider.rawValue,
         onMove: projectActive ? { from in store.run("tab.reorder", ["source": .string(from), "target": .string(WorkbenchTab.file(path).dragID)]) } : nil,
         fileURL: tabFileURL(path, project: project),
         onDragStart: projectActive && !FileBrowser.isVirtualTab(path) ? { ui.draggingTab = path } : nil
@@ -2810,13 +2818,34 @@ import Observation
       guard let profile = AgentProfile.all.first(where: { $0.title == history.provider.rawValue }) else { return }
       // agent.launch runs in the active Project root, so open the chat's Project first.
       if project != st.project { store.run("project.switch", ["name": .string(project)]) }
-      // The button is the user's approval, as with review launches.
-      switch store.run("agent.launch", ["profile": .string(profile.id), "resume": .string(history.sessionID)], confirmed: true) {
+      launchResume(profile.id, history.sessionID)
+    }
+
+    /// The button is the user's approval, as with review launches.
+    private func launchResume(_ profile: String, _ session: String) {
+      switch store.run("agent.launch", ["profile": .string(profile), "resume": .string(session)], confirmed: true) {
       case .success(.pane(let pane)):
         ui.reviewError = nil; ui.sidebarMode = "terminal"
         store.run("pane.focus", ["id": .int(pane)])
       case .success: ui.reviewError = nil; ui.sidebarMode = "terminal"
       case .failure(let error): ui.reviewError = error.message
+      }
+    }
+
+    /// ADR-0035 「チャットで再開」 on a Claude history chat: the same conversation as a chat tab. The button is the user's approval.
+    private func resumeChat(_ history: AgentHistory, in project: String) {
+      if project != st.project { store.run("project.switch", ["name": .string(project)]) }
+      if case .failure(let error) = store.run("agent.chat", ["resume": .string(history.sessionID)], confirmed: true) { ui.reviewError = error.message }
+    }
+
+    /// 「ターミナルで開く」: the chat's process ends first (two writers on one conversation would interleave), then the
+    /// same session opens in a terminal pane through the ordinary resume path.
+    private func openChatInTerminal(_ chat: String) {
+      guard let session = store.chats.sessions[chat] else { return }
+      let id = session.sessionID
+      store.chats.close(chat) {
+        store.run("tab.close", ["path": .string(ClaudeChat.tabPath(chat))])
+        launchResume("claude", id)
       }
     }
 
@@ -3503,6 +3532,14 @@ import Observation
       if FileBrowser.root(tab: path) != nil {
         return AnyView(FileBrowserView(model: store.browser(path), tab: path, reveal: st.browserReveal, menus: menus, host: browserHost).id(path))
       }
+      if let chat = ClaudeChat.id(tab: path) {
+        return AnyView(ClaudeChatView(
+          tabID: chat, session: store.chats.sessions[chat], fontSize: editorStyle.size + 2,
+          // A restored tab has no process; resuming it is the user's own button press, like 「ターミナルで再開」.
+          onStart: { if let root = store.activeRoot { store.chats.open(chat, cwd: root, resume: true) } },
+          onOpenInTerminal: { openChatInTerminal(chat) }
+        ).id(chat))
+      }
       guard let id = FileProposal.id(tab: path) else { return nil }
       guard let p = st.fileProposals[id] else {
         return AnyView(Text(tr("この提案は Clair の再起動で失われました")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
@@ -4003,7 +4040,8 @@ import Observation
     @ViewBuilder private func historyTab(_ id: String) -> some View {
       if let chat = ui.historyTabs[id] {
         AgentChatView(history: chat, fontSize: editorStyle.size + 2,
-          onResume: st.projects.first(where: { $0.path == chat.project }).map { p in { resume(chat, in: p.name) } })
+          onResume: st.projects.first(where: { $0.path == chat.project }).map { p in { resume(chat, in: p.name) } },
+          onResumeChat: chat.provider == .claude ? st.projects.first(where: { $0.path == chat.project }).map { p in { resumeChat(chat, in: p.name) } } : nil)
           .id(chat.id)
       } else {
         ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity).background(C.canvas)
