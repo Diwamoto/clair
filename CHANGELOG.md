@@ -6,6 +6,16 @@ All notable changes to Clair are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.65.0] - 2026-12-01
+
+### Added
+- Large ignored folders (over 1000 files, such as `data/` or a build cache) now show in the explorer as dimmed folders and load fully when opened.
+- Files and folders have an "Add to .gitignore" item in the explorer menu.
+- Folders can be opened from Finder's Open With, by dropping them on the Dock icon, or by dropping them on the project tab strip.
+
+### Fixed
+- Closing the New File tab no longer opens Untitled-2, Untitled-3, … endlessly.
+
 ## [0.64.1] - 2026-12-01
 
 ### Fixed
@@ -1090,7 +1100,8 @@ First public release of Clair, a native macOS workbench for coding with AI agent
 - **Mobile companion (preview)**: iOS app that pairs with the Mac to follow agent conversations, review diffs and attach to terminal sessions.
 - **Updates**: installed apps check for signed updates and install them on restart.
 
-[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.64.1...HEAD
+[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.65.0...HEAD
+[0.65.0]: https://github.com/Diwamoto/clair/compare/v0.64.1...v0.65.0
 [0.64.1]: https://github.com/Diwamoto/clair/compare/v0.64.0...v0.64.1
 [0.64.0]: https://github.com/Diwamoto/clair/compare/v0.63.0...v0.64.0
 [0.63.0]: https://github.com/Diwamoto/clair/compare/v0.62.0...v0.63.0
