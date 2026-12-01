@@ -146,6 +146,7 @@ final class WorkbenchCommandTests: XCTestCase {
     var s = WorkbenchState()
     s.openProject(WorkbenchProject(name: "p", path: "/tmp/p"), scanFiles: false)
     s.tree = PaneTree()  // editor | terminals
+    s.untitled = []  // openProject opened one
     s.files = [WorkbenchFile(path: "src/a.swift", status: nil), WorkbenchFile(path: "src/Untitled-1", status: nil)]
     s.tabs = ["src/a.swift"]; s.active = "src/a.swift"
     _ = try r.execute("pane.focus", ["id": .int(2)], state: &s).get()
@@ -387,6 +388,15 @@ final class WorkbenchCommandTests: XCTestCase {
     _ = try r.execute("pane.focus", ["id": .int(pinned)], state: &state).get()
     XCTAssertNil(state.activeDiff)
     XCTAssertTrue(state.diffTabs.contains(diff))
+  }
+
+  func testClosingTheLastTabInRecommendedLayoutOpensNewFileNotHomeScreen() {
+    var s = WorkbenchState()
+    s.openProject(WorkbenchProject(name: "p", path: "/tmp/p"), scanFiles: false)
+    s.tabs = ["a.txt"]; s.active = "a.txt"
+    _ = try! r.execute("tab.close", state: &s).get()
+    XCTAssertEqual(s.tree.leaves.map(\.kind), [.editor, .terminal])
+    XCTAssertEqual(s.untitled, [s.active!])
   }
 
   func testOpeningADiffBringsBackAnEditorPane() throws {

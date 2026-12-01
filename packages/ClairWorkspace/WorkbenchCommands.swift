@@ -154,12 +154,25 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
   /// The home screen (an empty editor) shows only when nothing else is on screen: with no file
   /// open, empty editors beside any other pane go away, and opening a file brings one back.
   /// The recommended layout keeps one empty editor beside the other panes (it is the editor slot of that layout).
-  public mutating func dropEmptyEditors() {
+  public mutating func dropEmptyEditors(openNewFile: Bool = false) {
     guard active == nil, activeDiff == nil else { return }  // an editor showing a diff is not empty
     tree.closeExtraEditors()
-    guard choices["projectLayout"] == "空" else { return }
+    // The recommended layout keeps its editor slot but never shows the home screen beside other panes: it opens a New File.
+    guard choices["projectLayout"] == "空" else {
+      if openNewFile, !panesClosed, tree.leaves.contains(where: { $0.kind != .editor }), project != "" { openUntitled() }
+      return
+    }
     guard tree.leaves.contains(where: { $0.kind != .editor }), let editor = tree.leaves.first(where: { $0.kind == .editor }) else { return }
     tree.close(editor.id)
+  }
+  /// ⌘N: an empty `Untitled-N` tab beside the active file (else at the Project root).
+  mutating func openUntitled() {
+    let folder = active.flatMap { a in untitled.contains(a) || files.contains { $0.path == a } ? a : nil }
+      .map { ($0 as NSString).deletingLastPathComponent } ?? ""
+    let path = (1...).lazy.map { (folder as NSString).appendingPathComponent("Untitled-\($0)") }
+      .first { p in !untitled.contains(p) && !files.contains { $0.path == p } }!
+    untitled.insert(path)
+    openTab(path)
   }
   /// Drops pins of closed panes and closed tabs, and makes a focused pinned editor the current one: every other
   /// editor that showed `active` keeps that file, and the focused one's file becomes `active`.
@@ -1192,6 +1205,7 @@ extension CommandRegistry {
       // A split editor goes with its file; the leftmost stays (the left edge is an editor) and shows `active`.
       for (pane, file) in s.editorFiles where file == p && s.tree.leaves.first?.id != pane { s.tree.close(pane) }
       if s.active == p { s.active = s.tabs.isEmpty ? nil : s.tabs[max(idx - 1, 0)] }
+      if s.active == nil { s.dropEmptyEditors(openNewFile: true) }  // closing the last file: New File, not the home screen
       return .ok
     },
     cmd("file.save", "保存", .write, shortcut: "⌘S",
@@ -1311,12 +1325,8 @@ extension CommandRegistry {
         preflight: { s, _ throws(CommandError) in
           try require(s.projects.contains { $0.name == s.project }, "no project"); return .read
         }) { s, _ in
-      let folder = s.active.flatMap { a in s.untitled.contains(a) || s.files.contains { $0.path == a } ? a : nil }
-        .map { ($0 as NSString).deletingLastPathComponent } ?? ""
-      let path = (1...).lazy.map { (folder as NSString).appendingPathComponent("Untitled-\($0)") }
-        .first { p in !s.untitled.contains(p) && !s.files.contains { $0.path == p } }!
-      s.untitled.insert(path)
-      s.openTab(path)
+      s.openUntitled()
+      let path = s.active!
       s.selectTab(.file(path))  // focus the editor even when ⌘N came from a terminal
       return .ok
     },
