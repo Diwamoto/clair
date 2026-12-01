@@ -52,5 +52,6 @@ jobs:
       - name: Build, sign and publish
         env:
           CLAIR_UPDATE_PRIVATE_KEY: ${{ secrets.CLAIR_UPDATE_PRIVATE_KEY }}
+          CLAIR_CODESIGN_P12: ${{ secrets.CLAIR_CODESIGN_P12 }}
           GH_TOKEN: ${{ github.token }}
         run: ./scripts/release.sh

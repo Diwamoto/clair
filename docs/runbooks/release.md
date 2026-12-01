@@ -35,6 +35,14 @@ git add config/update-public-key && git commit -m "build: add Stable update publ
 ```
 
 秘密鍵をなくすと、インストール済みのアプリは二度と更新を受け取れない。Keychain の項目は消さないこと。
+アプリのコード署名用に自己署名証明書を作る(Actions secret `CLAIR_CODESIGN_P12` と Keychain `clair-codesign-p12`)。
+ad-hoc 署名だと macOS のプライバシー許可(TCC)が更新のたびに消えるため、publish にはこの secret が必須。
+証明書を作り直すと全員の許可が一度消えるので、Keychain の項目は消さないこと。
+
+```sh
+scripts/setup-codesign-cert.sh
+```
+
 fork からの pull request には secret が渡らないので、release は tag の push でしか動かない。
 
 ## リリース手順

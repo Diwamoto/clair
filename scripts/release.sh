@@ -98,10 +98,28 @@ cat >"$app/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 
-# Ad-hoc signature: UNUserNotificationCenter ties its authorization/registration to the
-# bundle's code identity, same as the dev build (scripts/run-dev.sh). --deep also seals the
-# copied *.bundle resources above. Developer ID signing/notarization stays deferred (ADR-0008/0009).
-codesign --force --deep --sign - "$app"
+# Code signature: UNUserNotificationCenter and macOS privacy (TCC) grants are tied to the bundle's
+# designated requirement. With CLAIR_CODESIGN_P12 (scripts/setup-codesign-cert.sh) it is
+# "identifier + certificate leaf", so grants survive updates; an ad-hoc fallback pins it to the cdhash
+# and every update asks again. --deep also seals the copied *.bundle resources above.
+# Developer ID signing/notarization stays deferred (ADR-0008/0009).
+if [[ -n "${CLAIR_CODESIGN_P12:-}" ]]; then
+  sign_dir="$(mktemp -d)" keychain="$(mktemp -d)/clair-signing.keychain-db"
+  base64 --decode <<<"$CLAIR_CODESIGN_P12" >"$sign_dir/c.p12"
+  security create-keychain -p clair "$keychain"
+  security unlock-keychain -p clair "$keychain"
+  security import "$sign_dir/c.p12" -k "$keychain" -P clair -T /usr/bin/codesign >/dev/null
+  security set-key-partition-list -S apple-tool:,apple: -k clair "$keychain" >/dev/null
+  # The self-signed cert is untrusted, so name it by SHA-1 (codesign refuses an untrusted name lookup).
+  identity="$(openssl pkcs12 -in "$sign_dir/c.p12" -passin pass:clair -nokeys -legacy 2>/dev/null ||
+    openssl pkcs12 -in "$sign_dir/c.p12" -passin pass:clair -nokeys)"
+  identity="$(openssl x509 -noout -fingerprint -sha1 <<<"$identity" | cut -d= -f2 | tr -d :)"
+  codesign --force --deep --keychain "$keychain" --sign "$identity" "$app"
+  security delete-keychain "$keychain"; rm -rf "$sign_dir"
+else
+  [[ "$publish" == 0 ]] || die "CLAIR_CODESIGN_P12 is required to publish (scripts/setup-codesign-cert.sh)"
+  codesign --force --deep --sign - "$app"
+fi
 
 # Smoke: the shipped bundle must reach a first frame (a missing resource bundle is a launch-time crash).
 # Throwaway HOME so it never touches the host's Stable workspace, daemon or update state.
