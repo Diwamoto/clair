@@ -202,6 +202,8 @@ public struct AgentSession: Sendable, Equatable, Identifiable {
   public let status: Status
   /// The terminal's window title (what the agent says it is doing), if it set one.
   public var activity: String? = nil
+  /// Claude Code's session id once the agent reported it (or was resumed), for its subagents.
+  public var sessionID: String? = nil
 }
 
 /// One row of `agent.list`. `key` (`root#pane`) is what agent.status / output / wait / close take for a delegated run.
@@ -225,9 +227,11 @@ public struct WorkbenchAgent: Sendable, Codable, Equatable {
   /// (no reported session, or a provider whose usage Clair does not read).
   public var contextTokens: Int? = nil
   public var contextLimit: Int? = nil
+  /// Claude Code subagents of the agent's session (empty for other providers or none).
+  public var subagents: [ClaudeSubagent] = []
 
   enum CodingKeys: String, CodingKey {
-    case key, project, pane, profile, cwd, status, exitCode, activity, delegated, parent, contextTokens, contextLimit
+    case key, project, pane, profile, cwd, status, exitCode, activity, delegated, parent, contextTokens, contextLimit, subagents
   }
   /// Writes unknown context as `null` rather than dropping the key (agent.list contract).
   public func encode(to encoder: Encoder) throws {
@@ -237,6 +241,7 @@ public struct WorkbenchAgent: Sendable, Codable, Equatable {
     try c.encodeIfPresent(exitCode, forKey: .exitCode); try c.encodeIfPresent(activity, forKey: .activity)
     try c.encode(delegated, forKey: .delegated); try c.encodeIfPresent(parent, forKey: .parent)
     try c.encode(contextTokens, forKey: .contextTokens); try c.encode(contextLimit, forKey: .contextLimit)
+    try c.encode(subagents, forKey: .subagents)
   }
 }
 
@@ -425,7 +430,8 @@ extension WorkbenchState {
             ?? reported
             ?? (mine.contains { $0.kind == .bell && !$0.read } ? .attention : .running)
         return AgentSession(project: p, pane: pane, title: AgentProfile.named(l.profile)?.title ?? l.profile, cwd: l.cwd, status: status,
-          activity: paneTitles[NotificationLog.paneKey(p, pane)].flatMap { $0.isEmpty ? nil : $0 })
+          activity: paneTitles[NotificationLog.paneKey(p, pane)].flatMap { $0.isEmpty ? nil : $0 },
+          sessionID: l.profile == "claude" ? l.session ?? l.resume : nil)
       }
     }
   }
@@ -450,7 +456,8 @@ extension WorkbenchState {
       return WorkbenchAgent(
         key: Self.terminalKey(root, s.pane), project: s.project, pane: s.pane, profile: l.profile, cwd: s.cwd,
         status: status, exitCode: exitCode, activity: s.activity, delegated: l.run != nil, parent: l.parent,
-        contextTokens: context?.tokens, contextLimit: context?.limit)
+        contextTokens: context?.tokens, contextLimit: context?.limit,
+        subagents: l.profile == "claude" ? session.map { ClaudeSubagents.list(session: $0) } ?? [] : [])
     }
   }
 

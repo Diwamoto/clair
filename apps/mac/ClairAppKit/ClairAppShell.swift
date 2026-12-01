@@ -200,6 +200,9 @@ import Observation
     /// A ⌘N buffer's first ⌘S asks for a name (`state.untitled`) instead of saving in place.
     public var nameRequest: String?
 
+    /// Claude Code subagents by parent session id, re-read on the detection tick (meta files only).
+    public var subagents: [String: [ClaudeSubagent]] = [:]
+
     /// Map manually started CLI processes back to the terminal panes Clair already owns.
     func refreshDetectedAgents() async {
       var candidates: [String: (project: String, pane: Int, cwd: String)] = [:]
@@ -225,6 +228,14 @@ import Observation
         state.detectedLaunches = detected
         refreshSleepAssertion()
       }
+      let sessions = Set(state.agentSessions.compactMap(\.sessionID))
+      let subs = await Task.detached(priority: .utility) {
+        sessions.reduce(into: [String: [ClaudeSubagent]]()) { all, id in
+          let list = ClaudeSubagents.list(session: id)
+          if !list.isEmpty { all[id] = list }
+        }
+      }.value
+      if subs != subagents { subagents = subs }
       recordAgentPanes()
       runSchedules()
     }
@@ -2674,7 +2685,8 @@ import Observation
     }
 
     private var sessionList: some View {
-      SessionList(sessions: st.agentSessions, current: st.project, projects: st.projects) { s in
+      SessionList(sessions: st.agentSessions, current: st.project, projects: st.projects, subagents: store.subagents,
+        openSubagent: openSubagent) { s in
         if s.project != st.project { store.run("project.switch", ["name": .string(s.project)]) }
         store.run("pane.focus", ["id": .int(s.pane)])
       } openHistory: { ui.historyTabs[$0.id] = $0; store.run("history.open", ["id": .string($0.id)]) }
@@ -2747,6 +2759,16 @@ import Observation
       case .success(.pane(let pane)): return (pane, ClairWorkbenchStore.terminalKey(root: root, pane: pane))
       case .success: return (nil, nil)
       case .failure(let error): ui.reviewError = error.message; return (nil, nil)
+      }
+    }
+
+    /// A subagent's transcript as a read-only chat tab (ponytail: a restored tab has nothing to find it by, so it stays blank).
+    private func openSubagent(_ sub: ClaudeSubagent) {
+      Task {
+        let file = URL(filePath: sub.path), title = sub.description
+        guard let chat = await Task.detached(operation: { AgentHistoryReader.subagentChat(file: file, title: title) }).value else { return }
+        ui.historyTabs[chat.id] = chat
+        store.run("history.open", ["id": .string(chat.id)])
       }
     }
 

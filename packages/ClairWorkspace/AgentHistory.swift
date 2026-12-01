@@ -34,6 +34,8 @@ public struct AgentHistory: Sendable, Identifiable {
   public var model: String? = nil
   /// Claude Code: the effort level the latest reply ran at (`/effort`), when the transcript records it.
   public var effort: String? = nil
+  /// A Claude Code subagent's transcript: read-only, it cannot be resumed.
+  public var subagent = false
 
   public struct ModelCost: Sendable, Equatable {
     public let name: String
@@ -47,7 +49,7 @@ public struct AgentHistory: Sendable, Identifiable {
   public var resumeCommand: String? {
     guard let profile = AgentProfile.all.first(where: { $0.title == provider.rawValue }) else { return nil }
     let resume = AgentLaunch(profile: profile.id, cwd: project ?? "", resume: sessionID).command
-    guard resume != profile.command else { return nil }
+    guard !subagent, resume != profile.command else { return nil }
     return project.map { "cd \(AgentRun.quote($0)) && \(resume)" } ?? resume
   }
 
@@ -468,6 +470,12 @@ public enum AgentHistoryReader {
     readFile(file, provider: .claude, full: true, tools: true)
   }
 
+  /// A subagent's transcript (`isSidechain` lines), titled by its description and keyed by its own file name
+  /// so it never collides with the parent's chat tab.
+  public static func subagentChat(file: URL, title: String) -> AgentHistory? {
+    readFile(file, provider: .claude, full: true, tools: true, subagentTitle: title)
+  }
+
   /// One tool call as `name\targument`: MCP tools read `server tool`, the argument is the first of the usual
   /// keys (command, file, pattern, …) on one line. `nil` argument → name only.
   static func toolLine(name: String, input: [String: Any]) -> String {
@@ -496,7 +504,7 @@ public enum AgentHistoryReader {
     return slots.compactMap { $0 }
   }
 
-  private static func readFile(_ file: URL, provider: AgentHistory.Provider, full: Bool, tools: Bool = false) -> AgentHistory? {
+  private static func readFile(_ file: URL, provider: AgentHistory.Provider, full: Bool, tools: Bool = false, subagentTitle: String? = nil) -> AgentHistory? {
       var messages: [AgentHistory.Message] = []
       var cost: Double?
       var codexModel: String?
@@ -552,9 +560,9 @@ public enum AgentHistoryReader {
           if role == "user" { turnEvents.append((true, date)) }
         } else {
           if type == "cost-state" { cost = row["totalCostUSD"] as? Double; return }
-          guard type == "user" || type == "assistant", row["isSidechain"] as? Bool != true else { return }
+          guard type == "user" || type == "assistant", subagentTitle != nil || row["isSidechain"] as? Bool != true else { return }
           if type == "assistant" { turnEvents.append((false, date)) }
-          if let id = row["sessionId"] as? String { sessionID = id }
+          if subagentTitle == nil, let id = row["sessionId"] as? String { sessionID = id }
           cwd = cwd ?? row["cwd"] as? String
           let message = row["message"] as? [String: Any] ?? [:]
           if type == "assistant", let model = message["model"] as? String, model != "<synthetic>" { lastModel = model; lastEffort = row["effort"] as? String ?? lastEffort }
@@ -621,12 +629,14 @@ public enum AgentHistoryReader {
         models = byModel.map { AgentHistory.ModelCost(name: $0.key, usd: $0.value) }
           + claudeUnpricedModels.subtracting(byModel.keys).map { AgentHistory.ModelCost(name: $0, usd: nil) }
       }
-      let title = messages.first { $0.role == "user" && !$0.text.hasPrefix("[Skill loaded") }?.text
+      let title = subagentTitle ?? messages.first { $0.role == "user" && !$0.text.hasPrefix("[Skill loaded") }?.text
         .split(whereSeparator: \.isWhitespace).joined(separator: " ") ?? tr("チャット")
-      return AgentHistory(id: "\(provider.rawValue):\(sessionID)", provider: provider,
+      var history = AgentHistory(id: "\(provider.rawValue):\(sessionID)", provider: provider,
                           title: String(title.prefix(100)), date: messages.last?.date ?? .distantPast,
                           messages: messages, estimatedUSD: cost, project: cwd, source: full ? nil : file,
                           turns: turns(turnEvents), models: models, model: lastModel, effort: lastEffort)
+      history.subagent = subagentTitle != nil
+      return history
   }
 
   /// Pairs each prompt with the last provider activity before the next prompt. Unanswered prompts are dropped.

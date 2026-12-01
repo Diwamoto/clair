@@ -1117,6 +1117,9 @@
     let current: String
     /// Titlebar order; running agents are grouped under these.
     var projects: [WorkbenchProject] = []
+    /// Claude Code subagents by parent session id, shown under their agent.
+    var subagents: [String: [ClaudeSubagent]] = [:]
+    var openSubagent: (ClaudeSubagent) -> Void = { _ in }
     let open: (AgentSession) -> Void
     let openHistory: (AgentHistory) -> Void
     @State private var histories: [AgentHistory] = []
@@ -1164,7 +1167,10 @@
       ForEach(sessionGroups, id: \.project) { group in
         projectHeader(group.project, group.sessions)
         if !collapsedProjects.contains(group.project) {
-          ForEach(group.sessions) { s in sessionRow(s) }
+          ForEach(group.sessions) { s in
+            sessionRow(s)
+            ForEach(s.sessionID.flatMap { subagents[$0] } ?? []) { subagentRow($0) }
+          }
         }
       }
       historySection
@@ -1222,6 +1228,21 @@
             }
           }
         }
+    }
+
+    private func subagentRow(_ a: ClaudeSubagent) -> some View {
+      SidebarRow(depth: a.depth, action: { openSubagent(a) }) {
+        Image(systemName: "arrow.turn.down.right").font(SidebarStyle.detail).foregroundStyle(C.textMuted)
+        Text(a.description).font(SidebarStyle.title).foregroundStyle(C.textPrimary).lineLimit(1).truncationMode(.tail).layoutPriority(1)
+        Spacer(minLength: 0)
+        Text(a.type).font(SidebarStyle.detail).foregroundStyle(C.textMuted).lineLimit(1)
+        if a.finished {
+          Image(systemName: "checkmark").font(SidebarStyle.detail).foregroundStyle(C.textMuted).accessibilityLabel(tr("完了"))
+        } else {
+          Image(systemName: "circle.fill").font(.system(size: 6)).foregroundStyle(C.textTertiary)
+            .symbolEffect(.pulse).accessibilityLabel(tr("実行中"))
+        }
+      }
     }
 
     @ViewBuilder private var historySection: some View {
@@ -1435,9 +1456,11 @@
             }
           }
           Spacer(minLength: 0)
-          Button { onResume?() } label: { Label(tr("ターミナルで再開"), systemImage: "arrow.uturn.forward") }
-            .buttonStyle(.hoverWash).disabled(onResume == nil)
-            .help(onResume == nil ? tr("このチャットのディレクトリを Project に追加すると再開できます") : tr("%@ をターミナルで開き、このチャットを再開", history.provider.rawValue))
+          if !history.subagent {
+            Button { onResume?() } label: { Label(tr("ターミナルで再開"), systemImage: "arrow.uturn.forward") }
+              .buttonStyle(.hoverWash).disabled(onResume == nil)
+              .help(onResume == nil ? tr("このチャットのディレクトリを Project に追加すると再開できます") : tr("%@ をターミナルで開き、このチャットを再開", history.provider.rawValue))
+          }
           if let command = history.resumeCommand {
             Button {
               NSPasteboard.general.clearContents(); NSPasteboard.general.setString(command, forType: .string)
