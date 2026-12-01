@@ -1193,40 +1193,54 @@
           Image(systemName: "bell.badge.fill").foregroundStyle(C.attention)
             .help(tr("入力待ち %@ 件", waiting)).accessibilityLabel(tr("入力待ち %@ 件", waiting))
         }
-        Text("\(sessions.count)").monospacedDigit()
+        Text("\(sessions.count)").monospacedDigit().foregroundStyle(projectTint(project))
+          .padding(.horizontal, 7).frame(minHeight: 16).background(projectTint(project).opacity(0.16), in: Capsule())
       }
     }
 
     private func sessionRow(_ s: AgentSession) -> some View {
         let (text, color) = label(s)
+        let accent = s.status == .running ? (AgentHistory.Provider(rawValue: s.title)?.tint ?? C.textTertiary) : color
         return SidebarRow(height: nil, action: { open(s) }) {
-          HStack(alignment: .top, spacing: 8) {
+          HStack(alignment: .center, spacing: 10) {
             if let provider = AgentHistory.Provider(rawValue: s.title) {
               // Same avatar as past chats; the status dot rides its corner.
-              ProviderAvatar(provider: provider, size: 26)
+              ProviderAvatar(provider: provider, size: 24).padding(5)
+                .background(provider.tint.opacity(0.16), in: Circle())
                 .overlay(alignment: .bottomTrailing) {
-                  Circle().fill(color).frame(width: 8, height: 8).overlay(Circle().strokeBorder(C.panel, lineWidth: 1.5))
+                  Circle().fill(s.status == .running ? C.success : color).frame(width: 9, height: 9)
+                    .overlay(Circle().strokeBorder(C.panel, lineWidth: 1.5))
+                    .symbolEffect(.pulse, isActive: s.status == .running)
                 }
-                .padding(.top, 1)
             } else {
               Circle().fill(color).frame(width: 6, height: 6).padding(.top, 6)
             }
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 4) {
               // The session title leads; the provider name is already the avatar.
               Text(s.activity ?? s.title).font(Typography.font(Typography.sidebarStrong)).foregroundStyle(C.textPrimary).lineLimit(1)
-              Text(([gitLabels[s.cwd] ?? URL(fileURLWithPath: s.cwd).lastPathComponent] + (s.status == .running ? [] : [text])).joined(separator: " · "))
-                .font(SidebarStyle.detail).foregroundStyle(C.textMuted).lineLimit(1)
+              HStack(spacing: 6) {
+                if s.status != .running {
+                  Text(text).font(Typography.font(Typography.sidebarMicro)).foregroundStyle(color).lineLimit(1)
+                    .padding(.horizontal, 6).frame(minHeight: 16).background(color.opacity(0.16), in: Capsule())
+                }
+                Text(gitLabels[s.cwd] ?? URL(fileURLWithPath: s.cwd).lastPathComponent)
+                  .font(SidebarStyle.detail).foregroundStyle(C.textMuted).lineLimit(1)
+              }
             }
             Spacer(minLength: 0)
             if s.status == .attention || s.status == .blocked {
               Image(systemName: "bell.badge.fill").font(Typography.font(Typography.sidebar)).foregroundStyle(C.attention)
-                .symbolEffect(.pulse).padding(.top, 5)
+                .symbolEffect(.pulse)
                 .help(text).accessibilityLabel(text)
             } else if s.status == .done {
               Image(systemName: "checkmark.circle.fill").font(Typography.font(Typography.sidebar)).foregroundStyle(C.success)
-                .padding(.top, 5).help(text).accessibilityLabel(text)
+                .help(text).accessibilityLabel(text)
             }
           }
+          .padding(.vertical, 8).padding(.horizontal, 10)
+          .background(accent.opacity(0.07), in: RoundedRectangle(cornerRadius: Radius.card))
+          .overlay(alignment: .leading) { Capsule().fill(accent).frame(width: 3).padding(.vertical, 10) }
+          .padding(.vertical, 3)
         }
     }
 
@@ -1235,7 +1249,8 @@
         Image(systemName: "arrow.turn.down.right").font(SidebarStyle.detail).foregroundStyle(C.textMuted)
         Text(a.description).font(SidebarStyle.title).foregroundStyle(C.textPrimary).lineLimit(1).truncationMode(.tail).layoutPriority(1)
         Spacer(minLength: 0)
-        Text(a.type).font(SidebarStyle.detail).foregroundStyle(C.textMuted).lineLimit(1)
+        Text(a.type).font(Typography.font(Typography.sidebarMicro)).foregroundStyle(projectTint(a.type)).lineLimit(1)
+          .padding(.horizontal, 6).frame(minHeight: 16).background(projectTint(a.type).opacity(0.14), in: Capsule())
         if a.finished {
           Image(systemName: "checkmark").font(SidebarStyle.detail).foregroundStyle(C.textMuted).accessibilityLabel(tr("完了"))
         } else {
@@ -1364,8 +1379,9 @@
     /// LINE-style chat-list row: provider avatar, title + time, last-message preview + prompt count.
     private func historyRow(_ history: AgentHistory) -> some View {
         SidebarRow(height: nil, action: { openHistory(history) }) {
-          HStack(alignment: .top, spacing: 8) {
-            ProviderAvatar(provider: history.provider, size: 30)
+          HStack(alignment: .top, spacing: 10) {
+            ProviderAvatar(provider: history.provider, size: 24).padding(6)
+              .background(history.provider.tint.opacity(0.16), in: Circle())
             VStack(alignment: .leading, spacing: 4) {
               HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(history.title).font(Typography.font(Typography.sidebarStrong)).foregroundStyle(C.textPrimary).lineLimit(1)
@@ -1377,12 +1393,12 @@
                   .lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
                 if history.promptCount > 0 {
                   Text("\(history.promptCount)").font(Typography.font(Typography.sidebarMicro)).monospacedDigit()
-                    .foregroundStyle(C.textSecondary).padding(.horizontal, 6).frame(minWidth: 18, minHeight: 16)
-                    .background(C.surfaceActive, in: Capsule()).help(tr("送信した依頼 %@ 件", history.promptCount))
+                    .foregroundStyle(history.provider.tint).padding(.horizontal, 6).frame(minWidth: 18, minHeight: 16)
+                    .background(history.provider.tint.opacity(0.16), in: Capsule()).help(tr("送信した依頼 %@ 件", history.promptCount))
                 }
               }
             }
-          }
+          }.padding(.vertical, 4)
         }.help("\(history.provider.rawValue) · \(history.date.formatted(date: .abbreviated, time: .shortened))")
     }
   }
