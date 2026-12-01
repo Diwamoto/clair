@@ -606,6 +606,11 @@ import Observation
           languageNotice = nil
           buffers.relanguage(p)
         }
+        if id == "settings.languageServer", case .string(let name)? = input["language"], let lang = EditorLanguageID.named(name) {
+          let old = lang.languageServer?.executable  // still the previous override: the static is pushed just below
+          EditorLanguageID.serverOverrides = state.languageServers
+          restartLanguageServer(lang, replacing: old)
+        }
         if id == "editor.format", let p = state.active {
           if !formatBuffer(p, explicit: true), let root = activeRoot { formatWithServer(p, root: root, thenSave: false) }
         }
@@ -1027,6 +1032,33 @@ import Observation
         else { ok = false; continue }
       }
       return ok
+    }
+
+    /// Restarts `language`'s server in the active Project: re-resolves its executable and reopens the buffers it serves.
+    /// `old` is the executable it used before a changed override, so that server stops too.
+    func restartLanguageServer(_ language: EditorLanguageID, replacing old: String? = nil) {
+      guard let root = activeRoot else { return }
+      let executables = Set([old, language.languageServer?.executable].compactMap { $0 })
+      Task {
+        await buffers.language.restart(root: root, executables: executables)
+        buffers.relanguageServed(by: executables)
+      }
+    }
+
+    /// Runs `command` in a new terminal pane in the active Project root, typed and submitted so the user sees it run.
+    /// ponytail: polls for the new pane's surface (it mounts after the layout change); gives up after ~5 s.
+    func runInNewTerminal(_ command: String) {
+      guard case .success(.pane(let pane)) = run("terminal.new") else { return }
+      Task {
+        for _ in 0..<50 {
+          if ClairGhosttySurfaceView.send(command, toPane: pane) {
+            try? await Task.sleep(for: .milliseconds(150))
+            ClairGhosttySurfaceView.pressReturn(inPane: pane)
+            return
+          }
+          try? await Task.sleep(for: .milliseconds(100))
+        }
+      }
     }
 
     /// Types `text` into this Project's running agent terminal and focuses it. No Return: the user reviews and sends.
@@ -1611,6 +1643,8 @@ import Observation
       var debugMode = "debug"
       var debugPID = ""
       var associationRows: [AssociationDraft] = []
+      var serverLanguage = EditorLanguageID.go.rawValue
+      var serverCommand = ""
       var notificationTestResult: String?
       var quota: [ProviderQuota] = []
       var quotaHovered = false
@@ -4120,6 +4154,33 @@ import Observation
                   store.run("settings.fileAssociations", ["value": .string(text)])
                 }
             }
+            SettingsCard(title: tr("言語サーバー")) {
+              VStack(alignment: .leading, spacing: 8) {
+                SettingsRow(title: tr("言語ごとのサーバー"), note: tr("組み込みの既定より優先されます。実行ファイルと引数を指定します。")) { EmptyView() }
+                ForEach(st.languageServers.sorted { $0.key < $1.key }, id: \.key) { lang, command in
+                  HStack(spacing: 8) {
+                    Text(lang).frame(width: 120, alignment: .leading)
+                    Text(command).font(.system(.body, design: .monospaced)).foregroundStyle(C.textMuted)
+                      .lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading)
+                    Button { store.run("settings.languageServer", ["language": .string(lang), "value": .string("")]) } label: { Image(systemName: "minus.circle") }
+                      .buttonStyle(.plain).foregroundStyle(C.textTertiary).accessibilityLabel(tr("削除"))
+                  }
+                }
+                HStack(spacing: 8) {
+                  Picker(tr("言語"), selection: bind.serverLanguage) {
+                    ForEach(EditorLanguageID.allCases.filter { $0.defaultLanguageServer != nil }, id: \.rawValue) { Text($0.rawValue).tag($0.rawValue) }
+                  }
+                  .labelsHidden().controlSize(.large).frame(width: 150)
+                  TextField("gopls -remote=auto", text: bind.serverCommand).textFieldStyle(.plain)
+                    .padding(.horizontal, 8).frame(height: RowHeight.default)
+                    .background(RoundedRectangle(cornerRadius: Radius.control).fill(C.surfaceActive))
+                    .accessibilityLabel(tr("コマンド"))
+                    .onSubmit(addServer)
+                  Button(tr("追加"), action: addServer).disabled(ui.serverCommand.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+              }
+              .padding(.bottom, 12)
+            }
           case "ターミナル":
             SettingsCard(title: tr("表示")) {
               fontRow("terminal")
@@ -4274,6 +4335,13 @@ import Observation
     /// Installed fixed-pitch families, read once; the stored family stays listed even if it was uninstalled.
     private static let monospacedFamilies = NSFontManager.shared.availableFontFamilies.filter {
       NSFontManager.shared.font(withFamily: $0, traits: [], weight: 5, size: 12)?.isFixedPitch == true
+    }
+
+    private func addServer() {
+      let command = ui.serverCommand.trimmingCharacters(in: .whitespaces)
+      guard LanguageServerCommand.parse(command) != nil else { return }
+      store.run("settings.languageServer", ["language": .string(ui.serverLanguage), "value": .string(command)])
+      ui.serverCommand = ""
     }
 
     private func fontRow(_ key: String) -> some View {
@@ -4464,13 +4532,48 @@ import Observation
       }
     }
 
-    /// E12: the active file's language server and its diagnostic counts.
+    /// The active file's language server as a menu: state, install (when missing and a recipe is known),
+    /// restart, another server, back to the default.
+    @ViewBuilder private var serverMenu: some View {
+      if let rel = st.active, let root = store.activeRoot, store.buffers.isOpen(rel) {
+        let path = root + "/" + rel
+        if let lang = EditorLanguageID.detect(path: path), let command = lang.languageServer,
+          let server = store.buffers.language.statusText(path, root: root),
+          let state = store.buffers.language.stateLabel(path, root: root)
+        {
+          let recipe = LanguageServerCommand.installRecipes[command.executable]
+          let custom = st.languageServers[lang.rawValue]
+          Menu {
+            Text(state.label)
+            if state.missing {
+              if let recipe {
+                Button(tr("インストール")) { store.runInNewTerminal(recipe) }.help(recipe)
+              } else if command.executable == "sourcekit-lsp" {
+                Text(tr("Xcode に含まれます"))
+              }
+            }
+            Button(tr("サーバーを再起動")) { store.restartLanguageServer(lang) }
+            Button(tr("別のサーバーを指定…")) {
+              menus.ask(ClairDialog(title: tr("%@ の言語サーバー", lang.rawValue), message: tr("実行ファイルと引数。例: gopls -remote=auto"), initial: custom ?? "") { raw in
+                store.run("settings.languageServer", ["language": .string(lang.rawValue), "value": .string(raw)])
+              })
+            }
+            if custom != nil {
+              Button(tr("既定に戻す")) { store.run("settings.languageServer", ["language": .string(lang.rawValue), "value": .string("")]) }
+            }
+          } label: {
+            Text(server.text).foregroundStyle(server.failed ? C.attention : C.textMuted).lineLimit(1).footerItem(capsule: true)
+          }
+          .menuStyle(.button).buttonStyle(.hoverWash).menuIndicator(.hidden).fixedSize(horizontal: true, vertical: false)
+          .help(tr("言語サーバー — クリックで再起動・別のサーバーの指定"))
+        }
+      }
+    }
+
+    /// E12: the active file's diagnostic counts.
     @ViewBuilder private var languageStatus: some View {
       if let rel = st.active, let root = store.activeRoot {
         let path = root + "/" + rel
-        if let server = store.buffers.language.statusText(path, root: root) {
-          Text(server.text).foregroundStyle(server.failed ? C.attention : C.textMuted).lineLimit(1)
-        }
         if let spans = store.buffers.language.diagnostics[path]?.spans, !spans.isEmpty {
           let errors = spans.filter { $0.severity == .error }.count
           let warnings = spans.filter { $0.severity == .warning }.count
@@ -4798,6 +4901,7 @@ import Observation
             .menuStyle(.button).buttonStyle(.hoverWash).menuIndicator(.hidden).fixedSize(horizontal: true, vertical: false)
             .help(tr("言語モード — クリックでこのファイルの言語を指定"))
           }
+          serverMenu
           // One HStack, not a Group: a Group would hang a popover on each of its children.
           HStack(spacing: 10) { languageStatus }.footerItem().footerPopover("language", bind.footerHover) { languageHover }
         }
@@ -4822,6 +4926,7 @@ import Observation
       .padding(.top, -ChromeBudget.glassReach)
       // Here, not on `body`: its modifier chain is at the type-checker's limit. The status bar is always mounted.
       .onChange(of: store.gitRevision) { reloadChanges() }
+      .onChange(of: st.languageServers, initial: true) { _, v in EditorLanguageID.serverOverrides = v }
       // Off the main actor, every 5 min while the toggle is on; turning it off cancels the loop.
       .task(id: quotaAgents) {
         let agents = quotaAgents

@@ -250,6 +250,13 @@
       refresh(path)
     }
 
+    /// Reopens every buffer whose server is one of `executables` (after a restart or a new override).
+    func relanguageServed(by executables: Set<String>) {
+      for (rel, open) in languagePaths {
+        if let exe = EditorLanguageID.detect(path: open.path)?.languageServer?.executable, executables.contains(exe) { relanguage(rel) }
+      }
+    }
+
     func drop(_ paths: Set<String>) {
       for path in paths {
         dropBlame(path)

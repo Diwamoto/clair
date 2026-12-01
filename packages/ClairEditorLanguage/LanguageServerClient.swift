@@ -18,7 +18,12 @@ public struct LanguageServerCommand: Sendable, Hashable {
 }
 
 extension EditorLanguageID {
+  /// The user's command line for this language if they set one, else the built-in server.
   public var languageServer: LanguageServerCommand? {
+    Self.serverOverrides[rawValue].flatMap(LanguageServerCommand.parse) ?? defaultLanguageServer
+  }
+
+  public var defaultLanguageServer: LanguageServerCommand? {
     switch self {
     case .go: LanguageServerCommand(executable: "gopls")
     case .typescript, .javascript: LanguageServerCommand(executable: "typescript-language-server", arguments: ["--stdio"])
@@ -78,9 +83,52 @@ extension EditorLanguageID {
 }
 
 extension LanguageServerCommand {
-  /// The user's login-shell `PATH`, plus `~/go/bin` (where `go install`
-  /// puts gopls, often not on `PATH`). A Finder-launched app only has
-  /// launchd's minimal `PATH`, so this is what the server is spawned with.
+  /// "exe arg 'two words'" → command. Quotes group words; no escapes or expansion (it is exec'd, not run by a shell).
+  public static func parse(_ line: String) -> LanguageServerCommand? {
+    var words: [String] = [], word = "", quote: Character?, started = false
+    for c in line {
+      if let q = quote { if c == q { quote = nil } else { word.append(c) } }
+      else if c == "\"" || c == "'" { quote = c; started = true }
+      else if c.isWhitespace { if started { words.append(word); word = ""; started = false } }
+      else { word.append(c); started = true }
+    }
+    if started { words.append(word) }
+    guard quote == nil, let exe = words.first else { return nil }
+    return LanguageServerCommand(executable: exe, arguments: Array(words.dropFirst()))
+  }
+
+  /// How to install a built-in server, by executable; run visibly in a terminal pane. From each project's README.
+  /// Absent on purpose: sourcekit-lsp (ships with Xcode), clangd, dart (SDK), jdtls, metals, elixir-ls, csharp-ls,
+  /// perlnavigator, neocmakelsp, R, nil, lemminx, haskell-language-server (install is toolchain-specific or unverified).
+  public static let installRecipes: [String: String] = [
+    "gopls": "go install golang.org/x/tools/gopls@latest",
+    "typescript-language-server": "npm install -g typescript typescript-language-server",
+    "pyright-langserver": "npm install -g pyright",
+    "rust-analyzer": "rustup component add rust-analyzer",
+    "ruby-lsp": "gem install ruby-lsp",
+    "intelephense": "npm install -g intelephense",
+    "terraform-ls": "brew install hashicorp/tap/terraform-ls",
+    "bash-language-server": "npm install -g bash-language-server",
+    "vscode-json-language-server": "npm install -g vscode-langservers-extracted",
+    "vscode-html-language-server": "npm install -g vscode-langservers-extracted",
+    "vscode-css-language-server": "npm install -g vscode-langservers-extracted",
+    "yaml-language-server": "npm install -g yaml-language-server",
+    "taplo": "brew install taplo",
+    "marksman": "brew install marksman",
+    "kotlin-language-server": "brew install kotlin-language-server",
+    "lua-language-server": "brew install lua-language-server",
+    "zls": "brew install zls",
+    "vue-language-server": "npm install -g @vue/language-server",
+    "svelteserver": "npm install -g svelte-language-server",
+    "graphql-lsp": "npm install -g graphql-language-service-cli",
+    "buf": "brew install bufbuild/buf/buf",
+    "docker-langserver": "npm install -g dockerfile-language-server-nodejs",
+    "sqls": "go install github.com/sqls-server/sqls@latest",
+  ]
+
+  /// The user's login-shell `PATH`, plus where installers drop binaries that a Finder-launched app's
+  /// minimal `PATH` may miss: `~/go/bin` (`go install`), `~/.cargo/bin` (rustup), Homebrew (npm -g and brew
+  /// both land there with Homebrew's node). Spawned servers get this `PATH`.
   public static let loginPath: String = {
     let p = Process()
     let out = Pipe()
@@ -95,12 +143,16 @@ extension LanguageServerCommand {
       p.waitUntilExit()
       if p.terminationStatus == 0, let s = String(data: data, encoding: .utf8), !s.isEmpty { path = s }
     }
-    return path + ":" + NSHomeDirectory() + "/go/bin"
+    let home = NSHomeDirectory()
+    return [path, home + "/go/bin", home + "/.cargo/bin", "/opt/homebrew/bin", "/usr/local/bin"].joined(separator: ":")
   }()
 
   /// The executable on `path`, or nil when it is not installed.
   public func resolve(path: String = LanguageServerCommand.loginPath) -> URL? {
-    path.split(separator: ":").lazy.map { URL(fileURLWithPath: String($0)).appending(path: executable) }
+    if executable.hasPrefix("/") {  // an override may name the binary by path
+      return FileManager.default.isExecutableFile(atPath: executable) ? URL(fileURLWithPath: executable) : nil
+    }
+    return path.split(separator: ":").lazy.map { URL(fileURLWithPath: String($0)).appending(path: executable) }
       .first { FileManager.default.isExecutableFile(atPath: $0.path) }
   }
 }

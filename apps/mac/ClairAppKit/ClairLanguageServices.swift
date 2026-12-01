@@ -22,6 +22,8 @@
     @ObservationIgnored private var resolving: [String: Task<URL?, Never>] = [:]
     /// Server state per (root, executable), for the status bar. `nil` = never needed.
     private var status: [Key: LanguageServerClient.Status] = [:]
+    /// Keys whose executable was not found on the search path (the menu offers install / another server).
+    private var missing: Set<Key> = []
     /// Latest accepted diagnostics per absolute path, with the revision they belong to.
     private(set) var diagnostics: [String: (revision: TextRevision, spans: [EditorDiagnosticSpan])] = [:]
     @ObservationIgnored private var sinks: [String: (TextRevision, [EditorDiagnosticSpan]) -> Void] = [:]
@@ -50,7 +52,7 @@
       resolving[command.executable] = lookup
       guard let executable = await lookup.value else {
         // Set once: every keystroke asks again, and each write would re-render the status bar.
-        if status[key] == nil { status[key] = .failed(tr("%@ 未インストール", command.executable)) }
+        if status[key] == nil { status[key] = .failed(tr("%@ 未インストール", command.executable)); missing.insert(key) }
         return nil
       }
       if let existing = clients[key] { return existing }
@@ -187,6 +189,29 @@
         found += await client.symbols(matching: query)
       }
       return found
+    }
+
+    /// Stops the servers of `executables` for `root` and forgets their state, so the next request re-resolves the
+    /// executable and starts afresh (a just-installed server, or a new override).
+    func restart(root: String, executables: Set<String>) async {
+      for key in Set(clients.keys).union(status.keys) where key.root == root && executables.contains(key.executable) {
+        resolving[key.executable] = nil
+        feeds[key] = nil
+        status[key] = nil
+        missing.remove(key)
+        if let client = clients.removeValue(forKey: key) { await client.stop() }
+      }
+    }
+
+    /// The menu's first line for `path`'s server, nil when none has been needed yet.
+    func stateLabel(_ path: String, root: String) -> (label: String, running: Bool, missing: Bool)? {
+      guard let (key, _, _) = key(path, root: root), let s = status[key] else { return nil }
+      switch s {
+      case .starting: return (tr("起動中…"), false, false)
+      case .running: return (tr("動作中"), true, false)
+      case .failed(let message): return (missing.contains(key) ? tr("見つかりません") : message, false, missing.contains(key))
+      case .stopped: return (tr("停止"), false, false)
+      }
     }
 
     /// Status-bar text for `path`'s server, nil when its language has none.

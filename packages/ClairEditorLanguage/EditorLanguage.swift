@@ -111,6 +111,14 @@ public enum EditorLanguageID: String, Sendable, CaseIterable {
   }
   nonisolated(unsafe) private static var overrideStore: [String: String] = [:]
 
+  /// Command line the user set for a language's server (設定 › エディタ «言語サーバー»): language id → "exe arg…".
+  /// Replaces the built-in `languageServer`. The app pushes `WorkbenchState.languageServers` here.
+  public static var serverOverrides: [String: String] {
+    get { associationLock.withLock { serverStore } }
+    set { associationLock.withLock { serverStore = newValue } }
+  }
+  nonisolated(unsafe) private static var serverStore: [String: String] = [:]
+
   /// The user's per-file pick, then their extension table, then known file names, then the
   /// extension, then (no extension) a `#!` shebang. A file matching nothing returns `nil` — the
   /// caller (E11 wiring in `ClairAppKit`) must leave `highlights` empty in that case, not error.

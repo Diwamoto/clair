@@ -253,6 +253,8 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
   public var fileAssociations = ["tpl": "terraform"]
   /// Language picked for one file in the status bar: absolute path → editor language id. Wins over detection.
   public var languageOverrides: [String: String] = [:]
+  /// Language id → server command line the user chose (設定 › エディタ «言語サーバー»). User-only: it is executed.
+  public var languageServers: [String: String] = [:]
   /// `"tpl=terraform,j2=python"` ⇄ the map (the settings list sends this). Malformed or empty pairs are dropped.
   public static func parseAssociations(_ text: String) -> [String: String] {
     var map: [String: String] = [:]
@@ -1574,6 +1576,22 @@ extension CommandRegistry {
     cmd("settings.fileAssociations", "拡張子の言語を設定", .write, ai: false,
         params: [CommandParam("value", .string)]) { s, i in
       s.fileAssociations = WorkbenchState.parseAssociations(i["value"]!.string!); return .ok
+    },
+    // An override is a command Clair executes: user-only (ai: false), never in MCP. Empty `value` removes it.
+    cmd("settings.languageServer", "言語サーバーを設定", .write, ai: false,
+        params: [CommandParam("language", .string), CommandParam("value", .string)],
+        preflight: { _, i throws(CommandError) in
+          try require(!(i["language"]?.string ?? "").isEmpty, "language required"); return .write
+        }) { s, i in
+      let value = i["value"]!.string!.trimmingCharacters(in: .whitespaces)
+      s.languageServers[i["language"]!.string!] = value.isEmpty ? nil : value; return .ok
+    },
+    // A new terminal pane every time (terminal.show reuses a running one, which may hold an agent).
+    cmd("terminal.new", "新しいターミナルを開く", .additive, ai: false) { s, _ in
+      s.panesClosed = false
+      s.tree.splitFocused(.horizontal, kind: .terminal)
+      s.autoEqualize()
+      return .pane(s.tree.focused)
     },
     cmd("sidebar.toggle", "サイドバーの表示切替", .read, ai: false, shortcut: "⌘B") { s, _ in s.sidebarHidden.toggle(); return .ok },
     // The focused pane only: each pane keeps its own size (`fontZoom`).

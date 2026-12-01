@@ -554,6 +554,7 @@ private struct WorkspaceSnapshot: Codable {
   var shortcuts: [String: String]?
   var fileAssociations: [String: String]?
   var languageOverrides: [String: String]?
+  var languageServers: [String: String]?
   var fonts: [String: String]?
   var favorites: [String]?
 }
@@ -563,7 +564,7 @@ extension WorkbenchState {
     var s = self
     if !s.project.isEmpty { s.layouts[s.project] = s.layout }
     s.layouts = s.layouts.mapValues { var l = $0; l.launches = l.launches.filter(\.value.persists); return l }
-    let data = try JSONEncoder().encode(WorkspaceSnapshot(projects: s.projects, project: s.project, layouts: s.layouts, toggles: s.toggles, choices: s.choices, shortcuts: s.shortcuts, fileAssociations: s.fileAssociations, languageOverrides: s.languageOverrides, fonts: s.fonts, favorites: s.favorites))
+    let data = try JSONEncoder().encode(WorkspaceSnapshot(projects: s.projects, project: s.project, layouts: s.layouts, toggles: s.toggles, choices: s.choices, shortcuts: s.shortcuts, fileAssociations: s.fileAssociations, languageOverrides: s.languageOverrides, languageServers: s.languageServers, fonts: s.fonts, favorites: s.favorites))
     try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
     try data.write(to: url, options: .atomic)
   }
@@ -578,6 +579,7 @@ extension WorkbenchState {
     for (id, key) in snap.shortcuts ?? [:] where key.isEmpty || WorkbenchState.canonicalShortcut(key) == key { s.shortcuts[id] = key }
     if let a = snap.fileAssociations { s.fileAssociations = a }
     s.languageOverrides = snap.languageOverrides ?? [:]
+    s.languageServers = snap.languageServers ?? [:]
     // A pin whose item is gone stays (dimmed in the column) until the user removes it, like Finder's.
     s.favorites = (snap.favorites ?? []).filter { $0.hasPrefix("/") }
     for (k, v) in snap.fonts ?? [:] where s.fonts[k] != nil && WorkbenchState.isValidFontFamily(v) { s.fonts[k] = v }
