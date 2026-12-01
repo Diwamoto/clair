@@ -502,7 +502,8 @@ public struct CommandRegistry: Sendable {
       items.append(PaletteItem(title: tr("Claude Code をチャットで起動"), hint: "", id: "agent.chat", input: [:]))
     }
     if let l = state.agentLaunch(in: state.project, pane: state.tree.focused), l.profile == "claude", let session = l.session ?? l.resume {
-      items.append(PaletteItem(title: tr("チャットで開く"), hint: "", id: "agent.chat", input: ["resume": .string(session)]))
+      // The terminal may still be running on it: branch the conversation rather than write it from two processes.
+      items.append(PaletteItem(title: tr("チャットで開く"), hint: "", id: "agent.chat", input: ["fork": .string(session)]))
     }
     return items
   }
@@ -865,12 +866,15 @@ extension CommandRegistry {
     // root, so it is approved like agent.launch; not AI-available (an agent opens panes, not a second UI on its session).
     // The GUI starts the process from the id returned here (`ClairWorkbenchStore.run`).
     cmd("agent.chat", "Claude Code をチャットで開く", .external, ai: false,
-        params: [CommandParam("resume", .string, required: false)], palette: false,
+        params: [CommandParam("resume", .string, required: false), CommandParam("fork", .string, required: false)], palette: false,
         preflight: { _, i throws(CommandError) in
           try require(i["resume"]?.string.map(AgentProfile.isSessionID) ?? true, "invalid session id")
+          try require(i["fork"]?.string.map(AgentProfile.isSessionID) ?? true, "invalid session id")
+          try require(i["resume"] == nil || i["fork"] == nil, "resume and fork are exclusive")
           return .external
         }) { s, i in
-      let id = i["resume"]?.string ?? UUID().uuidString.lowercased()
+      // `fork` starts a new session id branched from that conversation (the GUI passes `--fork-session`).
+      let id = i["fork"] == nil ? i["resume"]?.string ?? UUID().uuidString.lowercased() : UUID().uuidString.lowercased()
       s.openTab(ClaudeChat.tabPath(id))
       return .text(id)
     },

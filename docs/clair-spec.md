@@ -458,12 +458,12 @@ adapter は追加層である([ADR-0002](decisions/0002-layered-agent-remote-con
   ファイルタブと同じく ⌘W で閉じ、⌘⇧T で開き直せる
 - Claude Code のチャットビュー([ADR-0035](decisions/0035-claude-chat-view.md))は、利用者自身の `claude` を
   `claude -p --input-format stream-json --output-format stream-json --verbose --include-partial-messages
-  --permission-prompt-tool stdio`(新規は `--session-id`、再開は `--resume`)で Project root に起動し、同じ会話を
+  --permission-prompt-tool stdio`(新規は `--session-id`、再開は `--resume`、動いている terminal の会話から開くときは `--resume <id> --fork-session --session-id <新しい id>` で分岐させ、1 つの会話に 2 つの process が書かないようにする)で Project root に起動し、同じ会話を
   エディタのタブに出す。Clair は資格情報を読まず、保存せず、中継しない(login は Claude Code 自身)。raw terminal
   が正本で、チャットは第二の画面。process は 1 タブにつき 1 つで GUI が所有する(daemon の PTY session とは違い、
   タブを閉じるか Clair を終了すると終わる。会話は Claude の JSONL に残る。復元されたタブには process が無く、
   「チャットを再開」で `--resume` から起動する)。
-  - 入口はすべて `agent.launch` と同じ承認境界の command `agent.chat [resume]`(external、AI 不可)を通る: 起動メニュー
+  - 入口はすべて `agent.launch` と同じ承認境界の command `agent.chat [resume | fork]`(external、AI 不可)を通る: 起動メニュー
     (⌘K)の「Claude Code をチャットで起動」、Claude の履歴タブの「チャットで再開」(「ターミナルで再開」の隣)、
     focus 中の Claude terminal の session id が hooks で分かっているときの「チャットで開く」。
   - 画面は履歴チャットと同じ見た目で、依頼は右寄せの吹き出し、返答は到着順に流れる Markdown、tool 呼び出しは

@@ -72,6 +72,10 @@ Option B。
 - 起動の入口(launch メニューの「チャットで起動」、Claude 履歴タブの「チャットで再開」、focus 中の Claude
   terminal の session id が hooks で分かっているときの「チャットで開く」)は 1 つの command `agent.chat`
   (external、`aiAvailable` ではない)を通り、`agent.launch` と同じ承認境界に従う。
+- 1 つの会話に 2 つの process が書かないようにする。「チャットで開く」は terminal がまだその会話で動いている可能性がある
+  ので、`--resume <id> --fork-session --session-id <新しい id>` で分岐させて開く(2026-12-01 レビューで追加。
+  `--session-id` と `--resume` の併用には `--fork-session` が要ることを claude 2.1.327 で確認)。「ターミナルで開く」は
+  先にチャットの process を終えてから `--resume` する。
 - Clair の IDE 連携の環境変数(`CLAUDE_CODE_SSE_PORT` など)はチャットの process に渡さない。編集提案が diff
   タブ経由でも承認できる第二の経路をカードの横に作らないため。
 - チャットで使えないもの(TUI 専用の操作): `/model` と `/resume` のピッカー、Shift+Tab のモード切替、

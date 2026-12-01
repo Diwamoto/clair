@@ -13,9 +13,13 @@ public enum ClaudeChat {
 
   /// Arguments after `claude`. Permission prompts come to us as `can_use_tool` control requests on stdout and are
   /// answered on stdin; nothing is allowed unless a person answers (`Permission`, spec §8).
-  public static func arguments(session: String, resume: Bool) -> [String] {
-    ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
-     "--permission-prompt-tool", "stdio", resume ? "--resume" : "--session-id", session]
+  /// `fork`: start `session` as a new branch of that conversation (`--resume <fork> --fork-session --session-id <session>`),
+  /// for a conversation a terminal may still be writing; two processes must not append to one session.
+  public static func arguments(session: String, resume: Bool, fork: String? = nil) -> [String] {
+    let head = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
+     "--permission-prompt-tool", "stdio"]
+    if let fork { return head + ["--resume", fork, "--fork-session", "--session-id", session] }
+    return head + [resume ? "--resume" : "--session-id", session]
   }
 
   // MARK: Input (what we write to stdin, one JSON object per line)

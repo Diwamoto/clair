@@ -153,6 +153,9 @@ final class ClaudeChatTests: XCTestCase {
     XCTAssertEqual(ClaudeChat.arguments(session: "abc", resume: false).suffix(2), ["--session-id", "abc"])
     XCTAssertEqual(ClaudeChat.arguments(session: "abc", resume: true).suffix(2), ["--resume", "abc"])
     XCTAssertTrue(ClaudeChat.arguments(session: "abc", resume: true).contains("stdio"))
+    // A live terminal's conversation is branched, never written from two processes (claude 2.1.327 requires
+    // --fork-session for --session-id with --resume).
+    XCTAssertEqual(ClaudeChat.arguments(session: "new", resume: false, fork: "old").suffix(5), ["--resume", "old", "--fork-session", "--session-id", "new"])
   }
 
   func testEditPermissionShowsAShortDiff() {
@@ -173,6 +176,13 @@ final class ClaudeChatTests: XCTestCase {
     XCTAssertEqual(s.active, ClaudeChat.tabPath("abc-123"))
     XCTAssertEqual(ClaudeChat.id(tab: ClaudeChat.tabPath("abc-123")), "abc-123")
     XCTAssertTrue(FileBrowser.isVirtualTab(ClaudeChat.tabPath("abc-123")))
+    // fork: a new id for the branched conversation; never the terminal's own id; exclusive with resume.
+    guard case .success(.text(let forked)) = CommandRegistry.workbench.execute("agent.chat", ["fork": .string("abc-123")], confirmed: true, state: &s) else {
+      return XCTFail("agent.chat fork did not run")
+    }
+    XCTAssertNotEqual(forked, "abc-123")
+    XCTAssertEqual(CommandRegistry.workbench.execute("agent.chat", ["fork": .string("x;y")], confirmed: true, state: &s).failureCode, .preconditionFailed)
+    XCTAssertEqual(CommandRegistry.workbench.execute("agent.chat", ["fork": .string("abc-123"), "resume": .string("abc-123")], confirmed: true, state: &s).failureCode, .preconditionFailed)
   }
 
   func testAgentChatIsExternalAndNotAIAvailable() throws {

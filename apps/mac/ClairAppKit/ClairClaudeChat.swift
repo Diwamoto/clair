@@ -28,12 +28,12 @@
     /// Nothing but the fixed flags and a validated session id reaches the shell line.
     /// ponytail: Clair's IDE variables (`CLAUDE_CODE_SSE_PORT`…) are not passed: a second, diff-tab path to approve an edit
     /// beside the card is not wanted, and selection context is not part of this slice.
-    func start(resume: Bool) {
-      guard process == nil, AgentProfile.isSessionID(id) else { return }
+    func start(resume: Bool, fork: String? = nil) {
+      guard process == nil, AgentProfile.isSessionID(id), fork.map(AgentProfile.isSessionID) ?? true else { return }
       signal(SIGPIPE, SIG_IGN)  // a write to a process that just exited must not kill Clair
       let p = Process(), stdin = Pipe(), stdout = Pipe(), stderr = Pipe()
       p.executableURL = URL(fileURLWithPath: "/bin/zsh")
-      p.arguments = ["-l", "-i", "-c", "exec claude " + ClaudeChat.arguments(session: id, resume: resume).joined(separator: " ")]
+      p.arguments = ["-l", "-i", "-c", "exec claude " + ClaudeChat.arguments(session: id, resume: resume, fork: fork).joined(separator: " ")]
       p.currentDirectoryURL = URL(fileURLWithPath: cwd)
       p.standardInput = stdin; p.standardOutput = stdout; p.standardError = stderr
       let buffer = Lines()
@@ -119,11 +119,11 @@
   @MainActor @Observable final class ClaudeChatHub {
     private(set) var sessions: [String: ClaudeChatSession] = [:]
 
-    @discardableResult func open(_ id: String, cwd: String, resume: Bool) -> ClaudeChatSession {
+    @discardableResult func open(_ id: String, cwd: String, resume: Bool, fork: String? = nil) -> ClaudeChatSession {
       if let s = sessions[id] { return s }
       let s = ClaudeChatSession(id: id, cwd: cwd)
       sessions[id] = s
-      s.start(resume: resume)
+      s.start(resume: resume, fork: fork)
       return s
     }
 

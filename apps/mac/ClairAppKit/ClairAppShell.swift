@@ -637,7 +637,11 @@ import Observation
         if id == "project.choose" { chooseProject() }
         if id == "file.new", let p = state.active { buffers.openEmpty(p) }
         // ADR-0035: `agent.chat` was approved by the registry; the process starts here, in the Project root.
-        if id == "agent.chat", case .success(.text(let chat)) = r, let root = activeRoot { chats.open(chat, cwd: root, resume: input["resume"] != nil) }
+        if id == "agent.chat", case .success(.text(let chat)) = r, let root = activeRoot {
+          var fork: String?
+          if case .string(let f)? = input["fork"] { fork = f }
+          chats.open(chat, cwd: root, resume: input["resume"] != nil, fork: fork)
+        }
         if id == "tab.close", case .string(let tab)? = input["path"], let chat = ClaudeChat.id(tab: tab) { chats.close(chat) }
         if id == "agent.mention" { mentionSelectionToClaude() }
         if id == "agent.ask" { askAgentAboutSelection() }
