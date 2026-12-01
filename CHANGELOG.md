@@ -6,6 +6,31 @@ All notable changes to Clair are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.64.0] - 2026-12-01
+
+### Added
+- A chat view for Claude Code agents; "open as chat" on a running Claude terminal branches its conversation into a new session instead of sharing one with the terminal.
+- Claude Code subagents are shown under their parent agent.
+- A minimap at the editor's right edge (Settings > Editor > Show minimap to turn it off).
+- Install or override language servers from the status bar.
+- Browse HTML tools as searchable preview cards with live thumbnails.
+- The board / IDE switch, sidebar panels and HTML preview reload are now commands: palette, rebindable keys and CLI.
+- The folded agent tab column draws a minimap of the agent's screen.
+- Mark a board card done from its right-click menu.
+- Agents can use Clair's MCP tools and HTML tools without approval prompts, via the existing auto-approve setting.
+
+### Changed
+- The agent list has more spacing and colour: tinted running cards, status pills and coloured capsules.
+- Liquid Glass is now the only chrome; the 素材 and 外観 settings are removed and the shell is always dark.
+- Terminal scrollback accepts any line count (0–1,000,000, default 10,000) and is now actually applied.
+- The board / IDE switch has distinct icons.
+
+### Fixed
+- The board no longer sits under the traffic lights with a folded tab column.
+- Hovering an always-shown agent tab highlights the whole card.
+- Non-preset font sizes survive relaunch.
+- Release updates are signed with a stable certificate so macOS privacy grants survive updates.
+
 ## [0.63.0] - 2026-11-30
 
 ### Changed
@@ -1057,7 +1082,8 @@ First public release of Clair, a native macOS workbench for coding with AI agent
 - **Mobile companion (preview)**: iOS app that pairs with the Mac to follow agent conversations, review diffs and attach to terminal sessions.
 - **Updates**: installed apps check for signed updates and install them on restart.
 
-[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.63.0...HEAD
+[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.64.0...HEAD
+[0.64.0]: https://github.com/Diwamoto/clair/compare/v0.63.0...v0.64.0
 [0.63.0]: https://github.com/Diwamoto/clair/compare/v0.62.0...v0.63.0
 [0.62.0]: https://github.com/Diwamoto/clair/compare/v0.61.1...v0.62.0
 [0.61.1]: https://github.com/Diwamoto/clair/compare/v0.61.0...v0.61.1
