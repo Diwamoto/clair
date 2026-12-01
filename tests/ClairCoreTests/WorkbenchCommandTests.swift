@@ -6,6 +6,19 @@ import XCTest
 final class WorkbenchCommandTests: XCTestCase {
   let r = CommandRegistry.workbench
 
+  /// `autoEqualize` reacts to every pane count change, not just ⌘D: terminal.show opening a terminal goes through it too.
+  func testAutoEqualizeAppliesToTerminalShow() throws {
+    var s = WorkbenchState()
+    s.toggles["autoEqualize"] = true
+    s.tree = PaneTree(single: .editor)
+    _ = try r.execute("pane.splitRight", state: &s).get()
+    _ = try r.execute("terminal.show", state: &s).get()
+    var equalized = s.tree
+    equalized.equalize()
+    XCTAssertEqual(s.tree, equalized)
+    XCTAssertEqual(s.tree.leaves.count, 3)
+  }
+
   /// The board switch, the activity bar's panels and the HTML preview reload are commands (palette, keys, CLI).
   func testScreenPanelAndPreviewReloadAreCommands() throws {
     var s = WorkbenchState()

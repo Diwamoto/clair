@@ -157,6 +157,7 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
   public mutating func dropEmptyEditors(openNewFile: Bool = false) {
     guard active == nil, activeDiff == nil else { return }  // an editor showing a diff is not empty
     tree.closeExtraEditors()
+    autoEqualize()
     // The recommended layout keeps its editor slot but never shows the home screen beside other panes: it opens a New File.
     guard choices["projectLayout"] == "空" else {
       if openNewFile, !panesClosed, tree.leaves.contains(where: { $0.kind != .editor }), project != "" { openUntitled() }
@@ -164,6 +165,7 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
     }
     guard tree.leaves.contains(where: { $0.kind != .editor }), let editor = tree.leaves.first(where: { $0.kind == .editor }) else { return }
     tree.close(editor.id)
+    autoEqualize()
   }
   /// ⌘N: an empty `Untitled-N` tab beside the active file (else at the Project root).
   mutating func openUntitled() {
@@ -659,6 +661,7 @@ extension CommandRegistry {
     } else {
       if s.tree.maximized != nil { s.tree.toggleMaximize() }
       s.tree.focus(s.tree.split(s.tree.focused, .horizontal, kind: .preview))
+      s.autoEqualize()
     }
     s.previews[s.tree.focused] = path
     return .pane(s.tree.focused)
@@ -722,6 +725,7 @@ extension CommandRegistry {
         s.tree.focus(terminal.id)
       } else {
         s.tree.splitFocused(.horizontal, kind: .terminal)
+        s.autoEqualize()
       }
       return .pane(s.tree.focused)
     },
@@ -753,6 +757,7 @@ extension CommandRegistry {
           return .write
         }) { s, i in
       s.tree.moveLeaf(i["id"]!.int!, to: i["target"]!.int!, PaneTree.Edge(rawValue: i["edge"]!.string!)!)
+      s.autoEqualize()
       return .ok
     },
     // Header drag handle drop target swaps what two panes show; tree shape/ratios/focus stay put.
@@ -813,7 +818,7 @@ extension CommandRegistry {
     cmd("pane.open", "ペインを開く", .additive, params: [CommandParam("kind", .string, allowed: ["editor", "terminal"])]) { s, i in
       s.tree = PaneTree(single: .editor)
       s.editorFiles = [:]; s.fontZoom = [:]  // ids restart with the new tree
-      if i["kind"]!.string! == "terminal" { s.tree.splitFocused(.horizontal, kind: .terminal) }
+      if i["kind"]!.string! == "terminal" { s.tree.splitFocused(.horizontal, kind: .terminal); s.autoEqualize() }
       s.panesClosed = false
       return .pane(s.tree.focused)
     },
@@ -867,9 +872,11 @@ extension CommandRegistry {
       if i["sandbox"]?.bool == true { launch.sandbox = "clair-" + launch.run! }
       launch.model = i["model"]?.string
       let axis: PaneTree.Axis = i["direction"]?.string == "down" ? .vertical : .horizontal
+      let equalize = s.toggles["autoEqualize"] == true
       let pane = s.withLayout(home.project.name) { l in
         let id = home.pane.map { l.tree.split($0, axis, kind: .terminal) } ?? { l.tree.splitFocused(axis, kind: .terminal); return l.tree.focused }()
         l.launches[id] = launch
+        if equalize { l.tree.equalize() }
         return id
       }
       if home.project.name == s.project { s.panesClosed = false }
@@ -1164,8 +1171,8 @@ extension CommandRegistry {
           guard s.keepsVirtualTab(path) || s.files.contains(where: { $0.path == path && $0.status != "D" }) else { continue }
           s.openTab(path)
         case .diff(let target): s.openDiff(target)
-        case .terminal: s.tree.splitFocused(.horizontal, kind: .terminal)
-        case .graph: s.tree.splitFocused(.horizontal, kind: .graph)
+        case .terminal: s.tree.splitFocused(.horizontal, kind: .terminal); s.autoEqualize()
+        case .graph: s.tree.splitFocused(.horizontal, kind: .graph); s.autoEqualize()
         case .preview: continue  // ponytail: preview tabs are not recorded; reopen with ⌘⇧V
         }
         return .ok
@@ -1204,6 +1211,7 @@ extension CommandRegistry {
       s.tabOrder.removeAll { $0 == .file(p) }
       // A split editor goes with its file; the leftmost stays (the left edge is an editor) and shows `active`.
       for (pane, file) in s.editorFiles where file == p && s.tree.leaves.first?.id != pane { s.tree.close(pane) }
+      s.autoEqualize()
       if s.active == p { s.active = s.tabs.isEmpty ? nil : s.tabs[max(idx - 1, 0)] }
       if s.active == nil { s.dropEmptyEditors(openNewFile: true) }  // closing the last file: New File, not the home screen
       return .ok
@@ -1375,6 +1383,7 @@ extension CommandRegistry {
         return .pane(preview.id)
       }
       let id = s.tree.split(editor.id, .horizontal, kind: .preview)
+      s.autoEqualize()
       s.previews[id] = active
       s.tree.focus(id)
       return .pane(id)
@@ -1703,6 +1712,7 @@ extension CommandRegistry {
       }
       guard let editor = s.tree.leaves.first(where: { $0.kind == .editor }) else { return .ok }
       let id = s.tree.split(editor.id, .horizontal, kind: .preview)
+      s.autoEqualize()
       s.previews[id] = path
       return .pane(id)
     },

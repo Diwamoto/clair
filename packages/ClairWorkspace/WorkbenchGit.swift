@@ -390,6 +390,7 @@ extension CommandRegistry {
           s.tree.focus(graph.id)
         } else {
           s.tree.splitFocused(.horizontal, kind: .graph)
+          s.autoEqualize()
         }
         if s.tree.maximized != s.tree.focused { if s.tree.maximized != nil { s.tree.toggleMaximize() }; s.tree.toggleMaximize() }
         return .pane(s.tree.focused)

@@ -351,9 +351,11 @@ extension WorkbenchState {
   /// Removes the terminal pane behind `root#pane`, in any Project, with its launch.
   public mutating func closeTerminal(_ key: String) {
     guard let t = terminal(key) else { return }
+    let equalize = toggles["autoEqualize"] == true
     withLayout(t.project) { l in
       if let name = l.launches[t.pane]?.sandbox { AgentRun.removeSandbox(name) }
       l.tree.close(t.pane); l.launches[t.pane] = nil
+      if equalize { l.tree.equalize() }
     }
   }
 
