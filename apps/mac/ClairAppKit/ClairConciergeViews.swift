@@ -214,9 +214,15 @@
     static let lines = 6
     /// The last `lines` rows of a screen read, trailing blanks dropped.
     static func tail(_ text: String) -> String {
-      var rows = text.split(separator: "\n", omittingEmptySubsequences: false).map { $0.replacing(/\s+$/, with: "") }
-      while rows.last?.isEmpty == true { rows.removeLast() }
-      return rows.suffix(lines).joined(separator: "\n")
+      // Walk from the end: only the last `lines` non-blank rows matter, so skip the rest of a tall screen.
+      var rows = text.split(separator: "\n", omittingEmptySubsequences: false)[...]
+      while let last = rows.last, last.allSatisfy(\.isWhitespace) { rows.removeLast() }
+      let kept = rows.suffix(lines).map { row -> Substring in
+        var row = row
+        while row.last?.isWhitespace == true { row.removeLast() }
+        return row
+      }
+      return kept.joined(separator: "\n")
     }
 
     /// Columns a minimap bar spans at full width; longer rows are cut there.
