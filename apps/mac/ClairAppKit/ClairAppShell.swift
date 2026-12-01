@@ -530,6 +530,7 @@ import Observation
       }
       if id == "terminal.show", conciergeShown { conciergeTerminal.toggle(); return .success(.ok) }
       let previousEditor = (state.project, state.active)
+      let untitledBefore = state.untitled
       if id.hasPrefix("debug.") { syncDebugPhase() }
       // `file.save` from any caller (⌘S, CLI, MCP) writes the buffer first; a failed write keeps the dirty marker.
       if id == "file.save", let p = state.active, let root = activeRoot, buffers.isOpen(p) {
@@ -640,7 +641,9 @@ import Observation
         if id == "editor.fileSymbols" { showFileSymbols() }
         if id == "editor.problems" { showProblems() }
         if id == "project.choose" { chooseProject() }
-        if id == "file.new", let p = state.active { buffers.openEmpty(p) }
+        // ⌘N, or the New File that closing the last tab opens: an empty buffer, never a read of a file that is not there.
+        buffers.drop(untitledBefore.subtracting(state.untitled))  // closed ⌘N buffers are discarded
+        if let p = state.active, state.untitled.contains(p) { buffers.openEmpty(p) }
         // ADR-0035: `agent.chat` was approved by the registry; the process starts here, in the Project root.
         if id == "agent.chat", case .success(.text(let chat)) = r, let root = activeRoot {
           var fork: String?
@@ -3402,8 +3405,7 @@ import Observation
         let rel = ((path as NSString).deletingLastPathComponent as NSString).appendingPathComponent(name)
         guard let url = absolute(rel), case .ready(let m)? = store.buffers.peek(path) else { return }
         do { try Data(m.buffer.snapshot.string().utf8).write(to: url, options: .withoutOverwriting) } catch { return fileError(error) }
-        store.run("tab.close", ["path": .string(path)], confirmed: true)
-        store.state.untitled.remove(path)
+        store.run("tab.close", ["path": .string(path)], confirmed: true)  // also frees `untitled`
         store.refreshProjectFiles()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
           store.run("tab.open", ["path": .string(rel)])

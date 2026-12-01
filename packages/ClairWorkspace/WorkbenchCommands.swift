@@ -1214,6 +1214,8 @@ extension CommandRegistry {
       s.autoEqualize()
       if s.active == p { s.active = s.tabs.isEmpty ? nil : s.tabs[max(idx - 1, 0)] }
       if s.active == nil { s.dropEmptyEditors(openNewFile: true) }  // closing the last file: New File, not the home screen
+      // A closed ⌘N buffer is discarded; freed only after the New File above, which so does not reuse its name.
+      s.untitled.remove(p)
       return .ok
     },
     cmd("file.save", "保存", .write, shortcut: "⌘S",
