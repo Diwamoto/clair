@@ -314,7 +314,12 @@ import Observation
     /// `application(_:open:)`: each file opens like `clair open path`. Before the first window exists, queued.
     public static func open(files: [String]) {
       guard let main else { pendingOpens += files; return }
-      for path in files { _ = main.run(WorkbenchProject.normalized(path) == nil ? "file.open" : "project.open", ["path": .string(path)]) }
+      main.open(paths: files)
+    }
+
+    /// Folders open as Projects, files in the editor: Finder / Dock (`application(_:open:)`) and a drop on the tab strip.
+    func open(paths: [String]) {
+      for path in paths { _ = run(WorkbenchProject.normalized(path) == nil ? "file.open" : "project.open", ["path": .string(path)]) }
     }
 
     public convenience init(persistAt url: URL? = ClairWorkbenchStore.defaultPersistURL) {
@@ -1960,6 +1965,14 @@ import Observation
       // Centred in the strip down to the panels' top edge (the native lights follow, see AppDelegate).
       .frame(height: ChromeBudget.titlebar + ChromeBudget.glassReach).padding(.bottom, -ChromeBudget.glassReach)
       .background(TitlebarArea())
+      .dropDestination(for: URL.self) { urls, _ in openDropped(urls) }
+    }
+
+    /// A Finder folder dropped on the tab strip / column opens as a Project, a file in the editor (owner, 2026-12-01).
+    private func openDropped(_ urls: [URL]) -> Bool {
+      let paths = urls.filter(\.isFileURL).map(\.path)
+      store.open(paths: paths)
+      return !paths.isEmpty
     }
 
     /// 設定 › 一般 › タブの配置.
@@ -2087,6 +2100,7 @@ import Observation
       .frame(maxHeight: .infinity)
       .environment(\.clairTabWidth, compact ? .icon : .fill)
       .clipped()
+      .dropDestination(for: URL.self) { urls, _ in openDropped(urls) }
     }
 
     private func titlebarAction(_ icon: String, _ help: String, on: Bool, _ action: @escaping () -> Void) -> some View {

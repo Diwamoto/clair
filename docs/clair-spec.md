@@ -626,8 +626,10 @@ adapter は追加層である([ADR-0002](decisions/0002-layered-agent-remote-con
   - `finder.reveal path`(additive、`clair reveal <path>`): そのファイルを選んだ状態でファイルブラウザに表示する。内容は返さない
   - `finder.propose folder ops`(additive): フォルダ内の `mkdir` / `move` / `rename` / `trash` の提案。パスはフォルダの中に限り、順に実行して元が存在し先が空いていることを検証する。提案だけではディスクは変わらず「整理の提案」タブが開く。ユーザーが操作ごとに選んで適用(ゴミ箱は未チェックで始まり、含むと破壊的)か却下し、agent は `finder.proposal id` か `clair finder.wait id=…` で結果を読む。適用・却下は AI 不可。提案は再起動で消える
 - `clair preview <html-path>` は HTML file を開き、JavaScript 対応の preview pane を表示して Clair を前面に出す。Clair の terminal からの呼び出し(`clair preview` / `clair tool add` / `clair tool open`)は、表示中の Project ではなくその terminal の Project に切り替えてから開く(どの Project にも属さない artifact もその Project に開く。別の open Project が持つ file はその Project へ。2026-11-30 オーナー依頼)。その file の preview pane が既にあれば、file も開き直さず focus も動かさずその pane を reload するだけ。`file.preview`(write、AI 可)は CLI・MCP とも実行前に GUI 承認を求める(設定で外せる。ADR-0027 追記)。`clair-preview` Agent skill は生成した HTML artifact を `clair tool add path=…` で HTML ツールとして見せる方法(と `clair preview`)を Claude / Codex / OpenCode に案内する
-- Clair.app は text file の document type を宣言し、macOS の「このアプリケーションで
-  開く」/既定アプリに設定できる。Finder から開いた file は `clair open` と同じ経路を通る
+- Clair.app は text file とフォルダの document type を宣言し、macOS の「このアプリケーションで
+  開く」/既定アプリに設定できる。Finder・Dock アイコンへのドロップから開いた file は `clair open` と同じ経路を通り、
+  フォルダは Project として開く(`project.open`)。Finder などからフォルダ / file を Project タブ列(横・縦)へ
+  ドロップしても同じ経路で開く(2026-12-01 オーナー依頼)
 - Claude Code の IDE 連携([ADR-0022](decisions/0022-claude-code-ide-integration.md)): Clair は 127.0.0.1 の WebSocket と `~/.claude/ide/<port>.lock` で Claude Code の IDE として振る舞い、Clair の terminal に `CLAUDE_CODE_SSE_PORT` を渡す。選択範囲・開いているファイル・診断を答え、`openDiff` の提案は「提案」diff タブで承認 / 却下するまで応答を保留する(承認すると Claude Code がファイルを書く)。開いている Project の外のファイルの提案は Claude Code 自身の承認に任せる。選択の変化を通知し、⌥⌘K で選択範囲を接続中の Claude Code の入力へ渡す
 - 起動中 Clair を操作する CLI を提供する。`clair <command-id> [key=value …]` で registry の任意の command を呼べる
   - 出力契約([ADR-0026](decisions/0026-cli-output-contract.md)): どの呼び出しも stdout に JSON を出す。成功は `{"ok":true,"result":…}`(値を返さない command は `null`)、失敗は `{"ok":false,"error":{"code":…,"message":…}}`。`ok` が true なのは exit 0 のときだけで、exit は 1 command error、2 usage、3 Clair / daemon に届かない。待機の timeout と提案の不適用は exit 1 で、最後の状態を `result` にも入れる。例外は人が読む `help` と `--help` / `-h`、stdout を占有する `attach` と `mcp serve`、成功時に何も出さない `open --wait`。既定は人が読む形で字下げし、stdout が端末で `NO_COLOR` がなければ色を付ける(パイプ先では色なしの有効な JSON)。AI agent と script は `--compact` で色なしの 1 行を受け取る(`attach` / `mcp serve` には効かない)

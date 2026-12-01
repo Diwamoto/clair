@@ -85,7 +85,7 @@ cat >"$app/Contents/Info.plist" <<PLIST
     <key>CFBundleTypeName</key><string>Text</string>
     <key>CFBundleTypeRole</key><string>Editor</string>
     <key>LSHandlerRank</key><string>Alternate</string>
-    <key>LSItemContentTypes</key><array><string>public.text</string><string>public.data</string></array>
+    <key>LSItemContentTypes</key><array><string>public.text</string><string>public.data</string><string>public.folder</string></array>
   </dict></array>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>${version}</string>
