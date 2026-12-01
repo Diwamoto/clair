@@ -6,6 +6,14 @@ All notable changes to Clair are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.64.1] - 2026-12-01
+
+### Fixed
+- Closing the last tab beside other panes opens a New File instead of the home screen.
+- Opening an HTML preview that is already open reloads it instead of reopening the file.
+- Panes re-equalize whenever the pane count changes, not only on splits and closes.
+- The board no longer re-parses terminal rows every second on the main thread.
+
 ## [0.64.0] - 2026-12-01
 
 ### Added
@@ -1082,7 +1090,8 @@ First public release of Clair, a native macOS workbench for coding with AI agent
 - **Mobile companion (preview)**: iOS app that pairs with the Mac to follow agent conversations, review diffs and attach to terminal sessions.
 - **Updates**: installed apps check for signed updates and install them on restart.
 
-[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.64.0...HEAD
+[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.64.1...HEAD
+[0.64.1]: https://github.com/Diwamoto/clair/compare/v0.64.0...v0.64.1
 [0.64.0]: https://github.com/Diwamoto/clair/compare/v0.63.0...v0.64.0
 [0.63.0]: https://github.com/Diwamoto/clair/compare/v0.62.0...v0.63.0
 [0.62.0]: https://github.com/Diwamoto/clair/compare/v0.61.1...v0.62.0
