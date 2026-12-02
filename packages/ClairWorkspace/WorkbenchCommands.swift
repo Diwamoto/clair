@@ -154,16 +154,12 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
   }
   /// The home screen (an empty editor) shows only when nothing else is on screen: with no file
   /// open, empty editors beside any other pane go away, and opening a file brings one back.
-  /// The recommended layout keeps one empty editor beside the other panes (it is the editor slot of that layout).
-  public mutating func dropEmptyEditors(openNewFile: Bool = false) {
+  /// The recommended layout is only how a Project opens: its empty editor slot stays until the last file closes.
+  public mutating func dropEmptyEditors(lastFileClosed: Bool = false) {
     guard active == nil, activeDiff == nil else { return }  // an editor showing a diff is not empty
     tree.closeExtraEditors()
     autoEqualize()
-    // The recommended layout keeps its editor slot but never shows the home screen beside other panes: it opens a New File.
-    guard choices["projectLayout"] == "空" else {
-      if openNewFile, !panesClosed, tree.leaves.contains(where: { $0.kind != .editor }), project != "" { openUntitled() }
-      return
-    }
+    guard lastFileClosed || choices["projectLayout"] == "空" else { return }
     guard tree.leaves.contains(where: { $0.kind != .editor }), let editor = tree.leaves.first(where: { $0.kind == .editor }) else { return }
     tree.close(editor.id)
     autoEqualize()
@@ -1214,9 +1210,8 @@ extension CommandRegistry {
       for (pane, file) in s.editorFiles where file == p && s.tree.leaves.first?.id != pane { s.tree.close(pane) }
       s.autoEqualize()
       if s.active == p { s.active = s.tabs.isEmpty ? nil : s.tabs[max(idx - 1, 0)] }
-      if s.active == nil { s.dropEmptyEditors(openNewFile: true) }  // closing the last file: New File, not the home screen
-      // A closed ⌘N buffer is discarded; freed only after the New File above, which so does not reuse its name.
-      s.untitled.remove(p)
+      if s.active == nil { s.dropEmptyEditors(lastFileClosed: true) }  // no home screen beside other panes, in either layout
+      s.untitled.remove(p)  // a closed ⌘N buffer is discarded
       return .ok
     },
     cmd("file.save", "保存", .write, shortcut: "⌘S",

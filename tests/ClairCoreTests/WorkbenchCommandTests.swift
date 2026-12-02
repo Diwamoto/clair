@@ -403,18 +403,15 @@ final class WorkbenchCommandTests: XCTestCase {
     XCTAssertTrue(state.diffTabs.contains(diff))
   }
 
-  func testClosingTheLastTabInRecommendedLayoutOpensNewFileNotHomeScreen() {
+  func testRecommendedLayoutIsOnlyTheStartClosingTheLastTabClosesTheEditorSlot() {
     var s = WorkbenchState()
     s.openProject(WorkbenchProject(name: "p", path: "/tmp/p"), scanFiles: false)
     s.tabs = ["a.txt"]; s.active = "a.txt"
     _ = try! r.execute("tab.close", state: &s).get()
-    XCTAssertEqual(s.tree.leaves.map(\.kind), [.editor, .terminal])
-    XCTAssertEqual(s.untitled, [s.active!])
-    // Closing that New File again and again must not pile up Untitled-2, -3, … (owner report 2026-12-01).
-    for _ in 0..<5 { _ = try! r.execute("tab.close", state: &s).get() }
-    XCTAssertEqual(s.tabs.count, 1)
-    XCTAssertEqual(s.untitled, [s.active!])
-    XCTAssertLessThanOrEqual(s.active!, "Untitled-2")
+    // No New File (it respawned as Untitled-1, -2, … on every close; owner, 2026-12-02) and no home screen.
+    XCTAssertEqual(s.tree.leaves.map(\.kind), [.terminal])
+    XCTAssertTrue(s.tabs.isEmpty)
+    XCTAssertTrue(s.untitled.isEmpty)
   }
 
   func testOpeningADiffBringsBackAnEditorPane() throws {
