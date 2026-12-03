@@ -101,7 +101,7 @@ func runAttach(_ args: [String]) -> Int32 {
     var replayed = true
     while open, replayed, Date() < replayDeadline {
       replayed = false
-      open = try attach.pump(waitMilliseconds: 0) { replayed = true; try writeAll(STDOUT_FILENO, $0) }
+      open = try pumpRetrying(attach, waitMilliseconds: 0) { replayed = true; try writeAll(STDOUT_FILENO, $0) }
     }
   } catch {
     return failAndReport("lost the daemon: \(error)", "terminal: lost the daemon (\(ClairIssueReporter.kind(of: error)))")
@@ -145,23 +145,33 @@ func runAttach(_ args: [String]) -> Int32 {
   }
   stdinReader.start()
 
-  // A dropped control connection (daemon busy, sleep/wake, socket hiccup) is retried from the same
-  // cursor, which loses nothing; only a daemon that stays unreachable, or one that no longer knows
-  // the session, ends the pane (the GUI then offers to reconnect).
-  // ponytail: a fixed 15 s window; make it adaptive if long sleeps still end panes.
-  var lostSince: Date?
   while open {
     do {
-      open = try attach.pump({ try writeAll(STDOUT_FILENO, $0) })
-      lostSince = nil
-    } catch let error as ClairDaemonError where !isRemoteFailure(error) && Date().timeIntervalSince(lostSince ?? Date()) < 15 {
-      if lostSince == nil { lostSince = Date() }
-      Thread.sleep(forTimeInterval: 0.5)
+      open = try pumpRetrying(attach, waitMilliseconds: 500) { try writeAll(STDOUT_FILENO, $0) }
     } catch {
       return failAndReport("lost the daemon: \(error)", "terminal: lost the daemon (\(ClairIssueReporter.kind(of: error)))")
     }
   }
   return 0
+}
+
+/// A dropped control connection (daemon busy, sleep/wake, socket hiccup, a garbled reply) is retried
+/// from the same cursor, which loses nothing; only a daemon that stays unreachable, or one that no
+/// longer knows the session, ends the pane (the GUI then offers to reconnect). Replay goes through
+/// this too: a hiccup right after attaching used to end the pane at once.
+// ponytail: a fixed 15 s window; make it adaptive if long sleeps still end panes.
+private func pumpRetrying(
+  _ attach: ClairTerminalAttach, waitMilliseconds: Int, _ sink: (Data) throws -> Void
+) throws -> Bool {
+  var lostSince: Date?
+  while true {
+    do {
+      return try attach.pump(waitMilliseconds: waitMilliseconds, sink)
+    } catch let error as ClairDaemonError where !isRemoteFailure(error) && Date().timeIntervalSince(lostSince ?? Date()) < 15 {
+      if lostSince == nil { lostSince = Date() }
+      Thread.sleep(forTimeInterval: 0.5)
+    }
+  }
 }
 
 private func isRemoteFailure(_ error: ClairDaemonError) -> Bool {
