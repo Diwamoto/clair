@@ -410,8 +410,9 @@
       guard responseFrames.count == 1 else {
         throw ClairDaemonError.malformedResponse
       }
+      let response: ClairDaemonControlResponse
       do {
-        return try ProtocolCodec.decode(
+        response = try ProtocolCodec.decode(
           ClairDaemonControlResponse.self,
           from: responseFrames[0].payload,
           limits: frameLimits
@@ -421,6 +422,12 @@
       } catch {
         throw ClairDaemonError.malformedResponse
       }
+      // The daemon timed out reading this request, so it never ran it: the same retryable stall as
+      // our own read timing out, and callers must treat it alike (a `clair attach` pane survives it).
+      if case .failure(let failure) = response, failure.code == .requestTimedOut {
+        throw ClairDaemonError.transportTimedOut
+      }
+      return response
     }
 
     public func health() throws -> ClairDaemonHealth {

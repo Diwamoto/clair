@@ -475,6 +475,8 @@ import Foundation
     // MARK: - Keyboard input
 
     public override func keyDown(with event: NSEvent) {
+      // Ghostty prints "Press any key to close" over a lost pane, but closing is not wired to it; make it reconnect.
+      if lostDaemon { reconnect(); return }
       if event.keyCode == 36, !event.isARepeat, !hasMarkedText() { onSubmit?() }  // kVK_Return
       if let ghosttySurface {
         let action: GhosttyKeyAction = event.isARepeat ? .repeatKey : .press
@@ -795,10 +797,13 @@ import Foundation
     /// The daemon command an agent pane launched with; set by `ClairGhosttySurface`.
     var agentCommand = false
     private var disconnectBanner: NSView?
+    /// `clair attach` exited with an error (lost the daemon): any key reconnects, like the banner's button.
+    private var lostDaemon = false
 
     /// `clair attach` gave up on the daemon (spec §7): offer to reattach by the same key, which
     /// restores a shell the daemon still runs, or starts the pane's command (e.g. Claude) afresh.
     private func showDisconnected() {
+      lostDaemon = true
       guard disconnectBanner == nil else { return }
       let key = keptKey
       Task { @MainActor [weak self] in
@@ -819,6 +824,7 @@ import Foundation
 
     /// Replaces the dead surface with a fresh `clair attach` for the same pane.
     func reconnect() {
+      lostDaemon = false
       disconnectBanner?.removeFromSuperview()
       disconnectBanner = nil
       Task.detached(priority: .userInitiated) { _ = ClairDaemonLauncher.ensureRunning() }

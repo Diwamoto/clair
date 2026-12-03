@@ -196,6 +196,32 @@
     }
   }
 
+  @Test
+  func aDaemonThatTimedOutReadingTheRequestIsATransportTimeoutNotAFailure() throws {
+    // `clair attach` retries a transport timeout from the same cursor but ends the pane on a remote
+    // failure, so the daemon's own `request_timed_out` reply must arrive as the former (#66).
+    let (directory, configuration) = try makeDaemonConfiguration()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    try ClairDaemonSocketSupport.ensurePrivateDirectory(at: directory)
+    let listener = try ClairDaemonSocketSupport.openListener(at: configuration.paths.socketURL).descriptor
+    defer { Darwin.close(listener) }
+    let reply = try BoundedFrame(
+      payload: ProtocolCodec.encode(ClairDaemonControlResponse.failure(.init(code: .requestTimedOut, retryable: true))),
+      limits: configuration.frameLimits
+    ).encoded
+    Thread.detachNewThread {
+      var client: Int32 = -1
+      while client < 0 { client = Darwin.accept(listener, nil, nil); if client < 0 { usleep(1_000) } }
+      _ = ClairDaemonSocketSupport.setBlocking(client)
+      _ = try? ClairDaemonSocketSupport.readFrames(from: client, limits: configuration.frameLimits, direction: .request)
+      try? ClairDaemonSocketSupport.writeAll(reply, to: client)
+      Darwin.close(client)
+    }
+    #expect(throws: ClairDaemonError.transportTimedOut) {
+      _ = try ClairDaemonControlClient(paths: configuration.paths).terminal(.processID(key: "k"))
+    }
+  }
+
   private func makeDaemonConfiguration() throws -> (URL, ClairDaemonConfiguration) {
     let directory = URL(fileURLWithPath: "/private/tmp")
       .appendingPathComponent("clair-h01-\(UUID().uuidString)", isDirectory: true)

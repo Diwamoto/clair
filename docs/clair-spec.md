@@ -414,8 +414,10 @@ adapter は追加層である([ADR-0002](decisions/0002-layered-agent-remote-con
 - terminal の ⌘クリックは http/https を既定のブラウザで、既存ファイルのパス(`file://`、絶対、`~/`、pane の起動 cwd からの相対。`:行:列` 付き可)を Clair の editor で開く。それ以外の scheme や local file の実行は行わない
 - agent 実行中は電源接続時に idle sleep を抑止する(battery 時は設定)
 - `clair attach` は daemon の応答が control timeout を超えても pane を終了せず、同じ
-  cursor から read を再試行する。timeout した input は再送せず、拒否された input と同じく
-  bell を鳴らして破棄する
+  cursor から read を再試行する。daemon 側が request の読み取りで timeout した応答
+  (`request_timed_out`)も同じ扱いにする。timeout した input・daemon に届かない input は
+  再送せず、拒否された input と同じく bell を鳴らして破棄する(input の失敗では pane を終了しない)。
+  それでも daemon を失って `clair attach` が終了した pane は、バナーのボタンか任意のキーで同じ key に再接続する
 
 ペアリングは一回限りの承認、端末鍵、challenge、権限 scope、明示的な revoke を
 持つ。LAN trust をそのまま採用せず、private route を前提にし、平文 WebSocket を

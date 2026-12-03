@@ -129,13 +129,14 @@ func runAttach(_ args: [String]) -> Int32 {
       let n = Darwin.read(STDIN_FILENO, &buffer, buffer.count)
       if n < 0 && errno == EINTR { continue }
       guard n > 0 else { break }
-      do { try attach.send(Data(buffer.prefix(n))) } catch ClairTerminalAttachError.rejected {
-        // The daemon refused these bytes (e.g. its input queue is full): drop them and ring the
-        // bell, but keep the surface alive. Only EOF or a lost daemon ends the attachment.
+      do { try attach.send(Data(buffer.prefix(n))) } catch {
+        // The daemon refused or missed these bytes (input queue full, a stall, or it is gone): drop
+        // them and ring the bell. Only the output loop decides the daemon is lost; exiting here with
+        // 0 would end the pane without its reconnect banner while that loop is still retrying.
         try? writeAll(STDOUT_FILENO, Data([0x07]))
-      } catch { break }
+      }
     }
-    // Surface closed (or the daemon went away): leave the shell where it is and stop.
+    // Surface closed: leave the shell where it is and stop.
     if isTTY {
       var restored = savedTermios
       tcsetattr(STDIN_FILENO, TCSANOW, &restored)
