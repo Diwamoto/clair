@@ -31,6 +31,18 @@ final class EditorTextCoordinateTests: XCTestCase {
       unit: GraphemeUnit.self)
   }
 
+  /// A non-ASCII leaf longer than `TextLeaf.checkpointStride` graphemes resumes from a checkpoint.
+  func testLongNonASCIILeafResumesFromCheckpoints() throws {
+    let text = String(repeating: "-- 日本語のコメント\r\nSELECT 'é' AS e\u{301}, '👩‍💻';\n", count: 30)
+    let snapshot = try TextBuffer(text).snapshot
+    try assertEditorTextEquivalent(snapshot, text)
+    let boundaries = editorTextBoundaries(text)
+    try assertRounding(
+      snapshot, boundaries: boundaries.map(\.utf8), bytes: boundaries.map(\.utf8), unit: UTF8Unit.self)
+    try assertRounding(
+      snapshot, boundaries: boundaries.map(\.utf16), bytes: boundaries.map(\.utf8), unit: UTF16Unit.self)
+  }
+
   private func assertRounding<Unit: TextCoordinateUnit>(
     _ snapshot: TextSnapshot, boundaries: [Int], bytes: [Int], unit: Unit.Type
   ) throws {

@@ -24,12 +24,20 @@ struct TextMetrics: Sendable, Equatable {
     )
   }
 
+  /// One grapheme's metrics, scalar by scalar (hot: every non-ASCII leaf walk). A line ending is
+  /// always a grapheme of its own, so its first scalar decides it (`TextLineEnding.classify`).
   static func character(_ text: Substring) -> Self {
-    Self(
-      utf8: text.utf8.count, utf16: text.utf16.count,
-      scalars: text.unicodeScalars.count, graphemes: 1,
-      breaks: TextLineEnding.classify(text.first!) == nil ? 0 : 1
-    )
+    var metrics = Self(graphemes: 1)
+    for scalar in text.unicodeScalars {
+      metrics.utf8 += UTF8.width(scalar)
+      metrics.utf16 += UTF16.width(scalar)
+      metrics.scalars += 1
+    }
+    switch text.unicodeScalars.first!.value {
+    case 0x0A, 0x0D, 0x85, 0x2028, 0x2029: metrics.breaks = 1
+    default: break
+    }
+    return metrics
   }
 }
 
@@ -48,14 +56,35 @@ struct TextLeaf: Sendable {
   let text: String
   let metrics: TextMetrics
   let breaks: [TextBreak]
+  /// Non-ASCII leaves only: the prefix metrics after every `checkpointStride`-th grapheme, so
+  /// `boundary` walks at most that many graphemes instead of the whole leaf. Without them a
+  /// line with a Japanese comment made every highlight span's UTF-8→UTF-16 conversion walk ~2 KB.
+  let checkpoints: [TextMetrics]
+  static let checkpointStride = 64
 
   init(_ text: String, breaks: [TextBreak]) {
     self.text = text
     self.breaks = breaks
-    metrics = TextMetrics(
-      utf8: text.utf8.count, utf16: text.utf16.count,
-      scalars: text.unicodeScalars.count, graphemes: text.count, breaks: breaks.count
-    )
+    // ASCII without CR: one byte per grapheme in every space, no walk needed.
+    if text.utf8.allSatisfy({ $0 < 0x80 && $0 != 0x0D }) {
+      let n = text.utf8.count
+      metrics = TextMetrics(utf8: n, utf16: n, scalars: n, graphemes: n, breaks: breaks.count)
+      checkpoints = []
+      return
+    }
+    // One grapheme walk yields both the totals and the checkpoints.
+    var checkpoints: [TextMetrics] = []
+    var prefix = TextMetrics()
+    var index = text.startIndex
+    while index < text.endIndex {
+      let next = text.index(after: index)
+      prefix = prefix + TextMetrics.character(text[index..<next])
+      if prefix.graphemes % Self.checkpointStride == 0 { checkpoints.append(prefix) }
+      index = next
+    }
+    prefix.breaks = breaks.count
+    metrics = prefix
+    self.checkpoints = checkpoints
   }
 
   func slice(_ range: Range<Int>) -> Self {
@@ -86,8 +115,15 @@ struct TextLeaf: Sendable {
         utf8: offset, utf16: offset, scalars: offset, graphemes: offset, breaks: lower
       )
     }
-    var prefix = TextMetrics()
-    var index = text.startIndex
+    var lower = 0
+    var upper = checkpoints.count
+    while lower < upper {
+      let middle = (lower + upper) / 2
+      if checkpoints[middle][space] <= offset { lower = middle + 1 } else { upper = middle }
+    }
+    var prefix = lower == 0 ? TextMetrics() : checkpoints[lower - 1]
+    if offset == prefix[space] { return prefix }
+    var index = text.utf8.index(text.startIndex, offsetBy: prefix.utf8)
     while index < text.endIndex {
       let next = text.index(after: index)
       let end = prefix + TextMetrics.character(text[index..<next])
