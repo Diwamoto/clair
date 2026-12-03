@@ -5,7 +5,7 @@ import ClairEditorCore
 
   /// E14: the multi-cursor gestures of spec §5.5 on top of the core
   /// `TextSelectionSet` — double/triple-click word/line selection, ⌥-drag
-  /// block selection, and ⌘D add-next-occurrence. Selection changes are not
+  /// block selection, and add-next-occurrence (no key: ⌘D splits the pane). Selection changes are not
   /// edits, so none of these touch the undo history.
   extension ClairEditorView {
     // MARK: - Double / triple click
@@ -153,7 +153,7 @@ import ClairEditorCore
         rounding: rounding)
     }
 
-    // MARK: - ⌘D
+    // MARK: - Esc / vertical cursors / next occurrence
 
     /// Esc leaves one caret at the last vertically added cursor (or the
     /// final selection's head when cursors came from another gesture).
@@ -227,12 +227,8 @@ import ClairEditorCore
       if window?.firstResponder === self, composition == nil,
         addVerticalCursor(for: event)
       { return true }
-      guard window?.firstResponder === self,
-        event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
-        event.charactersIgnoringModifiers == "d"
-      else { return super.performKeyEquivalent(with: event) }
-      selectNextOccurrence()
-      return true
+      // ⌘D is the menu's `pane.splitRight` (spec): the editor does not claim it for add-next-occurrence.
+      return super.performKeyEquivalent(with: event)
     }
 
     /// With only cursors, selects the word under each one. Otherwise adds the
