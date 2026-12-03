@@ -6,6 +6,16 @@ All notable changes to Clair are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.65.2] - 2026-12-03
+
+### Changed
+- Files with long lines or non-ASCII text (such as Japanese comments) open and type much faster.
+
+### Fixed
+- ⌘D splits the editor pane again instead of selecting the next occurrence.
+- Drag-selecting past the top or bottom of the editor now scrolls and keeps extending the selection.
+- Terminal panes no longer end when the daemon times out or hiccups while reattaching; a pane that lost the daemon reconnects on any key.
+
 ## [0.65.1] - 2026-12-03
 
 ### Fixed
@@ -1105,7 +1115,8 @@ First public release of Clair, a native macOS workbench for coding with AI agent
 - **Mobile companion (preview)**: iOS app that pairs with the Mac to follow agent conversations, review diffs and attach to terminal sessions.
 - **Updates**: installed apps check for signed updates and install them on restart.
 
-[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.65.1...HEAD
+[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.65.2...HEAD
+[0.65.2]: https://github.com/Diwamoto/clair/compare/v0.65.1...v0.65.2
 [0.65.1]: https://github.com/Diwamoto/clair/compare/v0.65.0...v0.65.1
 [0.65.0]: https://github.com/Diwamoto/clair/compare/v0.64.1...v0.65.0
 [0.64.1]: https://github.com/Diwamoto/clair/compare/v0.64.0...v0.64.1
