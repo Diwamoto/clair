@@ -137,6 +137,25 @@
       XCTAssertEqual(ranges(view), [0...3, 12...15])
     }
 
+    func testDragPastTopEdgeAutoscrollsAndKeepsExtendingSelection() throws {
+      let view = try makeView((0..<100).map { "line \($0)" }.joined(separator: "\n"))
+      let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 400, height: 80))
+      scroll.documentView = view
+      view.setFrameSize(NSSize(width: 400, height: 100 * view.lineHeight))
+      let window = NSWindow(contentRect: scroll.frame, styleMask: .borderless, backing: .buffered, defer: false)
+      window.contentView = scroll
+      scroll.contentView.scroll(to: NSPoint(x: 0, y: 50 * view.lineHeight))
+      let top = view.visibleRect.minY
+
+      try mouse(view, .leftMouseDown, NSPoint(x: 40, y: y(view, line: 51)))
+      try mouse(view, .leftMouseDragged, NSPoint(x: 40, y: top - 3 * view.lineHeight))
+      XCTAssertLessThan(view.visibleRect.minY, top)  // scrolled up toward the pointer
+      let head = try XCTUnwrap(view.selection.selections.last?.head)
+      XCTAssertLessThan(try XCTUnwrap(view.caretRect(for: head)).minY, top)  // selection reached the revealed lines
+      XCTAssertEqual(view.selection.selections.last?.anchor, view.hitTestOffset(at: NSPoint(x: 40, y: y(view, line: 51))))
+      try mouse(view, .leftMouseUp, NSPoint(x: 40, y: top - 3 * view.lineHeight))
+    }
+
     func testLineNumberClickSelectsLineAndDragExtendsByLines() throws {
       let view = try makeView("one\ntwo\nthree")
       view.gutterWidth = 40

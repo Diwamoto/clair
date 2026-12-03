@@ -429,14 +429,6 @@ import ClairEditorCore
     }
 
     public override func mouseDragged(with event: NSEvent) {
-      if lineDragAnchor != nil {
-        updateLineSelection(to: visibleLine(atY: convert(event.locationInWindow, from: nil).y))
-        return
-      }
-      if blockAnchor != nil {
-        updateBlockSelection(to: convert(event.locationInWindow, from: nil))
-        return
-      }
       if let pending = pendingSelectionDrag {
         let point = convert(event.locationInWindow, from: nil)
         guard hypot(point.x - pending.downPoint.x, point.y - pending.downPoint.y) > 4 else {
@@ -446,10 +438,36 @@ import ClairEditorCore
         beginDraggingSelection(with: event)
         return
       }
-      guard let offset = hitTestOffset(at: convert(event.locationInWindow, from: nil)) else {
-        return
+      guard dragAnchor != nil || lineDragAnchor != nil || blockAnchor != nil else { return }
+      lastDragEvent = event
+      _ = autoscroll(with: event)
+      extendDrag(to: event)
+      guard autoscrollTimer == nil else { return }
+      // A pointer held still past the viewport edge sends no more drag events:
+      // keep scrolling and extending until it moves back or the button goes up.
+      let timer = Timer(timeInterval: 0.05, repeats: true) { [weak self] _ in
+        MainActor.assumeIsolated {
+          guard let self, let event = self.lastDragEvent, self.autoscroll(with: event) else { return }
+          self.extendDrag(to: event)
+        }
       }
-      updateDragSelection(head: offset)
+      RunLoop.main.add(timer, forMode: .common)
+      autoscrollTimer = timer
+    }
+
+    private var autoscrollTimer: Timer?
+    private var lastDragEvent: NSEvent?
+
+    /// Extends the active text, line-number or ⌥-block drag to the pointer.
+    private func extendDrag(to event: NSEvent) {
+      let point = convert(event.locationInWindow, from: nil)
+      if lineDragAnchor != nil {
+        updateLineSelection(to: visibleLine(atY: point.y))
+      } else if blockAnchor != nil {
+        updateBlockSelection(to: point)
+      } else if let offset = hitTestOffset(at: point) {
+        updateDragSelection(head: offset)
+      }
     }
 
     public override func mouseUp(with event: NSEvent) {
@@ -465,6 +483,9 @@ import ClairEditorCore
       dragAnchor = nil
       blockAnchor = nil
       lineDragAnchor = nil
+      autoscrollTimer?.invalidate()
+      autoscrollTimer = nil
+      lastDragEvent = nil
     }
 
     private func updateDragSelection(head: UTF8Offset) {
