@@ -68,11 +68,13 @@ import ClairEditorCore
       let starts = rowStarts(textLine)
       let length = CTLineGetStringRange(ctLine).length
       let top = rowTop(line)
+      // A fresh CTLine's first offset query walks every caret of the line (~1 ms per few thousand
+      // characters); an unwrapped row starts at 0, so skip it — long-line files paid it per line on every rebuild.
       return starts.enumerated().map { i, start in
         let end = i + 1 < starts.count ? starts[i + 1] : length
         return EditorRowSegment(
           textLine: textLine, ctLine: ctLine, top: top + CGFloat(i) * lineHeight, start: start, end: end,
-          shift: CTLineGetOffsetForStringIndex(ctLine, start, nil), isFirst: i == 0, isLast: i == starts.count - 1)
+          shift: start == 0 ? 0 : CTLineGetOffsetForStringIndex(ctLine, start, nil), isFirst: i == 0, isLast: i == starts.count - 1)
       }
     }
 
