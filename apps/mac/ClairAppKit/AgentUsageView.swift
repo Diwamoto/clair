@@ -167,72 +167,46 @@ struct AgentUsageView: View {
     return calendar
   }()
 
-  private struct HourTotal: Identifiable {
+  /// One line per weekday, Sunday red and Saturday blue as on a Japanese calendar, weekends dashed so they stay apart from
+  /// the weekday hues that share a light-mode tone (canvas: SettingsUsage).
+  private static let weekdayInks = [C.danger, C.codeString, C.codeKeyword, C.codeFunc, C.attention, C.textTertiary, C.debugBlue]
+
+  private struct WeekdayHour: Identifiable {
+    let day: String
     let hour: Int
     let count: Int
-    var id: Int { hour }
+    let weekend: Bool
+    var id: String { "\(day)-\(hour)" }
   }
 
   private var punchcard: some View {
     let grid = figures?.weekdayHours ?? Array(repeating: Array(repeating: 0, count: 24), count: 7)
-    let totals = (0..<24).map { hour in grid.reduce(0) { $0 + $1[hour] } }
     let names = Self.weekdays
-    let labeledHours = [0, 6, 12, 18, 23]
-    let heat = UsageHeat(grid.flatMap { $0 })
-    return VStack(alignment: .leading, spacing: 12) {
-      Chart((0..<24).map { HourTotal(hour: $0, count: totals[$0]) }) { point in
-        BarMark(x: .value(tr("時"), point.hour), y: .value(tr("件"), point.count))
-          .foregroundStyle(Ink.green).cornerRadius(2)
-      }
-      .chartXScale(domain: -0.6...23.9)
-      .chartXAxis {
-        AxisMarks(values: labeledHours) { value in
-          AxisValueLabel { Text(tr("%@時", value.as(Int.self) ?? 0)).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary) }
-        }
-      }
-      .chartYAxis {
-        AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) { _ in
-          AxisGridLine().foregroundStyle(L.hairlineSoft)
-          AxisValueLabel().font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
-        }
-      }
-      .frame(height: 90)
-      Grid(horizontalSpacing: 2, verticalSpacing: 2) {
-        ForEach(0..<7, id: \.self) { day in
-          GridRow {
-            // Labels overflow their narrow cells (e.g. "Sun") instead of wrapping or truncating.
-            Color.clear.frame(width: 12, height: 10)
-              .overlay(alignment: .trailing) { Text(names[day]).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary).fixedSize() }
-            ForEach(0..<24, id: \.self) { hour in
-              RoundedRectangle(cornerRadius: 2)
-                .fill(UsageHeat.fill(heat.level(grid[day][hour])))
-                .frame(width: 10, height: 10)
-                .help(tr("%@ %@時台: %@ 件", names[day], hour, grid[day][hour]))
-                .accessibilityLabel(tr("%@ %@時台: %@ 件", names[day], hour, grid[day][hour]))
-            }
-          }
-        }
-        GridRow {
-          Color.clear.frame(width: 12, height: 1)
-          ForEach(0..<24, id: \.self) { hour in
-            Color.clear.frame(width: 10, height: 12)
-              .overlay {
-                if labeledHours.contains(hour) {
-                  Text("\(hour)").font(Typography.font(Typography.micro)).foregroundStyle(C.textTertiary).fixedSize()
-                }
-              }
-          }
-        }
-      }
-      HStack(spacing: 4) {
-        Text(tr("棒は時間帯ごとの合計"))
-        Spacer()
-        Text(tr("少"))
-        ForEach(0...UsageHeat.steps, id: \.self) { RoundedRectangle(cornerRadius: 2).fill(UsageHeat.fill($0)).frame(width: 10, height: 10) }
-        Text(tr("多"))
-      }
-      .font(Typography.font(Typography.sidebar)).foregroundStyle(C.textTertiary)
+    let points = (0..<7).flatMap { day in (0..<24).map { WeekdayHour(day: names[day], hour: $0, count: grid[day][$0], weekend: day == 0 || day == 6) } }
+    return Chart(points) { point in
+      LineMark(x: .value(tr("時"), point.hour), y: .value(tr("件"), point.count))
+        .foregroundStyle(by: .value(tr("曜日"), point.day))
+        .lineStyle(StrokeStyle(lineWidth: 1.5, dash: point.weekend ? [4, 3] : [])).interpolationMethod(.monotone)
     }
+    .chartForegroundStyleScale(domain: names, range: Self.weekdayInks)
+    .chartXScale(domain: 0...23)
+    .chartXAxis {
+      AxisMarks(values: [0, 6, 12, 18, 23]) { value in
+        let hour = value.as(Int.self) ?? 0
+        // The edge hours sit on the plot's edges; anchor them inward so 23時 is not clipped.
+        AxisValueLabel(anchor: hour == 0 ? .topLeading : hour == 23 ? .topTrailing : .top) {
+          Text(tr("%@時", hour)).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
+        }
+      }
+    }
+    .chartYAxis {
+      AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) { _ in
+        AxisGridLine().foregroundStyle(L.hairlineSoft)
+        AxisValueLabel().font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
+      }
+    }
+    .chartLegend(position: .bottom, alignment: .leading)
+    .frame(height: 160)
   }
 
   // MARK: ④ 今月と先月
@@ -706,7 +680,7 @@ private struct ActivityCalendar: View {
   }
 }
 
-/// Lightness steps for the calendar and the weekday × hour grid, relative to the counts on screen: 0 is empty,
+/// Lightness steps for the activity calendar, relative to the counts on screen: 0 is empty,
 /// and 1–10 split the non-zero counts at their deciles, so a heavy user still sees light and dark days.
 struct UsageHeat {
   static let steps = 10
