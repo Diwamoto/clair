@@ -3340,7 +3340,7 @@ import Observation
           // section label, not one more row in the same list as its children.
           // Folds the whole tree (GUI-local); click-to-collapse is unchanged.
           treeRow(depth: 0, selected: false, action: { ui.rootFolded.toggle() }) {
-            Text(st.project).font(SidebarStyle.heading).foregroundStyle(C.textTertiary)
+            Text(st.project).font(SidebarStyle.heading).tracking(SidebarStyle.headingTracking).foregroundStyle(SidebarStyle.headingInk)
             Spacer(minLength: 0)
             if let added = currentProject?.folders?.count, added > 0 {
               Text(tr("%@ フォルダ", "\(added + 1)")).font(Typography.font(Typography.sidebarMicro)).foregroundStyle(C.textTertiary)
@@ -3800,9 +3800,12 @@ import Observation
     // MARK: V13 Debug (Workbench Debug screen, with VS Code style run configuration)
 
     private var debugPanel: some View {
-      VStack(alignment: .leading, spacing: 0) {
-        SidebarHeading(tr("実行とデバッグ")).padding(.bottom, 4)
-        HStack(spacing: 4) {
+      let session = store.debugSession
+      let live = debugControlsVisible
+      let breakpointCount = session?.breakpoints.values.reduce(0) { $0 + $1.count } ?? 0
+      return VStack(alignment: .leading, spacing: 0) {
+        SidebarHeading(tr("実行とデバッグ"))
+        HStack(spacing: 6) {
           Button { startDebugFromUI() } label: {
             Image(systemName: "play.fill")
               .font(Typography.font(Typography.chrome))
@@ -3811,7 +3814,7 @@ import Observation
               .background(C.debugBlue.opacity(0.16), in: RoundedRectangle(cornerRadius: Radius.control))
           }
           .buttonStyle(.hoverWash).help(tr("デバッグを開始"))
-          .disabled(ui.debugMode == "attach" ? (Int(ui.debugPID) ?? 0) <= 0 : !(st.active?.hasSuffix(".go") ?? false))
+          .disabled(live || (ui.debugMode == "attach" ? (Int(ui.debugPID) ?? 0) <= 0 : !(st.active?.hasSuffix(".go") ?? false)))
           Menu {
             Button(tr("Go: 現在のファイル")) { ui.debugMode = "debug" }
             Button(tr("Go: 現在の package をテスト")) { ui.debugMode = "test" }
@@ -3821,15 +3824,17 @@ import Observation
               Text(ui.debugMode == "test" ? tr("Go: package テスト") : ui.debugMode == "attach" ? tr("プロセスに attach") : tr("Go: 現在のファイル"))
                 .lineLimit(1)
               Spacer(minLength: 0)
-              Image(systemName: "chevron.down").font(.system(size: Typography.chromeSize(9), weight: .semibold))
+              Image(systemName: "chevron.up.chevron.down").font(.system(size: Typography.chromeSize(9), weight: .semibold)).foregroundStyle(C.textMuted)
             }
             .font(SidebarStyle.title)
             .foregroundStyle(C.textSecondary)
             .padding(.horizontal, 8)
             .frame(maxWidth: .infinity, minHeight: SidebarStyle.rowHeight, alignment: .leading)
             .fieldWell(radius: Radius.control)
+            .contentShape(Rectangle())
           }
-          .menuStyle(.borderlessButton)
+          // The label draws its own chevron; the borderless style would add a second one.
+          .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
           .accessibilityLabel(tr("デバッグ構成"))
         }.padding(.horizontal, SidebarStyle.inset)
         if ui.debugMode == "attach" {
@@ -3840,9 +3845,50 @@ import Observation
             .padding(.horizontal, 8).frame(height: SidebarStyle.rowHeight)
             .sidebarField().padding(.top, 6)
         }
-        SidebarNote(debugSetupMessage)
-        debugSection(tr("ブレークポイント"))
-        if let session = store.debugSession, !session.breakpoints.isEmpty {
+        if let phase = session?.phase, phase != .idle { debugStatus } else { debugIdle }
+        // Canvas Debug board order: variables, call stack, breakpoints. The first two exist only while stopped.
+        if session?.phase == .stopped, let session {
+          SidebarHeading(tr("変数")) { if !session.variables.isEmpty { Text("\(session.variables.count)") } }
+          if session.variables.isEmpty { SidebarNote(tr("変数はありません")) }
+          ForEach(session.variables) { variable in
+            SidebarRow(depth: variable.depth, height: nil, action: { _ = store.run("debug.expandVariable", ["id": .string(variable.id)]) }) {
+              if variable.reference > 0 { SidebarChevron(open: false) } else { Color.clear.frame(width: 10) }
+              VStack(alignment: .leading, spacing: 2) {
+                Text(variable.name).font(Typography.font(Typography.chrome, family: .mono)).foregroundStyle(C.codeFunc).lineLimit(1)
+                Text(variable.value).font(Typography.font(Typography.micro, family: .mono)).foregroundStyle(C.textMuted).lineLimit(2)
+              }
+              Spacer(minLength: 0)
+            }.disabled(variable.reference == 0)
+          }
+          SidebarHeading(tr("コールスタック"))
+          if session.threads.count > 1 {
+            ForEach(session.threads) { thread in
+              let on = session.selectedThread == thread.id
+              SidebarRow(selected: on, action: { _ = store.run("debug.selectThread", ["id": .int(thread.id)]) }) {
+                Image(systemName: on ? "checkmark.circle.fill" : "circle").font(Typography.font(Typography.chrome)).foregroundStyle(on ? C.debugBlueText : C.textMuted).frame(width: 16)
+                Text(thread.name).foregroundStyle(on ? C.textPrimary : C.textSecondary).lineLimit(1)
+                Spacer(minLength: 0)
+              }
+            }
+          }
+          if session.frames.isEmpty { SidebarNote(tr("フレームはありません")) }
+          ForEach(session.frames) { frame in
+            SidebarRow(selected: session.selectedFrame == frame.id, height: nil, action: { _ = store.run("debug.selectFrame", ["id": .int(frame.id)]); openDebugFrame(frame) }) {
+              VStack(alignment: .leading, spacing: 2) {
+                Text(frame.name).foregroundStyle(session.selectedFrame == frame.id ? C.textPrimary : C.textSecondary).lineLimit(1)
+                Text(frame.path.map { "\(URL(fileURLWithPath: $0).lastPathComponent):\(frame.line)" } ?? tr("場所不明"))
+                  .font(Typography.font(Typography.micro, family: .mono)).foregroundStyle(C.textMuted)
+              }
+              Spacer(minLength: 0)
+            }
+            // The current frame keeps its debug-blue marker on top of the shared selection fill.
+            .overlay(alignment: .leading) {
+              if session.selectedFrame == frame.id { C.debugBlue.frame(width: 2).padding(.vertical, 4).padding(.leading, SidebarStyle.inset) }
+            }
+          }
+        }
+        SidebarHeading(tr("ブレークポイント")) { if breakpointCount > 0 { Text("\(breakpointCount)") } }
+        if let session, breakpointCount > 0 {
           ForEach(session.breakpoints.keys.sorted(), id: \.self) { path in
             ForEach((session.breakpoints[path] ?? []).sorted(), id: \.self) { line in
               let status = session.breakpointStatus[path]?[line]
@@ -3853,80 +3899,65 @@ import Observation
                 if let rel = store.state.active { store.buffers.reveal(rel, line: target, column: -1) }  // select the line
               }) {
                 Button { _ = store.run("debug.breakpoint", ["path": .string(path), "line": .int(line)]) } label: {
-                  Image(systemName: "circle.fill").font(Typography.font(Typography.micro)).foregroundStyle(C.danger)
+                  Circle().fill(status?.verified == false ? C.textMuted : C.danger).frame(width: 8, height: 8)
                     .frame(width: 16, height: SidebarStyle.rowHeight).contentShape(Rectangle())
                 }.buttonStyle(.plain).help(tr("ブレークポイントを削除")).accessibilityLabel(tr("ブレークポイントを削除"))
                 Text("\(URL(fileURLWithPath: path).lastPathComponent):\(status?.line ?? line)")
+                  .font(Typography.font(Typography.chrome, family: .mono))
                   .foregroundStyle(status?.verified == false ? C.attention : C.textSecondary).lineLimit(1)
                 Spacer(minLength: 0)
               }.help(status?.message ?? (status == nil ? tr("未検証") : tr("検証済み")))
             }
           }
-        } else { debugEmpty(tr("設定されていません")) }
-        debugSection(tr("スレッドとコールスタック"))
-        if let session = store.debugSession, !session.threads.isEmpty {
-          ForEach(session.threads) { thread in
-            let on = session.selectedThread == thread.id
-            SidebarRow(selected: on, action: { _ = store.run("debug.selectThread", ["id": .int(thread.id)]) }) {
-              Image(systemName: on ? "checkmark.circle.fill" : "circle.grid.2x2").font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary).frame(width: 16)
-              Text(thread.name).foregroundStyle(on ? C.textPrimary : C.textSecondary).lineLimit(1)
-              Spacer(minLength: 0)
+        } else { SidebarNote(tr("エディタの行番号の左をクリックすると追加されます")) }
+        if let session, !session.console.isEmpty {
+          SidebarHeading(tr("デバッグコンソール"))
+          VStack(alignment: .leading, spacing: 2) {
+            ForEach(Array(session.console.suffix(200).enumerated()), id: \.offset) { _, line in
+              Text(line).font(Typography.font(Typography.micro, family: .mono)).foregroundStyle(C.textTertiary)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
           }
+          .textSelection(.enabled)
+          .padding(8).fieldWell(radius: Radius.card)
+          .padding(.horizontal, SidebarStyle.inset).padding(.bottom, 8)
         }
-        if let session = store.debugSession, !session.frames.isEmpty {
-          ForEach(session.frames) { frame in
-            SidebarRow(selected: session.selectedFrame == frame.id, height: nil, action: { _ = store.run("debug.selectFrame", ["id": .int(frame.id)]); openDebugFrame(frame) }) {
-              VStack(alignment: .leading, spacing: 2) {
-                Text(frame.name).foregroundStyle(C.textPrimary).lineLimit(1)
-                Text(frame.path.map { "\(URL(fileURLWithPath: $0).lastPathComponent):\(frame.line)" } ?? tr("場所不明"))
-                  .font(SidebarStyle.detail).foregroundStyle(C.textMuted)
-              }
-              Spacer(minLength: 0)
-            }
-            // The current frame keeps its debug-blue marker on top of the shared selection fill.
-            .overlay(alignment: .leading) {
-              if session.selectedFrame == frame.id { C.debugBlue.frame(width: 2).padding(.vertical, 4).padding(.leading, SidebarStyle.inset) }
-            }
-          }
-        } else { debugEmpty(tr("停止すると表示されます")) }
-        debugSection(tr("変数"))
-        if let session = store.debugSession, !session.variables.isEmpty {
-          ForEach(session.variables) { variable in
-            SidebarRow(depth: variable.depth, height: nil, action: { _ = store.run("debug.expandVariable", ["id": .string(variable.id)]) }) {
-              if variable.reference > 0 { SidebarChevron(open: false) } else { Color.clear.frame(width: 10) }
-              VStack(alignment: .leading, spacing: 2) {
-                Text(variable.name).foregroundStyle(C.textPrimary)
-                Text(variable.value).font(SidebarStyle.detail).foregroundStyle(C.textMuted).lineLimit(2)
-              }
-              Spacer(minLength: 0)
-            }.disabled(variable.reference == 0)
-          }
-        } else { debugEmpty(tr("停止すると表示されます")) }
-        debugSection(tr("デバッグコンソール"))
-        if let session = store.debugSession, !session.console.isEmpty {
-          ForEach(Array(session.console.enumerated()), id: \.offset) { _, line in
-            Text(line).font(Typography.font(Typography.sidebarMicro, family: .mono))
-              .foregroundStyle(C.textTertiary)
-              .frame(maxWidth: .infinity, alignment: .leading)
-              .padding(.horizontal, SidebarStyle.lead).padding(.vertical, 2)
-              .textSelection(.enabled)
-          }
-        } else { debugEmpty(tr("出力はありません")) }
       }.frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func debugSection(_ title: String) -> some View {
-      SidebarHeading(title)
+    /// No session yet: the Tokens EMPTY STATE (glyph, title, one line of help) instead of a column of empty sections.
+    private var debugIdle: some View {
+      VStack(spacing: 6) {
+        Image(systemName: "ladybug").font(.system(size: 22, weight: .light)).foregroundStyle(C.textMuted)
+        Text(tr("デバッグは実行されていません")).font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textSecondary)
+        Text(debugSetupMessage).font(SidebarStyle.detail).foregroundStyle(C.textMuted)
+          .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+      }
+      .frame(maxWidth: .infinity).padding(.vertical, 18).padding(.horizontal, 12)
+      .padding(.horizontal, SidebarStyle.inset).padding(.top, 8)
     }
-    private func debugEmpty(_ text: String) -> some View {
-      SidebarNote(text)
+
+    /// A live, ended or failed session: one status line with its phase colour (debug meaning colours, checklist §5).
+    private var debugStatus: some View {
+      let phase = store.debugSession?.phase
+      let tint: Color = switch phase {
+      case .running: C.success
+      case .stopped, .failed: C.danger
+      default: C.textMuted
+      }
+      return HStack(alignment: .firstTextBaseline, spacing: 8) {
+        Circle().fill(tint).frame(width: 7, height: 7).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
+        Text(debugSetupMessage).font(SidebarStyle.detail).foregroundStyle(phase == .stopped ? C.textPrimary : C.textSecondary)
+          .fixedSize(horizontal: false, vertical: true)
+        Spacer(minLength: 0)
+      }
+      .padding(.horizontal, SidebarStyle.lead).padding(.top, 10).padding(.bottom, 2)
     }
 
     private var debugSetupMessage: String {
-      guard let session = store.debugSession else { return tr("Go ファイルを開き、構成を選んで開始してください。Delve (dlv) が必要です。") }
+      guard let session = store.debugSession, session.phase != .idle else { return tr("Go ファイルを開いて ▶ で開始します。Delve (dlv) が必要です。") }
       switch session.phase {
-      case .idle: return tr("構成を選んで開始してください。")
+      case .idle: return ""
       case .starting: return tr("Delve に接続中…")
       case .configuring: return tr("ブレークポイントを設定中…")
       case .running: return tr("実行中 · %@", session.project.name)

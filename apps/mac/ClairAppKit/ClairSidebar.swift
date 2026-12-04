@@ -15,7 +15,11 @@ enum SidebarStyle {
   static var title: Font { Typography.font(Typography.sidebar) }
   static var titleStrong: Font { Typography.font(Typography.sidebarStrong) }
   static var detail: Font { Typography.font(Typography.chrome) }
-  static var heading: Font { Typography.font(Typography.chromeStrong) }
+  /// A section heading: the micro step (10 under glass), semibold and tracked, in secondary ink, so it reads
+  /// apart from both the glass and the muted notes under it (2026-12-05 owner, pattern A).
+  static var heading: Font { .system(size: Typography.chromeSize(Typography.micro.size), weight: .semibold) }
+  static let headingTracking: CGFloat = 0.6
+  static var headingInk: Color { DesignTokens.Color.textSecondary }
 }
 
 /// A row: inset, rounded, hover wash, selection. `trailing` sits over the row (not inside the
@@ -73,7 +77,7 @@ struct SidebarChevron: View {
   }
 }
 
-/// A section heading: 11pt semibold tertiary at the row text's x. With `open`, it folds its section.
+/// A section heading at the row text's x (`SidebarStyle.heading`). With `open`, it folds its section.
 struct SidebarHeading<Accessory: View>: View {
   let title: String
   let open: Binding<Bool>?
@@ -82,18 +86,18 @@ struct SidebarHeading<Accessory: View>: View {
     self.title = title; self.open = open; self.accessory = accessory()
   }
   var body: some View {
-    HStack(spacing: 6) {
-      Button { open?.wrappedValue.toggle() } label: {
-        HStack(spacing: 4) {
-          if let open { SidebarChevron(open: open.wrappedValue) }
-          Text(title).font(SidebarStyle.heading).foregroundStyle(DesignTokens.Color.textTertiary).lineLimit(1)
-          Spacer(minLength: 0)
-        }.contentShape(Rectangle())
-      }.buttonStyle(.plain).disabled(open == nil)
+    let label = HStack(spacing: 4) {
+      if let open { SidebarChevron(open: open.wrappedValue) }
+      Text(title).font(SidebarStyle.heading).tracking(SidebarStyle.headingTracking).foregroundStyle(SidebarStyle.headingInk).lineLimit(1)
+      Spacer(minLength: 0)
+    }.contentShape(Rectangle())
+    return HStack(spacing: 6) {
+      // Only a folding heading is a button: a disabled one would dim the title to near the glass.
+      if let open { Button { open.wrappedValue.toggle() } label: { label }.buttonStyle(.plain) } else { label }
       accessory.font(SidebarStyle.detail).foregroundStyle(DesignTokens.Color.textMuted)
     }
     .padding(.leading, open == nil ? SidebarStyle.lead : SidebarStyle.lead - 14).padding(.trailing, SidebarStyle.lead)
-    .padding(.top, 12).padding(.bottom, 4)
+    .padding(.top, 14).padding(.bottom, 4)
     .accessibilityAddTraits(.isHeader)
   }
 }
