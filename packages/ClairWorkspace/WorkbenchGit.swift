@@ -398,8 +398,10 @@ extension CommandRegistry {
       },
       cmd("git.review", tr("ブランチ全体をレビュー"), .read, params: [CommandParam("base", .string, required: false)],
           preflight: { s, _ throws(CommandError) in _ = try repo(s); return .read }) { s, i in .review(s.review(base: i["base"]?.string)) },
-      // Creates <worktreeBase>/<project>/<branch> on a new branch and opens it as a Project.
-      cmd("worktree.create", tr("worktree を作成"), .write, ai: false, params: [CommandParam("branch", .string)], palette: false,
+      // Creates <worktreeBase>/<project>/<branch> on a new branch and opens it as a Project (`switch: false` leaves the
+      // current one active, for a chat that moves there itself once the worktree exists; ADR-0036).
+      cmd("worktree.create", tr("worktree を作成"), .write, ai: false,
+          params: [CommandParam("branch", .string), CommandParam("switch", .bool, required: false)], palette: false,
           preflight: { s, i throws(CommandError) in
             let root = try repo(s)
             guard s.current!.origin == nil else { throw CommandError(.preconditionFailed, "already inside a managed worktree") }
@@ -408,7 +410,10 @@ extension CommandRegistry {
             return .write
           }) { s, i in
         switch WorkbenchGit.createWorktree(s.current!, branch: i["branch"]!.string!) {
-        case .success(let p): s.projects.append(p); s.switchProject(to: p); return .ok
+        case .success(let p):
+          s.projects.append(p)
+          if i["switch"]?.bool != false { s.switchProject(to: p) }
+          return .text(p.name)
         case .failure(let e): return .text(e.message)
         }
       },

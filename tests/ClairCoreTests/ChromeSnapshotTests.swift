@@ -75,8 +75,13 @@
       ] { s.transcript.apply(ClaudeChat.decode(line)) }
       s.transcript.sent("チャットの入力欄で、日本語の変換中に Return を押すと送信されてしまう。直して、テストも足して")
       s.transcript.apply(ClaudeChat.decode(#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"d","name":"Bash","input":{"command":"swift test --filter ClaudeChatTests"}}]}}"#))
-      for (name, width) in [("chat-wide", 900.0), ("chat-narrow", 420.0)] {
-        let view = ClaudeChatView(tabID: "snap", session: s, fontSize: 15, place: "clair · fix/ime-return", onStart: {}, onOpenInTerminal: {})
+      // A new chat before its first send, set to open in a new worktree (canvas `ChatWhere`).
+      let fresh = ClaudeChatSession(id: "fresh", cwd: "/tmp")
+      fresh.draft = "この画面だと入力欄が下に潜る。直して"; fresh.newBranch = "chat/composer-overlap"
+      let clair = WorkbenchProject(name: "clair", path: "/Users/me/Projects/clair")
+      let placing = ChatPlace(projects: [clair], current: clair, base: clair, worktrees: [], isRepo: true, move: { _ in }, sendInWorktree: { _ in })
+      for (name, width, session, place) in [("chat-wide", 900.0, s, nil), ("chat-narrow", 420.0, s, nil), ("chat-new", 900.0, fresh, placing)] {
+        let view = ClaudeChatView(tabID: "snap", session: session, fontSize: 15, place: "clair · fix/ime-return", placing: place, onStart: {}, onOpenInTerminal: {})
           .frame(width: width, height: 760).environment(\.colorScheme, .dark)
         let host = NSHostingView(rootView: view)
         let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: 760), styleMask: [.titled], backing: .buffered, defer: false)

@@ -170,6 +170,16 @@ final class WorkbenchGitTests: XCTestCase {
     XCTAssertTrue(WorkbenchGit.isClean(root))  // merge state left no residue
   }
 
+  /// ADR-0036: a chat's first send makes its worktree without leaving the Project it was typed in.
+  func testWorktreeCreateCanStayInPlace() throws {
+    var (s, root) = try repo()
+    guard case .text(let name) = try r.execute("worktree.create", ["branch": .string("chat/x"), "switch": .bool(false)], state: &s).get() else {
+      return XCTFail("expected the new Project's name")
+    }
+    XCTAssertEqual(s.current?.path, root)
+    XCTAssertEqual(s.projects.first { $0.name == name }?.branch, "chat/x")
+  }
+
   func testBadBranchNamesRejected() throws {
     var (s, _) = try repo()
     XCTAssertEqual(r.execute("worktree.create", ["branch": .string("-x")], state: &s).failure?.code, .invalidInput)

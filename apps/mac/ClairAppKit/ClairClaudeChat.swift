@@ -14,6 +14,16 @@
     let cwd: String
     var transcript = ClaudeChat.Transcript()
     var alive = false
+    /// A new chat starts its process on the first send (ADR-0036: its place can change until then).
+    private(set) var started = false
+    /// The process ran and is gone (not merely not started yet).
+    var stopped: Bool { started && !alive }
+    /// The input box's text and attachments, kept here so they survive the view being rebuilt or the chat moving.
+    var draft = ""
+    var images: [ClaudeChat.Image] = []
+    var files: [String] = []
+    /// ADR-0036: a new worktree to create and move to on the first send (its branch), or nil.
+    var newBranch: String?
     /// ADR-0036: the composer row's mode / model / effort. Changed only by the person's own choice in that row.
     private(set) var settings: ClaudeChat.Settings
     /// When the running turn was sent, for the island's timer.
@@ -55,6 +65,7 @@
     /// beside the card is not wanted, and selection context is not part of this slice.
     func start(resume: Bool, fork: String? = nil) {
       guard process == nil, AgentProfile.isSessionID(id), fork.map(AgentProfile.isSessionID) ?? true else { return }
+      started = true
       signal(SIGPIPE, SIG_IGN)  // a write to a process that just exited must not kill Clair
       let p = Process(), stdin = Pipe(), stdout = Pipe(), stderr = Pipe()
       p.executableURL = URL(fileURLWithPath: "/bin/zsh")
@@ -124,10 +135,17 @@
     }
 
     func send(_ text: String, images: [ClaudeChat.Image]) {
+      if !started { start(resume: false) }
       guard alive else { return }
       transcript.sent(text, images: images.count)
       turnStarted = Date()
       write(ClaudeChat.userMessage(text: text, images: images))
+    }
+
+    /// Sends the input box (text, `@` mentions, images) and clears it.
+    func sendDraft() {
+      send(ClaudeChat.withMentions(draft.trimmingCharacters(in: .whitespacesAndNewlines), files), images: images)
+      draft = ""; images = []; files = []
     }
 
     /// The only way a permission card is answered besides the process ending: a button in the card (`ClaudeChatView`).
@@ -170,11 +188,12 @@
   @MainActor @Observable final class ClaudeChatHub {
     private(set) var sessions: [String: ClaudeChatSession] = [:]
 
+    /// A resumed or forked chat starts now; a new one waits for its first send.
     @discardableResult func open(_ id: String, cwd: String, resume: Bool, fork: String? = nil) -> ClaudeChatSession {
       if let s = sessions[id] { return s }
       let s = ClaudeChatSession(id: id, cwd: cwd)
       sessions[id] = s
-      s.start(resume: resume, fork: fork)
+      if resume || fork != nil { s.start(resume: resume, fork: fork) }
       return s
     }
 

@@ -74,6 +74,15 @@ public enum ClaudeChat {
     return line(["type": "user", "message": ["role": "user", "content": blocks], "parent_tool_use_id": NSNull()])
   }
 
+  /// A new worktree's branch for a chat, from the request's ASCII words (`chat/fix-ime-return`), or the time when it
+  /// has none. The person can rewrite it before sending.
+  public static func branchSuggestion(_ text: String, now: Date = .now) -> String {
+    let words = text.lowercased().split { !($0.isASCII && ($0.isLetter || $0.isNumber)) }.prefix(4)
+    if !words.isEmpty { return "chat/" + words.joined(separator: "-") }
+    let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "MMdd-HHmm"
+    return "chat/" + f.string(from: now)
+  }
+
   /// A run of tool calls in one line: 「2 つ読み、1 つ書き換え、1 回実行」.
   public static func toolSummary(_ names: [String]) -> String {
     var read = 0, wrote = 0, ran = 0, other = 0

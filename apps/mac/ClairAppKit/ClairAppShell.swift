@@ -184,6 +184,7 @@ import Observation
     static func chatRow(_ s: ClaudeChatSession?, read: Bool) -> (AgentSession.Status, String) {
       guard let s else { return (.idle, tr("再開できます")) }
       if let p = s.transcript.pending.first { return (.blocked, tr("%@ の許可を待っています", p.tool)) }
+      if !s.started { return (.idle, tr("まだ何も頼んでいません")) }
       if !s.alive { return (.exited(1), tr("止まりました · 再開できます")) }
       if s.transcript.running {
         if case .tool(let t)? = s.transcript.items.last?.kind, t.result == nil { return (.running, "\(t.name) " + t.summary) }
@@ -2969,12 +2970,48 @@ import Observation
       }
     }
 
+    /// ADR-0036: the 開く場所 chips of a chat that has not sent anything yet.
+    private func chatPlace(_ pane: Int, _ chat: String) -> ChatPlace? {
+      guard store.chats.sessions[chat]?.started == false, let current = st.projects.first(where: { $0.name == st.project }) else { return nil }
+      let base = current.origin.flatMap { o in st.projects.first { $0.path == o } } ?? current
+      return ChatPlace(
+        projects: st.projects.filter { $0.origin == nil }, current: current, base: base,
+        worktrees: st.projects.filter { $0.origin == base.path }, isRepo: current.origin != nil || st.isRepo,
+        move: { _ = moveNewChat(pane, chat, to: $0.name) },
+        sendInWorktree: { sendInNewWorktree(pane, chat, branch: $0) })
+    }
+
+    /// Moves a chat that has sent nothing into another Project (a worktree is one): a new pane there, with the draft.
+    private func moveNewChat(_ pane: Int, _ chat: String, to project: String) -> ClaudeChatSession? {
+      guard project != st.project, let old = store.chats.sessions[chat], !old.started else { return nil }
+      let (draft, images, files) = (old.draft, old.images, old.files)
+      store.run("pane.focus", ["id": .int(pane)]); store.run("pane.close")  // ends the old (unstarted) session
+      store.run("project.switch", ["name": .string(project)])
+      store.performFromUI("agent.chat")
+      guard let id = st.chats[st.tree.focused], let s = store.chats.sessions[id] else { return nil }
+      s.draft = draft; s.images = images; s.files = files  // mode / model / effort follow as the last-used ones
+      return s
+    }
+
+    /// The first send of a chat set to open in a new worktree: create it (staying here, so a failure loses nothing),
+    /// move the chat into its Project, and send there.
+    private func sendInNewWorktree(_ pane: Int, _ chat: String, branch: String) {
+      let r = store.run("worktree.create", ["branch": .string(branch), "switch": .bool(false)], confirmed: true)
+      guard case .success(.text(let name)) = r, st.projects.contains(where: { $0.name == name }) else {
+        if case .success(.text(let message)) = r { ui.reviewError = message }
+        if case .failure(let e) = r { ui.reviewError = e.message }
+        return
+      }
+      moveNewChat(pane, chat, to: name)?.sendDraft()
+    }
+
     /// ADR-0036: a chat pane's view. A restored pane has no process; resuming it is the user's own button press.
     private func chatPane(_ pane: Int) -> AnyView {
       guard let chat = st.chats[pane] else { return AnyView(C.canvas) }
       return AnyView(ClaudeChatView(
         tabID: chat, session: store.chats.sessions[chat], fontSize: editorStyle.size + 2,
-        place: st.projects.first { $0.name == st.project }.map { p in [p.displayName, p.branch].compactMap { $0 }.joined(separator: " · ") } ?? "",
+        place: st.projects.first { $0.name == st.project }?.displayName ?? "",
+        placing: chatPlace(pane, chat),
         onStart: { if let root = store.activeRoot { store.chats.open(chat, cwd: root, resume: true) } },
         onOpenInTerminal: { openChatInTerminal(pane: pane, chat) }
       ).id(chat))

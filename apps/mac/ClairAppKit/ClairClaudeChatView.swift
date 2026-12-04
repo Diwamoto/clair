@@ -33,12 +33,10 @@
     let fontSize: CGFloat
     /// Where the chat runs, shown top right (`Project · branch`).
     var place = ""
+    /// ADR-0036: before the first send, where the chat opens (chips in the composer); nil once it has started.
+    var placing: ChatPlace? = nil
     let onStart: () -> Void
     let onOpenInTerminal: () -> Void
-    @State private var draft = ""
-    @State private var images: [ClaudeChat.Image] = []
-    /// Files and folders to mention: sent as `@<absolute path>`, never read by Clair.
-    @State private var files: [String] = []
     @State private var inputHeight: CGFloat = 24
     @State private var dropping = false
 
@@ -67,10 +65,10 @@
             Task { @MainActor in attach([url]) }
           }
         }
-        return session?.alive == true
+        return session.map { !$0.stopped } == true
       }
       .overlay {
-        if dropping, session?.alive == true {
+        if dropping, session.map({ !$0.stopped }) == true {
           RoundedRectangle(cornerRadius: Radius.overlay, style: .continuous).strokeBorder(C.debugBlue.opacity(0.7), style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
             .background(C.debugBlue.opacity(0.1), in: RoundedRectangle(cornerRadius: Radius.overlay, style: .continuous))
             .overlay {
@@ -118,7 +116,7 @@
             Text(verbatim: place).font(.system(size: fontSize - 3)).foregroundStyle(C.textTertiary).lineLimit(1)
           }
           Menu {
-            Button(tr("ターミナルで開く"), action: onOpenInTerminal).disabled(session == nil)
+            Button(tr("ターミナルで開く"), action: onOpenInTerminal).disabled(session?.started != true)
             if let session { Button(tr("セッション ID をコピー")) { copyToPasteboard(session.sessionID) } }
           } label: { Image(systemName: "ellipsis") }
             .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
@@ -130,7 +128,7 @@
     /// The island says what the chat is doing; idle shows nothing.
     private func island(_ s: ClaudeChatSession) -> (label: String, tint: Color)? {
       if !s.transcript.pending.isEmpty { return (tr("あなたの許可を待っています"), C.attention) }
-      if !s.alive { return (tr("止まりました"), C.danger) }
+      if s.stopped { return (tr("止まりました"), C.danger) }
       guard s.transcript.running else { return nil }
       switch s.transcript.items.last?.kind {
       case .tool(let t)? where t.result == nil: return ("\(t.name) " + t.summary, C.success)
@@ -148,19 +146,21 @@
 
     private func composer(_ s: ClaudeChatSession, narrow: Bool) -> some View {
       VStack(alignment: .leading, spacing: 8) {
-        if !images.isEmpty || !files.isEmpty {
+        if let placing, !s.started { ChatPlaceChips(place: placing, session: s, fontSize: fontSize) }
+        if !s.images.isEmpty || !s.files.isEmpty {
           ScrollView(.horizontal) {
             HStack(spacing: 8) {
-              ForEach(Array(images.enumerated()), id: \.offset) { index, image in ImageChip(image: image) { images.remove(at: index) } }
-              ForEach(files, id: \.self) { path in FileChip(path: path, fontSize: fontSize) { files.removeAll { $0 == path } } }
+              ForEach(Array(s.images.enumerated()), id: \.offset) { index, image in ImageChip(image: image) { s.images.remove(at: index) } }
+              ForEach(s.files, id: \.self) { path in FileChip(path: path, fontSize: fontSize) { s.files.removeAll { $0 == path } } }
             }
           }.scrollIndicators(.never)
         }
         ChatComposer(
-          text: $draft, height: $inputHeight,
-          placeholder: s.transcript.running ? tr("作業中でも追加で頼めます") : tr("Claude Code に頼む"), fontSize: fontSize + 1,
+          text: Bindable(s).draft, height: $inputHeight,
+          placeholder: s.transcript.running ? tr("作業中でも追加で頼めます") : s.transcript.items.isEmpty ? tr("何を進めますか？") : tr("Claude Code に頼む"),
+          fontSize: fontSize + 1,
           onSubmit: { submit(s) }, onInterrupt: { s.interrupt(); return s.transcript.running },
-          onImage: { images.append($0) }, onFiles: { attach($0) }, onCycleMode: { s.setMode(s.settings.mode.next) }
+          onImage: { s.images.append($0) }, onFiles: { attach($0) }, onCycleMode: { s.setMode(s.settings.mode.next) }
         ).frame(height: min(max(inputHeight, 22), 180))
         HStack(spacing: narrow ? 4 : 6) {
           Button(action: choose) {
@@ -194,19 +194,21 @@
     }
 
     private func canSend(_ s: ClaudeChatSession) -> Bool {
-      s.alive && !s.transcript.running && !(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && images.isEmpty && files.isEmpty)
+      !s.stopped && !s.transcript.running && !(s.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && s.images.isEmpty && s.files.isEmpty)
     }
 
     private func submit(_ s: ClaudeChatSession) {
       guard canSend(s) else { return }
-      s.send(ClaudeChat.withMentions(draft.trimmingCharacters(in: .whitespacesAndNewlines), files), images: images)
-      draft = ""; images = []; files = []
+      // A new worktree is made on the first send; the chat then moves there and sends from its new pane.
+      if !s.started, let placing, let branch = s.newBranch { placing.sendInWorktree(branch); return }
+      s.sendDraft()
     }
 
     /// Images become image blocks; anything else (a file, a folder) is mentioned by path.
     private func attach(_ urls: [URL]) {
+      guard let s = session else { return }
       for url in urls where url.isFileURL {
-        if let image = ChatImage.from(url) { images.append(image) } else if !files.contains(url.path) { files.append(url.path) }
+        if let image = ChatImage.from(url) { s.images.append(image) } else if !s.files.contains(url.path) { s.files.append(url.path) }
       }
     }
 
@@ -214,6 +216,118 @@
       let panel = NSOpenPanel()
       panel.canChooseFiles = true; panel.canChooseDirectories = true; panel.allowsMultipleSelection = true
       if panel.runModal() == .OK { attach(panel.urls) }
+    }
+  }
+
+  /// ADR-0036 (canvas `ChatWhere`): where a new chat opens, until its first send. A managed worktree is its own Project,
+  /// so choosing another Project or an existing worktree moves the (still empty) chat there; a new worktree is created
+  /// on the first send.
+  struct ChatPlace {
+    /// Projects a chat can open in (not worktrees), in titlebar order.
+    let projects: [WorkbenchProject]
+    /// The Project the chat is in, and the repository Project it belongs to (itself unless it is a worktree).
+    let current: WorkbenchProject
+    let base: WorkbenchProject
+    /// `base`'s open managed worktrees.
+    let worktrees: [WorkbenchProject]
+    let isRepo: Bool
+    let move: (WorkbenchProject) -> Void
+    let sendInWorktree: (String) -> Void
+  }
+
+  private struct ChatPlaceChips: View {
+    let place: ChatPlace
+    let session: ClaudeChatSession
+    let fontSize: CGFloat
+    @State private var projectsOpen = false
+    @State private var whereOpen = false
+
+    private var location: String {
+      if let b = session.newBranch { return tr("新しい worktree") + " " + b }
+      if place.current.origin != nil { return place.current.branch ?? place.current.displayName }
+      return tr("Project のルート")
+    }
+
+    var body: some View {
+      HStack(spacing: 6) {
+        Text(tr("開く場所")).font(.system(size: fontSize - 4)).foregroundStyle(C.textMuted)
+        chip(place.base.displayName, icon: "square.fill", tint: projectTint(place.base.name)) { projectsOpen.toggle() }
+          .popover(isPresented: $projectsOpen, arrowEdge: .top) {
+            VStack(alignment: .leading, spacing: 2) {
+              ForEach(place.projects, id: \.name) { p in
+                PopoverRow(selected: p.name == place.base.name, fontSize: fontSize) {
+                  projectsOpen = false
+                  if p.name != place.current.name { place.move(p) }
+                } label: {
+                  Image(systemName: "square.fill").font(.system(size: fontSize - 6)).foregroundStyle(projectTint(p.name))
+                  VStack(alignment: .leading, spacing: 1) {
+                    Text(verbatim: p.displayName).foregroundStyle(C.textPrimary)
+                    Text(verbatim: (p.path as NSString).abbreviatingWithTildeInPath).font(.system(size: fontSize - 4)).foregroundStyle(C.textTertiary)
+                  }
+                }
+              }
+            }.padding(6).frame(width: 260)
+          }
+        if place.isRepo {
+          chip(location, icon: session.newBranch != nil || place.current.origin != nil ? "arrow.triangle.branch" : "smallcircle.filled.circle") { whereOpen.toggle() }
+            .popover(isPresented: $whereOpen, arrowEdge: .top) { whereMenu.padding(6).frame(width: 280) }
+        }
+        Spacer(minLength: 0)
+      }
+    }
+
+    @ViewBuilder private var whereMenu: some View {
+      VStack(alignment: .leading, spacing: 2) {
+        PopoverRow(selected: place.current.origin == nil && session.newBranch == nil, fontSize: fontSize) {
+          session.newBranch = nil; whereOpen = false
+          if place.current.name != place.base.name { place.move(place.base) }
+        } label: {
+          Image(systemName: "smallcircle.filled.circle").frame(width: 16).foregroundStyle(C.textSecondary)
+          VStack(alignment: .leading, spacing: 1) {
+            Text(tr("Project のルート")).foregroundStyle(C.textPrimary)
+            Text(tr("今の作業ツリーで直接")).font(.system(size: fontSize - 4)).foregroundStyle(C.textTertiary)
+          }
+        }
+        if place.current.origin == nil {
+          PopoverRow(selected: session.newBranch != nil, fontSize: fontSize) {
+            if session.newBranch == nil { session.newBranch = ClaudeChat.branchSuggestion(session.draft) }
+          } label: {
+            Image(systemName: "arrow.triangle.branch").frame(width: 16).foregroundStyle(C.textSecondary)
+            VStack(alignment: .leading, spacing: 1) {
+              Text(tr("新しい worktree")).foregroundStyle(C.textPrimary)
+              Text(tr("送った時点で枝を切り、Clair の管理領域に置く")).font(.system(size: fontSize - 4)).foregroundStyle(C.textTertiary)
+            }
+          }
+          if session.newBranch != nil {
+            TextField(tr("枝の名前"), text: Binding(get: { session.newBranch ?? "" }, set: { session.newBranch = $0 }))
+              .textFieldStyle(.roundedBorder).font(.system(size: fontSize - 2, design: .monospaced)).padding(.horizontal, 9).padding(.bottom, 4)
+              .onSubmit { whereOpen = false }
+          }
+        }
+        if !place.worktrees.isEmpty {
+          Text(tr("既存の worktree")).font(.system(size: fontSize - 4, weight: .semibold)).foregroundStyle(C.textMuted).padding(.horizontal, 9).padding(.top, 6)
+          ForEach(place.worktrees, id: \.name) { w in
+            PopoverRow(selected: w.name == place.current.name && session.newBranch == nil, fontSize: fontSize) {
+              session.newBranch = nil; whereOpen = false
+              if w.name != place.current.name { place.move(w) }
+            } label: {
+              Image(systemName: "arrow.triangle.branch").frame(width: 16).foregroundStyle(C.textSecondary)
+              Text(verbatim: w.branch ?? w.displayName).font(.system(size: fontSize - 2, design: .monospaced)).foregroundStyle(C.textPrimary)
+            }
+          }
+        }
+      }
+    }
+
+    private func chip(_ title: String, icon: String, tint: Color = C.textSecondary, action: @escaping () -> Void) -> some View {
+      Button(action: action) {
+        HStack(spacing: 5) {
+          Image(systemName: icon).font(.system(size: fontSize - 6)).foregroundStyle(tint)
+          Text(verbatim: title).lineLimit(1).truncationMode(.middle)
+          Image(systemName: "chevron.down").font(.system(size: fontSize - 7, weight: .bold)).foregroundStyle(C.textMuted)
+        }.font(.system(size: fontSize - 3)).foregroundStyle(C.textSecondary).padding(.horizontal, 8).frame(height: 24)
+          .background(ChatTone.island, in: Capsule()).overlay(Capsule().strokeBorder(ChatTone.line)).contentShape(Capsule())
+      }.buttonStyle(.plain)
     }
   }
 
@@ -382,7 +496,7 @@
               } label: {
                 Text(tr("今すぐ要約する")).font(.system(size: fontSize - 2)).foregroundStyle(C.textPrimary).frame(maxWidth: .infinity).frame(height: 30)
                   .background(ChatTone.line, in: RoundedRectangle(cornerRadius: Radius.control))
-              }.buttonStyle(.plain).disabled(!session.alive || session.transcript.running)
+              }.buttonStyle(.plain).disabled(session.stopped || session.transcript.running)
               Text(tr("一杯に近づくと Claude Code が自動で要約する。")).font(.system(size: fontSize - 4)).foregroundStyle(C.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)
             }.padding(12).frame(width: 250)

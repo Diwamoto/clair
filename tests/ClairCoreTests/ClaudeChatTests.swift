@@ -197,6 +197,13 @@ final class ClaudeChatTests: XCTestCase {
     XCTAssertEqual(ClaudeChat.withMentions("x", []), "x")
   }
 
+  func testBranchSuggestion() {
+    XCTAssertEqual(ClaudeChat.branchSuggestion("Fix the IME Return key, please now"), "chat/fix-the-ime-return")
+    let at = Date(timeIntervalSince1970: 0)
+    XCTAssertTrue(ClaudeChat.branchSuggestion("入力欄を直して", now: at).hasPrefix("chat/"))
+    XCTAssertEqual(ClaudeChat.branchSuggestion("入力欄を直して", now: at).count, "chat/0101-0000".count)
+  }
+
   func testModelName() {
     XCTAssertEqual(ClaudeChat.modelName("claude-opus-5-5"), "Opus 5.5")
     XCTAssertEqual(ClaudeChat.modelName("claude-sonnet-4-5-20250929[1m]"), "Sonnet 4.5")
