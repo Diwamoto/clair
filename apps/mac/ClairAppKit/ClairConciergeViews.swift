@@ -148,7 +148,7 @@
       if let agent, always {
         VStack(alignment: .leading, spacing: 0) {
           content.environment(\.clairTabCardHovered, hovered)
-          CardScreen(agent: agent, path: "", minimap: compact).padding([.horizontal, .bottom], compact ? 0 : 6)
+          CardScreen(agent: agent, path: "", minimap: compact, lines: CardScreen.tabLines).padding([.horizontal, .bottom], compact ? 0 : 6)
             .contentShape(Rectangle()).onTapGesture(perform: activate)
         }
         // The whole card is the hover target, title and screen alike.
@@ -158,7 +158,7 @@
       } else if let agent, !compact {
         content.onHover(perform: onHover)
           .popover(isPresented: .constant(hovered), arrowEdge: .trailing) {
-            CardScreen(agent: agent, path: "").frame(width: 360).padding(8)
+            CardScreen(agent: agent, path: "", lines: CardScreen.tabLines).frame(width: 360).padding(8)
           }
       } else { content }
     }
@@ -171,6 +171,8 @@
     let path: String
     /// Draw the rows as bars, for the folded column's icon-wide card.
     var minimap = false
+    /// Screen rows shown: the board card keeps 6, the vertical tab column shows more.
+    var lines = 6
     @State private var screen = ""
     @State private var head = ""
     @State private var warm = false
@@ -179,15 +181,15 @@
       let text = agent == nil ? head : screen
       Group {
         if minimap, let agent {
-          ScreenMinimap(text: text, waiting: agent.session.status == .blocked || agent.session.status == .attention)
+          ScreenMinimap(text: text, lines: lines, waiting: agent.session.status == .blocked || agent.session.status == .attention)
         } else if !text.isEmpty || agent != nil {
           Text(verbatim: text).font(.system(size: 9, design: .monospaced)).foregroundStyle(C.textSecondary)
-            .lineLimit(agent == nil ? 4 : Self.lines)
+            .lineLimit(agent == nil ? 4 : lines)
             // A terminal row is one line: clip it rather than wrap, or a narrow box shows the first wraps, not the last rows.
             .fixedSize(horizontal: agent != nil, vertical: false)
             // minWidth 0: without it the frame grows to the unwrapped row's width and the card spills out of its column.
             .frame(minWidth: 0, maxWidth: .infinity, alignment: agent == nil ? .topLeading : .bottomLeading)
-            .frame(height: agent == nil ? nil : 72, alignment: .bottomLeading)
+            .frame(height: agent == nil ? nil : CGFloat(lines) * 12, alignment: .bottomLeading)
             .padding(8).clipped()
             .modifier(Boxed(fill: W.soft, line: L.hairline, radius: Radius.control))
         }
@@ -203,7 +205,7 @@
         guard let agent else { return }
         while !Task.isCancelled {
           let read = ClairGhosttySurfaceView.screenText(key: agent.key)
-          screen = read.map(Self.tail) ?? ""
+          screen = read.map { Self.tail($0, lines: lines) } ?? ""
           warm = read == nil && ClairGhosttySurfaceView.canBorrow(key: agent.key)
           try? await Task.sleep(for: .seconds(1))
         }
@@ -211,9 +213,10 @@
       .task(id: path) { if agent == nil { head = await Task.detached { Self.bodyStart(path) }.value } }
     }
 
-    static let lines = 6
+    /// Rows an agent tab's screen shows in the vertical tab column (owner request 2026-12-04: more than the board's 6).
+    static let tabLines = 10
     /// The last `lines` rows of a screen read, trailing blanks dropped.
-    static func tail(_ text: String) -> String {
+    static func tail(_ text: String, lines: Int) -> String {
       // Walk from the end: only the last `lines` non-blank rows matter, so skip the rest of a tall screen.
       var rows = text.split(separator: "\n", omittingEmptySubsequences: false)[...]
       while let last = rows.last, last.allSatisfy(\.isWhitespace) { rows.removeLast() }
@@ -253,18 +256,19 @@
   /// It moves while the agent writes and turns the attention colour while it waits on you.
   struct ScreenMinimap: View {
     let text: String
+    let lines: Int
     let waiting: Bool
 
     var body: some View {
       Canvas { ctx, size in
-        let pitch = size.height / CGFloat(CardScreen.lines)
+        let pitch = size.height / CGFloat(lines)
         for (i, bar) in CardScreen.bars(text).reversed().enumerated() where bar.length > 0 {
           let y = size.height - CGFloat(i + 1) * pitch + (pitch - 3) / 2
           let rect = CGRect(x: bar.indent * size.width, y: y, width: max(2, bar.length * size.width), height: 3)
           ctx.fill(Path(roundedRect: rect, cornerRadius: 1.5), with: .color(waiting ? C.attention : C.textMuted))
         }
       }
-      .frame(height: 72).padding(8)
+      .frame(height: CGFloat(lines) * 12).padding(8)
       .modifier(Boxed(fill: W.soft, line: waiting ? C.attention.opacity(0.6) : L.hairline, radius: Radius.control))
       .accessibilityHidden(true)
     }
