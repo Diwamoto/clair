@@ -7,117 +7,428 @@
 
   private typealias C = DesignTokens.Color
 
-  /// ADR-0035: the chat tab of a Claude Code conversation, in the history chat's vocabulary (user bubbles on the right,
-  /// bubble-less Markdown replies, folded progress) with a live input box and inline permission cards. The terminal stays
-  /// the canonical surface: 「ターミナルで開く」 hands the same conversation to it.
+  /// ADR-0036 (T1): the chat pane's ground, a step darker than the editor's `canvas`, and the shades drawn on it (Design
+  /// canvas `ChatComposer` / `ChatWorking`). Literal colours: only the chat pane uses them.
+  enum ChatTone {
+    static let ground = rgb(0x23272e)
+    static let well = rgb(0x1c2026)
+    static let card = rgb(0x2a2e36)
+    static let island = rgb(0x2c3139)
+    static let bubble = rgb(0x353a44)
+    static let line = rgb(0x363b45)
+    /// The primary button is white.
+    static let ink = rgb(0xf2f2f4)
+    private static func rgb(_ v: Int) -> Color {
+      Color(red: Double(v >> 16 & 0xff) / 255, green: Double(v >> 8 & 0xff) / 255, blue: Double(v & 0xff) / 255)
+    }
+  }
+
+  /// ADR-0035 / ADR-0036: a Claude Code conversation in its own pane. One reading column (user bubbles on the right,
+  /// bubble-less Markdown replies, folded tool calls) under a state island, over an input box whose row always shows the
+  /// mode, the context, and the model and effort. The terminal stays canonical: 「ターミナルで開く」 hands it over.
   struct ClaudeChatView: View {
     let tabID: String
-    /// nil: no process for this tab (a restored tab); 「再開」 starts one with `--resume`.
+    /// nil: no process for this pane (a restored pane); 「再開」 starts one with `--resume`.
     let session: ClaudeChatSession?
     let fontSize: CGFloat
+    /// Where the chat runs, shown top right (`Project · branch`).
+    var place = ""
     let onStart: () -> Void
     let onOpenInTerminal: () -> Void
     @State private var draft = ""
     @State private var images: [ClaudeChat.Image] = []
+    /// Files and folders to mention: sent as `@<absolute path>`, never read by Clair.
+    @State private var files: [String] = []
     @State private var inputHeight: CGFloat = 24
+    @State private var dropping = false
 
     var body: some View {
-      VStack(spacing: 0) {
-        header
-        if let session {
-          ChatTranscriptView(transcript: session.transcript, fontSize: fontSize, answer: { session.answer($0, $1) })
-          composer(session)
-        } else {
-          VStack(spacing: 12) {
-            Text(tr("このチャットのプロセスは終了しています")).font(.system(size: fontSize)).foregroundStyle(C.textTertiary)
-            Button(action: onStart) { Label(tr("チャットを再開"), systemImage: "arrow.uturn.forward").padding(.horizontal, 10).frame(height: 28) }
-              .buttonStyle(.hoverWash).foregroundStyle(C.textSecondary)
-          }.frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-      }.frame(maxWidth: .infinity, maxHeight: .infinity).background(C.canvas)
-    }
-
-    private var header: some View {
-      HStack(spacing: 10) {
-        ProviderAvatar(provider: .claude, size: 28)
-        VStack(alignment: .leading, spacing: 4) {
-          Text(tr("Claude Code チャット")).font(.system(size: fontSize, weight: .semibold)).foregroundStyle(C.textPrimary)
-          HStack(spacing: 4) {
-            if let session {
-              let (label, tint) = status(session)
-              chip(label, tint: tint)
-              if let m = session.transcript.model { chip(m) }
-              Button { copyToPasteboard(session.sessionID) } label: {
-                Label(String(session.sessionID.prefix(8)), systemImage: "doc.on.doc").labelStyle(.titleAndIcon)
-              }.buttonStyle(.plain).font(.system(size: fontSize - 2, design: .monospaced)).foregroundStyle(C.textTertiary)
-                .help(tr("セッション ID をコピー: %@", session.sessionID)).accessibilityLabel(tr("セッション ID をコピー"))
-            }
-          }
-        }
-        Spacer(minLength: 0)
-        Button(action: onOpenInTerminal) { Label(tr("ターミナルで開く"), systemImage: "terminal") }
-          .buttonStyle(.hoverWash).disabled(session == nil)
-          .help(tr("このチャットを終了し、同じ会話を claude --resume でターミナルに開く"))
-      }.padding(.horizontal, 12).padding(.vertical, 8).background(C.chromeRaised)
-    }
-
-    private func status(_ s: ClaudeChatSession) -> (String, Color) {
-      if !s.alive { return (tr("終了済み"), C.textMuted) }
-      if !s.transcript.pending.isEmpty { return statusLabel(.blocked) }
-      return s.transcript.running ? statusLabel(.running) : statusLabel(.idle)
-    }
-
-    private func chip(_ text: String, tint: Color? = nil) -> some View {
-      HStack(spacing: 4) {
-        if let tint { Circle().fill(tint).frame(width: 6, height: 6) }
-        Text(text).lineLimit(1)
-      }.font(.system(size: fontSize - 2)).foregroundStyle(C.textTertiary)
-        .padding(.horizontal, 8).padding(.vertical, 2)
-        .background(C.canvas, in: RoundedRectangle(cornerRadius: Radius.control))
-        .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(C.divider.opacity(0.6), lineWidth: 1))
-    }
-
-    // MARK: Input
-
-    private func composer(_ session: ClaudeChatSession) -> some View {
-      let running = session.transcript.running
-      return VStack(alignment: .leading, spacing: 6) {
-        if !images.isEmpty {
-          HStack(spacing: 8) {
-            ForEach(Array(images.enumerated()), id: \.offset) { index, image in
-              ImageChip(image: image) { images.remove(at: index) }
-            }
-          }
-        }
-        HStack(alignment: .bottom, spacing: 8) {
-          ChatComposer(
-            text: $draft, height: $inputHeight, placeholder: tr("Claude Code にメッセージ (Return で送信、Shift+Return で改行)"), fontSize: fontSize,
-            onSubmit: { submit(session) }, onInterrupt: { session.interrupt(); return session.transcript.running },
-            onImage: { images.append($0) }
-          ).frame(height: min(max(inputHeight, 24), 180))
-          if running {
-            Button { session.interrupt() } label: { Image(systemName: "stop.circle.fill").font(.system(size: 22)) }
-              .buttonStyle(.plain).foregroundStyle(C.textSecondary).help(tr("中断 (Ctrl+C)")).accessibilityLabel(tr("中断"))
+      GeometryReader { g in
+        let narrow = g.size.width <= 440
+        VStack(spacing: 0) {
+          topBar(narrow: narrow)
+          if let session {
+            ChatTranscriptView(transcript: session.transcript, fontSize: fontSize, answer: { session.answer($0, $1) })
+            composer(session, narrow: narrow)
           } else {
-            Button { submit(session) } label: { Image(systemName: "arrow.up.circle.fill").font(.system(size: 22)) }
-              .buttonStyle(.plain).foregroundStyle(canSend(session) ? C.textPrimary : C.textMuted)
-              .disabled(!canSend(session)).help(tr("送信 (Return)")).accessibilityLabel(tr("送信"))
+            VStack(spacing: 12) {
+              Text(tr("このチャットのプロセスは終了しています")).font(.system(size: fontSize)).foregroundStyle(C.textTertiary)
+              Button(action: onStart) { Label(tr("チャットを再開"), systemImage: "arrow.uturn.forward").padding(.horizontal, 10).frame(height: 28) }
+                .buttonStyle(.hoverWash).foregroundStyle(C.textSecondary)
+            }.frame(maxWidth: .infinity, maxHeight: .infinity)
           }
         }
-      }.padding(.horizontal, 12).padding(.vertical, 10)
-        .background(C.chromeRaised, in: RoundedRectangle(cornerRadius: Radius.overlay, style: .continuous))
-        .padding(.horizontal, 24).padding(.bottom, 16).padding(.top, 4)
-        .frame(maxWidth: 760 + 48).frame(maxWidth: .infinity)
+      }
+      .background(ChatTone.ground)
+      .onDrop(of: [.fileURL], isTargeted: $dropping) { providers in
+        for provider in providers {
+          _ = provider.loadObject(ofClass: URL.self) { url, _ in
+            guard let url else { return }
+            Task { @MainActor in attach([url]) }
+          }
+        }
+        return session?.alive == true
+      }
+      .overlay {
+        if dropping, session?.alive == true {
+          RoundedRectangle(cornerRadius: Radius.overlay, style: .continuous).strokeBorder(C.debugBlue.opacity(0.7), style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
+            .background(C.debugBlue.opacity(0.1), in: RoundedRectangle(cornerRadius: Radius.overlay, style: .continuous))
+            .overlay {
+              VStack(spacing: 6) {
+                Image(systemName: "square.and.arrow.down").font(.system(size: 20)).foregroundStyle(C.debugBlueText)
+                Text(tr("放すと添付")).font(.system(size: fontSize, weight: .semibold)).foregroundStyle(C.textPrimary)
+                Text(tr("画像は画像として、ほかはパスで渡す")).font(.system(size: fontSize - 2)).foregroundStyle(C.textTertiary)
+              }
+            }.padding(12).allowsHitTesting(false)
+        }
+      }
+    }
+
+    // MARK: Top: the state island and where the chat runs
+
+    private func topBar(narrow: Bool) -> some View {
+      ZStack {
+        if let session, let state = island(session) {
+          HStack(spacing: 10) {
+            Circle().fill(state.tint).frame(width: 7, height: 7)
+            Text(state.label).fontWeight(.medium).lineLimit(1).truncationMode(.tail)
+            if let started = session.turnStarted, session.transcript.pending.isEmpty {
+              TimelineView(.periodic(from: .now, by: 1)) { t in
+                Text(Self.elapsed(t.date.timeIntervalSince(started))).font(.system(size: fontSize - 2, design: .monospaced)).foregroundStyle(C.textTertiary)
+              }
+            }
+            if session.transcript.running {
+              Button { session.interrupt() } label: {
+                Text(tr("止める")).font(.system(size: fontSize - 2, weight: .semibold)).foregroundStyle(C.textPrimary)
+                  .padding(.horizontal, 12).frame(height: 26).background(ChatTone.line, in: Capsule())
+              }.buttonStyle(.plain).help(tr("中断 (Ctrl+C)"))
+            }
+          }
+          .font(.system(size: fontSize - 1)).foregroundStyle(C.textPrimary)
+          .padding(.leading, 14).padding(.trailing, session.transcript.running ? 6 : 14).frame(height: 38)
+          .background(ChatTone.island, in: Capsule())
+          .overlay(Capsule().strokeBorder(Color.white.opacity(0.08)))
+          .shadow(color: .black.opacity(0.4), radius: 14, y: 8)
+          .frame(maxWidth: narrow ? 260 : 420)
+          .accessibilityElement(children: .combine)
+        }
+        HStack(spacing: 4) {
+          Spacer(minLength: 0)
+          if !narrow, !place.isEmpty {
+            Text(verbatim: place).font(.system(size: fontSize - 3)).foregroundStyle(C.textTertiary).lineLimit(1)
+          }
+          Menu {
+            Button(tr("ターミナルで開く"), action: onOpenInTerminal).disabled(session == nil)
+            if let session { Button(tr("セッション ID をコピー")) { copyToPasteboard(session.sessionID) } }
+          } label: { Image(systemName: "ellipsis") }
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+            .foregroundStyle(C.textTertiary).frame(width: 28, height: 28).help(tr("このチャット"))
+        }
+      }.padding(.horizontal, 12).padding(.top, 10).frame(height: 56)
+    }
+
+    /// The island says what the chat is doing; idle shows nothing.
+    private func island(_ s: ClaudeChatSession) -> (label: String, tint: Color)? {
+      if !s.transcript.pending.isEmpty { return (tr("あなたの許可を待っています"), C.attention) }
+      if !s.alive { return (tr("止まりました"), C.danger) }
+      guard s.transcript.running else { return nil }
+      switch s.transcript.items.last?.kind {
+      case .tool(let t)? where t.result == nil: return ("\(t.name) " + t.summary, C.success)
+      case .text(_, true)?: return (tr("書いています"), C.success)
+      default: return (tr("考えています"), C.success)
+      }
+    }
+
+    static func elapsed(_ t: TimeInterval) -> String {
+      let s = max(0, Int(t))
+      return String(format: "%d:%02d", s / 60, s % 60)
+    }
+
+    // MARK: Input box and its row
+
+    private func composer(_ s: ClaudeChatSession, narrow: Bool) -> some View {
+      VStack(alignment: .leading, spacing: 8) {
+        if !images.isEmpty || !files.isEmpty {
+          ScrollView(.horizontal) {
+            HStack(spacing: 8) {
+              ForEach(Array(images.enumerated()), id: \.offset) { index, image in ImageChip(image: image) { images.remove(at: index) } }
+              ForEach(files, id: \.self) { path in FileChip(path: path, fontSize: fontSize) { files.removeAll { $0 == path } } }
+            }
+          }.scrollIndicators(.never)
+        }
+        ChatComposer(
+          text: $draft, height: $inputHeight,
+          placeholder: s.transcript.running ? tr("作業中でも追加で頼めます") : tr("Claude Code に頼む"), fontSize: fontSize + 1,
+          onSubmit: { submit(s) }, onInterrupt: { s.interrupt(); return s.transcript.running },
+          onImage: { images.append($0) }, onFiles: { attach($0) }, onCycleMode: { s.setMode(s.settings.mode.next) }
+        ).frame(height: min(max(inputHeight, 22), 180))
+        HStack(spacing: narrow ? 4 : 6) {
+          Button(action: choose) {
+            Image(systemName: "plus").font(.system(size: 13, weight: .semibold)).frame(width: 28, height: 28)
+              .background(ChatTone.bubble, in: Circle())
+          }.buttonStyle(.plain).foregroundStyle(C.textSecondary).help(tr("画像・ファイルを添付")).accessibilityLabel(tr("添付"))
+          ModeButton(session: s, fontSize: fontSize, narrow: narrow)
+          Spacer(minLength: 0)
+          ContextButton(session: s, fontSize: fontSize)
+          ModelButton(session: s, fontSize: fontSize, narrow: narrow)
+          if s.transcript.running {
+            Button { s.interrupt() } label: {
+              RoundedRectangle(cornerRadius: 3).fill(ChatTone.ground).frame(width: 11, height: 11)
+                .frame(width: 32, height: 32).background(ChatTone.ink, in: Circle())
+            }.buttonStyle(.plain).help(tr("止める (Ctrl+C)")).accessibilityLabel(tr("止める"))
+          } else {
+            let ok = canSend(s)
+            Button { submit(s) } label: {
+              Image(systemName: "arrow.up").font(.system(size: 14, weight: .bold)).foregroundStyle(ok ? ChatTone.ground : C.textMuted)
+                .frame(width: 32, height: 32).background(ok ? ChatTone.ink : ChatTone.line, in: Circle())
+            }.buttonStyle(.plain).disabled(!ok).help(tr("送信 (Return)")).accessibilityLabel(tr("送信"))
+          }
+        }.frame(height: 32)
+      }
+      .padding(.leading, 14).padding(.trailing, 10).padding(.top, 12).padding(.bottom, 8)
+      .background(ChatTone.well, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+      .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(ChatTone.line, lineWidth: 1))
+      .shadow(color: .black.opacity(0.35), radius: 15, y: 10)
+      .padding(.horizontal, narrow ? 12 : 24).padding(.bottom, 16).padding(.top, 4)
+      .frame(maxWidth: 680 + 48).frame(maxWidth: .infinity)
     }
 
     private func canSend(_ s: ClaudeChatSession) -> Bool {
-      s.alive && !(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && images.isEmpty)
+      s.alive && !s.transcript.running && !(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && images.isEmpty && files.isEmpty)
     }
 
     private func submit(_ s: ClaudeChatSession) {
       guard canSend(s) else { return }
-      s.send(draft.trimmingCharacters(in: .whitespacesAndNewlines), images: images)
-      draft = ""; images = []
+      s.send(ClaudeChat.withMentions(draft.trimmingCharacters(in: .whitespacesAndNewlines), files), images: images)
+      draft = ""; images = []; files = []
+    }
+
+    /// Images become image blocks; anything else (a file, a folder) is mentioned by path.
+    private func attach(_ urls: [URL]) {
+      for url in urls where url.isFileURL {
+        if let image = ChatImage.from(url) { images.append(image) } else if !files.contains(url.path) { files.append(url.path) }
+      }
+    }
+
+    private func choose() {
+      let panel = NSOpenPanel()
+      panel.canChooseFiles = true; panel.canChooseDirectories = true; panel.allowsMultipleSelection = true
+      if panel.runModal() == .OK { attach(panel.urls) }
+    }
+  }
+
+  /// The mode pill: what Claude Code may do without asking. ⇧⇥ in the input cycles it in the same order.
+  private struct ModeButton: View {
+    let session: ClaudeChatSession
+    let fontSize: CGFloat
+    let narrow: Bool
+    @State private var open = false
+
+    static func label(_ m: ClaudeChat.Mode) -> String {
+      switch m {
+      case .manual: tr("毎回聞く")
+      case .acceptEdits: tr("編集は任せる")
+      case .auto: tr("自動")
+      case .plan: tr("計画だけ")
+      }
+    }
+
+    static func detail(_ m: ClaudeChat.Mode) -> String {
+      switch m {
+      case .manual: tr("ファイルの変更もコマンドも確認する")
+      case .acceptEdits: tr("ファイルの変更は聞かない")
+      case .auto: tr("安全かどうかを Claude Code が判断し、危ないものだけ聞く")
+      case .plan: tr("読んで計画を出す。変更はしない")
+      }
+    }
+
+    static func icon(_ m: ClaudeChat.Mode) -> String {
+      switch m {
+      case .manual: "shield"
+      case .acceptEdits: "pencil"
+      case .auto: "bolt"
+      case .plan: "list.bullet"
+      }
+    }
+
+    var body: some View {
+      let mode = session.settings.mode
+      Button { open.toggle() } label: {
+        HStack(spacing: 5) {
+          Image(systemName: Self.icon(mode)).font(.system(size: fontSize - 3, weight: .semibold))
+          Text(Self.label(mode)).lineLimit(1)
+          if !narrow {
+            Text(verbatim: "⇧⇥").font(.system(size: fontSize - 5, design: .monospaced)).foregroundStyle(C.textTertiary)
+              .padding(.horizontal, 4).padding(.vertical, 1).background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 4))
+          }
+        }.font(.system(size: fontSize - 2)).foregroundStyle(C.textPrimary)
+          .padding(.horizontal, 8).frame(height: 26)
+          .overlay(Capsule().strokeBorder(Color.white.opacity(0.14)))
+          .contentShape(Capsule())
+      }.buttonStyle(.plain).help(tr("モード (⇧⇥ で切り替え)")).accessibilityLabel(tr("モード: %@", Self.label(mode)))
+        .popover(isPresented: $open, arrowEdge: .top) {
+          VStack(alignment: .leading, spacing: 2) {
+            ForEach(ClaudeChat.Mode.allCases, id: \.self) { m in
+              PopoverRow(selected: m == mode, fontSize: fontSize) {
+                session.setMode(m); open = false
+              } label: {
+                Image(systemName: Self.icon(m)).frame(width: 16).foregroundStyle(C.textSecondary)
+                VStack(alignment: .leading, spacing: 1) {
+                  Text(Self.label(m)).foregroundStyle(C.textPrimary)
+                  Text(Self.detail(m)).font(.system(size: fontSize - 4)).foregroundStyle(C.textTertiary).fixedSize(horizontal: false, vertical: true)
+                }
+              }
+            }
+          }.padding(6).frame(width: 280)
+        }
+    }
+  }
+
+  /// The model and its effort, changed through Claude Code's own control requests (`set_model`, `apply_flag_settings`).
+  private struct ModelButton: View {
+    let session: ClaudeChatSession
+    let fontSize: CGFloat
+    let narrow: Bool
+    @State private var open = false
+
+    static func label(_ e: ClaudeChat.Effort) -> String {
+      switch e {
+      case .low: tr("低")
+      case .medium: tr("中")
+      case .high: tr("高")
+      case .xhigh: tr("特高")
+      case .max: tr("最大")
+      }
+    }
+
+    var body: some View {
+      let settings = session.settings
+      let model = (settings.model ?? session.transcript.model).map { ClaudeChat.modelName($0, short: narrow) } ?? tr("既定のモデル")
+      Button { open.toggle() } label: {
+        HStack(spacing: 4) {
+          Text(verbatim: model).lineLimit(1)
+          if let e = settings.effort { Text(verbatim: "·").foregroundStyle(C.textMuted); Text(Self.label(e)) }
+          if !narrow { Image(systemName: "chevron.down").font(.system(size: fontSize - 6, weight: .bold)) }
+        }.font(.system(size: fontSize - 2)).foregroundStyle(C.textSecondary).padding(.horizontal, 8).frame(height: 26).contentShape(Capsule())
+      }.buttonStyle(.plain).help(tr("モデルと effort")).accessibilityLabel(tr("モデル: %@", model))
+        .popover(isPresented: $open, arrowEdge: .top) {
+          VStack(alignment: .leading, spacing: 2) {
+            header(tr("モデル"))
+            PopoverRow(selected: settings.model == nil, fontSize: fontSize) { session.setModel(nil) } label: {
+              Text(tr("既定")).foregroundStyle(C.textPrimary)
+              if let m = session.transcript.model { Text(verbatim: ClaudeChat.modelName(m)).foregroundStyle(C.textTertiary) }
+            }
+            ForEach(ClaudeChat.models, id: \.self) { m in
+              PopoverRow(selected: settings.model == m, fontSize: fontSize) { session.setModel(m) } label: {
+                Text(verbatim: ClaudeChat.modelName(m)).foregroundStyle(C.textPrimary)
+              }
+            }
+            header("effort").padding(.top, 6)
+            HStack(spacing: 2) {
+              ForEach(ClaudeChat.Effort.allCases, id: \.self) { e in
+                let on = settings.effort == e
+                Button { session.setEffort(on ? nil : e) } label: {
+                  Text(Self.label(e)).font(.system(size: fontSize - 3, weight: on ? .semibold : .regular))
+                    .foregroundStyle(on ? C.textPrimary : C.textTertiary).frame(maxWidth: .infinity).frame(height: 24)
+                    .background(on ? ChatTone.line : .clear, in: RoundedRectangle(cornerRadius: 6)).contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+              }
+            }.padding(3).background(ChatTone.well, in: RoundedRectangle(cornerRadius: 8)).padding(.horizontal, 6)
+            Text(tr("作業中に変えると、次の依頼から効く")).font(.system(size: fontSize - 4)).foregroundStyle(C.textTertiary).padding(.horizontal, 9).padding(.vertical, 4)
+          }.padding(6).frame(width: 260)
+        }
+    }
+
+    private func header(_ t: String) -> some View {
+      Text(t).font(.system(size: fontSize - 4, weight: .semibold)).foregroundStyle(C.textMuted).padding(.horizontal, 9).padding(.top, 4)
+    }
+  }
+
+  /// How full the context window is, as a ring; 80 % and above turns amber. Opens the breakdown and 「今すぐ要約する」.
+  private struct ContextButton: View {
+    let session: ClaudeChatSession
+    let fontSize: CGFloat
+    @State private var open = false
+
+    var body: some View {
+      if let c = session.transcript.context {
+        // Shown in 5 % steps so the number does not flicker with every turn.
+        let shown = min(100, c.percentage / 5 * 5)
+        let tint = c.percentage >= 80 ? C.attention : C.textSecondary
+        Button { open.toggle() } label: {
+          HStack(spacing: 5) {
+            ZStack {
+              Circle().stroke(ChatTone.line, lineWidth: 2.4)
+              Circle().trim(from: 0, to: CGFloat(min(c.percentage, 100)) / 100).stroke(tint, style: StrokeStyle(lineWidth: 2.4, lineCap: .round)).rotationEffect(.degrees(-90))
+            }.frame(width: 13, height: 13)
+            Text(verbatim: "\(shown)%")
+          }.font(.system(size: fontSize - 2).monospacedDigit()).foregroundStyle(tint).padding(.horizontal, 6).frame(height: 26).contentShape(Capsule())
+        }.buttonStyle(.plain).help(tr("文脈")).accessibilityLabel(tr("文脈 %@", "\(c.percentage)%"))
+          .popover(isPresented: $open, arrowEdge: .top) {
+            VStack(alignment: .leading, spacing: 8) {
+              HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(verbatim: "\(c.percentage)%").font(.system(size: fontSize + 6, weight: .bold))
+                Text(verbatim: "\(Self.k(c.used)) / \(Self.k(c.window))").font(.system(size: fontSize - 3)).foregroundStyle(C.textTertiary)
+              }
+              ForEach(c.parts.prefix(5), id: \.name) { p in
+                HStack {
+                  Text(verbatim: p.name).foregroundStyle(C.textSecondary)
+                  Spacer()
+                  Text(verbatim: Self.k(p.tokens)).font(.system(size: fontSize - 4, design: .monospaced)).foregroundStyle(C.textTertiary)
+                }.font(.system(size: fontSize - 3))
+              }
+              Button {
+                session.send("/compact", images: []); open = false
+              } label: {
+                Text(tr("今すぐ要約する")).font(.system(size: fontSize - 2)).foregroundStyle(C.textPrimary).frame(maxWidth: .infinity).frame(height: 30)
+                  .background(ChatTone.line, in: RoundedRectangle(cornerRadius: Radius.control))
+              }.buttonStyle(.plain).disabled(!session.alive || session.transcript.running)
+              Text(tr("一杯に近づくと Claude Code が自動で要約する。")).font(.system(size: fontSize - 4)).foregroundStyle(C.textTertiary)
+                .fixedSize(horizontal: false, vertical: true)
+            }.padding(12).frame(width: 250)
+          }
+      }
+    }
+
+    static func k(_ n: Int) -> String { n >= 1000 ? "\(n / 1000)k" : "\(n)" }
+  }
+
+  /// One choice in the composer row's popovers.
+  private struct PopoverRow<Label: View>: View {
+    let selected: Bool
+    let fontSize: CGFloat
+    let action: () -> Void
+    @ViewBuilder let label: () -> Label
+    @State private var hovered = false
+    var body: some View {
+      Button(action: action) {
+        HStack(alignment: .center, spacing: 8) {
+          label()
+          Spacer(minLength: 4)
+          if selected { Image(systemName: "checkmark").font(.system(size: fontSize - 4, weight: .bold)).foregroundStyle(C.textPrimary) }
+        }.font(.system(size: fontSize - 2)).padding(.horizontal, 9).padding(.vertical, 6)
+          .background(selected || hovered ? Color.white.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
+          .contentShape(Rectangle())
+      }.buttonStyle(.plain).onHover { hovered = $0 }.accessibilityAddTraits(selected ? .isSelected : [])
+    }
+  }
+
+  /// A file or folder to mention by path.
+  struct FileChip: View {
+    let path: String
+    let fontSize: CGFloat
+    let remove: () -> Void
+    var body: some View {
+      HStack(spacing: 6) {
+        Image(systemName: path.hasSuffix("/") || (try? URL(fileURLWithPath: path).resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true ? "folder" : "doc")
+          .font(.system(size: fontSize - 3))
+        Text(verbatim: (path as NSString).lastPathComponent).font(.system(size: fontSize - 3, design: .monospaced)).lineLimit(1)
+        Button(action: remove) { Image(systemName: "xmark").font(.system(size: fontSize - 5, weight: .bold)).frame(width: 18, height: 18) }
+          .buttonStyle(.plain).foregroundStyle(C.textMuted).help(tr("添付を外す")).accessibilityLabel(tr("添付を外す"))
+      }.foregroundStyle(C.textSecondary).padding(.leading, 9).padding(.trailing, 4).frame(height: 30)
+        .background(ChatTone.island, in: RoundedRectangle(cornerRadius: 9))
+        .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(ChatTone.line))
+        .help(path)
     }
   }
 
@@ -148,13 +459,19 @@
         ScrollView {
           LazyVStack(alignment: .leading, spacing: 12) {
             if transcript.items.isEmpty { empty }
-            ForEach(Array(transcript.items.enumerated()), id: \.element.id) { index, item in
-              row(item, previous: index > 0 ? transcript.items[index - 1] : nil)
+            let runs = ClaudeChat.Transcript.runs(transcript.items)
+            ForEach(Array(runs.enumerated()), id: \.element.first!.id) { index, run in
+              if case .tool = run[0].kind {
+                ToolGroup(tools: run.compactMap { if case .tool(let t) = $0.kind { t } else { nil } }, fontSize: fontSize,
+                  live: transcript.running && index == runs.count - 1)
+              } else {
+                row(run[0], previous: index > 0 ? runs[index - 1].last : nil)
+              }
             }
             Color.clear.frame(height: 1).id("end")
           }
-          .padding(.horizontal, 24).padding(.vertical, 24)
-          .frame(maxWidth: 760).frame(maxWidth: .infinity)
+          .padding(.horizontal, 24).padding(.top, 8).padding(.bottom, 24)
+          .frame(maxWidth: 688).frame(maxWidth: .infinity)
         }.clairScroller()
           .onChange(of: transcript) { proxy.scrollTo("end", anchor: .bottom) }
           .onAppear { proxy.scrollTo("end", anchor: .bottom) }
@@ -164,7 +481,7 @@
     private var empty: some View {
       VStack(spacing: 8) {
         Text(tr("Claude Code とチャットします")).font(.system(size: fontSize + 1, weight: .semibold)).foregroundStyle(C.textSecondary)
-        Text(tr("チャットでは /model や /resume のピッカー、Shift+Tab のモード切替、Esc Esc の巻き戻し、@ のファイル補完、ステータスライン、mod の UI は使えません。スラッシュコマンドはテキストとして送られます。ターミナルで開くと同じ会話を続けられます。"))
+        Text(tr("モード・モデル・文脈は入力欄の下で変えられます。/resume のピッカー、Esc Esc の巻き戻し、@ のファイル補完、ステータスライン、mod の UI はチャットでは使えません。スラッシュコマンドはテキストとして送られます。ターミナルで開くと同じ会話を続けられます。"))
           .font(.system(size: fontSize - 3)).foregroundStyle(C.textMuted).multilineTextAlignment(.center).frame(maxWidth: 480)
       }.frame(maxWidth: .infinity).padding(.top, 80)
     }
@@ -179,26 +496,19 @@
           if !text.isEmpty {
             Text(inline(text)).font(.system(size: fontSize)).lineSpacing(3).foregroundStyle(C.textPrimary).textSelection(.enabled)
               .padding(.horizontal, 16).padding(.vertical, 10)
-              .background(C.surfaceActive, in: RoundedRectangle(cornerRadius: Radius.overlay, style: .continuous))
+              .background(ChatTone.bubble, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
           }
-        }.frame(maxWidth: .infinity, alignment: .trailing).padding(.leading, 120).padding(.top, previous == nil ? 0 : 12)
+        }.frame(maxWidth: .infinity, alignment: .trailing).padding(.leading, 80).padding(.top, previous == nil ? 0 : 12)
       case .text(let text, _):
         VStack(alignment: .leading, spacing: 10) {
-          if startsRun(previous) {
-            HStack(spacing: 8) {
-              ProviderAvatar(provider: .claude, size: 24)
-                .background(AgentHistory.Provider.claude.tint.opacity(0.16), in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
-              Text(AgentHistory.Provider.claude.rawValue).font(.system(size: fontSize - 2, weight: .semibold)).foregroundStyle(C.textPrimary)
-            }
-          }
           ForEach(Array(MarkdownPreview.parse(text).enumerated()), id: \.offset) { _, b in ChatBlock(block: b.block, size: fontSize) }
         }.textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(.top, startsRun(previous) ? 12 : 0)
       case .thinking(let text): Folded(title: tr("途中経過 %@ 件", 1), text: text, fontSize: fontSize)
-      case .tool(let tool): ToolRow(tool: tool, fontSize: fontSize)
+      case .tool(let tool): ToolRow(tool: tool, fontSize: fontSize)  // only through `ToolGroup` (`runs`)
       case .permission(let p, let decision): PermissionCard(permission: p, decision: decision, fontSize: fontSize) { answer(p, $0) }
       case .notice(let text, let isError):
         Text(text).font(.system(size: fontSize - 2)).foregroundStyle(isError ? C.danger : C.textTertiary)
-          .padding(.horizontal, 10).padding(.vertical, 4).background(C.surfaceActive.opacity(0.7), in: Capsule())
+          .padding(.horizontal, 10).padding(.vertical, 4).background(ChatTone.island, in: Capsule())
           .frame(maxWidth: .infinity)
       }
     }
@@ -209,6 +519,34 @@
       if case .user = previous.kind { return true }
       if case .notice = previous.kind { return true }
       return false
+    }
+  }
+
+  /// Consecutive tool calls as one card: 「2 つ読み、1 つ書き換え」 folded, the rows open. Open while the turn is on it.
+  private struct ToolGroup: View {
+    let tools: [ClaudeChat.Transcript.ToolUse]
+    let fontSize: CGFloat
+    let live: Bool
+    @State private var expanded: Bool?
+
+    var body: some View {
+      let open = expanded ?? live
+      VStack(alignment: .leading, spacing: 6) {
+        Button { expanded = !open } label: {
+          HStack(spacing: 8) {
+            let failed = tools.contains(where: \.isError)
+            Image(systemName: failed ? "exclamationmark.circle" : live && tools.last?.result == nil ? "circle.dotted" : "checkmark")
+              .font(.system(size: fontSize - 4, weight: .bold)).foregroundStyle(failed ? C.danger : C.success).frame(width: 14)
+            Text(ClaudeChat.toolSummary(tools.map(\.name))).foregroundStyle(C.textSecondary)
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right").font(.system(size: fontSize - 6, weight: .semibold)).foregroundStyle(C.textMuted)
+              .rotationEffect(.degrees(open ? 90 : 0))
+          }.font(.system(size: fontSize - 2)).contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityValue(open ? tr("折りたたむ") : tr("続きを表示"))
+        if open { ForEach(tools, id: \.useID) { ToolRow(tool: $0, fontSize: fontSize) } }
+      }.padding(.horizontal, 14).padding(.vertical, 10)
+        .background(ChatTone.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(ChatTone.line))
     }
   }
 
@@ -268,8 +606,7 @@
             .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(8)
             .background(C.surfaceActive.opacity(0.5), in: RoundedRectangle(cornerRadius: Radius.control))
         }
-      }.padding(.horizontal, 10).padding(.vertical, 6)
-        .background(C.surfaceHover, in: RoundedRectangle(cornerRadius: Radius.control))
+      }.padding(.vertical, 4)
     }
   }
 
@@ -334,6 +671,10 @@
     /// Ctrl+C: true when it interrupted something (otherwise the key does nothing, as in any text field).
     let onInterrupt: () -> Bool
     let onImage: (ClaudeChat.Image) -> Void
+    /// Files copied in Finder (⌘V): mentioned by path, or attached when they are images.
+    let onFiles: ([URL]) -> Void
+    /// ⇧⇥: the next permission mode, as in Claude Code's own TUI.
+    let onCycleMode: () -> Void
 
     final class Coordinator: NSObject, NSTextViewDelegate {
       var parent: ChatComposer
@@ -363,7 +704,8 @@
     func updateNSView(_ scroll: NSScrollView, context: Context) {
       context.coordinator.parent = self
       guard let tv = scroll.documentView as? ComposerTextView else { return }
-      tv.onSubmit = onSubmit; tv.onInterrupt = onInterrupt; tv.onImage = onImage; tv.placeholder = placeholder
+      tv.onSubmit = onSubmit; tv.onInterrupt = onInterrupt; tv.onImage = onImage; tv.onFiles = onFiles; tv.onCycleMode = onCycleMode
+      tv.placeholder = placeholder
       tv.font = .systemFont(ofSize: fontSize)
       tv.textColor = NSColor(C.textPrimary); tv.insertionPointColor = NSColor(C.textPrimary)
       if tv.string != text && !tv.hasMarkedText() { tv.string = text }
@@ -379,7 +721,11 @@
     var onSubmit: () -> Void = {}
     var onInterrupt: () -> Bool = { false }
     var onImage: (ClaudeChat.Image) -> Void = { _ in }
+    var onFiles: ([URL]) -> Void = { _ in }
+    var onCycleMode: () -> Void = {}
     var placeholder = ""
+
+    override func insertBacktab(_ sender: Any?) { onCycleMode() }
 
     override func viewDidMoveToWindow() {
       super.viewDidMoveToWindow()
@@ -404,7 +750,8 @@
     }
 
     override func paste(_ sender: Any?) {
-      if let image = ChatImage.from(.general) { onImage(image) } else { super.paste(sender) }
+      let files = ChatImage.files(.general)
+      if !files.isEmpty { onFiles(files) } else if let image = ChatImage.from(.general) { onImage(image) } else { super.paste(sender) }
     }
 
     override func draw(_ dirtyRect: NSRect) {

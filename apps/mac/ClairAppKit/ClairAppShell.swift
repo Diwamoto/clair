@@ -2911,6 +2911,7 @@ import Observation
       guard let chat = st.chats[pane] else { return AnyView(C.canvas) }
       return AnyView(ClaudeChatView(
         tabID: chat, session: store.chats.sessions[chat], fontSize: editorStyle.size + 2,
+        place: st.projects.first { $0.name == st.project }.map { p in [p.displayName, p.branch].compactMap { $0 }.joined(separator: " · ") } ?? "",
         onStart: { if let root = store.activeRoot { store.chats.open(chat, cwd: root, resume: true) } },
         onOpenInTerminal: { openChatInTerminal(pane: pane, chat) }
       ).id(chat))

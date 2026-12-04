@@ -480,9 +480,9 @@ adapter は追加層である([ADR-0002](decisions/0002-layered-agent-remote-con
   - 開く場所: 新しいチャットは送る前に Project(開いている Project / Project なし = `~/Projects`)と作業場所(Project のルート /
     新しい managed worktree / 既存の worktree)を選べる。既定は ⌃⌘N を押したときにフォーカスしていたペインの Project のルート。
     最初の依頼を送るとその場所を cwd に起動し、以後は変えられない。新しい worktree は送った時点で作り(枝の名前は最初の依頼から
-    案を出し、直せる)、チャットを閉じても残す。場所はペインの左上に `Project / 枝` で出す。再開は元の場所で開き、worktree が
+    案を出し、直せる)、チャットを閉じても残す。場所はペインの右上に `Project · 枝` で出す。再開は元の場所で開き、worktree が
     消えていれば Project のルートで開くか聞く。
-  - 画面は 1 本の読み物の列で、地は `#23272e`(エディタの `canvas` より一段暗い)。上に状態の島(あなた待ち・作業中・完了・止まった)、
+  - 画面は 1 本の読み物の列で、地は `#23272e`(エディタの `canvas` より一段暗い)。上に状態の島(あなた待ち・作業中・止まった。待機中は出さない)、
     依頼は右寄せの吹き出し、返答は到着順に流れる Markdown、tool 呼び出しは「N つ読み、M つ書き換え」の 1 行に畳む、thinking は
     「途中経過」に畳む。主ボタンは白。下の入力欄は Return で送信、
     Shift+Return で改行、IME の変換中の Return は確定だけで送信しない。実行中は停止ボタンと Ctrl+C が `interrupt` の control request を送る。
@@ -491,8 +491,8 @@ adapter は追加層である([ADR-0002](decisions/0002-layered-agent-remote-con
     `--permission-mode`、途中は `set_permission_mode` で、利用者が選んだときだけ変える(`bypassPermissions` と `dontAsk` は出さない)。
     モデルは `set_model`、effort は `apply_flag_settings` の `effortLevel`(起動時は `--model` / `--effort`)で変え、作業中なら次の
     依頼から効く。文脈は応答のたびに `get_context_usage`(`summary`)の割合を輪で示し、80% 以上は `attention`。押すと内訳と
-    「今すぐ要約する」(`/compact` を送る)を出す。新しいチャットは直前に使ったモード・モデル・effort を引き継ぎ、再開は
-    その会話の値に戻す。細いペイン(440pt 以下)ではモデル名を短くし ⇧⇥ の表示を消す。
+    「今すぐ要約する」(`/compact` を送る)を出す。新しいチャットも再開したチャットも直前に使ったモード・モデル・effort で起動する
+    (Claude Code は過去の会話の effort を返さない)。細いペイン(440pt 以下)ではモデル名を短くし ⇧⇥ の表示を消す。
   - 添付: 画像は ⌘V・ドラッグ・＋ でサムネイル付きで添付し(PNG / JPEG / GIF / WebP、TIFF は PNG に変換)、送信時に base64 の
     image content block になる。ファイルとフォルダ(Finder のコピーの ⌘V かドラッグ)は中身を送らず `@<絶対パス>` として本文に
     添える。エディタで選択中の行があれば「選択中 L–M」を添付の候補に出す(✕ で外す)。文字の貼り付けは通常どおり。

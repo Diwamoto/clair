@@ -14,6 +14,10 @@
     let cwd: String
     var transcript = ClaudeChat.Transcript()
     var alive = false
+    /// ADR-0036: the composer row's mode / model / effort. Changed only by the person's own choice in that row.
+    private(set) var settings: ClaudeChat.Settings
+    /// When the running turn was sent, for the island's timer.
+    private(set) var turnStarted: Date?
     /// The id Claude Code reports; the tab id until it does.
     var sessionID: String { transcript.session ?? id }
     @ObservationIgnored private var process: Process?
@@ -22,7 +26,26 @@
     @ObservationIgnored private var onExit: [@MainActor () -> Void] = []
     @ObservationIgnored private var stderrTail = ""
 
-    init(id: String, cwd: String) { self.id = id; self.cwd = cwd }
+    init(id: String, cwd: String, settings: ClaudeChat.Settings = ClaudeChatSession.lastUsed) {
+      self.id = id; self.cwd = cwd; self.settings = settings
+    }
+
+    /// A new chat starts with the mode, model and effort last chosen in any chat.
+    /// ponytail: a resumed chat also starts with these (Claude Code does not report a past session's effort); its
+    /// `system/init` still shows the model and mode actually in force.
+    static var lastUsed: ClaudeChat.Settings {
+      get {
+        let d = UserDefaults.standard
+        return ClaudeChat.Settings(
+          mode: d.string(forKey: "clair.chat.mode").flatMap(ClaudeChat.Mode.init) ?? .manual,
+          model: d.string(forKey: "clair.chat.model"), effort: d.string(forKey: "clair.chat.effort").flatMap(ClaudeChat.Effort.init))
+      }
+      set {
+        let d = UserDefaults.standard
+        d.set(newValue.mode.rawValue, forKey: "clair.chat.mode"); d.set(newValue.model, forKey: "clair.chat.model")
+        d.set(newValue.effort?.rawValue, forKey: "clair.chat.effort")
+      }
+    }
 
     /// Spawns the user's own `claude` through their login shell, as a terminal agent is, so PATH matches their terminal.
     /// Nothing but the fixed flags and a validated session id reaches the shell line.
@@ -33,7 +56,7 @@
       signal(SIGPIPE, SIG_IGN)  // a write to a process that just exited must not kill Clair
       let p = Process(), stdin = Pipe(), stdout = Pipe(), stderr = Pipe()
       p.executableURL = URL(fileURLWithPath: "/bin/zsh")
-      p.arguments = ["-l", "-i", "-c", "exec claude " + ClaudeChat.arguments(session: id, resume: resume, fork: fork).joined(separator: " ")]
+      p.arguments = ["-l", "-i", "-c", "exec claude " + ClaudeChat.arguments(session: id, resume: resume, fork: fork, settings: settings).joined(separator: " ")]
       p.currentDirectoryURL = URL(fileURLWithPath: cwd)
       p.standardInput = stdin; p.standardOutput = stdout; p.standardError = stderr
       let buffer = Lines()
@@ -42,7 +65,7 @@
         if data.isEmpty { h.readabilityHandler = nil; return }
         let lines = buffer.feed(data)
         // DispatchQueue.main keeps stdout order (a Task per chunk would not promise it).
-        DispatchQueue.main.async { MainActor.assumeIsolated { for l in lines { self?.transcript.apply(ClaudeChat.decode(l)) } } }
+        DispatchQueue.main.async { MainActor.assumeIsolated { for l in lines { self?.received(ClaudeChat.decode(l)) } } }
       }
       stderr.fileHandleForReading.readabilityHandler = { [weak self] h in
         let data = h.availableData
@@ -60,8 +83,33 @@
       process = p; input = stdin.fileHandleForWriting; alive = true
     }
 
+    private func received(_ event: ClaudeChat.Event) {
+      transcript.apply(event)
+      if case .initialized = event { write(ClaudeChat.contextUsage(id: requestID())) }  // a resumed chat is not empty
+      guard case .result = event else { return }
+      turnStarted = nil
+      write(ClaudeChat.contextUsage(id: requestID()))  // the composer's ring, from the turn that just ended
+    }
+
+    private func requestID() -> String { "clair-" + UUID().uuidString.lowercased() }
+
+    func setMode(_ mode: ClaudeChat.Mode) {
+      settings.mode = mode; Self.lastUsed = settings
+      write(ClaudeChat.setMode(id: requestID(), mode))
+    }
+
+    func setModel(_ model: String?) {
+      settings.model = model; Self.lastUsed = settings
+      write(ClaudeChat.setModel(id: requestID(), model))
+    }
+
+    func setEffort(_ effort: ClaudeChat.Effort?) {
+      settings.effort = effort; Self.lastUsed = settings
+      write(ClaudeChat.setEffort(id: requestID(), effort))
+    }
+
     private func exited(_ code: Int32) {
-      alive = false; process = nil; input = nil
+      alive = false; process = nil; input = nil; turnStarted = nil
       let tail = stderrTail.trimmingCharacters(in: .whitespacesAndNewlines)
       transcript.ended(stopping ? nil : tr("Claude Code が終了しました (%@)", String(code)) + (tail.isEmpty ? "" : "\n" + tail))
       let waiting = onExit; onExit = []
@@ -76,6 +124,7 @@
     func send(_ text: String, images: [ClaudeChat.Image]) {
       guard alive else { return }
       transcript.sent(text, images: images.count)
+      turnStarted = Date()
       write(ClaudeChat.userMessage(text: text, images: images))
     }
 
@@ -88,7 +137,7 @@
 
     func interrupt() {
       guard alive, transcript.running else { return }
-      write(ClaudeChat.interrupt(id: "clair-" + UUID().uuidString.lowercased()))
+      write(ClaudeChat.interrupt(id: requestID()))
     }
 
     /// Ends the process (stdin EOF, then SIGTERM if it lingers) and calls `then` once it is gone.
@@ -146,6 +195,22 @@
   /// An image on the pasteboard as a content block: PNG and JPEG as they are, TIFF (what screenshots and most apps put
   /// there) converted to PNG. nil when there is no image, or when text is on the pasteboard too (a normal text paste).
   enum ChatImage {
+    /// The file URLs on the pasteboard (a Finder copy), if any.
+    static func files(_ pb: NSPasteboard) -> [URL] {
+      pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+    }
+
+    /// An image file as a content block (PNG / JPEG / GIF / WebP as they are, anything else NSImage reads as PNG);
+    /// nil for a file that is not an image, which is then mentioned by path instead.
+    static func from(_ url: URL) -> ClaudeChat.Image? {
+      let types = ["png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "gif": "image/gif", "webp": "image/webp"]
+      let ext = url.pathExtension.lowercased()
+      if let type = types[ext], let d = try? Data(contentsOf: url) { return ClaudeChat.Image(mediaType: type, base64: d.base64EncodedString()) }
+      guard ["tif", "tiff", "heic", "bmp"].contains(ext), let d = try? Data(contentsOf: url),
+        let png = NSBitmapImageRep(data: d)?.representation(using: .png, properties: [:]) else { return nil }
+      return ClaudeChat.Image(mediaType: "image/png", base64: png.base64EncodedString())
+    }
+
     static func from(_ pb: NSPasteboard) -> ClaudeChat.Image? {
       guard pb.string(forType: .string) == nil else { return nil }
       if let d = pb.data(forType: .png) { return ClaudeChat.Image(mediaType: "image/png", base64: d.base64EncodedString()) }

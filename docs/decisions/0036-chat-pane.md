@@ -75,14 +75,14 @@ Option B。ADR-0035 の起動方式(`claude -p` の stream-json、1 つにつき
     権限確認の提案に含まれる `setMode` は今までどおり採らない。`bypassPermissions` と `dontAsk` は出さない。
   - モデルは `set_model`、effort は `apply_flag_settings` の `effortLevel`(起動時は `--model` / `--effort`)。作業中に変えると次の依頼から効く。
   - 文脈は応答のたびに `get_context_usage`(`summary`)で取り、割合を輪で示す。80% 以上で `attention`。押すと内訳と「今すぐ要約する」(`/compact` を送る)。
-  - 新しいチャットは、直前に使ったモード・モデル・effort を引き継ぐ。再開したチャットはその会話の値に戻す。
+  - 新しいチャットも再開したチャットも、直前に使ったモード・モデル・effort で起動する(Claude Code は過去の会話の effort を返さない)。
 - **添付**: 画像は ⌘V・ドラッグ・＋ から image content block で送る(PNG / JPEG / GIF / WebP。TIFF は PNG に変換)。
   ファイルとフォルダ(Finder のコピーやドラッグ)は中身を送らず `@<絶対パス>` として本文に添え、Claude Code 自身に読ませる。
   エディタの選択行は「選択中 L–M」として添付の候補に出す。
 - **開く場所**: 新しいチャットは送る前に Project(開いている Project / Project なし = `~/Projects`)と作業場所
   (Project のルート / 新しい managed worktree / 既存の worktree)を選べる。既定は ⌃⌘N を押したときにフォーカスしていた
   ペインの Project のルート。最初の依頼を送ると、その場所を cwd に起動するので固定される。worktree は spec §8 の managed worktree を
-  使い、新しい worktree は送った時点で作る(枝の名前は最初の依頼から案を出し、利用者が直せる)。場所はペインの左上に出す。
+  使い、新しい worktree は送った時点で作る(枝の名前は最初の依頼から案を出し、利用者が直せる)。場所はペインの右上に出す。
 - **見た目**: 地は `#23272e`、状態色と主ボタンは上記。TUI 専用の操作のうち、モデルの選択・モード切替・文脈の表示はチャットでも使える。
 
 ## Rationale

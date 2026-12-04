@@ -58,5 +58,35 @@
       }
       for chat in store.chats.sessions.keys { store.chats.close(chat) }  // the `chat` case started a real `claude`
     }
+
+    /// ADR-0036: the chat pane alone, wide and narrow, mid-turn (canvas `ChatWorking` / `ChatComposer`): /tmp/cmp/chat-*.png.
+    func testChatSnapshot() throws {
+      try XCTSkipUnless(ProcessInfo.processInfo.environment["CLAIR_SNAPSHOT"] != nil, "opt-in: set CLAIR_SNAPSHOT=1")
+      try FileManager.default.createDirectory(atPath: "/tmp/cmp", withIntermediateDirectories: true)
+      let s = ClaudeChatSession(id: "snap", cwd: "/tmp", settings: .init(mode: .auto, model: "opus", effort: .high))
+      s.alive = true
+      for line in [
+        #"{"type":"system","subtype":"init","session_id":"snap","model":"claude-opus-5-5","permissionMode":"auto"}"#,
+        #"{"type":"assistant","message":{"content":[{"type":"text","text":"原因は `keyDown` が変換中の文字を確かめずに送信していたことでした。判定を `ChatReturnKey.action` に一本化して、テストで確かめます。"},{"type":"tool_use","id":"a","name":"Grep","input":{"pattern":"insertNewline"}},{"type":"tool_use","id":"b","name":"Read","input":{"file_path":"/p/ClairClaudeChatView.swift"}},{"type":"tool_use","id":"c","name":"Edit","input":{"file_path":"/p/ClairClaudeChatView.swift","old_string":"a","new_string":"b"}}]}}"#,
+        #"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"a","content":"3 matches"}]}}"#,
+        #"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"b","content":"ok"}]}}"#,
+        #"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"c","content":"ok"}]}}"#,
+        #"{"type":"control_response","response":{"subtype":"success","request_id":"r","response":{"totalTokens":92000,"rawMaxTokens":200000,"percentage":46,"categories":[{"name":"Messages","tokens":62000,"kind":"used"},{"name":"System tools","tokens":21000,"kind":"used"},{"name":"Memory files","tokens":9000,"kind":"used"}]}}}"#,
+      ] { s.transcript.apply(ClaudeChat.decode(line)) }
+      s.transcript.sent("チャットの入力欄で、日本語の変換中に Return を押すと送信されてしまう。直して、テストも足して")
+      s.transcript.apply(ClaudeChat.decode(#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"d","name":"Bash","input":{"command":"swift test --filter ClaudeChatTests"}}]}}"#))
+      for (name, width) in [("chat-wide", 900.0), ("chat-narrow", 420.0)] {
+        let view = ClaudeChatView(tabID: "snap", session: s, fontSize: 15, place: "clair · fix/ime-return", onStart: {}, onOpenInTerminal: {})
+          .frame(width: width, height: 760).environment(\.colorScheme, .dark)
+        let host = NSHostingView(rootView: view)
+        let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: 760), styleMask: [.titled], backing: .buffered, defer: false)
+        win.appearance = NSAppearance(named: .darkAqua); win.contentView = host; win.orderBack(nil)
+        RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+        host.layoutSubtreeIfNeeded()
+        let rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: rep)
+        try XCTUnwrap(rep.representation(using: .png, properties: [:])).write(to: URL(fileURLWithPath: "/tmp/cmp/\(name).png"))
+      }
+    }
   }
 #endif

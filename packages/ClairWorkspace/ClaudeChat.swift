@@ -10,11 +10,49 @@ public enum ClaudeChat {
   /// answered on stdin; nothing is allowed unless a person answers (`Permission`, spec §8).
   /// `fork`: start `session` as a new branch of that conversation (`--resume <fork> --fork-session --session-id <session>`),
   /// for a conversation a terminal may still be writing; two processes must not append to one session.
-  public static func arguments(session: String, resume: Bool, fork: String? = nil) -> [String] {
+  public static func arguments(session: String, resume: Bool, fork: String? = nil, settings: Settings = Settings()) -> [String] {
     let head = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
-     "--permission-prompt-tool", "stdio"]
+     "--permission-prompt-tool", "stdio"] + settings.arguments
     if let fork { return head + ["--resume", fork, "--fork-session", "--session-id", session] }
     return head + [resume ? "--resume" : "--session-id", session]
+  }
+
+  // MARK: Settings (ADR-0036: the composer row)
+
+  /// The permission modes the chat offers, in ⇧⇥ order. `bypassPermissions` / `dontAsk` are deliberately absent:
+  /// they would let tools run with no card at all.
+  public enum Mode: String, Sendable, CaseIterable {
+    case manual, acceptEdits, auto, plan
+    public var next: Mode { let all = Mode.allCases; return all[(all.firstIndex(of: self)! + 1) % all.count] }
+  }
+
+  public enum Effort: String, Sendable, CaseIterable { case low, medium, high, xhigh, max }
+
+  /// Model aliases `claude --model` takes; nil is the user's own default.
+  public static let models = ["opus", "sonnet", "haiku"]
+
+  /// What a chat starts with. Every value is from a closed list, so nothing free-form reaches the shell line.
+  public struct Settings: Sendable, Equatable {
+    public var mode: Mode = .manual
+    public var model: String?
+    public var effort: Effort?
+    public init(mode: Mode = .manual, model: String? = nil, effort: Effort? = nil) {
+      self.mode = mode; self.model = model.flatMap { ClaudeChat.models.contains($0) ? $0 : nil }; self.effort = effort
+    }
+    var arguments: [String] {
+      ["--permission-mode", mode.rawValue] + (model.map { ["--model", $0] } ?? []) + (effort.map { ["--effort", $0.rawValue] } ?? [])
+    }
+  }
+
+  /// `claude-opus-5-5[1m]` → `Opus 5.5`; an alias → `Opus`. `short` drops the version for a narrow pane.
+  public static func modelName(_ id: String, short: Bool = false) -> String {
+    let base = id.split(separator: "[").first.map(String.init) ?? id
+    var parts = base.split(separator: "-").map(String.init)
+    if parts.first == "claude" { parts.removeFirst() }
+    guard let family = parts.first, !family.isEmpty else { return id }
+    let name = family.prefix(1).uppercased() + family.dropFirst()
+    let version = parts.dropFirst().prefix { $0.allSatisfy(\.isNumber) && $0.count <= 2 }.joined(separator: ".")
+    return short || version.isEmpty ? name : name + " " + version
   }
 
   // MARK: Input (what we write to stdin, one JSON object per line)
@@ -36,8 +74,48 @@ public enum ClaudeChat {
     return line(["type": "user", "message": ["role": "user", "content": blocks], "parent_tool_use_id": NSNull()])
   }
 
+  /// A run of tool calls in one line: 「2 つ読み、1 つ書き換え、1 回実行」.
+  public static func toolSummary(_ names: [String]) -> String {
+    var read = 0, wrote = 0, ran = 0, other = 0
+    for n in names {
+      switch n {
+      case "Read", "Grep", "Glob", "LS", "WebFetch", "WebSearch", "NotebookRead": read += 1
+      case "Edit", "Write", "MultiEdit", "NotebookEdit": wrote += 1
+      case "Bash": ran += 1
+      default: other += 1
+      }
+    }
+    return [read > 0 ? tr("%@ つ読み", read) : nil, wrote > 0 ? tr("%@ つ書き換え", wrote) : nil, ran > 0 ? tr("%@ 回実行", ran) : nil,
+            other > 0 ? tr("ほか %@ つ", other) : nil].compactMap { $0 }.joined(separator: tr("、"))
+  }
+
+  /// Files and folders ride along as `@<absolute path>` (quoted when the path has a space), so Claude Code reads them
+  /// itself; Clair never reads or sends their content.
+  public static func withMentions(_ text: String, _ paths: [String]) -> String {
+    let mentions = paths.map { $0.contains(where: \.isWhitespace) ? "@\"\($0)\"" : "@" + $0 }.joined(separator: " ")
+    return mentions.isEmpty ? text : text.isEmpty ? mentions : text + "\n\n" + mentions
+  }
+
   public static func interrupt(id: String) -> String {
     line(["type": "control_request", "request_id": id, "request": ["subtype": "interrupt"]])
+  }
+
+  public static func setMode(id: String, _ mode: Mode) -> String {
+    line(["type": "control_request", "request_id": id, "request": ["subtype": "set_permission_mode", "mode": mode.rawValue]])
+  }
+
+  public static func setModel(id: String, _ model: String?) -> String {
+    let m: Any = model.flatMap { models.contains($0) ? $0 : nil } ?? NSNull()
+    return line(["type": "control_request", "request_id": id, "request": ["subtype": "set_model", "model": m]])
+  }
+
+  public static func setEffort(id: String, _ effort: Effort?) -> String {
+    line(["type": "control_request", "request_id": id, "request": ["subtype": "apply_flag_settings", "settings": ["effortLevel": effort.map { $0.rawValue as Any } ?? NSNull()]]])
+  }
+
+  /// `summary` answers from the last response's usage, without extra token-count calls.
+  public static func contextUsage(id: String) -> String {
+    line(["type": "control_request", "request_id": id, "request": ["subtype": "get_context_usage", "detail": "summary"]])
   }
 
   public enum Answer: Sendable, Equatable { case allow, allowAlways, deny }
@@ -79,8 +157,18 @@ public enum ClaudeChat {
     case toolUse(id: String, name: String, summary: String)
   }
 
+  /// How full the context window is (`get_context_usage`). `parts` are the rows that occupy it, largest first.
+  public struct Context: Sendable, Equatable {
+    public let percentage: Int
+    public let used: Int
+    public let window: Int
+    public let parts: [Part]
+    public struct Part: Sendable, Equatable { public let name: String; public let tokens: Int }
+  }
+
   public enum Event: Sendable, Equatable {
-    case initialized(session: String, model: String?)
+    case initialized(session: String, model: String?, mode: String?)
+    case context(Context)
     case textDelta(String)
     case assistant([Block])
     case toolResult(id: String, text: String, isError: Bool)
@@ -99,7 +187,7 @@ public enum ClaudeChat {
     switch type {
     case "system":
       guard o["subtype"] as? String == "init", let session = o["session_id"] as? String else { return .ignored }
-      return .initialized(session: session, model: o["model"] as? String)
+      return .initialized(session: session, model: o["model"] as? String, mode: o["permissionMode"] as? String)
     case "stream_event":
       guard let e = o["event"] as? [String: Any], e["type"] as? String == "content_block_delta",
         let d = e["delta"] as? [String: Any], d["type"] as? String == "text_delta", let t = d["text"] as? String
@@ -132,6 +220,17 @@ public enum ClaudeChat {
       let d = describe(tool: tool, input: input)
       return .permission(Permission(
         id: id, tool: tool, summary: d.summary, detail: d.detail, inputJSON: line(input), alwaysJSON: sessionUpdates(r["permission_suggestions"])))
+    case "control_response":
+      // Only the context report is read; the other requests' answers carry nothing the chat shows.
+      guard let r = (o["response"] as? [String: Any])?["response"] as? [String: Any], let used = r["totalTokens"] as? Int,
+        let window = r["rawMaxTokens"] as? Int ?? r["maxTokens"] as? Int, window > 0
+      else { return .ignored }
+      let parts = (r["categories"] as? [[String: Any]] ?? []).compactMap { c -> Context.Part? in
+        guard c["kind"] as? String == "used", let name = c["name"] as? String, let t = c["tokens"] as? Int, t > 0 else { return nil }
+        return Context.Part(name: name, tokens: t)
+      }.sorted { $0.tokens > $1.tokens }
+      let pct = (r["percentage"] as? NSNumber)?.doubleValue ?? Double(used) * 100 / Double(window)
+      return .context(Context(percentage: Int(pct.rounded()), used: used, window: window, parts: parts))
     case "control_cancel_request":
       return (o["request_id"] as? String).map { .cancel(requestID: $0) } ?? .ignored
     case "result":
@@ -204,10 +303,22 @@ public enum ClaudeChat {
     public private(set) var items: [Item] = []
     public private(set) var session: String?
     public private(set) var model: String?
+    /// The permission mode Claude Code reports at start (`system/init`).
+    public private(set) var mode: String?
+    public private(set) var context: Context?
     /// A turn is in flight (sent, no result yet): the stop button shows and Return queues nothing.
     public private(set) var running = false
     private var nextID = 0
     public init() {}
+
+    /// Items as the view lays them out: consecutive tool calls in one run, everything else alone.
+    public static func runs(_ items: [Item]) -> [[Item]] {
+      var runs: [[Item]] = []
+      for item in items {
+        if case .tool = item.kind, let last = runs.last?.last, case .tool = last.kind { runs[runs.count - 1].append(item) } else { runs.append([item]) }
+      }
+      return runs
+    }
 
     /// The cards waiting for the person, oldest first.
     public var pending: [Permission] {
@@ -237,7 +348,8 @@ public enum ClaudeChat {
 
     public mutating func apply(_ event: Event) {
       switch event {
-      case .initialized(let s, let m): session = s; model = m
+      case .initialized(let s, let m, let mode): session = s; model = m; self.mode = mode
+      case .context(let c): context = c
       case .textDelta(let d):
         if let last = items.indices.last, case .text(let t, true) = items[last].kind { items[last].kind = .text(t + d, streaming: true) }
         else { add(.text(d, streaming: true)) }

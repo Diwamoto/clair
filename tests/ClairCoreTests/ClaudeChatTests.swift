@@ -1,3 +1,4 @@
+import ClairShared
 import XCTest
 
 @testable import ClairWorkspace
@@ -147,6 +148,60 @@ final class ClaudeChatTests: XCTestCase {
     XCTAssertEqual(o["type"] as? String, "control_request")
     XCTAssertEqual(o["request_id"] as? String, "r1")
     XCTAssertEqual((o["request"] as? [String: Any])?["subtype"] as? String, "interrupt")
+  }
+
+  // MARK: Composer row (ADR-0036)
+
+  func testSettingsBecomeFlagsFromAClosedList() {
+    let a = ClaudeChat.arguments(session: "abc", resume: false, settings: .init(mode: .auto, model: "opus", effort: .high))
+    XCTAssertTrue(a.joined(separator: " ").contains("--permission-mode auto --model opus --effort high"))
+    // Anything off the list never reaches the shell line.
+    XCTAssertEqual(ClaudeChat.Settings(model: "opus; rm -rf ~").model, nil)
+    XCTAssertFalse(ClaudeChat.arguments(session: "abc", resume: false).contains("--model"))
+    XCTAssertEqual(ClaudeChat.Mode.allCases.map(\.rawValue), ["manual", "acceptEdits", "auto", "plan"], "no bypass / dontAsk")
+    XCTAssertEqual(ClaudeChat.Mode.plan.next, .manual)
+  }
+
+  func testControlRequests() {
+    XCTAssertEqual(ClaudeChat.setMode(id: "r1", .plan),
+      #"{"request":{"mode":"plan","subtype":"set_permission_mode"},"request_id":"r1","type":"control_request"}"#)
+    XCTAssertEqual(ClaudeChat.setModel(id: "r2", nil), #"{"request":{"model":null,"subtype":"set_model"},"request_id":"r2","type":"control_request"}"#)
+    XCTAssertTrue(ClaudeChat.setEffort(id: "r3", .max).contains(#""settings":{"effortLevel":"max"},"subtype":"apply_flag_settings""#))
+    XCTAssertTrue(ClaudeChat.contextUsage(id: "r4").contains(#""detail":"summary","subtype":"get_context_usage""#))
+  }
+
+  func testContextUsageAndInitMode() {
+    var t = ClaudeChat.Transcript()
+    t.apply(ClaudeChat.decode(#"{"type":"system","subtype":"init","session_id":"s","model":"claude-opus-5-5","permissionMode":"auto"}"#))
+    XCTAssertEqual(t.mode, "auto")
+    t.apply(ClaudeChat.decode(#"{"type":"control_response","response":{"subtype":"success","request_id":"r4","response":{"totalTokens":92000,"rawMaxTokens":200000,"percentage":46,"categories":[{"name":"Messages","tokens":62000,"kind":"used"},{"name":"System prompt","tokens":9000,"kind":"used"},{"name":"Free space","tokens":100000,"kind":"free"},{"name":"Empty","tokens":0,"kind":"used"}]}}}"#))
+    XCTAssertEqual(t.context, ClaudeChat.Context(percentage: 46, used: 92000, window: 200000, parts: [.init(name: "Messages", tokens: 62000), .init(name: "System prompt", tokens: 9000)]))
+    // Other control responses (a set_model's bare success) are ignored.
+    XCTAssertEqual(ClaudeChat.decode(#"{"type":"control_response","response":{"subtype":"success","request_id":"r2"}}"#), .ignored)
+  }
+
+  func testToolCallsFoldIntoRuns() {
+    var t = ClaudeChat.Transcript()
+    t.sent("go")
+    t.apply(ClaudeChat.decode(#"{"type":"assistant","message":{"content":[{"type":"text","text":"Looking"},{"type":"tool_use","id":"a","name":"Read","input":{"file_path":"/x"}},{"type":"tool_use","id":"b","name":"Edit","input":{"file_path":"/x","old_string":"a","new_string":"b"}}]}}"#))
+    t.apply(ClaudeChat.decode(#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"c","name":"Bash","input":{"command":"swift test"}},{"type":"text","text":"Done"}]}}"#))
+    XCTAssertEqual(ClaudeChat.Transcript.runs(t.items).map(\.count), [1, 1, 3, 1], "user, text, three tools, text")
+    XCTAssertEqual(ClaudeChat.toolSummary(["Read", "Grep", "Edit", "Bash", "Task"]),
+      [tr("%@ つ読み", 2), tr("%@ つ書き換え", 1), tr("%@ 回実行", 1), tr("ほか %@ つ", 1)].joined(separator: tr("、")))
+    XCTAssertEqual(ClaudeChat.toolSummary(["Bash"]), tr("%@ 回実行", 1))
+  }
+
+  func testFilesRideAlongAsMentions() {
+    XCTAssertEqual(ClaudeChat.withMentions("look", ["/a/b.swift", "/My Docs/c"]), "look\n\n@/a/b.swift @\"/My Docs/c\"")
+    XCTAssertEqual(ClaudeChat.withMentions("", ["/a"]), "@/a")
+    XCTAssertEqual(ClaudeChat.withMentions("x", []), "x")
+  }
+
+  func testModelName() {
+    XCTAssertEqual(ClaudeChat.modelName("claude-opus-5-5"), "Opus 5.5")
+    XCTAssertEqual(ClaudeChat.modelName("claude-sonnet-4-5-20250929[1m]"), "Sonnet 4.5")
+    XCTAssertEqual(ClaudeChat.modelName("claude-opus-5-5", short: true), "Opus")
+    XCTAssertEqual(ClaudeChat.modelName("haiku"), "Haiku")
   }
 
   func testArguments() {
