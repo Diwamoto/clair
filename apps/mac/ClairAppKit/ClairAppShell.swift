@@ -4139,7 +4139,8 @@ import Observation
             focused: st.settingsOpen ? -1 : st.tree.focused, launches: st.launches, project: store.activeRoot ?? st.project, onFocus: { store.run("pane.focus", ["id": .int($0)]) },
             onFacts: { store.facts(pane: $0, bells: $1, exit: $2, notification: $3) },
             onTitle: { [project = st.project] in store.title(project: project, pane: $0, $1) },
-            title: { terminalTabTitle(st.project, $0) },
+            title: { st.chats[$0] != nil ? chatTitle(chatSession(st.project, $0)) : terminalTabTitle(st.project, $0) },
+            provider: { id in st.agentSessions.first { $0.project == st.project && $0.pane == id && !$0.status.isExited }?.title },
             onRatio: { store.run("pane.setRatio", ["id": .int($0), "ratio": .double($1)]) },
             editor: activeEditor(),
             diff: ui.diff == nil ? nil : st.diffPane.map { ($0, AnyView(VStack(spacing: 0) { diffContent })) },
@@ -5722,13 +5723,16 @@ import Observation
     }
   }
 
-  /// Hover-revealed header for agent/terminal panes: a drag handle (drop another
-  /// pane's handle here to swap what the two show) and a close button. Editor
-  /// panes keep their breadcrumb instead (checklist §3.1, 2026-09-20 amendment;
-  /// mirrors the mock's `PaneHeader`).
+  /// Header for terminal/agent/chat/preview panes (canvas `PaneHeader`): what runs there (icon + title), a drag grip
+  /// that fades in on hover (drop another pane's grip here to swap what the two show) and a close button shown on hover
+  /// or focus. Editor panes keep their breadcrumb instead (checklist §3.1, 2026-09-20 amendment).
   private struct PaneHeaderView: View {
     let id: Int
     let label: String
+    /// Agent provider (brand icon), else an SF Symbol, else the file's own icon.
+    var provider: String? = nil
+    var symbol: String? = nil
+    var path: String? = nil
     let focused: Bool
     let onSwap: (Int, Int) -> Void
     let onDragStart: () -> Void
@@ -5736,28 +5740,34 @@ import Observation
     let onClose: () -> Void
     @State private var isHovered = false
     @State private var isDropTarget = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-      // Mock: the handle fades in on hover, the label stays put, and the close
-      // button fades in on hover or while focused — the 24px bar itself is
-      // always laid out so this never becomes a permanent line of chrome.
-      HStack(spacing: Spacing.scale[0]) {
-        // Title top-left so a running agent's task stays readable; drag handle top-centre.
-        Text(label).font(Typography.font(Typography.chrome)).foregroundStyle(focused ? C.textTertiary : C.textMuted)
-          .lineLimit(1).truncationMode(.tail).padding(.leading, 6).frame(maxWidth: .infinity, alignment: .leading)
-          .overlay {
-            Image(systemName: "ellipsis").font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
-              .opacity(isHovered ? 1 : 0).accessibilityHidden(true)
-          }
+      let ink = focused ? C.textTertiary : C.textMuted
+      return HStack(spacing: 7) {
+        Group {
+          if let provider { ProviderBrandIcon(provider: provider, size: 12) }
+          else if let symbol { Image(systemName: symbol).font(Typography.font(Typography.micro)) }
+          else if let path { FileIcon.forPath(path).image(size: 11, ink: ink) }
+        }.foregroundStyle(ink).frame(width: 14).accessibilityHidden(true)
+        Text(label).font(Typography.font(Typography.chrome)).fontWeight(focused ? .medium : .regular)
+          .foregroundStyle(focused ? C.textSecondary : C.textMuted)
+          .lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
         Button(action: onClose) {
-          Image(systemName: "xmark").font(Typography.font(Typography.micro)).foregroundStyle(C.textMuted)
-        }.buttonStyle(.hoverWash).help(tr("パネルを閉じる")).opacity((isHovered || focused) ? 1 : 0)
+          Image(systemName: "xmark").font(.system(size: Typography.chromeSize(8.5), weight: .bold))
+            .frame(width: 20, height: 20)
+        }.buttonStyle(HoverWashStyle(radius: 10)).foregroundStyle(C.textMuted)
+          .help(tr("パネルを閉じる")).accessibilityLabel(tr("パネルを閉じる")).opacity((isHovered || focused) ? 1 : 0)
       }
-      .padding(.horizontal, 8).frame(height: 24).frame(maxWidth: .infinity)
+      .padding(.leading, 12).padding(.trailing, 6).frame(height: 30).frame(maxWidth: .infinity)
+      .overlay(alignment: .top) {
+        Capsule().fill(L.strong).frame(width: 28, height: 3).padding(.top, 5).opacity(isHovered ? 1 : 0).accessibilityHidden(true)
+      }
       .background(C.canvas)
-      .overlay(Rectangle().fill(isDropTarget ? L.ring : .clear).frame(height: 1), alignment: .bottom)
+      .overlay(Rectangle().fill(isDropTarget ? L.ring : L.hairlineFaint).frame(height: 1), alignment: .bottom)
       .contentShape(Rectangle())
       .onHover { isHovered = $0 }
+      .animation(reduceMotion ? nil : .easeOut(duration: Motion.overlayDuration), value: isHovered)
       .onDrag({ onDragStart(); return NSItemProvider(object: NSString(string: "\(id)")) }, preview: { PaneDragPreview(id: id) })
       .onDrop(of: [.text], isTargeted: $isDropTarget) { providers in
         guard let provider = providers.first else { return false }
@@ -5884,8 +5894,10 @@ import Observation
     let onFocus: (Int) -> Void
     let onFacts: (Int, Int, Int?, (title: String, body: String)?) -> Void
     let onTitle: (Int, String) -> Void
-    /// A terminal pane's live title (OSC 0/2, e.g. what `claude` is doing).
+    /// A terminal pane's live title (OSC 0/2, e.g. what `claude` is doing); a chat pane's first request.
     let title: (Int) -> String
+    /// The agent running in a terminal pane (its header shows the provider's icon).
+    var provider: (Int) -> String? = { _ in nil }
     let onRatio: (Int, Double) -> Void
     let editor: EditorPane
     /// The editor pane showing the active diff tab instead of its file, and that diff.
@@ -5913,11 +5925,11 @@ import Observation
     @ViewBuilder
     private func parts(_ axis: PaneTree.Axis, _ total: CGFloat, _ a: PaneTree.Node, _ b: PaneTree.Node, ratio: Double) -> some View {
       let h = axis == .horizontal
-      PaneView(node: a, focused: focused, launches: launches, project: project, onFocus: onFocus, onFacts: onFacts, onTitle: onTitle, title: title, onRatio: onRatio, editor: editor, diff: diff, chat: chat, run: run, dragging: $dragging, draggingTab: $draggingTab, leftmost: leftmost)
+      PaneView(node: a, focused: focused, launches: launches, project: project, onFocus: onFocus, onFacts: onFacts, onTitle: onTitle, title: title, provider: provider, onRatio: onRatio, editor: editor, diff: diff, chat: chat, run: run, dragging: $dragging, draggingTab: $draggingTab, leftmost: leftmost)
         .frame(width: h ? total * ratio : nil, height: h ? nil : total * ratio)
       // The wallpaper shows between pane cards.
       Color.clear.frame(width: h ? DesignTokens.Glass.inset : nil, height: h ? nil : DesignTokens.Glass.inset)
-      PaneView(node: b, focused: focused, launches: launches, project: project, onFocus: onFocus, onFacts: onFacts, onTitle: onTitle, title: title, onRatio: onRatio, editor: editor, diff: diff, chat: chat, run: run, dragging: $dragging, draggingTab: $draggingTab, leftmost: false)
+      PaneView(node: b, focused: focused, launches: launches, project: project, onFocus: onFocus, onFacts: onFacts, onTitle: onTitle, title: title, provider: provider, onRatio: onRatio, editor: editor, diff: diff, chat: chat, run: run, dragging: $dragging, draggingTab: $draggingTab, leftmost: false)
     }
 
     var body: some View {
@@ -5925,8 +5937,12 @@ import Observation
       case .leaf(let id, let kind):
         VStack(spacing: 0) {
           if kind != .editor && kind != .graph {
+            let preview = kind == .preview ? editor.previews[id] ?? editor.path : nil
             PaneHeaderView(
-              id: id, label: kind == .preview ? (editor.previews[id].map { ($0 as NSString).lastPathComponent } ?? "") : kind == .chat ? tr("Claude チャット") : title(id), focused: id == focused,
+              id: id, label: preview.map { ($0 as NSString).lastPathComponent } ?? title(id),
+              provider: kind == .chat ? AgentHistory.Provider.claude.rawValue : kind == .terminal ? provider(id) : nil,
+              symbol: kind == .terminal ? "terminal" : kind == .chat ? "bubble.left.and.bubble.right" : nil, path: preview,
+              focused: id == focused,
               onSwap: { run("pane.swap", ["idA": .int($0), "idB": .int($1)]) },
               onDragStart: { dragging = id }, onDragEnd: { dragging = nil },
               onClose: { run("pane.focus", ["id": .int(id)]); run("pane.close", [:]) })
