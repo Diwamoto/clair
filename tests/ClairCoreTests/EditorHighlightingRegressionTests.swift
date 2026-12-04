@@ -314,12 +314,6 @@ final class EditorHighlightingRegressionTests: XCTestCase {
     }
   }
 
-  func testMenuGroupsListEveryLanguageOnce() {
-    let listed = EditorLanguageID.menuGroups.flatMap(\.ids)
-    XCTAssertEqual(listed.count, Set(listed).count)
-    XCTAssertEqual(Set(listed), Set(EditorLanguageID.allCases))
-  }
-
   func testDetectsByNameExtensionAndShebang() {
     let cases: [(String, EditorLanguageID?)] = [
       ("Makefile", .makefile), ("CMakeLists.txt", .cmake), ("Dockerfile.dev", .dockerfile), (".env.local", .dotenv),

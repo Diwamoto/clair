@@ -30,7 +30,7 @@ public struct EditorContext: Sendable, Codable, Equatable {
 }
 
 public struct WorkbenchState: Sendable, Codable, Equatable {
-  public enum Palette: String, Sendable, Codable { case commands, files, search, symbols, references, branches, compare, recent }
+  public enum Palette: String, Sendable, Codable { case commands, files, search, symbols, references, branches, compare, recent, languages }
 
   public static let sections = ["一般", "AIプロバイダー", "使用状況", "エディタ", "ターミナル", "通知", "モバイル", "アップデート"]
   public static let toggleKeys = ["restoreLayout", "confirmClose", "hideQuota", "preventSleepOnBattery", "formatOnSave", "showWhitespace", "softWrap", "terminalApprovals", "lineNumbers", "minimap", "terminalCursorBlink", "notifyEnabled", "notifyOnBell", "notifyOnExit", "notifyWhenActive", "notifySound", "autoEqualize", "focusExpand"]
@@ -443,7 +443,7 @@ public struct PaletteItem: Sendable, Equatable {
   }
 
   /// Every whitespace-separated query token appears in the title or the detail (case-insensitive).
-  func matches(_ query: String) -> Bool {
+  public func matches(_ query: String) -> Bool {
     let hay = (title + " " + detail).lowercased()
     return query.lowercased().split(whereSeparator: \.isWhitespace).allSatisfy { hay.contains($0) }
   }
@@ -552,8 +552,10 @@ public struct CommandRegistry: Sendable {
       return QuickOpen.rank(query, Self.byRecency(candidates, state.recent), limit: 200)
         .map { PaletteItem(title: $0.path, hint: "", id: "diff.open",
                            input: ["path": .string(active), "staged": .bool(false), "untracked": .bool(false), "against": .string($0.path)]) }
-    case .search, .symbols, .references, .branches:
-      return []  // search runs in the GUI; symbols/references come from the language server; branches load off the main thread
+    case .search, .symbols, .references, .branches, .languages:
+      // search runs in the GUI; symbols/references come from the language server; branches load off the main thread;
+      // the language list lives in ClairEditorLanguage, which this package does not link
+      return []
     }
   }
 
@@ -1740,6 +1742,11 @@ extension CommandRegistry {
       let language = i["language"]!.string!
       s.languageOverrides[path] = language.isEmpty ? nil : language
       return .ok
+    },
+    // The status bar's language button: a flat, searchable list of every language (the GUI fills it).
+    cmd("palette.languages", "言語モードを変更", .read, ai: false,
+        preflight: { s, _ throws(CommandError) in try require(s.active != nil, tr("ファイルが開かれていません")); return .read }) { s, _ in
+      s.palette = .languages; return .ok
     },
     // Language features at the active editor's caret; like editor.definition the registry validates and the GUI asks
     // the language server and shows the result on the view.

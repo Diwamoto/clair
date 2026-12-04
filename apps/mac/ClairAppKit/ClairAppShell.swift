@@ -1648,7 +1648,7 @@ import Observation
       "pane.equalize": "Equalize Panes", "terminal.show": "Show Terminal", "editor.toggleWrap": "Toggle Word Wrap",
       "editor.markdownPreview": "Open Preview", "editor.definition": "Go to Definition",
       "editor.references": "Find References", "editor.navigateBack": "Go Back", "editor.navigateForward": "Go Forward",
-      "palette.files": "Go to File…", "palette.symbols": "Go to Symbol…", "palette.references": "Find References…",
+      "palette.files": "Go to File…", "palette.symbols": "Go to Symbol…", "palette.languages": "Change Language Mode…", "palette.references": "Find References…",
       "editor.codeAction": "Quick Fix…", "editor.rename": "Rename Symbol", "editor.fileSymbols": "Go to Symbol in File…",
       "editor.problems": "Show Problems", "editor.hover": "Show Hover", "agent.mention": "Send Selection to Claude Code",
       "tab.next": "Next Tab", "tab.previous": "Previous Tab", "pane.focusNext": "Focus Next Pane",
@@ -5198,21 +5198,10 @@ import Observation
           }
           if let rel = st.active, let root = store.activeRoot, store.buffers.isOpen(rel) {
             let path = root + "/" + rel
-            let picked = st.languageOverrides[path]
-            Menu {
-              Button(tr("自動検出")) { store.run("editor.language", ["language": .string("")]) }.disabled(picked == nil)
-              Divider()
-              ForEach(EditorLanguageID.menuGroups, id: \.title) { group in
-                Menu(tr(group.title)) {
-                  ForEach(group.ids, id: \.rawValue) { id in
-                    Button { store.run("editor.language", ["language": .string(id.rawValue)]) } label: {
-                      Label { Text(id.rawValue) } icon: { FileIcon.forLanguage(id.rawValue).menuImage() }
-                    }.disabled(picked == id.rawValue)
-                  }
-                }
-              }
-            } label: { Text(EditorLanguageID.detect(path: path)?.rawValue ?? tr("プレーンテキスト")).footerItem(capsule: true) }
-            .menuStyle(.button).buttonStyle(.hoverWash).menuIndicator(.hidden).fixedSize(horizontal: true, vertical: false)
+            Button { store.run("palette.languages") } label: {
+              Text(EditorLanguageID.detect(path: path)?.rawValue ?? tr("プレーンテキスト")).footerItem(capsule: true)
+            }
+            .buttonStyle(.hoverWash).fixedSize(horizontal: true, vertical: false)
             .help(tr("言語モード — クリックでこのファイルの言語を指定"))
           }
           serverMenu
@@ -5277,11 +5266,26 @@ import Observation
         }
         guard !q.isEmpty, !ui.branches.contains(q) else { return rows }
         return rows + [PaletteItem(title: tr("新しいブランチを作成: %@", q), hint: "", id: "git.branchCreate", input: ["name": .string(q)])]
+      case .languages: return languageModeItems(query: q0)
       case .references:  // references, file symbols and problems: match the location or the name
         let q = q0.lowercased()
         return store.languageItems.filter { q.isEmpty || $0.hint.lowercased().contains(q) || $0.title.lowercased().contains(q) }
       default: return store.registry.paletteItems(p, query: q0, state: st.all)
       }
+    }
+
+    /// The language palette (status bar's language button): "自動検出" while a pick overrides detection, then every
+    /// language in one alphabetical list; the current one is marked and just closes the palette.
+    private func languageModeItems(query: String) -> [PaletteItem] {
+      guard let rel = st.active, let root = store.activeRoot else { return [] }
+      let path = root + "/" + rel
+      let current = EditorLanguageID.detect(path: path)?.rawValue
+      let auto = st.languageOverrides[path] == nil ? [] : [PaletteItem(title: tr("自動検出"), hint: "", id: "editor.language", input: ["language": .string("")])]
+      let rows = EditorLanguageID.allCases.map(\.rawValue).sorted().map {
+        $0 == current ? PaletteItem(title: $0, hint: tr("現在"), id: "palette.close", input: [:])
+          : PaletteItem(title: $0, hint: "", id: "editor.language", input: ["language": .string($0)])
+      }
+      return (auto + rows).filter { $0.matches(query) }
     }
 
     private func paletteView(_ p: WorkbenchState.Palette) -> some View {
@@ -5342,6 +5346,12 @@ import Observation
                 let on = i == ui.selection
                 HStack(spacing: 8) {
                   if p == .files || p == .compare || p == .recent { FileIcon.forPath(it.title).image(size: 11, ink: C.textTertiary).frame(width: 14) }
+                  if p == .languages {
+                    Group {
+                      if it.input["language"] == .string("") { Image(systemName: "wand.and.stars").font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary) }
+                      else { FileIcon.forLanguage(it.title).image(size: 11, ink: C.textTertiary) }
+                    }.frame(width: 14)
+                  }
                   if p == .branches {
                     Group {
                       if it.id == "git.branchCreate" { Image(systemName: "plus").font(Typography.font(Typography.chrome)) }
@@ -5355,7 +5365,7 @@ import Observation
                   if p == .files || p == .compare || p == .recent {
                     Text(it.title).font(Typography.font(Typography.chrome)).lineLimit(1).truncationMode(.head).foregroundStyle(C.textMuted)
                   }
-                  if p == .symbols || p == .references || p == .branches {
+                  if p == .symbols || p == .references || p == .branches || p == .languages {
                     Text(it.hint).font(Typography.font(Typography.chrome)).lineLimit(1).truncationMode(.head).foregroundStyle(C.textMuted)
                   } else { HStack(spacing: 2) {
                     ForEach(Array(it.hint), id: \.self) { k in

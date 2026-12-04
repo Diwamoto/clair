@@ -70,18 +70,6 @@ public enum EditorLanguageID: String, Sendable, CaseIterable {
     dockerfile, makefile, cmake, just, nginx, sshconfig,
     gitignore, gitattributes, gitconfig, requirements, gomod, gosum, diff
 
-  /// The status-bar language menu's submenus (titles are `tr` keys). Every case is in exactly one.
-  public static let menuGroups: [(title: String, ids: [EditorLanguageID])] = [
-    ("プログラミング言語", [.swift, .go, .typescript, .javascript, .python, .rust, .ruby, .java, .kotlin, .scala, .php,
-      .c, .cpp, .csharp, .dart, .lua, .elixir, .zig, .haskell, .perl, .r, .nix, .sql]),
-    ("シェル", [.bash, .zsh, .sh, .fish, .powershell]),
-    ("Web・マークアップ", [.html, .css, .xml, .vue, .svelte, .markdown, .graphql, .proto]),
-    ("データ・設定", [.json, .jsonc, .json5, .yaml, .toml, .ini, .properties, .dotenv, .csv, .tsv, .terraform, .nginx,
-      .sshconfig]),
-    ("ビルド・Git", [.dockerfile, .makefile, .cmake, .just, .requirements, .gomod, .gosum, .gitignore, .gitattributes,
-      .gitconfig, .diff]),
-  ]
-
   /// A stored language name: the case's raw value, or `shell` (the pre-2026-11-30 name of `bash`).
   public static func named(_ name: String) -> EditorLanguageID? {
     name == "shell" ? .bash : EditorLanguageID(rawValue: name)
