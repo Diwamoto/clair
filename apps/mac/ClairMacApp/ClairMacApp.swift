@@ -97,6 +97,11 @@ import SwiftUI
   /// Finder "Open With" / default app / `open -a Clair file`: same path as `clair open`.
   func application(_ application: NSApplication, open urls: [URL]) {
     ClairWorkbenchStore.open(files: urls.filter(\.isFileURL).map(\.path))
+    // The scene no longer builds a window per open (handlesExternalEvents below). With none open (a Finder launch,
+    // or every window closed), SwiftUI's untitled-window path builds one; it takes the parked store or drains the queue.
+    if !NSApp.windows.contains(where: { $0.frameAutosaveName == "ClairMainWindow" && ($0.isVisible || $0.isMiniaturized) }) {
+      _ = NSApp.delegate?.applicationOpenUntitledFile?(NSApp)
+    }
   }
 
   /// ⌘Q asks first: quitting also stops the daemon's shells. An update relaunch is already confirmed,
@@ -154,6 +159,9 @@ struct ClairMacApp: App {
       ClairWindowRoot().ignoresSafeArea(.container, edges: .top)  // content runs under the (hidden) titlebar; no second band above ours
         .background(FrameAutosave())
     }
+    // A Finder / `open -a` open is an external event, for which SwiftUI builds a new window by default.
+    // application(_:open:) routes it into the open window instead.
+    .handlesExternalEvents(matching: [])
     .windowStyle(.hiddenTitleBar)  // U04: one chrome — the app titlebar hosts the real traffic lights
     .commands {
       CommandGroup(replacing: .saveItem) {}  // drops File ▸ Close (⌘W); ⌘W closes the focused pane instead
@@ -165,5 +173,6 @@ struct ClairMacApp: App {
     WindowGroup("Pair a device", id: "clair-pairing") {
       ClairPairingBootstrapView()
     }
+    .handlesExternalEvents(matching: [])
   }
 }
