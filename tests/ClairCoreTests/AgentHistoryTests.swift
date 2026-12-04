@@ -363,4 +363,15 @@ final class AgentHistoryTests: XCTestCase {
       XCTAssertEqual(AgentHistoryReader.endsInterrupted(file: file), want, "\(lines.count) lines")
     }
   }
+
+  func testClaudeCwdReadsTheFirstRecordedFolder() throws {
+    let home = URL.temporaryDirectory.appending(path: "clair-cwd-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: home) }
+    let dir = home.appending(path: ".claude/projects/-wt")
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let lines = [#"{"type":"summary"}"#, #"{"type":"user","cwd":"/gone/wt","message":{"content":"Go"}}"#, #"{"type":"user","cwd":"/later"}"#]
+    try lines.joined(separator: "\n").write(to: dir.appending(path: "s1.jsonl"), atomically: true, encoding: .utf8)
+    XCTAssertEqual(AgentHistoryReader.claudeCwd(session: "s1", home: home), "/gone/wt")
+    XCTAssertNil(AgentHistoryReader.claudeCwd(session: "s2", home: home))
+  }
 }

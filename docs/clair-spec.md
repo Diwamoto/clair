@@ -477,15 +477,18 @@ adapter は追加層である([ADR-0002](decisions/0002-layered-agent-remote-con
     エージェント パネルの「＋ チャット」と Project の見出しの ＋、起動メニュー
     (⌘K)の「Claude Code をチャットで起動」、Claude の履歴タブの「チャットで再開」(「ターミナルで再開」の隣)、
     focus 中の Claude terminal の session id が hooks で分かっているときの「チャットで開く」。
-  - 開く場所: 新しいチャットは送る前に Project(開いている Project / Project なし = `~/Projects`)と作業場所(Project のルート /
+  - 開く場所: 新しいチャットは送る前に Project(開いている Project / Project なし = ペインはそのままで `~/Projects` で動かす /
+    フォルダを選ぶ = そのフォルダを Project として開いてから移す)と作業場所(Project のルート /
     新しい managed worktree / 既存の worktree)を選べる。既定は ⌃⌘N を押したときにフォーカスしていたペインの Project のルート。
     最初の依頼を送るとその場所を cwd に起動し、以後は変えられない。新しい worktree は送った時点で作り(枝の名前は最初の依頼から
-    案を出し、直せる)、チャットを閉じても残す。場所はペインの右上に `Project · 枝` で出す。再開は元の場所で開き、worktree が
-    消えていれば Project のルートで開くか聞く。
+    案を出し、直せる)、チャットを閉じても残す。場所はペインの右上に `Project · 枝`(Project のルート以外で動くときはそのフォルダ)で出す。
+    再開は Claude Code が会話に記録した `cwd` で開き(履歴からの再開はその場所の Project が開いていればそこへ切り替える)、
+    その場所が消えていれば Project のルートで開くか聞く。
   - 画面は 1 本の読み物の列で、地は `#23272e`(エディタの `canvas` より一段暗い)。上に状態の島(あなた待ち・作業中・止まった。待機中は出さない)、
     依頼は右寄せの吹き出し、返答は到着順に流れる Markdown、tool 呼び出しは「N つ読み、M つ書き換え」の 1 行に畳む、thinking は
     「途中経過」に畳む。主ボタンは白。下の入力欄は Return で送信、
-    Shift+Return で改行、IME の変換中の Return は確定だけで送信しない。実行中は停止ボタン・Esc(変換中を除く)・Ctrl+C が
+    Shift+Return で改行、IME の変換中の Return は確定だけで送信しない。作業中に送ると「終わったら送る」として入力欄の上に置き、
+    そのターンが終わると次の依頼として送る(続けて送ると 1 つにまとめる。✕・停止・process の終了では入力欄に戻す)。実行中は停止ボタン・Esc(変換中を除く)・Ctrl+C が
     `interrupt` の control request を送り、実行中でない Ctrl+C は入力欄を空にする(CLI と同じ操作感)。
   - 入力欄の下の一列に、添付・モード・文脈・モデルと effort・送信 / 停止を常に出す(Design canvas の `ChatComposer`)。モードは
     毎回聞く(`manual`)/ 編集は任せる(`acceptEdits`)/ 自動(`auto`)/ 計画だけ(`plan`)の 4 つで、⇧⇥ でこの順に回す。起動時は

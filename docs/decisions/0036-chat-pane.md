@@ -79,10 +79,13 @@ Option B。ADR-0035 の起動方式(`claude -p` の stream-json、1 つにつき
 - **添付**: 画像は ⌘V・ドラッグ・＋ から image content block で送る(PNG / JPEG / GIF / WebP。TIFF は PNG に変換)。
   ファイルとフォルダ(Finder のコピーやドラッグ)は中身を送らず `@<絶対パス>` として本文に添え、Claude Code 自身に読ませる。
   エディタの選択行は「選択中 L–M」として添付の候補に出す。
-- **開く場所**: 新しいチャットは送る前に Project(開いている Project / Project なし = `~/Projects`)と作業場所
+- **開く場所**: 新しいチャットは送る前に Project(開いている Project / Project なし = `~/Projects` / フォルダを選ぶ)と作業場所
   (Project のルート / 新しい managed worktree / 既存の worktree)を選べる。既定は ⌃⌘N を押したときにフォーカスしていた
   ペインの Project のルート。最初の依頼を送ると、その場所を cwd に起動するので固定される。worktree は spec §8 の managed worktree を
   使い、新しい worktree は送った時点で作る(枝の名前は最初の依頼から案を出し、利用者が直せる)。場所はペインの右上に出す。
+  再開は Claude Code が会話に記録した `cwd` で開く(Clair は場所を別に保存しない)。その場所が消えていれば Project のルートで開くか聞く。
+- **終わったら送る**: 作業中に送った依頼は Clair が持ち、ターンが終わってから次の依頼として送る。止めると入力欄に戻す
+  (Claude Code の入力に先に流すと、取り消せず、依頼の吹き出しも実際に読まれる時点とずれる)。
 - **見た目**: 地は `#23272e`、状態色と主ボタンは上記。TUI 専用の操作のうち、モデルの選択・モード切替・文脈の表示はチャットでも使える。
 
 ## Rationale

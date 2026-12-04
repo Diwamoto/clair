@@ -1,8 +1,8 @@
 import Foundation
 
 extension WorkbenchState {
-  /// Where a card without a Project (`none`) starts its agent.
-  static var workdir: String { URL.homeDirectory.appending(path: "Projects").path }
+  /// Where a card without a Project (`none`) starts its agent, and a chat set to 「Project なし」 (ADR-0036).
+  public static var workdir: String { URL.homeDirectory.appending(path: "Projects").path }
 
   /// #82: the card agent's first message. The third line is the card's fixed identity (`cardAgent`).
   static func cardPrompt(_ t: ClairTodo, body: String) -> String {

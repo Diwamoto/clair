@@ -704,7 +704,9 @@ import Observation
         if id == "agent.chat", case .success(.text(let chat)) = r, let root = activeRoot {
           var fork: String?
           if case .string(let f)? = input["fork"] { fork = f }
-          chats.open(chat, cwd: root, resume: input["resume"] != nil, fork: fork)
+          var resume: String?
+          if case .string(let id)? = input["resume"] { resume = id }
+          if let cwd = resume.map({ resumeDir($0, root: root) }) ?? root { chats.open(chat, cwd: cwd, resume: resume != nil, fork: fork) }
         }
         // ADR-0036: a chat is read once the person has had its pane focused.
         let nowChat = state.chats[state.tree.focused]
@@ -755,6 +757,19 @@ import Observation
           "agent.launch", ["profile": .string(profile), "prompt": .string(ClairCrashInvestigation.prompt(report: path))], confirmed: true)
         { languageNotice = e.message }
       }
+    }
+
+    /// ADR-0036: a resumed chat runs where its conversation ran (Claude Code records the folder). When that folder is
+    /// gone (a removed worktree), the person chooses whether to open it at the Project root instead; nil = not now.
+    func resumeDir(_ session: String, root: String) -> String? {
+      guard let dir = AgentHistoryReader.claudeCwd(session: session), dir != root else { return root }
+      var isDir: ObjCBool = false
+      if FileManager.default.fileExists(atPath: dir, isDirectory: &isDir), isDir.boolValue { return dir }
+      let alert = NSAlert()
+      alert.messageText = tr("元の場所がありません")
+      alert.informativeText = tr("%@ はもうありません。Project のルートで開きますか？", (dir as NSString).abbreviatingWithTildeInPath)
+      alert.addButton(withTitle: tr("Project のルートで開く")); alert.addButton(withTitle: tr("キャンセル"))
+      return alert.runModal() == .alertFirstButtonReturn ? root : nil
     }
 
     private func restartApp() {
@@ -2967,7 +2982,9 @@ import Observation
 
     /// ADR-0035 「チャットで再開」 on a Claude history chat: the same conversation as a chat tab. The button is the user's approval.
     private func resumeChat(_ history: AgentHistory, in project: String) {
-      if project != st.project { store.run("project.switch", ["name": .string(project)]) }
+      // The Project the conversation ran in, when it is open (a worktree is its own Project).
+      let target = st.projects.first { $0.path == history.project }?.name ?? project
+      if target != st.project { store.run("project.switch", ["name": .string(target)]) }
       if case .failure(let error) = store.run("agent.chat", ["resume": .string(history.sessionID)], confirmed: true) { ui.reviewError = error.message }
     }
 
@@ -2990,7 +3007,21 @@ import Observation
         projects: st.projects.filter { $0.origin == nil }, current: current, base: base,
         worktrees: st.projects.filter { $0.origin == base.path }, isRepo: current.origin != nil || st.isRepo,
         move: { _ = moveNewChat(pane, chat, to: $0.name) },
-        sendInWorktree: { sendInNewWorktree(pane, chat, branch: $0) })
+        sendInWorktree: { sendInNewWorktree(pane, chat, branch: $0) },
+        chooseFolder: { chooseChatFolder(pane, chat) })
+    }
+
+    /// 「フォルダを選ぶ」: the folder opens as a Project (or the open one at that path), and the empty chat moves there.
+    private func chooseChatFolder(_ pane: Int, _ chat: String) {
+      let panel = NSOpenPanel()
+      panel.canChooseFiles = false; panel.canChooseDirectories = true
+      guard panel.runModal() == .OK, let url = panel.url, let path = WorkbenchProject.normalized(url.path) else { return }
+      if let open = st.projects.first(where: { $0.path == path }) { _ = moveNewChat(pane, chat, to: open.name); return }
+      let here = st.project
+      store.run("project.open", ["path": .string(path)])
+      guard let added = st.projects.first(where: { $0.path == path }) else { return }
+      store.run("project.switch", ["name": .string(here)])  // the move starts from the chat's pane
+      _ = moveNewChat(pane, chat, to: added.name)
     }
 
     /// Moves a chat that has sent nothing into another Project (a worktree is one): a new pane there, with the draft.
@@ -3017,14 +3048,23 @@ import Observation
       moveNewChat(pane, chat, to: name)?.sendDraft()
     }
 
+    /// Top right of a chat: its Project (and branch), or the folder it runs in when that is not the Project root.
+    private func chatLocation(_ chat: String) -> String {
+      let project = st.projects.first { $0.name == st.project }
+      if let cwd = store.chats.sessions[chat]?.cwd, cwd != project?.path { return (cwd as NSString).abbreviatingWithTildeInPath }
+      return project?.displayName ?? ""
+    }
+
     /// ADR-0036: a chat pane's view. A restored pane has no process; resuming it is the user's own button press.
     private func chatPane(_ pane: Int) -> AnyView {
       guard let chat = st.chats[pane] else { return AnyView(C.canvas) }
       return AnyView(ClaudeChatView(
         tabID: chat, session: store.chats.sessions[chat], fontSize: editorStyle.size + 2,
-        place: st.projects.first { $0.name == st.project }?.displayName ?? "",
+        place: chatLocation(chat),
         placing: chatPlace(pane, chat), selection: st.editorContext,
-        onStart: { if let root = store.activeRoot { store.chats.open(chat, cwd: root, resume: true) } },
+        onStart: {
+          if let root = store.activeRoot, let dir = store.resumeDir(chat, root: root) { store.chats.open(chat, cwd: dir, resume: true) }
+        },
         onOpenInTerminal: { openChatInTerminal(pane: pane, chat) }
       ).id(chat))
     }

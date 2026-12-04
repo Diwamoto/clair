@@ -441,6 +441,16 @@ public enum AgentHistoryReader {
     return dirs.lazy.map { $0.appending(path: "\(session).jsonl") }.first { FileManager.default.fileExists(atPath: $0.path) }
   }
 
+  /// ADR-0036: the folder a Claude Code session ran in — the first `cwd` its file records (in its first 256 KB).
+  public static func claudeCwd(session: String, home: URL = .homeDirectory) -> String? {
+    guard let file = claudeTranscript(session: session, home: home), let h = try? FileHandle(forReadingFrom: file) else { return nil }
+    defer { try? h.close() }
+    for line in String(decoding: (try? h.read(upToCount: 262_144)) ?? Data(), as: UTF8.self).split(separator: "\n") {
+      if let o = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any], let cwd = o["cwd"] as? String { return cwd }
+    }
+    return nil
+  }
+
   /// The Claude Code session was stopped with Esc: its last turn entry is the "[Request interrupted by user…" line.
   /// Claude Code runs no Stop hook on an interrupt, so this is how a `working` report learns the turn ended.
   /// Reads only the file's last 16 KB.

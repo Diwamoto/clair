@@ -11,7 +11,8 @@
   @MainActor @Observable final class ClaudeChatSession {
     /// The tab id, which is also the Claude Code session id the process is started with.
     let id: String
-    let cwd: String
+    /// Where the process runs. Before the first send it can still change (ADR-0036: 「Project なし」 runs in `~/Projects`).
+    var cwd: String
     var transcript = ClaudeChat.Transcript()
     var alive = false
     /// A new chat starts its process on the first send (ADR-0036: its place can change until then).
@@ -24,6 +25,9 @@
     var files: [String] = []
     /// The editor selection last sent or set aside (`path#Lm-n`), so the same one is not offered again.
     var usedSelection: String?
+    /// ADR-0036 「終わったら送る」: what was sent while a turn ran, sent as the next turn once it ends. Stopping the
+    /// turn (or the process ending) puts it back in the input box instead.
+    var queued: (text: String, images: [ClaudeChat.Image])?
     /// ADR-0036: a new worktree to create and move to on the first send (its branch), or nil.
     var newBranch: String?
     /// ADR-0036: the composer row's mode / model / effort. Changed only by the person's own choice in that row.
@@ -104,6 +108,7 @@
       guard case .result = event else { return }
       turnStarted = nil; unread = true
       write(ClaudeChat.contextUsage(id: requestID()))  // the composer's ring, from the turn that just ended
+      if let q = queued { queued = nil; send(q.text, images: q.images) }
     }
 
     private func requestID() -> String { "clair-" + UUID().uuidString.lowercased() }
@@ -125,6 +130,7 @@
 
     private func exited(_ code: Int32) {
       alive = false; process = nil; input = nil; turnStarted = nil
+      unqueue()
       let tail = stderrTail.trimmingCharacters(in: .whitespacesAndNewlines)
       transcript.ended(stopping ? nil : tr("Claude Code が終了しました (%@)", String(code)) + (tail.isEmpty ? "" : "\n" + tail))
       let waiting = onExit; onExit = []
@@ -144,10 +150,23 @@
       write(ClaudeChat.userMessage(text: text, images: images))
     }
 
-    /// Sends the input box (text, `@` mentions, images) and clears it.
+    /// Sends the input box (text, `@` mentions, images) and clears it; during a turn it waits for the turn to end.
     func sendDraft() {
-      send(ClaudeChat.withMentions(draft.trimmingCharacters(in: .whitespacesAndNewlines), files), images: images)
+      let text = ClaudeChat.withMentions(draft.trimmingCharacters(in: .whitespacesAndNewlines), files)
+      if transcript.running {
+        queued = ((queued.map { $0.text + "\n\n" } ?? "") + text, (queued?.images ?? []) + images)
+      } else {
+        send(text, images: images)
+      }
       draft = ""; images = []; files = []
+    }
+
+    /// The queued message goes back into the input box, ahead of anything typed since (nothing is lost).
+    func unqueue() {
+      guard let q = queued else { return }
+      queued = nil
+      draft = draft.isEmpty ? q.text : q.text + "\n\n" + draft
+      images = q.images + images
     }
 
     /// The only way a permission card is answered besides the process ending: a button in the card (`ClaudeChatView`).
@@ -159,6 +178,7 @@
 
     func interrupt() {
       guard alive, transcript.running else { return }
+      unqueue()
       write(ClaudeChat.interrupt(id: requestID()))
     }
 

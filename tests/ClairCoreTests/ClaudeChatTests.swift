@@ -290,4 +290,18 @@ final class ClaudeChatTests: XCTestCase {
 
 private extension Result {
   var failureCode: CommandError.Code? { if case .failure(let e) = self, let e = e as? CommandError { e.code } else { nil } }
+
+  #if os(macOS)
+    /// ADR-0036 「終わったら送る」: a send during a turn waits (two merge into one) and goes back to the input box on stop.
+    @MainActor func testSendDuringATurnIsQueuedAndUnqueuedIntoTheInput() {
+      let s = ClaudeChatSession(id: "q", cwd: "/tmp")
+      s.transcript.sent("first")
+      s.draft = "a"; s.sendDraft()
+      s.draft = "b"; s.files = ["/x"]; s.sendDraft()
+      XCTAssertEqual(s.queued?.text, "a\n\nb\n\n@/x")
+      XCTAssertEqual(s.draft, ""); XCTAssertEqual(s.transcript.items.count, 1)
+      s.draft = "typed"; s.unqueue()
+      XCTAssertNil(s.queued); XCTAssertEqual(s.draft, "a\n\nb\n\n@/x\n\ntyped")
+    }
+  #endif
 }

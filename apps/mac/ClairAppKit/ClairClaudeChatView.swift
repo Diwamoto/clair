@@ -148,6 +148,29 @@
 
     private func composer(_ s: ClaudeChatSession, narrow: Bool) -> some View {
       VStack(alignment: .leading, spacing: 8) {
+        if let q = s.queued { queuedChip(q.text, s) }
+        composerBox(s, narrow: narrow)
+      }
+      .padding(.horizontal, narrow ? 12 : 24).padding(.bottom, 16).padding(.top, 4)
+      .frame(maxWidth: 680 + 48).frame(maxWidth: .infinity)
+    }
+
+    /// 「終わったら送る」: the message waiting for the running turn; ✕ puts it back in the input box.
+    private func queuedChip(_ text: String, _ s: ClaudeChatSession) -> some View {
+      HStack(spacing: 8) {
+        Text(tr("終わったら送る")).font(.system(size: fontSize - 3)).foregroundStyle(C.textTertiary)
+        Text(verbatim: text.replacingOccurrences(of: "\n", with: " ")).font(.system(size: fontSize - 2)).foregroundStyle(C.textSecondary)
+          .lineLimit(1).truncationMode(.tail)
+        Button { s.unqueue() } label: { Image(systemName: "xmark").font(.system(size: 10, weight: .semibold)).frame(width: 22, height: 22) }
+          .buttonStyle(.plain).foregroundStyle(C.textTertiary).help(tr("取り消す")).accessibilityLabel(tr("取り消す"))
+      }
+      .padding(.leading, 14).padding(.trailing, 6).frame(height: 32)
+      .background(ChatTone.card, in: Capsule()).overlay(Capsule().strokeBorder(ChatTone.line))
+      .padding(.leading, 4)
+    }
+
+    private func composerBox(_ s: ClaudeChatSession, narrow: Bool) -> some View {
+      VStack(alignment: .leading, spacing: 8) {
         if let placing, !s.started { ChatPlaceChips(place: placing, session: s, fontSize: fontSize) }
         let picked = offered(s)
         if !s.images.isEmpty || !s.files.isEmpty || picked != nil {
@@ -183,7 +206,7 @@
           Spacer(minLength: 0)
           ContextButton(session: s, fontSize: fontSize)
           ModelButton(session: s, fontSize: fontSize, narrow: narrow)
-          if s.transcript.running {
+          if s.transcript.running, !hasInput(s) {
             Button { s.interrupt() } label: {
               RoundedRectangle(cornerRadius: 3).fill(ChatTone.ground).frame(width: 11, height: 11)
                 .frame(width: 32, height: 32).background(ChatTone.ink, in: Circle())
@@ -193,7 +216,7 @@
             Button { submit(s) } label: {
               Image(systemName: "arrow.up").font(.system(size: 14, weight: .bold)).foregroundStyle(ok ? ChatTone.ground : C.textMuted)
                 .frame(width: 32, height: 32).background(ok ? ChatTone.ink : ChatTone.line, in: Circle())
-            }.buttonStyle(.plain).disabled(!ok).help(tr("送信 (Return)")).accessibilityLabel(tr("送信"))
+            }.buttonStyle(.plain).disabled(!ok).help(s.transcript.running ? tr("終わったら送る (Return)") : tr("送信 (Return)")).accessibilityLabel(tr("送信"))
           }
         }.frame(height: 32)
       }
@@ -201,13 +224,14 @@
       .background(ChatTone.well, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
       .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(ChatTone.line, lineWidth: 1))
       .shadow(color: .black.opacity(0.35), radius: 15, y: 10)
-      .padding(.horizontal, narrow ? 12 : 24).padding(.bottom, 16).padding(.top, 4)
-      .frame(maxWidth: 680 + 48).frame(maxWidth: .infinity)
     }
 
-    private func canSend(_ s: ClaudeChatSession) -> Bool {
-      !s.stopped && !s.transcript.running && !(s.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && s.images.isEmpty && s.files.isEmpty)
+    private func hasInput(_ s: ClaudeChatSession) -> Bool {
+      !(s.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && s.images.isEmpty && s.files.isEmpty)
     }
+
+    /// During a turn a send waits for it to end (「終わったら送る」).
+    private func canSend(_ s: ClaudeChatSession) -> Bool { !s.stopped && hasInput(s) }
 
     /// The selection's mention (`path#Lm-n`) while it is offered: a non-empty selection not sent or set aside yet.
     private func offered(_ s: ClaudeChatSession) -> String? {
@@ -253,6 +277,8 @@
     let isRepo: Bool
     let move: (WorkbenchProject) -> Void
     let sendInWorktree: (String) -> Void
+    /// 「フォルダを選ぶ」: open a folder as a Project and move the chat there.
+    let chooseFolder: () -> Void
   }
 
   private struct ChatPlaceChips: View {
@@ -261,6 +287,9 @@
     let fontSize: CGFloat
     @State private var projectsOpen = false
     @State private var whereOpen = false
+
+    /// 「Project なし」: the chat stays in this pane but runs in `~/Projects`.
+    private var noProject: Bool { session.cwd == WorkbenchState.workdir && session.cwd != place.current.path }
 
     private var location: String {
       if let b = session.newBranch { return tr("新しい worktree") + " " + b }
@@ -271,12 +300,14 @@
     var body: some View {
       HStack(spacing: 6) {
         Text(tr("開く場所")).font(.system(size: fontSize - 4)).foregroundStyle(C.textMuted)
-        chip(place.base.displayName, icon: "square.fill", tint: projectTint(place.base.name)) { projectsOpen.toggle() }
+        chip(noProject ? tr("Project なし") : place.base.displayName, icon: noProject ? "house" : "square.fill",
+             tint: noProject ? C.textSecondary : projectTint(place.base.name)) { projectsOpen.toggle() }
           .popover(isPresented: $projectsOpen, arrowEdge: .top) {
             VStack(alignment: .leading, spacing: 2) {
               ForEach(place.projects, id: \.name) { p in
-                PopoverRow(selected: p.name == place.base.name, fontSize: fontSize) {
+                PopoverRow(selected: p.name == place.base.name && !noProject, fontSize: fontSize) {
                   projectsOpen = false
+                  session.cwd = place.current.path
                   if p.name != place.current.name { place.move(p) }
                 } label: {
                   Image(systemName: "square.fill").font(.system(size: fontSize - 6)).foregroundStyle(projectTint(p.name))
@@ -286,9 +317,28 @@
                   }
                 }
               }
+              Divider().padding(.vertical, 4).padding(.horizontal, 6)
+              PopoverRow(selected: noProject, fontSize: fontSize) {
+                projectsOpen = false; session.newBranch = nil; session.cwd = WorkbenchState.workdir
+              } label: {
+                Image(systemName: "house").font(.system(size: fontSize - 4)).frame(width: 16).foregroundStyle(C.textSecondary)
+                VStack(alignment: .leading, spacing: 1) {
+                  Text(tr("Project なし")).foregroundStyle(C.textPrimary)
+                  Text(tr("~/Projects で開く")).font(.system(size: fontSize - 4)).foregroundStyle(C.textTertiary)
+                }
+              }
+              PopoverRow(selected: false, fontSize: fontSize) {
+                projectsOpen = false; session.cwd = place.current.path; place.chooseFolder()
+              } label: {
+                Image(systemName: "ellipsis").font(.system(size: fontSize - 4)).frame(width: 16).foregroundStyle(C.textSecondary)
+                VStack(alignment: .leading, spacing: 1) {
+                  Text(tr("フォルダを選ぶ")).foregroundStyle(C.textPrimary)
+                  Text(tr("Project として開いてから始める")).font(.system(size: fontSize - 4)).foregroundStyle(C.textTertiary)
+                }
+              }
             }.padding(6).frame(width: 260)
           }
-        if place.isRepo {
+        if place.isRepo, !noProject {
           chip(location, icon: session.newBranch != nil || place.current.origin != nil ? "arrow.triangle.branch" : "smallcircle.filled.circle") { whereOpen.toggle() }
             .popover(isPresented: $whereOpen, arrowEdge: .top) { whereMenu.padding(6).frame(width: 280) }
         }
