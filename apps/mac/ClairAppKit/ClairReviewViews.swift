@@ -1122,6 +1122,9 @@
     var openSubagent: (ClaudeSubagent) -> Void = { _ in }
     let open: (AgentSession) -> Void
     let openHistory: (AgentHistory) -> Void
+    /// ADR-0036: a new chat (⌃⌘N), in that Project when one is named.
+    var newChat: (String?) -> Void = { _ in }
+    @State private var hoveredProject: String?
     @State private var histories: [AgentHistory] = []
     @State private var historyLoading = true
     @State private var expandedGroups: Set<String> = []
@@ -1147,7 +1150,10 @@
     }
 
     var body: some View {
-      SidebarHeading(tr("エージェント"))
+      SidebarHeading(tr("エージェント")) {
+        Button { newChat(nil) } label: { Label(tr("チャット"), systemImage: "plus").labelStyle(.titleAndIcon) }
+          .buttonStyle(.hoverWash).help(tr("新しいチャット (⌃⌘N)")).accessibilityLabel(tr("新しいチャット"))
+      }
         .task {
           histories = await AgentHistoryStore.shared.load(.recent)
           historyLoading = false
@@ -1176,12 +1182,14 @@
       historySection
     }
 
-    /// Running agents by Project, in titlebar order (a Project no longer open goes last).
+    /// Running agents by Project, in titlebar order (a Project no longer open goes last); within one, those waiting on
+    /// you come first.
     private var sessionGroups: [(project: String, sessions: [AgentSession])] {
       let order = Dictionary(projects.enumerated().map { ($1.name, $0) }, uniquingKeysWith: { a, _ in a })
+      let waiting = { (s: AgentSession) in s.status == .blocked || s.status == .attention }
       return Dictionary(grouping: sessions, by: \.project)
         .sorted { (order[$0.key] ?? .max, $0.key) < (order[$1.key] ?? .max, $1.key) }
-        .map { ($0.key, $0.value) }
+        .map { ($0.key, $0.value.enumerated().sorted { (waiting($0.1) ? 0 : 1, $0.0) < (waiting($1.1) ? 0 : 1, $1.0) }.map(\.1)) }
     }
 
     private func projectHeader(_ project: String, _ sessions: [AgentSession]) -> some View {
@@ -1189,59 +1197,58 @@
       let waiting = sessions.filter { $0.status == .attention || $0.status == .blocked }.count
       let open = Binding(get: { !collapsed }, set: { if $0 { collapsedProjects.remove(project) } else { collapsedProjects.insert(project) } })
       return SidebarHeading(projects.first { $0.name == project }?.displayName ?? project, open: open) {
+        if hoveredProject == project {
+          Button { newChat(project) } label: { Image(systemName: "plus") }.buttonStyle(.hoverWash)
+            .help(tr("この Project で新しいチャット")).accessibilityLabel(tr("この Project で新しいチャット"))
+        }
         if waiting > 0 {
           Image(systemName: "bell.badge.fill").foregroundStyle(C.attention)
             .help(tr("入力待ち %@ 件", waiting)).accessibilityLabel(tr("入力待ち %@ 件", waiting))
         }
         Text("\(sessions.count)").monospacedDigit().foregroundStyle(projectTint(project))
           .padding(.horizontal, 7).frame(minHeight: 16).background(projectTint(project).opacity(0.16), in: Capsule())
-      }
+      }.onHover { hoveredProject = $0 ? project : hoveredProject == project ? nil : hoveredProject }
     }
 
+    /// ADR-0036 (canvas `ChatRows`): the provider's icon with a status dot, the title, and what it does or waits on.
+    /// あなた待ち amber, 作業中 green, 完了・未読 white (title bold), 止まった red, 待機 no dot. A terminal agent's second
+    /// line starts with 「ターミナル」.
     private func sessionRow(_ s: AgentSession) -> some View {
-        let (text, color) = label(s)
-        let accent = s.status == .running ? (AgentHistory.Provider(rawValue: s.title)?.tint ?? C.textTertiary) : color
-        return SidebarRow(height: nil, action: { open(s) }) {
-          HStack(alignment: .center, spacing: 10) {
-            if let provider = AgentHistory.Provider(rawValue: s.title) {
-              // Same avatar as past chats; the status dot rides its corner.
-              ProviderAvatar(provider: provider, size: 24).padding(5)
-                .background(provider.tint.opacity(0.16), in: Circle())
-                .overlay(alignment: .bottomTrailing) {
-                  Circle().fill(s.status == .running ? C.success : color).frame(width: 9, height: 9)
-                    .overlay(Circle().strokeBorder(C.panel, lineWidth: 1.5))
-                    .symbolEffect(.pulse, isActive: s.status == .running)
-                }
-            } else {
-              Circle().fill(color).frame(width: 6, height: 6).padding(.top, 6)
-            }
-            VStack(alignment: .leading, spacing: 4) {
-              // The session title leads; the provider name is already the avatar.
-              Text(s.activity ?? s.title).font(Typography.font(Typography.sidebarStrong)).foregroundStyle(C.textPrimary).lineLimit(1)
-              HStack(spacing: 6) {
-                if s.status != .running {
-                  Text(text).font(Typography.font(Typography.sidebarMicro)).foregroundStyle(color).lineLimit(1)
-                    .padding(.horizontal, 6).frame(minHeight: 16).background(color.opacity(0.16), in: Capsule())
-                }
-                Text(gitLabels[s.cwd] ?? URL(fileURLWithPath: s.cwd).lastPathComponent)
-                  .font(SidebarStyle.detail).foregroundStyle(C.textMuted).lineLimit(1)
-              }
-            }
-            Spacer(minLength: 0)
-            if s.status == .attention || s.status == .blocked {
-              Image(systemName: "bell.badge.fill").font(Typography.font(Typography.sidebar)).foregroundStyle(C.attention)
-                .symbolEffect(.pulse)
-                .help(text).accessibilityLabel(text)
-            } else if s.status == .done {
-              Image(systemName: "checkmark.circle.fill").font(Typography.font(Typography.sidebar)).foregroundStyle(C.success)
-                .help(text).accessibilityLabel(text)
+      let (text, color) = label(s)
+      let dot: Color? = switch s.status {
+      case .blocked, .attention: C.attention
+      case .running: C.success
+      case .done: C.textPrimary
+      case .exited(let code): code == 0 ? nil : C.danger
+      case .idle: nil
+      }
+      let detail = s.detail ?? ([tr("ターミナル"), text, gitLabels[s.cwd] ?? URL(fileURLWithPath: s.cwd).lastPathComponent].joined(separator: " · "))
+      let provider = AgentHistory.Provider(rawValue: s.title)
+      return SidebarRow(height: nil, action: { open(s) }) {
+        HStack(alignment: .center, spacing: 10) {
+          Group {
+            if let provider { ProviderAvatar(provider: provider, size: 20) } else { Image(systemName: "terminal").foregroundStyle(C.textTertiary) }
+          }
+          .frame(width: 30, height: 30)
+          .background(provider?.tint.opacity(0.16) ?? C.surfaceActive, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+          .overlay(alignment: .bottomTrailing) {
+            if let dot {
+              Circle().fill(dot).frame(width: 10, height: 10).overlay(Circle().strokeBorder(C.panel, lineWidth: 2)).offset(x: 3, y: 3)
+                .symbolEffect(.pulse, isActive: s.status == .running)
             }
           }
-          .padding(.vertical, 8).padding(.horizontal, 10)
-          .background(accent.opacity(0.07), in: RoundedRectangle(cornerRadius: Radius.card))
-          .overlay(alignment: .leading) { Capsule().fill(accent).frame(width: 3).padding(.vertical, 10) }
-          .padding(.vertical, 3)
+          VStack(alignment: .leading, spacing: 2) {
+            Text(s.activity ?? s.title).font(Typography.font(s.status == .done ? Typography.sidebarStrong : Typography.sidebar))
+              .foregroundStyle(C.textPrimary).lineLimit(1)
+            Text(detail).font(SidebarStyle.detail)
+              .foregroundStyle(s.status == .blocked || s.status == .attention ? C.attention : s.status.isExited && dot != nil ? C.danger : C.textTertiary)
+              .lineLimit(1).truncationMode(.tail)
+          }
+          Spacer(minLength: 0)
         }
+        .padding(.vertical, 7).padding(.horizontal, 9).padding(.vertical, 1)
+        .accessibilityElement(children: .combine).accessibilityValue(text)
+      }
     }
 
     private func subagentRow(_ a: ClaudeSubagent) -> some View {

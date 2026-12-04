@@ -18,6 +18,8 @@
     private(set) var settings: ClaudeChat.Settings
     /// When the running turn was sent, for the island's timer.
     private(set) var turnStarted: Date?
+    /// A turn ended since the person last had this pane focused (the panel's 完了・未読).
+    var unread = false
     /// The id Claude Code reports; the tab id until it does.
     var sessionID: String { transcript.session ?? id }
     @ObservationIgnored private var process: Process?
@@ -87,7 +89,7 @@
       transcript.apply(event)
       if case .initialized = event { write(ClaudeChat.contextUsage(id: requestID())) }  // a resumed chat is not empty
       guard case .result = event else { return }
-      turnStarted = nil
+      turnStarted = nil; unread = true
       write(ClaudeChat.contextUsage(id: requestID()))  // the composer's ring, from the turn that just ended
     }
 

@@ -162,6 +162,57 @@ import Observation
     var proposals: [String: ClaudeProposal] = [:]
     /// ADR-0035: the Claude Code chat processes, by tab id.
     let chats = ClaudeChatHub()
+    /// The chat that had focus after the last command: leaving it marks what it showed as read.
+    @ObservationIgnored private var focusedChat: String?
+
+    /// ADR-0036: every chat pane, in every Project, as an Agents panel row.
+    var chatRows: [AgentSession] {
+      state.projects.flatMap { p -> [AgentSession] in
+        let panes = p.name == state.project ? state.chats : state.layouts[p.name]?.chats ?? [:]
+        return panes.sorted { $0.key < $1.key }.map { pane, id in
+          let s = chats.sessions[id]
+          let (status, detail) = Self.chatRow(s, read: p.name == state.project && pane == state.tree.focused)
+          var title: String?
+          for item in s?.transcript.items ?? [] { if case .user(let t, _) = item.kind, !t.isEmpty { title = String(t.prefix(60)); break } }
+          return AgentSession(chat: p.name, pane: pane, title: AgentHistory.Provider.claude.rawValue, cwd: s?.cwd ?? p.path,
+            status: status, activity: title ?? tr("新しいチャット"), detail: detail)
+        }
+      }
+    }
+
+    /// A chat's state in the panel's vocabulary, and its second line: what it waits on or is doing, or its last answer.
+    static func chatRow(_ s: ClaudeChatSession?, read: Bool) -> (AgentSession.Status, String) {
+      guard let s else { return (.idle, tr("再開できます")) }
+      if let p = s.transcript.pending.first { return (.blocked, tr("%@ の許可を待っています", p.tool)) }
+      if !s.alive { return (.exited(1), tr("止まりました · 再開できます")) }
+      if s.transcript.running {
+        if case .tool(let t)? = s.transcript.items.last?.kind, t.result == nil { return (.running, "\(t.name) " + t.summary) }
+        return (.running, tr("考えています"))
+      }
+      var last = tr("待機")
+      for item in s.transcript.items.reversed() {
+        if case .text(let t, _) = item.kind, let line = t.split(whereSeparator: \.isNewline).first { last = String(line.prefix(80)); break }
+      }
+      return (s.unread && !read ? .done : .idle, last)
+    }
+
+    /// Panes waiting on the person, terminal agents and chats alike, in titlebar order (status bar「あなた待ち N」, ⌥⇥).
+    var waitingPanes: [(project: String, pane: Int)] {
+      let order = Dictionary(state.projects.enumerated().map { ($1.name, $0) }, uniquingKeysWith: { a, _ in a })
+      return (state.agentSessions + chatRows).filter { $0.status == .blocked || $0.status == .attention }
+        .sorted { (order[$0.project] ?? .max, $0.pane) < (order[$1.project] ?? .max, $1.pane) }
+        .map { ($0.project, $0.pane) }
+    }
+
+    /// ⌥⇥: the next pane waiting on the person after the focused one, across Projects.
+    func focusNextWaiting() {
+      let all = waitingPanes
+      guard !all.isEmpty else { return }
+      let here = all.firstIndex { $0.project == state.project && $0.pane == state.tree.focused }
+      let next = all[here.map { ($0 + 1) % all.count } ?? 0]
+      if next.project != state.project { _ = run("project.switch", ["name": .string(next.project)]) }
+      _ = run("pane.focus", ["id": .int(next.pane)])
+    }
     /// ADR-0025: each file browser tab's columns and history, kept while the tab is switched away. Not observed itself:
     /// the model is, so creating one while a view reads it does not re-render the reader.
     @ObservationIgnored private var browsers: [String: FileBrowserModel] = [:]
@@ -654,6 +705,10 @@ import Observation
           if case .string(let f)? = input["fork"] { fork = f }
           chats.open(chat, cwd: root, resume: input["resume"] != nil, fork: fork)
         }
+        // ADR-0036: a chat is read once the person has had its pane focused.
+        let nowChat = state.chats[state.tree.focused]
+        for c in [focusedChat, nowChat].compactMap({ $0 }) { chats.sessions[c]?.unread = false }
+        focusedChat = nowChat
         // ADR-0036: a chat lives as long as some Project's pane shows it; closing the pane (or the Project) ends its process.
         if !chats.sessions.isEmpty {
           let shown = Set(state.chats.values).union(state.layouts.values.flatMap { $0.chats.values })
@@ -1544,6 +1599,9 @@ import Observation
           .keyboardShortcut(.tab, modifiers: .control).disabled(store == nil)
         Button(tr("Previous Tab")) { store?.performFromUI("tab.previous") }
           .keyboardShortcut(.tab, modifiers: [.control, .shift]).disabled(store == nil)
+        // ADR-0036: the next pane waiting on you (a permission card or question), across Projects.
+        Button(tr("Next Waiting Agent")) { store?.focusNextWaiting() }
+          .keyboardShortcut(.tab, modifiers: .option).disabled(store == nil)
       }
     }
 
@@ -2784,11 +2842,16 @@ import Observation
     }
 
     private var sessionList: some View {
-      SessionList(sessions: st.agentSessions, current: st.project, projects: st.projects, subagents: store.subagents,
+      SessionList(sessions: st.agentSessions + store.chatRows, current: st.project, projects: st.projects, subagents: store.subagents,
         openSubagent: openSubagent) { s in
         if s.project != st.project { store.run("project.switch", ["name": .string(s.project)]) }
         store.run("pane.focus", ["id": .int(s.pane)])
-      } openHistory: { ui.historyTabs[$0.id] = $0; store.run("history.open", ["id": .string($0.id)]) }
+      } openHistory: { ui.historyTabs[$0.id] = $0; store.run("history.open", ["id": .string($0.id)])
+      } newChat: { project in
+        // The button is the person's approval, like ⌃⌘N.
+        if let project, project != st.project { store.run("project.switch", ["name": .string(project)]) }
+        store.performFromUI("agent.chat")
+      }
     }
 
     private var changesList: some View {
@@ -4945,7 +5008,8 @@ import Observation
 
     private var statusBar: some View {
       let agents = st.agentSessions.filter { $0.project == st.project && !$0.status.isExited }
-      let waiting = agents.filter { $0.status == .attention }.count
+      // ADR-0036: everything waiting on you, in every Project and chat; the button goes to the next one like ⌥⇥.
+      let waiting = store.waitingPanes.count
       // Items pad themselves (`footerItem`), so 4 + 4 + 4 keeps the old 12pt gap with hover areas almost touching.
       return HStack(spacing: 4) {
         if st.settingsOpen {
@@ -5037,11 +5101,16 @@ import Observation
         Spacer()
         ClairResourceMeter { terminalTabTitle($0, $1) }  // same name as the terminal's tab
         if !quotaAgents.isEmpty { quotaMeter }
+        if waiting > 0 {
+          Button { store.focusNextWaiting() } label: {
+            HStack(spacing: 4) {
+              Circle().fill(C.attention).frame(width: 6, height: 6)
+              Text(tr("あなた待ち %@", waiting))
+            }.foregroundStyle(C.attention).footerItem(capsule: true)
+          }.buttonStyle(.hoverWash).help(tr("次のあなた待ちへ (⌥⇥)"))
+        }
         Button { ui.sidebarMode = "terminal" } label: {
-          HStack(spacing: 4) {
-            if waiting > 0 { Circle().fill(C.attention).frame(width: 6, height: 6) }
-            Text(tr("%@ セッション", agents.count) + (waiting > 0 ? tr(" · 入力待ち %@", waiting) : ""))
-          }.footerItem(capsule: true)
+          Text(tr("%@ セッション", agents.count)).footerItem(capsule: true)
         }.buttonStyle(.hoverWash)
         .footerPopover("sessions", bind.footerHover) { sessionsHover(agents) }
         noticeButton

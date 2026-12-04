@@ -439,7 +439,6 @@ extension LocalizedStrings {
     "同期 (Pull → Push)": "Sync (Pull → Push)",
     "未保存 %@": "%@ unsaved",
     "%@ セッション": "%@ sessions",
-    " · 入力待ち %@": " · %@ waiting",
     "現在": "Current",
     "新しいブランチを作成: %@": "Create New Branch: %@",
     "%@ 件": "%@ items",
@@ -622,6 +621,7 @@ extension LocalizedStrings {
     "Claude Code とチャットします": "Chat with Claude Code",
     "モード・モデル・文脈は入力欄の下で変えられます。/resume のピッカー、Esc Esc の巻き戻し、@ のファイル補完、ステータスライン、mod の UI はチャットでは使えません。スラッシュコマンドはテキストとして送られます。ターミナルで開くと同じ会話を続けられます。": "Change the mode, model and context below the input. The chat has no /resume picker, Esc Esc rewind, @ file completion, status line or mod UI. Slash commands are sent as text. Open in Terminal to continue the same conversation there.",
     // ADR-0036: the chat pane's composer row and island.
+    "新しいチャット": "New Chat", "再開できます": "Can be resumed", "%@ の許可を待っています": "Waiting for permission: %@", "止まりました · 再開できます": "Stopped · can be resumed", "待機": "Idle", "新しいチャット (⌃⌘N)": "New Chat (⌃⌘N)", "この Project で新しいチャット": "New chat in this Project", "あなた待ち %@": "Waiting on you: %@", "次のあなた待ちへ (⌥⇥)": "Next waiting on you (⌥⇥)",
     "Claude Code に頼む": "Ask Claude Code", "作業中でも追加で頼めます": "You can ask more while it works",
     "あなたの許可を待っています": "Waiting for your permission", "止まりました": "Stopped", "書いています": "Writing", "考えています": "Thinking",
     "止める": "Stop", "止める (Ctrl+C)": "Stop (Ctrl+C)", "このチャット": "This chat", "添付": "Attach", "画像・ファイルを添付": "Attach images or files",
@@ -1044,7 +1044,7 @@ extension LocalizedStrings {
     "Show Terminal": "ターミナルを開く", "Toggle Word Wrap": "行の折り返しを切り替え", "Open Preview": "プレビューを開く",
     "Go to Definition": "定義へ移動", "Find References": "参照を検索", "Go Back": "前の位置に戻る", "Go Forward": "次の位置に進む",
     "Go to File…": "ファイルへ移動…", "Go to Symbol…": "シンボルへ移動…", "Find References…": "参照一覧…",
-    "Next Tab": "次のタブ", "Previous Tab": "前のタブ", "Focus Next Pane": "次のペインにフォーカス",
+    "Next Waiting Agent": "次のあなた待ちへ", "Next Tab": "次のタブ", "Previous Tab": "前のタブ", "Focus Next Pane": "次のペインにフォーカス",
     "Focus Previous Pane": "前のペインにフォーカス",
     "Pane": "ペイン",
   ]

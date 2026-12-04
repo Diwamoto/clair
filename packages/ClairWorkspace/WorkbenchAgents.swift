@@ -204,6 +204,18 @@ public struct AgentSession: Sendable, Equatable, Identifiable {
   public var activity: String? = nil
   /// Claude Code's session id once the agent reported it (or was resumed), for its subagents.
   public var sessionID: String? = nil
+  /// ADR-0036: the panel row's second line, when the row knows better than the status label (a chat pane).
+  public var detail: String? = nil
+  /// ADR-0036: a chat pane (GUI-owned stream-json process), not a terminal agent.
+  public var chat = false
+}
+
+extension AgentSession {
+  /// A chat pane's row, built by the GUI that owns its process.
+  public init(chat project: String, pane: Int, title: String, cwd: String, status: Status, activity: String?, detail: String?) {
+    self.init(project: project, pane: pane, title: title, cwd: cwd, status: status, activity: activity)
+    self.detail = detail; self.chat = true
+  }
 }
 
 /// One row of `agent.list`. `key` (`root#pane`) is what agent.status / output / wait / close take for a delegated run.
