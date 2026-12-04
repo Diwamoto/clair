@@ -557,6 +557,8 @@ adapter は追加層である([ADR-0002](decisions/0002-layered-agent-remote-con
 - pane の focus、移動、close、最大化、幅/高さ/全体均等(均等は同じ軸に並ぶ pane を等分する。設定 `autoEqualize`
   が on なら分割・close のたびに自動で均等化する。設定 `focusExpand` が on ならフォーカス移動のたびに、フォーカスした
   pane が並ぶ向きの `focusExpandRatio`(50〜90%、既定 60%)を占め、他の pane が残りを等分する。どちらも既定は off。pane の境界線のダブルクリックは全体均等)
+- 横に並ぶ pane の数 × 280pt(と間の余白)より pane 領域が狭いときは、pane を潰さずその幅に保ち、pane 領域を横スクロールで
+  見せる(2026-12-04 オーナー依頼)。比率はその幅に対してかかる。最大化中は 1 枚として数える
 - 新しい Project のレイアウト(設定 › 一般 › ワークスペース、`projectLayout`、既定はおすすめ。2026-11-30 オーナー依頼):
   保存されたレイアウトのない Project を開くと、おすすめでは explorer とエディタ(左 60%)の右にその Project の root で
   terminal を開き、terminal にフォーカスする。空ではホーム画面だけで始める。Clair が管理する worktree の Project は

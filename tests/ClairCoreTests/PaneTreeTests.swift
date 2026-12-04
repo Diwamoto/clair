@@ -12,6 +12,14 @@ final class PaneTreeTests: XCTestCase {
     t.focusPrevious(); t.focusPrevious(); XCTAssertEqual(t.focused, 1)  // includes editor
   }
 
+  func testColumnsCountPanesSideBySide() {
+    var t = PaneTree()  // editor | (terminal / terminal)
+    XCTAssertEqual(PaneTree.columns(t.root), 2)
+    t.split(2, .horizontal)  // the top-right row now holds two
+    XCTAssertEqual(PaneTree.columns(t.root), 3)
+    XCTAssertEqual(PaneTree.columns(PaneTree(single: .editor).root), 1)
+  }
+
   func testSplitCopiesKindAndFocusesNew() {
     var t = PaneTree()
     t.splitFocused(.vertical)

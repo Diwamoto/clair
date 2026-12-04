@@ -3938,25 +3938,38 @@ import Observation
         } else if st.panesClosed {
           HomeView(shortcuts: homeShortcuts())
         } else {
-        PaneView(
-          node: st.tree.maximized.flatMap { id in st.tree.leaves.first { $0.id == id }.map { .leaf(id: $0.id, kind: $0.kind) } } ?? st.tree.root,
-          // No pane is focused under settings, so a rebuilt editor/terminal cannot take the keyboard back; closing refocuses it.
-          focused: st.settingsOpen ? -1 : st.tree.focused, launches: st.launches, project: store.activeRoot ?? st.project, onFocus: { store.run("pane.focus", ["id": .int($0)]) },
-          onFacts: { store.facts(pane: $0, bells: $1, exit: $2, notification: $3) },
-          onTitle: { [project = st.project] in store.title(project: project, pane: $0, $1) },
-          title: { terminalTabTitle(st.project, $0) },
-          onRatio: { store.run("pane.setRatio", ["id": .int($0), "ratio": .double($1)]) },
-          editor: activeEditor(),
-          diff: ui.diff == nil ? nil : st.diffPane.map { ($0, AnyView(VStack(spacing: 0) { diffContent })) },
-          run: { _ = store.run($0, $1) }, dragging: bind.draggingPane, draggingTab: bind.draggingTab)
-          // A drag dropped outside every pane (or on the tab bar) never reaches a zone: clear it once the mouse is up.
-          // ponytail: polls the button while a drag is live; an NSDraggingSource end hook would be exact.
-          .task(id: ui.draggingTab ?? ui.draggingPane.map(String.init)) {
-            guard ui.draggingTab != nil || ui.draggingPane != nil else { return }
-            while NSEvent.pressedMouseButtons & 1 != 0 { try? await Task.sleep(for: .milliseconds(100)) }
-            try? await Task.sleep(for: .milliseconds(300))  // let the drop on a zone land first
-            if !Task.isCancelled { ui.draggingTab = nil; ui.draggingPane = nil }
+        let node = st.tree.maximized.flatMap { id in st.tree.leaves.first { $0.id == id }.map { PaneTree.Node.leaf(id: $0.id, kind: $0.kind) } } ?? st.tree.root
+        // Too narrow for every pane side by side: the panes keep a usable width and the area scrolls sideways (owner,
+        // 2026-12-04). Squeezed below that, a pane drew as an empty card. Always a ScrollView, so the panes' identity
+        // (terminal surfaces) does not change when the window crosses the threshold.
+        // ponytail: a terminal keeps its own wheel events, so over one only the scroller (or a pane header) scrolls
+        // the area; forward horizontal swipes from the surface if that is not enough.
+        GeometryReader { g in
+          let cols = CGFloat(PaneTree.columns(node))
+          ScrollView(.horizontal) {
+            PaneView(
+            node: node,
+            // No pane is focused under settings, so a rebuilt editor/terminal cannot take the keyboard back; closing refocuses it.
+            focused: st.settingsOpen ? -1 : st.tree.focused, launches: st.launches, project: store.activeRoot ?? st.project, onFocus: { store.run("pane.focus", ["id": .int($0)]) },
+            onFacts: { store.facts(pane: $0, bells: $1, exit: $2, notification: $3) },
+            onTitle: { [project = st.project] in store.title(project: project, pane: $0, $1) },
+            title: { terminalTabTitle(st.project, $0) },
+            onRatio: { store.run("pane.setRatio", ["id": .int($0), "ratio": .double($1)]) },
+            editor: activeEditor(),
+            diff: ui.diff == nil ? nil : st.diffPane.map { ($0, AnyView(VStack(spacing: 0) { diffContent })) },
+            run: { _ = store.run($0, $1) }, dragging: bind.draggingPane, draggingTab: bind.draggingTab)
+            // A drag dropped outside every pane (or on the tab bar) never reaches a zone: clear it once the mouse is up.
+            // ponytail: polls the button while a drag is live; an NSDraggingSource end hook would be exact.
+            .task(id: ui.draggingTab ?? ui.draggingPane.map(String.init)) {
+              guard ui.draggingTab != nil || ui.draggingPane != nil else { return }
+              while NSEvent.pressedMouseButtons & 1 != 0 { try? await Task.sleep(for: .milliseconds(100)) }
+              try? await Task.sleep(for: .milliseconds(300))  // let the drop on a zone land first
+              if !Task.isCancelled { ui.draggingTab = nil; ui.draggingPane = nil }
+            }
+            .frame(width: max(g.size.width, cols * Self.minPaneWidth + (cols - 1) * DesignTokens.Glass.inset), height: g.size.height)
           }
+          .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+        }
         }
       }
       .overlay(alignment: .top) {
@@ -4032,6 +4045,9 @@ import Observation
     }
 
     private static let scratchKey = "concierge-scratch"
+
+    /// The narrowest a pane gets before the pane area scrolls sideways instead (ponytail: not on the canvas yet).
+    private static let minPaneWidth: CGFloat = 280
 
     /// Between the concierge screen's columns: a wallpaper gap between glass cards.
     private var conciergeGap: some View { Color.clear.frame(width: DesignTokens.Glass.inset) }

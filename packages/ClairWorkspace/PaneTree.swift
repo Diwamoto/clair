@@ -71,6 +71,15 @@ public struct PaneTree: Sendable, Equatable, Codable {
     }
   }
 
+  /// Panes side by side across the widest row: what the pane area needs room for before it scrolls sideways.
+  public static func columns(_ n: Node) -> Int {
+    switch n {
+    case .leaf: return 1
+    case .split(.horizontal, _, let a, let b): return columns(a) + columns(b)
+    case .split(.vertical, _, let a, let b): return max(columns(a), columns(b))
+    }
+  }
+
   /// `id` names the divider by the pane just before it: the split whose first child ends with that pane.
   /// That split is unique; "first child contains id" also matched every enclosing split, so nested dividers moved together.
   public mutating func setRatio(splitContaining id: Int, _ ratio: Double) {
