@@ -48,6 +48,17 @@ import SwiftUI
       }
       return event
     }
+    // A press on a SwiftUI `.onDrag` view (tabs, pane headers, file rows) in an inactive window delays activation
+    // until mouseUp in case it becomes a drag out, and SwiftUI never activates then: the click left Clair in the
+    // background (menu bar still the other app's). Finish it here; a drag released over another app stays put.
+    NSEvent.addLocalMonitorForEvents(matching: .leftMouseUp) { event in
+      if !NSApp.isActive, let w = event.window,
+        NSWindow.windowNumber(at: NSEvent.mouseLocation, belowWindowWithWindowNumber: 0) == w.windowNumber {
+        NSApp.activate()
+        w.makeKeyAndOrderFront(nil)
+      }
+      return event
+    }
     // The native lights are laid out for a 28pt bar; centre them in our ChromeBudget.titlebar-tall chrome.
     // Re-applied because AppKit resets their frames on resize / full screen.
     for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResizeNotification, NSWindow.didExitFullScreenNotification] {
