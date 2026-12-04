@@ -20,6 +20,7 @@ public enum WorkbenchTab: Sendable, Codable, Hashable {
   case terminal(Int)
   case graph(Int)
   case preview(Int)
+  case chat(Int)
   case diff(WorkbenchDiffTab)
 
   public var dragID: String {
@@ -28,6 +29,7 @@ public enum WorkbenchTab: Sendable, Codable, Hashable {
     case .terminal(let id): return "terminal:\(id)"
     case .graph(let id): return "graph:\(id)"
     case .preview(let id): return "preview:\(id)"
+    case .chat(let id): return "chat:\(id)"
     case .diff(let target): return "diff:\(target.staged):\(target.untracked):\(target.path)" + (target.against.map { "<\($0)" } ?? "")
     }
   }
@@ -122,13 +124,15 @@ public struct ProjectLayout: Sendable, Codable, Equatable {
   public var launches: [Int: AgentLaunch] = [:]
   /// Preview pane id → bound file, persisted so a restored preview keeps showing its own file.
   public var previews: [Int: String] = [:]
+  /// ADR-0036: chat pane id → its Claude Code session id, persisted so a restored chat pane can resume its conversation.
+  public var chats: [Int: String] = [:]
   /// Split editor pane id → its own file (`WorkbenchState.editorFiles`), persisted like `previews`.
   public var editorFiles: [Int: String] = [:]
   /// Pane id → its own font size steps (`WorkbenchState.fontZoom`).
   public var fontZoom: [Int: Int] = [:]
   /// Every pane closed in this Project only; not persisted (restore reopens the layout).
   public var panesClosed = false
-  private enum CodingKeys: String, CodingKey { case tree, tabs, active, dirty, expanded, launches, diffTabs, activeDiff, tabOrder, recent, previews, editorFiles, fontZoom }
+  private enum CodingKeys: String, CodingKey { case tree, tabs, active, dirty, expanded, launches, diffTabs, activeDiff, tabOrder, recent, previews, chats, editorFiles, fontZoom }
 
   public init() {}
 
@@ -139,6 +143,7 @@ public struct ProjectLayout: Sendable, Codable, Equatable {
         case .terminal: return .terminal(leaf.id)
         case .graph: return .graph(leaf.id)
         case .preview: return .preview(leaf.id)
+        case .chat: return .chat(leaf.id)
         default: return nil
         }
       }
@@ -164,6 +169,7 @@ public struct ProjectLayout: Sendable, Codable, Equatable {
     tabOrder = try c.decodeIfPresent([WorkbenchTab].self, forKey: .tabOrder) ?? []
     recent = try c.decodeIfPresent([String].self, forKey: .recent) ?? []
     previews = try c.decodeIfPresent([Int: String].self, forKey: .previews) ?? [:]
+    chats = try c.decodeIfPresent([Int: String].self, forKey: .chats) ?? [:]
     editorFiles = try c.decodeIfPresent([Int: String].self, forKey: .editorFiles) ?? [:]
     fontZoom = try c.decodeIfPresent([Int: Int].self, forKey: .fontZoom) ?? [:]
     launches = (try c.decodeIfPresent([Int: AgentLaunch].self, forKey: .launches) ?? [:]).filter(\.value.persists)
@@ -174,10 +180,10 @@ extension WorkbenchState {
   var layout: ProjectLayout {
     get {
       var l = ProjectLayout(tree: tree, tabs: tabs, active: active, dirty: dirty, expanded: expanded, launches: launches, panesClosed: panesClosed, diffTabs: diffTabs, activeDiff: activeDiff, tabOrder: tabOrder)
-      l.previews = previews; l.editorFiles = editorFiles; l.fontZoom = fontZoom; l.recent = recent
+      l.previews = previews; l.chats = chats; l.editorFiles = editorFiles; l.fontZoom = fontZoom; l.recent = recent
       return l
     }
-    set { tree = newValue.tree; tabs = newValue.tabs; activeDiff = newValue.activeDiff; active = newValue.active; dirty = newValue.dirty; expanded = newValue.expanded; launches = newValue.launches; previews = newValue.previews; editorFiles = newValue.editorFiles; fontZoom = newValue.fontZoom; panesClosed = newValue.panesClosed; diffTabs = newValue.diffTabs; tabOrder = newValue.tabOrder; recent = newValue.recent }
+    set { tree = newValue.tree; tabs = newValue.tabs; activeDiff = newValue.activeDiff; active = newValue.active; dirty = newValue.dirty; expanded = newValue.expanded; launches = newValue.launches; previews = newValue.previews; chats = newValue.chats; editorFiles = newValue.editorFiles; fontZoom = newValue.fontZoom; panesClosed = newValue.panesClosed; diffTabs = newValue.diffTabs; tabOrder = newValue.tabOrder; recent = newValue.recent }
   }
 
   /// The open Project with the deepest root containing `file` (a nested Project wins over its parent).
@@ -259,6 +265,7 @@ extension WorkbenchState {
       if let activeDiff, pane.id == diffPane { return .diff(activeDiff) }
       return active.flatMap { tabs.contains($0) ? .file($0) : nil }
     case .preview: return .preview(pane.id)
+    case .chat: return .chat(pane.id)
     case .terminal: return .terminal(pane.id)
     case .graph: return .graph(pane.id)
     }
@@ -278,8 +285,9 @@ extension WorkbenchState {
     case .terminal(let id):
       guard tree.leaves.contains(where: { $0.id == id && $0.kind == .terminal }) else { return }
       tree.focus(id)
-    case .graph(let id), .preview(let id):
-      guard tree.leaves.contains(where: { $0.id == id && $0.kind == (tab == .graph(id) ? .graph : .preview) }) else { return }
+    case .graph(let id), .preview(let id), .chat(let id):
+      let kind: PaneKind = tab == .graph(id) ? .graph : tab == .chat(id) ? .chat : .preview
+      guard tree.leaves.contains(where: { $0.id == id && $0.kind == kind }) else { return }
       tree.focus(id)
     case .diff(let target):
       guard diffTabs.contains(target) else { return }
@@ -382,6 +390,7 @@ extension WorkbenchState {
     if l.activeDiff != nil { l.tree.ensureEditorAtLeft() }  // layouts saved while a diff covered the whole pane area may have no editor
     l.launches = l.launches.filter { id, _ in l.tree.leaves.contains { $0.id == id } }
     l.previews = l.previews.filter { id, _ in l.tree.leaves.contains { $0.id == id } }
+    l.chats = l.chats.filter { id, _ in l.tree.leaves.contains { $0.id == id && $0.kind == .chat } }
     l.editorFiles = l.editorFiles.filter { id, file in l.tabs.contains(file) && l.tree.leaves.contains { $0.id == id && $0.kind == .editor } }
     l.fontZoom = l.fontZoom.filter { id, _ in l.tree.leaves.contains { $0.id == id } }
     layout = l

@@ -370,6 +370,7 @@ extension WorkbenchState {
       if let name = l.sandbox { AgentRun.removeSandbox(name) }
       launches[id] = nil
     }
+    chats = chats.filter { id, _ in tree.leaves.contains { $0.id == id && $0.kind == .chat } }
   }
 
   mutating func withLayout<R>(_ name: String, _ body: (inout ProjectLayout) -> R) -> R {

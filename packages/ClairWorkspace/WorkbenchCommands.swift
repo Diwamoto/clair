@@ -222,6 +222,8 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
   }
   /// Preview pane id → the file it was opened for (Markdown rendered, CSV/TSV as a table).
   public var previews: [Int: String] = [:]
+  /// ADR-0036: chat pane id → Claude Code session id (`ProjectLayout.chats`).
+  public var chats: [Int: String] = [:]
   /// Split editor pane id → the file it keeps showing. The editor without an entry is the current one and shows `active`;
   /// focusing a pinned editor makes it current (`syncEditorFiles`), so the focused editor always shows the active tab.
   public var editorFiles: [Int: String] = [:]
@@ -654,7 +656,7 @@ extension CommandRegistry {
       return .pane(pane.id)
     }
     if s.panesClosed {
-      s.tree = PaneTree(single: .preview); s.editorFiles = [:]; s.previews = [:]; s.fontZoom = [:]; s.panesClosed = false
+      s.tree = PaneTree(single: .preview); s.editorFiles = [:]; s.previews = [:]; s.chats = [:]; s.fontZoom = [:]; s.panesClosed = false
     } else {
       if s.tree.maximized != nil { s.tree.toggleMaximize() }
       s.tree.focus(s.tree.split(s.tree.focused, .horizontal, kind: .preview))
@@ -883,7 +885,7 @@ extension CommandRegistry {
     // root, so it is approved like agent.launch; not AI-available (an agent opens panes, not a second UI on its session).
     // The GUI starts the process from the id returned here (`ClairWorkbenchStore.run`).
     cmd("agent.chat", "Claude Code をチャットで開く", .external, ai: false,
-        params: [CommandParam("resume", .string, required: false), CommandParam("fork", .string, required: false)], palette: false,
+        params: [CommandParam("resume", .string, required: false), CommandParam("fork", .string, required: false)], shortcut: "⌃⌘N", palette: false,
         preflight: { _, i throws(CommandError) in
           try require(i["resume"]?.string.map(AgentProfile.isSessionID) ?? true, "invalid session id")
           try require(i["fork"]?.string.map(AgentProfile.isSessionID) ?? true, "invalid session id")
@@ -892,7 +894,15 @@ extension CommandRegistry {
         }) { s, i in
       // `fork` starts a new session id branched from that conversation (the GUI passes `--fork-session`).
       let id = i["fork"] == nil ? i["resume"]?.string ?? UUID().uuidString.lowercased() : UUID().uuidString.lowercased()
-      s.openTab(ClaudeChat.tabPath(id))
+      // ADR-0036: a chat is its own pane beside the focused one (an open chat on the same session just takes focus).
+      if !s.panesClosed, let open = s.chats.first(where: { $0.value == id })?.key { s.tree.focus(open); return .text(id) }
+      if s.panesClosed {
+        s.tree = PaneTree(single: .chat); s.editorFiles = [:]; s.previews = [:]; s.chats = [:]; s.fontZoom = [:]; s.panesClosed = false
+      } else {
+        s.tree.focus(s.tree.split(s.tree.focused, .horizontal, kind: .chat))
+      }
+      s.chats[s.tree.focused] = id
+      s.settingsOpen = false; s.palette = nil
       return .text(id)
     },
     // V16: fan-in. `key` is the `root#pane` terminal key agent.launch returned.
@@ -1170,7 +1180,7 @@ extension CommandRegistry {
         case .diff(let target): s.openDiff(target)
         case .terminal: s.tree.splitFocused(.horizontal, kind: .terminal); s.autoEqualize()
         case .graph: s.tree.splitFocused(.horizontal, kind: .graph); s.autoEqualize()
-        case .preview: continue  // ponytail: preview tabs are not recorded; reopen with ⌘⇧V
+        case .preview, .chat: continue  // ponytail: preview and chat panes are not recorded; reopen with ⌘⇧V / the agents panel
         }
         return .ok
       }

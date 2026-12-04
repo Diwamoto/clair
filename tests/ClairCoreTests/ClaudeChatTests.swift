@@ -166,16 +166,26 @@ final class ClaudeChatTests: XCTestCase {
 
   // MARK: Command and palette
 
-  func testAgentChatCommandOpensATabAndRejectsABadSessionID() {
+  func testAgentChatCommandOpensAPaneAndRejectsABadSessionID() {
     var s = WorkbenchState()
     XCTAssertEqual(CommandRegistry.workbench.execute("agent.chat", ["resume": .string("a b; rm")], confirmed: true, state: &s).failureCode, .preconditionFailed)
     guard case .success(.text(let id)) = CommandRegistry.workbench.execute("agent.chat", ["resume": .string("abc-123")], confirmed: true, state: &s) else {
       return XCTFail("agent.chat did not run")
     }
     XCTAssertEqual(id, "abc-123")
-    XCTAssertEqual(s.active, ClaudeChat.tabPath("abc-123"))
-    XCTAssertEqual(ClaudeChat.id(tab: ClaudeChat.tabPath("abc-123")), "abc-123")
-    XCTAssertTrue(FileBrowser.isVirtualTab(ClaudeChat.tabPath("abc-123")))
+    // ADR-0036: its own pane beside the focused one, focused, mapped to the session; a titlebar tab of its own.
+    let pane = s.tree.focused
+    XCTAssertEqual(s.tree.leaves.first { $0.id == pane }?.kind, .chat)
+    XCTAssertEqual(s.chats, [pane: "abc-123"])
+    XCTAssertEqual(s.selectedTitlebarTab, .chat(pane))
+    // The same session again only takes focus.
+    s.tree.focus(s.tree.leaves[0].id)
+    _ = CommandRegistry.workbench.execute("agent.chat", ["resume": .string("abc-123")], confirmed: true, state: &s)
+    XCTAssertEqual(s.tree.focused, pane)
+    XCTAssertEqual(s.tree.leaves.filter { $0.kind == .chat }.count, 1)
+    // Closing the pane forgets the session.
+    _ = CommandRegistry.workbench.execute("pane.close", [:], confirmed: true, state: &s)
+    XCTAssertTrue(s.chats.isEmpty)
     // fork: a new id for the branched conversation; never the terminal's own id; exclusive with resume.
     guard case .success(.text(let forked)) = CommandRegistry.workbench.execute("agent.chat", ["fork": .string("abc-123")], confirmed: true, state: &s) else {
       return XCTFail("agent.chat fork did not run")
@@ -189,6 +199,7 @@ final class ClaudeChatTests: XCTestCase {
     let c = try XCTUnwrap(CommandRegistry.workbench.commands.first { $0.id == "agent.chat" })
     XCTAssertEqual(c.risk, .external)
     XCTAssertFalse(c.aiAvailable)
+    XCTAssertEqual(c.shortcut, "⌃⌘N")
   }
 
   #if os(macOS)

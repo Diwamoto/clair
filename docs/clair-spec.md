@@ -47,7 +47,7 @@ terminal をそのまま使えることを保証し、その周囲に Project ow
    利用者自身の改変されていない `claude` を公式の stream-json で動かす任意の
    チャットビューを同じ会話の第二の画面として持つ。正本は terminal のままで、
    チャットは `--resume` で同じ会話を行き来する
-   ([ADR-0035](decisions/0035-claude-chat-view.md))。
+   ([ADR-0035](decisions/0035-claude-chat-view.md)、置き場所は [ADR-0036](decisions/0036-chat-pane.md))。
 4. **独自 editor が Clair の価値を作る**。外部 editor を前提にしない。agent に
    よる file 変更の live 反映、branch diff、merge、Project/pane integration を
    Clair 自身が所有する。VS Code extension 互換は目指さず、言語機能は LSP、
@@ -435,7 +435,14 @@ adapter は追加層である([ADR-0002](decisions/0002-layered-agent-remote-con
   root だけが対象になる
 - Agents 一覧は現在の agent terminal への移動と、3 provider の local chat history
   の閲覧を統合する。実行中の agent は Project ごとに titlebar の順でまとめ、見出しに件数と
-  入力待ちの有無を示す(見出しで折りたためる)。Claude Code の agent 行の下には、その session が
+  入力待ちの有無を示す(見出しで折りたためる)。行は 2 行で([ADR-0036](decisions/0036-chat-pane.md)、Design canvas の
+  `ChatRows`)、左に provider のアイコン(`ProviderBrandIcon`)と右下の状態の点、1 行目に題と経過時間、2 行目に
+  いま何をしているか / 何を待っているかを出す。状態は あなた待ち(`attention`)/ 作業中(`success`)/ 完了・未読(白い点、
+  ペインを開くと既読)/ 止まった(`danger`)/ 待機で、あなた待ちは Project の中で上に上げる。チャットのペインと terminal の agent を
+  同じ Project の下に並べ、terminal のものは 2 行目の頭に「ターミナル」と出す。クリックでそのペインへ、⌘クリックで右に分割して開き、
+  ホバーで「ターミナルで開く」「閉じる」を出す。パネルの見出しに「＋ チャット ⌃⌘N」、Project の見出しのホバーに ＋(その Project の
+  ルートで新しいチャット)を置く。あなた待ちの合計は status bar の「あなた待ち N」に出し、⌥⇥ で次のあなた待ちのペインへ移る。
+  Claude Code の agent 行の下には、その session が
   spawn した subagent(`~/.claude/projects/<slug>/<session>/subagents/agent-<id>.meta.json`)を
   開始順に子行で並べる(説明・agentType・実行中 / 完了。`spawnDepth` に応じてインデント)。agent 検出の
   tick(2 秒)ごとに meta ファイルだけを読み直し、transcript は開いたときだけ読む。子行を開くと
@@ -460,28 +467,44 @@ adapter は追加層である([ADR-0002](decisions/0002-layered-agent-remote-con
   ファイルタブと同じく ⌘W で閉じ、⌘⇧T で開き直せる
 - Claude Code のチャットビュー([ADR-0035](decisions/0035-claude-chat-view.md))は、利用者自身の `claude` を
   `claude -p --input-format stream-json --output-format stream-json --verbose --include-partial-messages
-  --permission-prompt-tool stdio`(新規は `--session-id`、再開は `--resume`、動いている terminal の会話から開くときは `--resume <id> --fork-session --session-id <新しい id>` で分岐させ、1 つの会話に 2 つの process が書かないようにする)で Project root に起動し、同じ会話を
-  エディタのタブに出す。Clair は資格情報を読まず、保存せず、中継しない(login は Claude Code 自身)。raw terminal
-  が正本で、チャットは第二の画面。process は 1 タブにつき 1 つで GUI が所有する(daemon の PTY session とは違い、
-  タブを閉じるか Clair を終了すると終わる。会話は Claude の JSONL に残る。復元されたタブには process が無く、
+  --permission-prompt-tool stdio`(新規は `--session-id`、再開は `--resume`、動いている terminal の会話から開くときは `--resume <id> --fork-session --session-id <新しい id>` で分岐させ、1 つの会話に 2 つの process が書かないようにする)で選んだ作業場所に起動し、同じ会話を
+  チャットのペインに出す([ADR-0036](decisions/0036-chat-pane.md)。図は Design canvas の「チャット(刷新)」の板)。Clair は資格情報を読まず、保存せず、中継しない(login は Claude Code 自身)。raw terminal
+  が正本で、チャットは第二の画面。チャットは terminal と同じ独立したペインで(Project のタブグループに入り、分割・⌘W・
+  フォーカス移動は他のペインと同じ。閉じたチャットはエージェント パネルの過去のチャットから開き直す)、process は 1 ペインにつき 1 つで GUI が所有する(daemon の PTY session とは違い、
+  ペインを閉じるか Clair を終了すると終わる。会話は Claude の JSONL に残る。復元されたペインには process が無く、
   「チャットを再開」で `--resume` から起動する)。
-  - 入口はすべて `agent.launch` と同じ承認境界の command `agent.chat [resume | fork]`(external、AI 不可)を通る: 起動メニュー
+  - 入口はすべて `agent.launch` と同じ承認境界の command `agent.chat [resume | fork]`(external、AI 不可)を通る: ⌃⌘N(新しいチャット)、
+    エージェント パネルの「＋ チャット」と Project の見出しの ＋、起動メニュー
     (⌘K)の「Claude Code をチャットで起動」、Claude の履歴タブの「チャットで再開」(「ターミナルで再開」の隣)、
     focus 中の Claude terminal の session id が hooks で分かっているときの「チャットで開く」。
-  - 画面は履歴チャットと同じ見た目で、依頼は右寄せの吹き出し、返答は到着順に流れる Markdown、tool 呼び出しは
-    名前と対象(command / path)の 1 行で結果は畳む、thinking は「途中経過」に畳む。下の入力欄は Return で送信、
-    Shift+Return で改行、IME の変換中の Return は確定だけで送信しない。画像(PNG / JPEG / TIFF)の ⌘V は
-    サムネイル付きで添付され(TIFF は PNG に変換)、送信時に base64 の image content block になる。文字の貼り付けは
-    通常どおり。実行中は停止ボタンと Ctrl+C が `interrupt` の control request を送る。
+  - 開く場所: 新しいチャットは送る前に Project(開いている Project / Project なし = `~/Projects`)と作業場所(Project のルート /
+    新しい managed worktree / 既存の worktree)を選べる。既定は ⌃⌘N を押したときにフォーカスしていたペインの Project のルート。
+    最初の依頼を送るとその場所を cwd に起動し、以後は変えられない。新しい worktree は送った時点で作り(枝の名前は最初の依頼から
+    案を出し、直せる)、チャットを閉じても残す。場所はペインの左上に `Project / 枝` で出す。再開は元の場所で開き、worktree が
+    消えていれば Project のルートで開くか聞く。
+  - 画面は 1 本の読み物の列で、地は `#23272e`(エディタの `canvas` より一段暗い)。上に状態の島(あなた待ち・作業中・完了・止まった)、
+    依頼は右寄せの吹き出し、返答は到着順に流れる Markdown、tool 呼び出しは「N つ読み、M つ書き換え」の 1 行に畳む、thinking は
+    「途中経過」に畳む。主ボタンは白。下の入力欄は Return で送信、
+    Shift+Return で改行、IME の変換中の Return は確定だけで送信しない。実行中は停止ボタンと Ctrl+C が `interrupt` の control request を送る。
+  - 入力欄の下の一列に、添付・モード・文脈・モデルと effort・送信 / 停止を常に出す(Design canvas の `ChatComposer`)。モードは
+    毎回聞く(`manual`)/ 編集は任せる(`acceptEdits`)/ 自動(`auto`)/ 計画だけ(`plan`)の 4 つで、⇧⇥ でこの順に回す。起動時は
+    `--permission-mode`、途中は `set_permission_mode` で、利用者が選んだときだけ変える(`bypassPermissions` と `dontAsk` は出さない)。
+    モデルは `set_model`、effort は `apply_flag_settings` の `effortLevel`(起動時は `--model` / `--effort`)で変え、作業中なら次の
+    依頼から効く。文脈は応答のたびに `get_context_usage`(`summary`)の割合を輪で示し、80% 以上は `attention`。押すと内訳と
+    「今すぐ要約する」(`/compact` を送る)を出す。新しいチャットは直前に使ったモード・モデル・effort を引き継ぎ、再開は
+    その会話の値に戻す。細いペイン(440pt 以下)ではモデル名を短くし ⇧⇥ の表示を消す。
+  - 添付: 画像は ⌘V・ドラッグ・＋ でサムネイル付きで添付し(PNG / JPEG / GIF / WebP、TIFF は PNG に変換)、送信時に base64 の
+    image content block になる。ファイルとフォルダ(Finder のコピーの ⌘V かドラッグ)は中身を送らず `@<絶対パス>` として本文に
+    添える。エディタで選択中の行があれば「選択中 L–M」を添付の候補に出す(✕ で外す)。文字の貼り付けは通常どおり。
   - 権限確認(`can_use_tool`)は発言の流れの中のカードに tool 名・入力(command / path / 編集は短い diff)と
     「許可」「拒否」を出し、その button だけが `control_response`(allow は入力をそのまま返す、deny は message 付き)を返す。
     提案があれば「このセッションでは常に許可」で、提案のうち `addRules` / `addDirectories` を destination
     `session` にして返す(`setMode` は採らない)。何も自動では許可せず、答えのないカードは pending のまま残り、
-    その間タブとボードの切り替えボタンに入力待ちを出す。process が終わるとカードは取り消し済みになる。
+    その間ペインの状態の島・タブ・エージェント パネルの行・status bar の「あなた待ち N」とボードの切り替えボタンに入力待ちを出す。process が終わるとカードは取り消し済みになる。
   - 見出しに session id(コピー可)と、「ターミナルで開く」(チャットの process を終え、同じ session を
     `claude --resume` で terminal に開く。既存の resume と同じ承認境界)を置く。
-  - チャットでは使えない TUI 専用の操作(`/model` と `/resume` のピッカー、Shift+Tab のモード切替、Esc Esc の
-    巻き戻し、`@` のファイル補完、ステータスライン、mod の UI)は空の画面の注記に書く。スラッシュコマンドは
+  - チャットでは使えない TUI 専用の操作(`/resume` のピッカー、Esc Esc の巻き戻し、`@` のファイル補完、
+    ステータスライン、mod の UI)は空の画面の注記に書く。モデル・モード・文脈は入力欄の一列で扱う。スラッシュコマンドは
     テキストとして送る。
   - Clair の IDE 連携の環境変数(`CLAUDE_CODE_SSE_PORT` など)はチャットの process に渡さない(diff タブ経由の第二の
     承認経路を作らない)。ボードのカード・⌥⌘Y / ⌥⌘N・通知はまだチャットに結びつけていない

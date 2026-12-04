@@ -156,6 +156,6 @@ final class PaneTreeTests: XCTestCase {
   func testSavedAgentLeafRestoresAsTerminal() throws {
     let json = #"{"leaf":{"id":2,"kind":"agent"}}"#
     XCTAssertEqual(try JSONDecoder().decode(PaneTree.Node.self, from: Data(json.utf8)), .leaf(id: 2, kind: .terminal))
-    XCTAssertThrowsError(try JSONDecoder().decode(PaneKind.self, from: Data(#""chat""#.utf8)))
+    XCTAssertThrowsError(try JSONDecoder().decode(PaneKind.self, from: Data(#""nonsense""#.utf8)))
   }
 }

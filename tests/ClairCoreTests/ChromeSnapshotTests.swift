@@ -40,6 +40,7 @@
       let vertical = { (on: Bool) in store.run("settings.choose", ["key": .string("tabLayout"), "value": .string(on ? "縦" : "横")], confirmed: true) }
       for (name, prep) in [("native", {}), ("vertical", { vertical(true); for f in ["README.md", "AGENTS.md", "THIRD_PARTY_NOTICES.md"] { store.run("tab.open", ["path": .string(f)]) } }), ("vertical-folded", { UserDefaults.standard.set(true, forKey: "clair.tabColumnCollapsed") }), ("vertical-narrow", { UserDefaults.standard.set(false, forKey: "clair.tabColumnCollapsed"); UserDefaults.standard.set(130.0, forKey: "clair.tabColumnWidth") }), ("native-again", { vertical(false); UserDefaults.standard.removeObject(forKey: "clair.tabColumnWidth") }), ("palette", { store.run("palette.commands") }), ("quickopen", { store.run("palette.files") }), ("search", { store.run("palette.search") }),
                            ("split", { store.run("pane.splitRight"); store.run("pane.splitDown") }),
+                           ("chat", { store.run("agent.chat", [:], confirmed: true) }),
                            ("debug", { mode = "ladybug" }), ("agents", { mode = "terminal" }),
                            ("changes", { mode = "shield" }), ("concierge", { mode = "concierge" }),
                            ("settings", { mode = "folder"; store.run("settings.open") })] as [(String, () -> Void)] {
@@ -55,6 +56,7 @@
         try XCTUnwrap(rep.representation(using: .png, properties: [:])).write(to: URL(fileURLWithPath: "/tmp/cmp/\(name).png"))
         store.run("palette.close")
       }
+      for chat in store.chats.sessions.keys { store.chats.close(chat) }  // the `chat` case started a real `claude`
     }
   }
 #endif

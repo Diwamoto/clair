@@ -654,7 +654,11 @@ import Observation
           if case .string(let f)? = input["fork"] { fork = f }
           chats.open(chat, cwd: root, resume: input["resume"] != nil, fork: fork)
         }
-        if id == "tab.close", case .string(let tab)? = input["path"], let chat = ClaudeChat.id(tab: tab) { chats.close(chat) }
+        // ADR-0036: a chat lives as long as some Project's pane shows it; closing the pane (or the Project) ends its process.
+        if !chats.sessions.isEmpty {
+          let shown = Set(state.chats.values).union(state.layouts.values.flatMap { $0.chats.values })
+          for chat in chats.sessions.keys where !shown.contains(chat) { chats.close(chat) }
+        }
         if id == "agent.mention" { mentionSelectionToClaude() }
         if id == "agent.ask" { askAgentAboutSelection() }
         if id == "terminal.askAgent" { askAgentAboutTerminalSelection() }
@@ -884,7 +888,7 @@ import Observation
         _ = run(state.active != nil ? "tab.close" : "pane.close")
         return
       }
-      guard id == "file.save" else { _ = run(id, input, confirmed: ["app.restart", "app.investigateCrash"].contains(id)); return }
+      guard id == "file.save" else { _ = run(id, input, confirmed: ["app.restart", "app.investigateCrash", "agent.chat"].contains(id)); return }
       Task { await saveActiveFile() }
     }
 
@@ -1549,7 +1553,7 @@ import Observation
     static func menu(_ id: String) -> Menu {
       if id == "settings.open" { return .settings }
       if id.hasPrefix("file.") || id.hasPrefix("project.")
-        || ["window.restart", "app.restart", "app.investigateCrash", "tab.reopenClosed", "tab.close", "pane.close", "palette.recent", "palette.compare"].contains(id) { return .file }
+        || ["window.restart", "app.restart", "app.investigateCrash", "tab.reopenClosed", "tab.close", "pane.close", "palette.recent", "palette.compare", "agent.chat"].contains(id) { return .file }
       if id.hasPrefix("editor.fold") || id.hasPrefix("editor.unfold")
         || ["palette.find", "editor.replace", "palette.search", "editor.format", "editor.codeAction", "editor.rename"].contains(id) { return .edit }
       if id.hasPrefix("editor.navigate") || id.hasPrefix("pane.focus")
@@ -1560,7 +1564,7 @@ import Observation
 
     /// Menu-bar titles follow macOS English menus; the palette keeps the registry's titles.
     static let titles: [String: String] = [
-      "settings.open": "Settings…", "file.new": "New File", "file.save": "Save", "tab.reopenClosed": "Reopen Closed Tab",
+      "settings.open": "Settings…", "file.new": "New File", "agent.chat": "New Chat", "file.save": "Save", "tab.reopenClosed": "Reopen Closed Tab",
       "project.choose": "Open Project…", "pane.close": "Close Tab or Pane", "palette.recent": "Open Recent…", "palette.compare": "Compare With…",
       "window.restart": "Restart Window", "editor.zoomIn": "Zoom In", "editor.zoomInAlt": "Zoom In", "editor.zoomOut": "Zoom Out", "editor.zoomReset": "Actual Size", "app.restart": "Restart App", "app.investigateCrash": "Investigate Last Crash",
       "palette.find": "Find", "editor.replace": "Replace", "palette.search": "Find in Project", "editor.format": "Format Document",
@@ -2219,6 +2223,23 @@ import Observation
                 .modifier(agentTabScreen(vertical && tab == .terminal(id) ? agent.map { a in
                   (session: a, title: title, key: ClairWorkbenchStore.terminalKey(root: p.path, pane: id)) } : nil,
                   compact: compact, selected: selectedTab == tab, activate: focus))
+              case .chat(let id):
+                // ADR-0036: a chat pane's tab; the dot marks a permission card waiting for the person.
+                let session = chatSession(p.name, id)
+                let title = chatTitle(session)
+                FileTabButton(
+                  path: tab.dragID, name: title, selected: selectedTab == tab, dirty: session?.transcript.pending.isEmpty == false,
+                  onActivate: {
+                    leaveConciergeOverlay()
+                    if !active { store.run("project.switch", ["name": .string(p.name)]) }
+                    store.run("pane.focus", ["id": .int(id)])
+                  },
+                  onClose: {
+                    if !active { store.run("project.switch", ["name": .string(p.name)]) }
+                    store.run("pane.focus", ["id": .int(id)]); store.run("pane.close")
+                  }, icon: "bubble.left.and.bubble.right", providerIcon: AgentHistory.Provider.claude.rawValue,
+                  onMove: active ? { from in store.run("tab.reorder", ["source": .string(from), "target": .string(tab.dragID)]) } : nil)
+                .help(title)
               case .diff(let target):
                 FileTabButton(
                   path: tab.dragID,
@@ -2325,6 +2346,19 @@ import Observation
       project == st.project ? st.previews[pane] : st.layouts[project]?.previews[pane]
     }
 
+    /// The chat (hub key) a chat pane shows, in the active Project or a saved layout.
+    private func chatSession(_ project: String, _ pane: Int) -> ClaudeChatSession? {
+      (project == st.project ? st.chats[pane] : st.layouts[project]?.chats[pane]).flatMap { store.chats.sessions[$0] }
+    }
+
+    /// A chat is named after its first request, like a conversation in the history list.
+    private func chatTitle(_ session: ClaudeChatSession?) -> String {
+      for item in session?.transcript.items ?? [] {
+        if case .user(let text, _) = item.kind, !text.isEmpty { return String(text.prefix(40)) }
+      }
+      return tr("Claude チャット")
+    }
+
     /// The vertical column's agent tab shows the end of its screen: below the tab always, or beside it on hover.
     private func agentTabScreen(_ agent: BoardAgent?, compact: Bool, selected: Bool, activate: @escaping () -> Void) -> AgentTabScreen {
       let mode = st.choices["agentTabPreview"] ?? "ホバーで表示"
@@ -2347,14 +2381,11 @@ import Observation
       let browser = FileBrowser.root(tab: path) != nil ? store.browser(path) : nil
       let proposal = FileProposal.id(tab: path).flatMap { st.fileProposals[$0] }
       let gallery = path == HTMLTools.galleryTab
-      let claudeChat = ClaudeChat.id(tab: path)
       let label = gallery ? tr("HTML ツール") : browser.map { ($0.root as NSString).lastPathComponent }
-        ?? (FileProposal.id(tab: path) != nil ? tr("整理の提案") : claudeChat != nil ? tr("Claude チャット") : historyID == nil ? name(path) : chat?.title ?? tr("チャット履歴"))
-      let icon: String? = gallery ? HTMLToolsSidebar.mode : browser != nil ? Self.browserMode : FileProposal.id(tab: path) != nil ? "sparkles" : historyID == nil && claudeChat == nil ? nil : "bubble.left.and.bubble.right"
-      // A chat waiting on a permission answer marks its tab like a pending proposal.
-      let chatWaiting = claudeChat.flatMap { store.chats.sessions[$0] }?.transcript.pending.isEmpty == false
+        ?? (FileProposal.id(tab: path) != nil ? tr("整理の提案") : historyID == nil ? name(path) : chat?.title ?? tr("チャット履歴"))
+      let icon: String? = gallery ? HTMLToolsSidebar.mode : browser != nil ? Self.browserMode : FileProposal.id(tab: path) != nil ? "sparkles" : historyID == nil ? nil : "bubble.left.and.bubble.right"
       return FileTabButton(
-        path: WorkbenchTab.file(path).dragID, name: label, selected: selected, dirty: dirty || proposal?.state == .pending || chatWaiting,
+        path: WorkbenchTab.file(path).dragID, name: label, selected: selected, dirty: dirty || proposal?.state == .pending,
         onActivate: {
           leaveConciergeOverlay()
           if !projectActive { store.run("project.switch", ["name": .string(project)]) }
@@ -2362,7 +2393,7 @@ import Observation
         },
         onClose: { store.run("tab.close", ["path": .string(path)]) },
         // Reorder within the active group only; other groups' tabs live in saved layouts.
-        icon: icon, providerIcon: claudeChat != nil ? AgentHistory.Provider.claude.rawValue : chat?.provider.rawValue,
+        icon: icon, providerIcon: chat?.provider.rawValue,
         onMove: projectActive ? { from in store.run("tab.reorder", ["source": .string(from), "target": .string(WorkbenchTab.file(path).dragID)]) } : nil,
         fileURL: tabFileURL(path, project: project),
         onDragStart: projectActive && !FileBrowser.isVirtualTab(path) ? { ui.draggingTab = path } : nil
@@ -2866,13 +2897,23 @@ import Observation
 
     /// 「ターミナルで開く」: the chat's process ends first (two writers on one conversation would interleave), then the
     /// same session opens in a terminal pane through the ordinary resume path.
-    private func openChatInTerminal(_ chat: String) {
+    private func openChatInTerminal(pane: Int, _ chat: String) {
       guard let session = store.chats.sessions[chat] else { return }
       let id = session.sessionID
       store.chats.close(chat) {
-        store.run("tab.close", ["path": .string(ClaudeChat.tabPath(chat))])
+        store.run("pane.focus", ["id": .int(pane)]); store.run("pane.close")
         launchResume("claude", id)
       }
+    }
+
+    /// ADR-0036: a chat pane's view. A restored pane has no process; resuming it is the user's own button press.
+    private func chatPane(_ pane: Int) -> AnyView {
+      guard let chat = st.chats[pane] else { return AnyView(C.canvas) }
+      return AnyView(ClaudeChatView(
+        tabID: chat, session: store.chats.sessions[chat], fontSize: editorStyle.size + 2,
+        onStart: { if let root = store.activeRoot { store.chats.open(chat, cwd: root, resume: true) } },
+        onOpenInTerminal: { openChatInTerminal(pane: pane, chat) }
+      ).id(chat))
     }
 
     /// The review screen shows and sends only the user's own open comments; agent findings stay in the diff.
@@ -3572,14 +3613,6 @@ import Observation
       if FileBrowser.root(tab: path) != nil {
         return AnyView(FileBrowserView(model: store.browser(path), tab: path, reveal: st.browserReveal, menus: menus, host: browserHost).id(path))
       }
-      if let chat = ClaudeChat.id(tab: path) {
-        return AnyView(ClaudeChatView(
-          tabID: chat, session: store.chats.sessions[chat], fontSize: editorStyle.size + 2,
-          // A restored tab has no process; resuming it is the user's own button press, like 「ターミナルで再開」.
-          onStart: { if let root = store.activeRoot { store.chats.open(chat, cwd: root, resume: true) } },
-          onOpenInTerminal: { openChatInTerminal(chat) }
-        ).id(chat))
-      }
       guard let id = FileProposal.id(tab: path) else { return nil }
       guard let p = st.fileProposals[id] else {
         return AnyView(Text(tr("この提案は Clair の再起動で失われました")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
@@ -3957,6 +3990,7 @@ import Observation
             onRatio: { store.run("pane.setRatio", ["id": .int($0), "ratio": .double($1)]) },
             editor: activeEditor(),
             diff: ui.diff == nil ? nil : st.diffPane.map { ($0, AnyView(VStack(spacing: 0) { diffContent })) },
+            chat: chatPane,
             run: { _ = store.run($0, $1) }, dragging: bind.draggingPane, draggingTab: bind.draggingTab)
             // A drag dropped outside every pane (or on the tab bar) never reaches a zone: clear it once the mouse is up.
             // ponytail: polls the button while a drag is live; an NSDraggingSource end hook would be exact.
@@ -4524,7 +4558,7 @@ import Observation
     // agent registry: a Menu, not SettingsSegmented, because the registry can list more agents
     // than a segmented control reads well; same picker idiom as the "〜をレビュー" submenu.
     private var defaultAgentRow: some View {
-      SettingsRow(title: tr("既定のAgent"), note: tr("⌃⌘N で追加するときの初期選択。titlebarのタブは個別に選べます。")) {
+      SettingsRow(title: tr("既定のAgent"), note: tr("エージェントを追加するときの初期選択。titlebarのタブは個別に選べます。")) {
         Menu {
           ForEach(st.usedAgents, id: \.id) { profile in
             Button(profile.title) { store.run("settings.choose", ["key": .string("defaultAgent"), "value": .string(profile.id)]) }
@@ -5697,6 +5731,8 @@ import Observation
     let editor: EditorPane
     /// The editor pane showing the active diff tab instead of its file, and that diff.
     var diff: (pane: Int, view: AnyView)? = nil
+    /// ADR-0036: a chat pane's view, by pane id.
+    var chat: (Int) -> AnyView = { _ in AnyView(EmptyView()) }
     let run: (String, CommandInput) -> Void
     /// Pane whose header handle is being dragged; other panes show edge drop zones meanwhile.
     @Binding var dragging: Int?
@@ -5718,11 +5754,11 @@ import Observation
     @ViewBuilder
     private func parts(_ axis: PaneTree.Axis, _ total: CGFloat, _ a: PaneTree.Node, _ b: PaneTree.Node, ratio: Double) -> some View {
       let h = axis == .horizontal
-      PaneView(node: a, focused: focused, launches: launches, project: project, onFocus: onFocus, onFacts: onFacts, onTitle: onTitle, title: title, onRatio: onRatio, editor: editor, diff: diff, run: run, dragging: $dragging, draggingTab: $draggingTab, leftmost: leftmost)
+      PaneView(node: a, focused: focused, launches: launches, project: project, onFocus: onFocus, onFacts: onFacts, onTitle: onTitle, title: title, onRatio: onRatio, editor: editor, diff: diff, chat: chat, run: run, dragging: $dragging, draggingTab: $draggingTab, leftmost: leftmost)
         .frame(width: h ? total * ratio : nil, height: h ? nil : total * ratio)
       // The wallpaper shows between pane cards.
       Color.clear.frame(width: h ? DesignTokens.Glass.inset : nil, height: h ? nil : DesignTokens.Glass.inset)
-      PaneView(node: b, focused: focused, launches: launches, project: project, onFocus: onFocus, onFacts: onFacts, onTitle: onTitle, title: title, onRatio: onRatio, editor: editor, diff: diff, run: run, dragging: $dragging, draggingTab: $draggingTab, leftmost: false)
+      PaneView(node: b, focused: focused, launches: launches, project: project, onFocus: onFocus, onFacts: onFacts, onTitle: onTitle, title: title, onRatio: onRatio, editor: editor, diff: diff, chat: chat, run: run, dragging: $dragging, draggingTab: $draggingTab, leftmost: false)
     }
 
     var body: some View {
@@ -5731,7 +5767,7 @@ import Observation
         VStack(spacing: 0) {
           if kind != .editor && kind != .graph {
             PaneHeaderView(
-              id: id, label: kind == .preview ? (editor.previews[id].map { ($0 as NSString).lastPathComponent } ?? "") : kind == .graph ? tr("コミットグラフ") : title(id), focused: id == focused,
+              id: id, label: kind == .preview ? (editor.previews[id].map { ($0 as NSString).lastPathComponent } ?? "") : kind == .chat ? tr("Claude チャット") : title(id), focused: id == focused,
               onSwap: { run("pane.swap", ["idA": .int($0), "idB": .int($1)]) },
               onDragStart: { dragging = id }, onDragEnd: { dragging = nil },
               onClose: { run("pane.focus", ["id": .int(id)]); run("pane.close", [:]) })
@@ -5745,6 +5781,7 @@ import Observation
               run("file.open", input)
             }).id(ClairWorkbenchStore.terminalKey(root: project, pane: id)) }  // one surface per terminal leaf, attached to the daemon shell keyed by project#pane; .id rebuilds it on a project switch (updateNSView never re-attaches)
             else if kind == .graph { CommitGraphPane(root: project) }
+            else if kind == .chat { chat(id) }
             else if kind == .preview, let path = editor.previews[id] ?? editor.path, TableFile.separator(path) != nil { TablePane(buffers: editor.buffers, path: path, onEdit: editor.onEdit) }
             else if kind == .preview, let path = editor.previews[id] ?? editor.path, path.lowercased().hasSuffix(".html") || path.lowercased().hasSuffix(".htm") { HTMLPreviewPane(buffers: editor.buffers, root: editor.root, path: path, reload: editor.previewReloads[id] ?? 0, onFocus: { if id != focused { onFocus(id) } }) }
             else if kind == .preview { MarkdownPreviewPane(buffers: editor.buffers, root: editor.root, path: editor.previews[id] ?? editor.path,
@@ -5770,7 +5807,7 @@ import Observation
         }
         .paneCard(focused: id == focused)
         // Keep the editor and preview panes fully legible even when another pane is focused.
-        .opacity(kind == .editor || kind == .preview || id == focused ? 1 : 0.75)
+        .opacity(kind == .editor || kind == .preview || kind == .chat || id == focused ? 1 : 0.75)
         // A split focuses the new pane, so the focused leaf fades in when it appears.
         // ponytail: the tree re-renders on split, so this keys off focus, not "is new".
         .opacity(shown || id != focused || reduceMotion ? 1 : 0)

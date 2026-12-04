@@ -6,11 +6,6 @@ import Foundation
 // share it). The raw terminal stays canonical: the chat is a second surface on the same conversation (`--resume`).
 
 public enum ClaudeChat {
-  /// Tab path of a chat: `claude-chat:<session id>`. The id is also the conversation's Claude Code session id.
-  public static let tabPrefix = "claude-chat:"
-  public static func tabPath(_ id: String) -> String { tabPrefix + id }
-  public static func id(tab path: String) -> String? { path.hasPrefix(tabPrefix) ? String(path.dropFirst(tabPrefix.count)) : nil }
-
   /// Arguments after `claude`. Permission prompts come to us as `can_use_tool` control requests on stdout and are
   /// answered on stdin; nothing is allowed unless a person answers (`Permission`, spec §8).
   /// `fork`: start `session` as a new branch of that conversation (`--resume <fork> --fork-session --session-id <session>`),

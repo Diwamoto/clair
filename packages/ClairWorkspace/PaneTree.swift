@@ -4,7 +4,8 @@ import Foundation
 /// split/close/maximize/equalize/focus rules are testable without any UI.
 public enum PaneKind: String, Sendable, Equatable, Codable {
   /// E15: `preview` renders the active Markdown file beside the editor. V17: `graph` is the commit graph.
-  case editor, terminal, preview, graph
+  /// ADR-0036: `chat` is a Claude Code chat (its session id is `WorkbenchState.chats[pane]`).
+  case editor, terminal, preview, graph, chat
 
   /// U06: the Agent panel is gone — an agent is a raw terminal session (ADR-0002), so a saved
   /// `agent` leaf restores as a terminal instead of failing the whole workspace restore.

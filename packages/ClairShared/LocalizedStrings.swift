@@ -168,7 +168,7 @@ extension LocalizedStrings {
     "インストール済みの等幅フォントから選びます。": "Choose from installed monospaced fonts.",
     "システム等幅": "System monospaced",
     "既定のAgent": "Default agent",
-    "⌃⌘N で追加するときの初期選択。titlebarのタブは個別に選べます。": "Preselected when adding with ⌃⌘N. Titlebar tabs can each pick their own.",
+    "エージェントを追加するときの初期選択。titlebarのタブは個別に選べます。": "Preselected when adding an agent. Titlebar tabs can each pick their own.",
     "ターミナルのカーソルを点滅": "Blink terminal cursor",
     "エディタの文字サイズ": "Editor font size",
     "ターミナルの文字サイズ": "Terminal font size",
