@@ -6,6 +6,27 @@ All notable changes to Clair are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.66.0] - 2026-12-04
+
+### Added
+- Claude Code chats open as their own pane (File > New Chat, ⌃⌘N), so several chats can sit side by side like terminals.
+- The chat pane is redesigned: a status bar at the top with a timer and Stop, tool calls folded into one card per run, and an input row with the permission mode (Shift-Tab to cycle), a context-usage ring with "compact now", and model and effort pickers.
+- Images and files can be attached to a chat with the + button, paste from Finder or drag and drop; the editor's selection is offered as an attachment too.
+- Before the first message, a new chat lets you choose where it runs: a Project, the Project root, an open worktree, a new worktree, a folder, or ~/Projects without a Project.
+- Esc or Ctrl+C stops a running chat turn, as in the Claude Code CLI; a message sent mid-turn waits and goes out when the turn ends.
+- Resuming a chat opens it in the folder it last ran in, and asks before falling back to the Project root if that folder is gone.
+- Chats appear in the Agents panel next to terminal agents, with a status dot and a line saying what each is doing or waiting on; rows waiting on you rise to the top.
+- The status bar shows how many agents and chats are waiting on you, and Option-Tab (Pane > Next Waiting Agent) jumps between them.
+- Agents panel rows: "+ Chat" buttons, Cmd-click to move a pane beside the focused one, close on hover, and a working chat's elapsed time.
+
+### Changed
+- When the window is too narrow for every pane, the pane area scrolls sideways instead of squeezing panes to empty cards.
+- Agent screens on vertical tabs show the last 10 rows.
+
+### Fixed
+- Opening a folder from Finder uses the open window instead of creating a new one.
+- Clicking a tab, pane header or file row in an inactive Clair window now brings Clair to the front.
+
 ## [0.65.2] - 2026-12-03
 
 ### Changed
@@ -1115,7 +1136,8 @@ First public release of Clair, a native macOS workbench for coding with AI agent
 - **Mobile companion (preview)**: iOS app that pairs with the Mac to follow agent conversations, review diffs and attach to terminal sessions.
 - **Updates**: installed apps check for signed updates and install them on restart.
 
-[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.65.2...HEAD
+[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.66.0...HEAD
+[0.66.0]: https://github.com/Diwamoto/clair/compare/v0.65.2...v0.66.0
 [0.65.2]: https://github.com/Diwamoto/clair/compare/v0.65.1...v0.65.2
 [0.65.1]: https://github.com/Diwamoto/clair/compare/v0.65.0...v0.65.1
 [0.65.0]: https://github.com/Diwamoto/clair/compare/v0.64.1...v0.65.0
