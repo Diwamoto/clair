@@ -2430,7 +2430,7 @@ import Observation
       for item in session?.transcript.items ?? [] {
         if case .user(let text, _) = item.kind, !text.isEmpty { return String(text.prefix(40)) }
       }
-      return tr("Claude チャット")
+      return "Clair Agent"
     }
 
     /// The vertical column's agent tab shows the end of its screen: below the tab always, or beside it on hover.

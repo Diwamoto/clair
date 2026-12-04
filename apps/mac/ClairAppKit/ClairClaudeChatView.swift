@@ -170,7 +170,7 @@
         }
         ChatComposer(
           text: Bindable(s).draft, height: $inputHeight,
-          placeholder: s.transcript.running ? tr("作業中でも追加で頼めます") : s.transcript.items.isEmpty ? tr("何を進めますか？") : tr("Claude Code に頼む"),
+          placeholder: s.transcript.running ? tr("作業中でも追加で頼めます") : s.transcript.items.isEmpty ? tr("何を進めますか？") : tr("Clair Agent に頼む"),
           fontSize: fontSize + 1,
           // As in the CLI: Ctrl+C stops a running turn, otherwise clears the input; Esc stops a running turn.
           onSubmit: { submit(s) },

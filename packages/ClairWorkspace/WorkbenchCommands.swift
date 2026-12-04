@@ -513,7 +513,7 @@ public struct CommandRegistry: Sendable {
   private func chatItems(_ state: WorkbenchState) -> [PaletteItem] {
     var items: [PaletteItem] = []
     if state.usedAgents.contains(where: { $0.id == "claude" }) {
-      items.append(PaletteItem(title: tr("Claude Code をチャットで起動"), hint: "", id: "agent.chat", input: [:]))
+      items.append(PaletteItem(title: tr("Clair Agent を開く"), hint: "", id: "agent.chat", input: [:]))
     }
     if let l = state.agentLaunch(in: state.project, pane: state.tree.focused), l.profile == "claude", let session = l.session ?? l.resume {
       // The terminal may still be running on it: branch the conversation rather than write it from two processes.
@@ -881,10 +881,10 @@ extension CommandRegistry {
       if home.project.name == s.project { s.panesClosed = false }
       return i["parent"] == nil ? .pane(pane) : .text(WorkbenchState.terminalKey(home.project.path, pane))
     },
-    // ADR-0035: Claude Code's chat view. Spawns the user's own `claude` (GUI-owned, headless stream-json) in the Project
+    // ADR-0035/0037: the Clair Agent chat pane (Claude models run as Claude Code's chat view). Spawns the user's own `claude` (GUI-owned, headless stream-json) in the Project
     // root, so it is approved like agent.launch; not AI-available (an agent opens panes, not a second UI on its session).
     // The GUI starts the process from the id returned here (`ClairWorkbenchStore.run`).
-    cmd("agent.chat", "Claude Code をチャットで開く", .external, ai: false,
+    cmd("agent.chat", "Clair Agent を開く", .external, ai: false,
         params: [CommandParam("resume", .string, required: false), CommandParam("fork", .string, required: false)], shortcut: "⌃⌘N", palette: false,
         preflight: { _, i throws(CommandError) in
           try require(i["resume"]?.string.map(AgentProfile.isSessionID) ?? true, "invalid session id")

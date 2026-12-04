@@ -43,9 +43,10 @@ terminal をそのまま使えることを保証し、その周囲に Project ow
 3. **Raw terminal を互換性の正本にする**。通常 shell、Claude Code、Codex、
    OpenCode が raw PTY として完全に使えることを優先する。agent 内容を TUI の
    screen scraping で推測しない。process lifecycle、bell、終了 code、公式 hooks
-   等、根拠のある情報だけを補助表示と通知に使う。例外として、Claude Code には、
-   利用者自身の改変されていない `claude` を公式の stream-json で動かす任意の
-   チャットビューを同じ会話の第二の画面として持つ。正本は terminal のままで、
+   等、根拠のある情報だけを補助表示と通知に使う。例外として、Clair 自身のエージェント
+   (Clair Agent。モデルは何でも選べ、裏側はモデルごとに変わる。[ADR-0037](decisions/0037-clair-agent.md))
+   のチャットのペインを持つ。Claude のモデルでは利用者自身の改変されていない `claude` を公式の stream-json で動かし、
+   同じ会話の第二の画面にする。正本は terminal のままで、
    チャットは `--resume` で同じ会話を行き来する
    ([ADR-0035](decisions/0035-claude-chat-view.md)、置き場所は [ADR-0036](decisions/0036-chat-pane.md))。
 4. **独自 editor が Clair の価値を作る**。外部 editor を前提にしない。agent に
@@ -465,7 +466,9 @@ adapter は追加層である([ADR-0002](decisions/0002-layered-agent-remote-con
   実行し、どの Project でもないときは無効にする。再開コマンド
   (`cd <directory> && <resume コマンド>`)は常にコピーできる。チャットのタブは
   ファイルタブと同じく ⌘W で閉じ、⌘⇧T で開き直せる
-- Claude Code のチャットビュー([ADR-0035](decisions/0035-claude-chat-view.md))は、利用者自身の `claude` を
+- Clair Agent のチャットのペイン([ADR-0037](decisions/0037-clair-agent.md))は、モデルを裏側をまたいだ 1 つのリストで選ばせ、
+  モデルごとに裏側を選ぶ。画面では Clair Agent と呼び(依頼の無いペインの見出し・⌘K・入力欄の案内)、Claude とは呼ばない。
+  今の裏側は Claude のモデルだけで、Claude Code のチャットビュー([ADR-0035](decisions/0035-claude-chat-view.md))として利用者自身の `claude` を
   `claude -p --input-format stream-json --output-format stream-json --verbose --include-partial-messages
   --permission-prompt-tool stdio`(新規は `--session-id`、再開は `--resume`、動いている terminal の会話から開くときは `--resume <id> --fork-session --session-id <新しい id>` で分岐させ、1 つの会話に 2 つの process が書かないようにする)で選んだ作業場所に起動し、同じ会話を
   チャットのペインに出す([ADR-0036](decisions/0036-chat-pane.md)。図は Design canvas の「チャット(刷新)」の板)。Clair は資格情報を読まず、保存せず、中継しない(login は Claude Code 自身)。raw terminal
@@ -475,7 +478,7 @@ adapter は追加層である([ADR-0002](decisions/0002-layered-agent-remote-con
   「チャットを再開」で `--resume` から起動する)。
   - 入口はすべて `agent.launch` と同じ承認境界の command `agent.chat [resume | fork]`(external、AI 不可)を通る: ⌃⌘N(新しいチャット)、
     エージェント パネルの「＋ チャット」と Project の見出しの ＋、起動メニュー
-    (⌘K)の「Claude Code をチャットで起動」、Claude の履歴タブの「チャットで再開」(「ターミナルで再開」の隣)、
+    (⌘K)の「Clair Agent を開く」、Claude の履歴タブの「チャットで再開」(「ターミナルで再開」の隣)、
     focus 中の Claude terminal の session id が hooks で分かっているときの「チャットで開く」。
   - 開く場所: 新しいチャットは送る前に Project(開いている Project / Project なし = ペインはそのままで `~/Projects` で動かす /
     フォルダを選ぶ = そのフォルダを Project として開いてから移す)と作業場所(Project のルート /
