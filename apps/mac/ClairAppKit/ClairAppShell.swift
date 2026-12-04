@@ -175,7 +175,7 @@ import Observation
           var title: String?
           for item in s?.transcript.items ?? [] { if case .user(let t, _) = item.kind, !t.isEmpty { title = String(t.prefix(60)); break } }
           return AgentSession(chat: p.name, pane: pane, title: AgentHistory.Provider.claude.rawValue, cwd: s?.cwd ?? p.path,
-            status: status, activity: title ?? tr("新しいチャット"), detail: detail)
+            status: status, activity: title ?? tr("新しいチャット"), detail: detail, since: s?.turnStarted)
         }
       }
     }
@@ -2852,6 +2852,18 @@ import Observation
         // The button is the person's approval, like ⌃⌘N.
         if let project, project != st.project { store.run("project.switch", ["name": .string(project)]) }
         store.performFromUI("agent.chat")
+      } openBeside: { s in
+        // Another Project's pane cannot sit beside this one: it is just focused there.
+        if s.project == st.project, s.pane != st.tree.focused {
+          store.run("pane.move", ["id": .int(s.pane), "target": .int(st.tree.focused), "edge": .string("right")])
+        } else if s.project != st.project { store.run("project.switch", ["name": .string(s.project)]) }
+        store.run("pane.focus", ["id": .int(s.pane)])
+      } close: { s in
+        if s.project != st.project { store.run("project.switch", ["name": .string(s.project)]) }
+        store.run("pane.focus", ["id": .int(s.pane)]); store.run("pane.close")
+      } openInTerminal: { s in
+        if s.project != st.project { store.run("project.switch", ["name": .string(s.project)]) }
+        if let chat = st.chats[s.pane] { openChatInTerminal(pane: s.pane, chat) }
       }
     }
 
@@ -3011,7 +3023,7 @@ import Observation
       return AnyView(ClaudeChatView(
         tabID: chat, session: store.chats.sessions[chat], fontSize: editorStyle.size + 2,
         place: st.projects.first { $0.name == st.project }?.displayName ?? "",
-        placing: chatPlace(pane, chat),
+        placing: chatPlace(pane, chat), selection: st.editorContext,
         onStart: { if let root = store.activeRoot { store.chats.open(chat, cwd: root, resume: true) } },
         onOpenInTerminal: { openChatInTerminal(pane: pane, chat) }
       ).id(chat))

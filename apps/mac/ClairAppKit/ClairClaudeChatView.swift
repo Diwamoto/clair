@@ -35,6 +35,8 @@
     var place = ""
     /// ADR-0036: before the first send, where the chat opens (chips in the composer); nil once it has started.
     var placing: ChatPlace? = nil
+    /// The editor's selection, offered as 「選択中 L–M」 (sent as `@path#Lm-n`; ✕ sets it aside).
+    var selection: EditorContext? = nil
     let onStart: () -> Void
     let onOpenInTerminal: () -> Void
     @State private var inputHeight: CGFloat = 24
@@ -99,7 +101,7 @@
               Button { session.interrupt() } label: {
                 Text(tr("止める")).font(.system(size: fontSize - 2, weight: .semibold)).foregroundStyle(C.textPrimary)
                   .padding(.horizontal, 12).frame(height: 26).background(ChatTone.line, in: Capsule())
-              }.buttonStyle(.plain).help(tr("中断 (Ctrl+C)"))
+              }.buttonStyle(.plain).help(tr("止める (Esc / Ctrl+C)"))
             }
           }
           .font(.system(size: fontSize - 1)).foregroundStyle(C.textPrimary)
@@ -147,9 +149,13 @@
     private func composer(_ s: ClaudeChatSession, narrow: Bool) -> some View {
       VStack(alignment: .leading, spacing: 8) {
         if let placing, !s.started { ChatPlaceChips(place: placing, session: s, fontSize: fontSize) }
-        if !s.images.isEmpty || !s.files.isEmpty {
+        let picked = offered(s)
+        if !s.images.isEmpty || !s.files.isEmpty || picked != nil {
           ScrollView(.horizontal) {
             HStack(spacing: 8) {
+              if let picked, let sel = selection {
+                FileChip(path: sel.path, fontSize: fontSize, lines: (sel.startLine, sel.endLine)) { s.usedSelection = picked }
+              }
               ForEach(Array(s.images.enumerated()), id: \.offset) { index, image in ImageChip(image: image) { s.images.remove(at: index) } }
               ForEach(s.files, id: \.self) { path in FileChip(path: path, fontSize: fontSize) { s.files.removeAll { $0 == path } } }
             }
@@ -159,7 +165,13 @@
           text: Bindable(s).draft, height: $inputHeight,
           placeholder: s.transcript.running ? tr("作業中でも追加で頼めます") : s.transcript.items.isEmpty ? tr("何を進めますか？") : tr("Claude Code に頼む"),
           fontSize: fontSize + 1,
-          onSubmit: { submit(s) }, onInterrupt: { s.interrupt(); return s.transcript.running },
+          // As in the CLI: Ctrl+C stops a running turn, otherwise clears the input; Esc stops a running turn.
+          onSubmit: { submit(s) },
+          onInterrupt: {
+            if s.transcript.running { s.interrupt() } else { s.draft = ""; s.images = []; s.files = [] }
+            return true
+          },
+          onEscape: { guard s.transcript.running else { return false }; s.interrupt(); return true },
           onImage: { s.images.append($0) }, onFiles: { attach($0) }, onCycleMode: { s.setMode(s.settings.mode.next) }
         ).frame(height: min(max(inputHeight, 22), 180))
         HStack(spacing: narrow ? 4 : 6) {
@@ -175,7 +187,7 @@
             Button { s.interrupt() } label: {
               RoundedRectangle(cornerRadius: 3).fill(ChatTone.ground).frame(width: 11, height: 11)
                 .frame(width: 32, height: 32).background(ChatTone.ink, in: Circle())
-            }.buttonStyle(.plain).help(tr("止める (Ctrl+C)")).accessibilityLabel(tr("止める"))
+            }.buttonStyle(.plain).help(tr("止める (Esc / Ctrl+C)")).accessibilityLabel(tr("止める"))
           } else {
             let ok = canSend(s)
             Button { submit(s) } label: {
@@ -197,8 +209,16 @@
       !s.stopped && !s.transcript.running && !(s.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && s.images.isEmpty && s.files.isEmpty)
     }
 
+    /// The selection's mention (`path#Lm-n`) while it is offered: a non-empty selection not sent or set aside yet.
+    private func offered(_ s: ClaudeChatSession) -> String? {
+      guard let sel = selection, sel.selectedText != nil else { return nil }
+      let key = "\(sel.path)#L\(sel.startLine)-\(sel.endLine)"
+      return key == s.usedSelection || s.files.contains(key) ? nil : key
+    }
+
     private func submit(_ s: ClaudeChatSession) {
       guard canSend(s) else { return }
+      if let picked = offered(s) { s.files.append(picked); s.usedSelection = picked }
       // A new worktree is made on the first send; the chat then moves there and sends from its new pane.
       if !s.started, let placing, let branch = s.newBranch { placing.sendInWorktree(branch); return }
       s.sendDraft()
@@ -531,12 +551,16 @@
   struct FileChip: View {
     let path: String
     let fontSize: CGFloat
+    /// An editor selection's lines: shown as 「L–M 選択中」.
+    var lines: (Int, Int)? = nil
     let remove: () -> Void
     var body: some View {
       HStack(spacing: 6) {
         Image(systemName: path.hasSuffix("/") || (try? URL(fileURLWithPath: path).resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true ? "folder" : "doc")
           .font(.system(size: fontSize - 3))
-        Text(verbatim: (path as NSString).lastPathComponent).font(.system(size: fontSize - 3, design: .monospaced)).lineLimit(1)
+        Text(verbatim: (path as NSString).lastPathComponent + (lines.map { " \($0.0)–\($0.1)" } ?? ""))
+          .font(.system(size: fontSize - 3, design: .monospaced)).lineLimit(1)
+        if lines != nil { Text(tr("選択中")).font(.system(size: fontSize - 4)).foregroundStyle(C.textMuted) }
         Button(action: remove) { Image(systemName: "xmark").font(.system(size: fontSize - 5, weight: .bold)).frame(width: 18, height: 18) }
           .buttonStyle(.plain).foregroundStyle(C.textMuted).help(tr("添付を外す")).accessibilityLabel(tr("添付を外す"))
       }.foregroundStyle(C.textSecondary).padding(.leading, 9).padding(.trailing, 4).frame(height: 30)
@@ -782,8 +806,10 @@
     let placeholder: String
     let fontSize: CGFloat
     let onSubmit: () -> Void
-    /// Ctrl+C: true when it interrupted something (otherwise the key does nothing, as in any text field).
+    /// Ctrl+C: true when it handled the key (stopped the turn or cleared the input).
     let onInterrupt: () -> Bool
+    /// Esc (not while the IME composes): true when it stopped a running turn.
+    let onEscape: () -> Bool
     let onImage: (ClaudeChat.Image) -> Void
     /// Files copied in Finder (⌘V): mentioned by path, or attached when they are images.
     let onFiles: ([URL]) -> Void
@@ -818,7 +844,7 @@
     func updateNSView(_ scroll: NSScrollView, context: Context) {
       context.coordinator.parent = self
       guard let tv = scroll.documentView as? ComposerTextView else { return }
-      tv.onSubmit = onSubmit; tv.onInterrupt = onInterrupt; tv.onImage = onImage; tv.onFiles = onFiles; tv.onCycleMode = onCycleMode
+      tv.onSubmit = onSubmit; tv.onInterrupt = onInterrupt; tv.onEscape = onEscape; tv.onImage = onImage; tv.onFiles = onFiles; tv.onCycleMode = onCycleMode
       tv.placeholder = placeholder
       tv.font = .systemFont(ofSize: fontSize)
       tv.textColor = NSColor(C.textPrimary); tv.insertionPointColor = NSColor(C.textPrimary)
@@ -834,6 +860,7 @@
   private final class ComposerTextView: NSTextView {
     var onSubmit: () -> Void = {}
     var onInterrupt: () -> Bool = { false }
+    var onEscape: () -> Bool = { false }
     var onImage: (ClaudeChat.Image) -> Void = { _ in }
     var onFiles: ([URL]) -> Void = { _ in }
     var onCycleMode: () -> Void = {}
@@ -859,7 +886,10 @@
     override func insertLineBreak(_ sender: Any?) { insertNewlineIgnoringFieldEditor(sender) }
 
     override func keyDown(with event: NSEvent) {
-      if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .control, event.charactersIgnoringModifiers == "c", onInterrupt() { return }
+      let mods = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+      if mods == .control, event.charactersIgnoringModifiers == "c", onInterrupt() { return }
+      // Esc while composing cancels the conversion; only otherwise does it stop the turn.
+      if event.keyCode == 53, mods.isEmpty, !hasMarkedText(), onEscape() { return }
       super.keyDown(with: event)
     }
 

@@ -22,6 +22,8 @@
     var draft = ""
     var images: [ClaudeChat.Image] = []
     var files: [String] = []
+    /// The editor selection last sent or set aside (`path#Lm-n`), so the same one is not offered again.
+    var usedSelection: String?
     /// ADR-0036: a new worktree to create and move to on the first send (its branch), or nil.
     var newBranch: String?
     /// ADR-0036: the composer row's mode / model / effort. Changed only by the person's own choice in that row.

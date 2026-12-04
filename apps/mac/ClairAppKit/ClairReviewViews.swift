@@ -1124,6 +1124,10 @@
     let openHistory: (AgentHistory) -> Void
     /// ADR-0036: a new chat (⌃⌘N), in that Project when one is named.
     var newChat: (String?) -> Void = { _ in }
+    /// ADR-0036: ⌘-click puts the row's pane beside the focused one; hover offers closing it, and a chat's terminal.
+    var openBeside: (AgentSession) -> Void = { _ in }
+    var close: (AgentSession) -> Void = { _ in }
+    var openInTerminal: (AgentSession) -> Void = { _ in }
     @State private var hoveredProject: String?
     @State private var histories: [AgentHistory] = []
     @State private var historyLoading = true
@@ -1224,7 +1228,7 @@
       }
       let detail = s.detail ?? ([tr("ターミナル"), text, gitLabels[s.cwd] ?? URL(fileURLWithPath: s.cwd).lastPathComponent].joined(separator: " · "))
       let provider = AgentHistory.Provider(rawValue: s.title)
-      return SidebarRow(height: nil, action: { open(s) }) {
+      return SidebarRow(height: nil, action: { NSEvent.modifierFlags.contains(.command) ? openBeside(s) : open(s) }) {
         HStack(alignment: .center, spacing: 10) {
           Group {
             if let provider { ProviderAvatar(provider: provider, size: 20) } else { Image(systemName: "terminal").foregroundStyle(C.textTertiary) }
@@ -1238,8 +1242,16 @@
             }
           }
           VStack(alignment: .leading, spacing: 2) {
-            Text(s.activity ?? s.title).font(Typography.font(s.status == .done ? Typography.sidebarStrong : Typography.sidebar))
-              .foregroundStyle(C.textPrimary).lineLimit(1)
+            HStack(spacing: 6) {
+              Text(s.activity ?? s.title).font(Typography.font(s.status == .done ? Typography.sidebarStrong : Typography.sidebar))
+                .foregroundStyle(C.textPrimary).lineLimit(1)
+              Spacer(minLength: 0)
+              if let since = s.since {
+                TimelineView(.periodic(from: .now, by: 1)) { t in
+                  Text(ClaudeChatView.elapsed(t.date.timeIntervalSince(since))).font(SidebarStyle.detail.monospacedDigit()).foregroundStyle(C.textTertiary)
+                }
+              }
+            }
             Text(detail).font(SidebarStyle.detail)
               .foregroundStyle(s.status == .blocked || s.status == .attention ? C.attention : s.status.isExited && dot != nil ? C.danger : C.textTertiary)
               .lineLimit(1).truncationMode(.tail)
@@ -1248,6 +1260,15 @@
         }
         .padding(.vertical, 7).padding(.horizontal, 9).padding(.vertical, 1)
         .accessibilityElement(children: .combine).accessibilityValue(text)
+      } trailing: { hovered in
+        if hovered {
+          if s.chat {
+            Button { openInTerminal(s) } label: { Image(systemName: "terminal") }.buttonStyle(.hoverWash)
+              .help(tr("ターミナルで開く")).accessibilityLabel(tr("ターミナルで開く"))
+          }
+          Button { close(s) } label: { Image(systemName: "xmark") }.buttonStyle(.hoverWash)
+            .help(tr("閉じる")).accessibilityLabel(tr("閉じる"))
+        }
       }
     }
 

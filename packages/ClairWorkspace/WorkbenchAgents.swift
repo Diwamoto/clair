@@ -208,13 +208,15 @@ public struct AgentSession: Sendable, Equatable, Identifiable {
   public var detail: String? = nil
   /// ADR-0036: a chat pane (GUI-owned stream-json process), not a terminal agent.
   public var chat = false
+  /// ADR-0036: when the running turn started, for the row's timer (chats only; a terminal does not say).
+  public var since: Date? = nil
 }
 
 extension AgentSession {
   /// A chat pane's row, built by the GUI that owns its process.
-  public init(chat project: String, pane: Int, title: String, cwd: String, status: Status, activity: String?, detail: String?) {
+  public init(chat project: String, pane: Int, title: String, cwd: String, status: Status, activity: String?, detail: String?, since: Date? = nil) {
     self.init(project: project, pane: pane, title: title, cwd: cwd, status: status, activity: activity)
-    self.detail = detail; self.chat = true
+    self.detail = detail; self.chat = true; self.since = since
   }
 }
 

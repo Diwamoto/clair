@@ -485,7 +485,8 @@ adapter は追加層である([ADR-0002](decisions/0002-layered-agent-remote-con
   - 画面は 1 本の読み物の列で、地は `#23272e`(エディタの `canvas` より一段暗い)。上に状態の島(あなた待ち・作業中・止まった。待機中は出さない)、
     依頼は右寄せの吹き出し、返答は到着順に流れる Markdown、tool 呼び出しは「N つ読み、M つ書き換え」の 1 行に畳む、thinking は
     「途中経過」に畳む。主ボタンは白。下の入力欄は Return で送信、
-    Shift+Return で改行、IME の変換中の Return は確定だけで送信しない。実行中は停止ボタンと Ctrl+C が `interrupt` の control request を送る。
+    Shift+Return で改行、IME の変換中の Return は確定だけで送信しない。実行中は停止ボタン・Esc(変換中を除く)・Ctrl+C が
+    `interrupt` の control request を送り、実行中でない Ctrl+C は入力欄を空にする(CLI と同じ操作感)。
   - 入力欄の下の一列に、添付・モード・文脈・モデルと effort・送信 / 停止を常に出す(Design canvas の `ChatComposer`)。モードは
     毎回聞く(`manual`)/ 編集は任せる(`acceptEdits`)/ 自動(`auto`)/ 計画だけ(`plan`)の 4 つで、⇧⇥ でこの順に回す。起動時は
     `--permission-mode`、途中は `set_permission_mode` で、利用者が選んだときだけ変える(`bypassPermissions` と `dontAsk` は出さない)。
@@ -495,7 +496,7 @@ adapter は追加層である([ADR-0002](decisions/0002-layered-agent-remote-con
     (Claude Code は過去の会話の effort を返さない)。細いペイン(440pt 以下)ではモデル名を短くし ⇧⇥ の表示を消す。
   - 添付: 画像は ⌘V・ドラッグ・＋ でサムネイル付きで添付し(PNG / JPEG / GIF / WebP、TIFF は PNG に変換)、送信時に base64 の
     image content block になる。ファイルとフォルダ(Finder のコピーの ⌘V かドラッグ)は中身を送らず `@<絶対パス>` として本文に
-    添える。エディタで選択中の行があれば「選択中 L–M」を添付の候補に出す(✕ で外す)。文字の貼り付けは通常どおり。
+    添える。エディタで選択中の行があれば「選択中 L–M」を添付の候補に出し(✕ で外す)、`@<絶対パス>#Lm-n` として添える。文字の貼り付けは通常どおり。
   - 権限確認(`can_use_tool`)は発言の流れの中のカードに tool 名・入力(command / path / 編集は短い diff)と
     「許可」「拒否」を出し、その button だけが `control_response`(allow は入力をそのまま返す、deny は message 付き)を返す。
     提案があれば「このセッションでは常に許可」で、提案のうち `addRules` / `addDirectories` を destination
