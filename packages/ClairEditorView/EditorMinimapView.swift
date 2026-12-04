@@ -220,6 +220,8 @@ enum EditorMinimap {
           minimap = nil
           editor?.minimap = nil
         }
+        // The minimap's slider is the vertical scroller; the horizontal one stays.
+        scroll.hasVerticalScroller = minimap == nil
         place()
       }
     }

@@ -57,6 +57,18 @@
       return ClairEditorView(snapshot: snap, selection: TextSelectionSet(cursor: UTF8Offset(0)))
     }
 
+    func testMinimapReplacesTheVerticalScroller() throws {
+      let scroll = NSScrollView()
+      scroll.hasVerticalScroller = true; scroll.hasHorizontalScroller = true
+      scroll.documentView = try makeView("a\nb")
+      let host = EditorMinimapHost(scroll: scroll)
+      host.showsMinimap = true
+      XCTAssertFalse(scroll.hasVerticalScroller)
+      XCTAssertTrue(scroll.hasHorizontalScroller)
+      host.showsMinimap = false
+      XCTAssertTrue(scroll.hasVerticalScroller)
+    }
+
     /// A layer-backed offscreen bitmap context, so `draw(_:)` runs through
     /// its real CoreText path (line layout, hit-test-relevant metrics,
     /// selection/caret/diagnostic overlays) without needing an on-screen
