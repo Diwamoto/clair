@@ -610,6 +610,8 @@ extension LocalizedStrings {
     "チャットで開く": "Open as Chat",
     "ターミナルで開く": "Open in Terminal",
     "チャットを再開": "Resume Chat",
+    "何をしますか？": "What should we do?",
+    "Esc で止める": "Esc to stop",
     "チャットで再開": "Resume as Chat",
     "添付画像": "Attached image",
     "セッション ID をコピー: %@": "Copy session ID: %@",
@@ -617,8 +619,6 @@ extension LocalizedStrings {
     "このチャットのプロセスは終了しています": "This chat's process has ended",
     "送信 (Return)": "Send (Return)",
     "添付を外す": "Remove attachment",
-    "Claude Code とチャットします": "Chat with Claude Code",
-    "モード・モデル・文脈は入力欄の下で変えられます。/resume のピッカー、Esc Esc の巻き戻し、@ のファイル補完、ステータスライン、mod の UI はチャットでは使えません。スラッシュコマンドはテキストとして送られます。ターミナルで開くと同じ会話を続けられます。": "Change the mode, model and context below the input. The chat has no /resume picker, Esc Esc rewind, @ file completion, status line or mod UI. Slash commands are sent as text. Open in Terminal to continue the same conversation there.",
     // ADR-0036: the chat pane's composer row and island.
     "選択中": "selected",
     "終わったら送る": "Send when done", "終わったら送る (Return)": "Send when done (Return)", "取り消す": "Cancel", "~/Projects で開く": "Opens in ~/Projects", "フォルダを選ぶ": "Choose Folder", "Project として開いてから始める": "Opens it as a Project first", "元の場所がありません": "The original location is gone", "%@ はもうありません。Project のルートで開きますか？": "%@ no longer exists. Open the chat at the Project root?", "Project のルートで開く": "Open at Project Root",

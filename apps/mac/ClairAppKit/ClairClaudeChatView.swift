@@ -24,7 +24,7 @@
   }
 
   /// ADR-0035 / ADR-0036: a Claude Code conversation in its own pane. One reading column (user bubbles on the right,
-  /// bubble-less Markdown replies, folded tool calls) under a state island, over an input box whose row always shows the
+  /// bubble-less Markdown replies, folded tool calls, and what it is doing under the last reply) under a top line with where it runs, over an input box whose row always shows the
   /// mode, the context, and the model and effort. The terminal stays canonical: 「ターミナルで開く」 hands it over.
   struct ClaudeChatView: View {
     let tabID: String
@@ -48,8 +48,17 @@
         VStack(spacing: 0) {
           topBar(narrow: narrow)
           if let session {
-            ChatTranscriptView(transcript: session.transcript, fontSize: fontSize, answer: { session.answer($0, $1) })
+            // Empty: a short question and the input box in the middle; the composer keeps its identity (and focus) on first send.
+            let empty = session.transcript.items.isEmpty
+            if empty {
+              Spacer(minLength: 0)
+              Text(tr("何をしますか？")).font(.system(size: fontSize + 7, weight: .semibold)).foregroundStyle(C.textPrimary).padding(.bottom, 12)
+            } else {
+              ChatTranscriptView(transcript: session.transcript, fontSize: fontSize, answer: { session.answer($0, $1) },
+                status: status(session), since: session.turnStarted)
+            }
             composer(session, narrow: narrow)
+            if empty { Spacer(minLength: 0); Spacer(minLength: 0) }  // a little above the middle
           } else {
             VStack(spacing: 12) {
               Text(tr("このチャットのプロセスは終了しています")).font(.system(size: fontSize)).foregroundStyle(C.textTertiary)
@@ -84,35 +93,10 @@
       }
     }
 
-    // MARK: Top: the state island and where the chat runs
+    // MARK: Top: where the chat runs
 
     private func topBar(narrow: Bool) -> some View {
-      ZStack {
-        if let session, let state = island(session) {
-          HStack(spacing: 10) {
-            Circle().fill(state.tint).frame(width: 7, height: 7)
-            Text(state.label).fontWeight(.medium).lineLimit(1).truncationMode(.tail)
-            if let started = session.turnStarted, session.transcript.pending.isEmpty {
-              TimelineView(.periodic(from: .now, by: 1)) { t in
-                Text(Self.elapsed(t.date.timeIntervalSince(started))).font(.system(size: fontSize - 2, design: .monospaced)).foregroundStyle(C.textTertiary)
-              }
-            }
-            if session.transcript.running {
-              Button { session.interrupt() } label: {
-                Text(tr("止める")).font(.system(size: fontSize - 2, weight: .semibold)).foregroundStyle(C.textPrimary)
-                  .padding(.horizontal, 12).frame(height: 26).background(ChatTone.line, in: Capsule())
-              }.buttonStyle(.plain).help(tr("止める (Esc / Ctrl+C)"))
-            }
-          }
-          .font(.system(size: fontSize - 1)).foregroundStyle(C.textPrimary)
-          .padding(.leading, 14).padding(.trailing, session.transcript.running ? 6 : 14).frame(height: 38)
-          .background(ChatTone.island, in: Capsule())
-          .overlay(Capsule().strokeBorder(Color.white.opacity(0.08)))
-          .shadow(color: .black.opacity(0.4), radius: 14, y: 8)
-          .frame(maxWidth: narrow ? 260 : 420)
-          .accessibilityElement(children: .combine)
-        }
-        HStack(spacing: 4) {
+      HStack(spacing: 4) {
           Spacer(minLength: 0)
           if !narrow, !place.isEmpty {
             Text(verbatim: place).font(.system(size: fontSize - 3)).foregroundStyle(C.textTertiary).lineLimit(1)
@@ -123,13 +107,13 @@
           } label: { Image(systemName: "ellipsis") }
             .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
             .foregroundStyle(C.textTertiary).frame(width: 28, height: 28).help(tr("このチャット"))
-        }
       }.padding(.horizontal, 12).padding(.top, 10).frame(height: 56)
     }
 
-    /// The island says what the chat is doing; idle shows nothing.
-    private func island(_ s: ClaudeChatSession) -> (label: String, tint: Color)? {
-      if !s.transcript.pending.isEmpty { return (tr("あなたの許可を待っています"), C.attention) }
+    /// What the chat is doing, shown where the next reply appears (like Claude Code's own spinner line); idle and a
+    /// pending permission (its card is already in the flow) show nothing.
+    private func status(_ s: ClaudeChatSession) -> (label: String, tint: Color)? {
+      if !s.transcript.pending.isEmpty { return nil }
       if s.stopped { return (tr("止まりました"), C.danger) }
       guard s.transcript.running else { return nil }
       switch s.transcript.items.last?.kind {
@@ -641,12 +625,13 @@
     let transcript: ClaudeChat.Transcript
     let fontSize: CGFloat
     let answer: (ClaudeChat.Permission, ClaudeChat.Answer) -> Void
+    var status: (label: String, tint: Color)? = nil
+    var since: Date? = nil
 
     var body: some View {
       ScrollViewReader { proxy in
         ScrollView {
           LazyVStack(alignment: .leading, spacing: 12) {
-            if transcript.items.isEmpty { empty }
             let runs = ClaudeChat.Transcript.runs(transcript.items)
             ForEach(Array(runs.enumerated()), id: \.element.first!.id) { index, run in
               if case .tool = run[0].kind {
@@ -656,6 +641,7 @@
                 row(run[0], previous: index > 0 ? runs[index - 1].last : nil)
               }
             }
+            if let status { statusLine(status) }
             Color.clear.frame(height: 1).id("end")
           }
           .padding(.horizontal, 24).padding(.top, 8).padding(.bottom, 24)
@@ -666,12 +652,21 @@
       }
     }
 
-    private var empty: some View {
-      VStack(spacing: 8) {
-        Text(tr("Claude Code とチャットします")).font(.system(size: fontSize + 1, weight: .semibold)).foregroundStyle(C.textSecondary)
-        Text(tr("モード・モデル・文脈は入力欄の下で変えられます。/resume のピッカー、Esc Esc の巻き戻し、@ のファイル補完、ステータスライン、mod の UI はチャットでは使えません。スラッシュコマンドはテキストとして送られます。ターミナルで開くと同じ会話を続けられます。"))
-          .font(.system(size: fontSize - 3)).foregroundStyle(C.textMuted).multilineTextAlignment(.center).frame(maxWidth: 480)
-      }.frame(maxWidth: .infinity).padding(.top, 80)
+    /// 「✻ 考えています 0:12 · Esc で止める」 under the last reply.
+    private func statusLine(_ status: (label: String, tint: Color)) -> some View {
+      let live = status.tint != C.danger
+      return HStack(spacing: 8) {
+        Image(systemName: "asterisk").font(.system(size: fontSize - 1, weight: .bold)).foregroundStyle(live ? C.attention : status.tint)
+          .symbolEffect(.pulse, isActive: live)
+        Text(status.label).foregroundStyle(live ? C.textSecondary : status.tint).lineLimit(1).truncationMode(.tail)
+        if live, let since {
+          TimelineView(.periodic(from: .now, by: 1)) { t in
+            Text(ClaudeChatView.elapsed(t.date.timeIntervalSince(since)) + " · " + tr("Esc で止める")).monospacedDigit().foregroundStyle(C.textMuted)
+          }
+        }
+      }
+      .font(.system(size: fontSize - 1)).padding(.top, 8).frame(maxWidth: .infinity, alignment: .leading)
+      .accessibilityElement(children: .combine)
     }
 
     @ViewBuilder private func row(_ item: ClaudeChat.Transcript.Item, previous: ClaudeChat.Transcript.Item?) -> some View {
