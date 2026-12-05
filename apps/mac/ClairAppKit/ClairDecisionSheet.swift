@@ -8,129 +8,150 @@
   private typealias C = DesignTokens.Color
   private typealias L = DesignTokens.Line
 
-  /// ADR-0030 (DecisionSheet artboard): an agent's questions about a card as a panel floating in the window's bottom-right corner.
-  /// Recommended options start selected; an option's HTML preview is drawn inside it with the HTML preview pane's
-  /// WebView rules. 「まとめて回答」 sends every answer at once; an answered sheet is read-only.
+  /// ADR-0041 (DecisionSheet / DecisionSheetStates artboards): an agent's questions about a card, one at a time, in a panel
+  /// floating in the window's bottom-right corner. The queue runs across the top; the current question shows what to
+  /// decide, why now, what it changes, and its options (with the real look when the question is about looks). The owner
+  /// decides it, asks about it (it goes to the end of the queue until the agent replies), or sends it back with a reason.
   struct DecisionSheetView: View {
+    enum Mode { case consult, sendBack }
+    static let reasons = ["前提が違う", "選択肢が足りない", "何を決めたいか分からない"]
+    static let delegate = "それは任せる(聞かずに決めて)"
+
     let sheet: DecisionSheet
     let card: String
     let close: () -> Void
-    /// Answers as JSON (`{question id: [option ids or text]}`), per-question notes as JSON, and the overall comment.
-    let submit: (String, String, String) -> Void
-    @State private var picked: [String: Set<String>]
-    @State private var texts: [String: String]
-    @State private var notes: [String: String]
-    @State private var comment = ""
+    /// Runs an `ask.*` command for this card (the host adds `card`).
+    let run: (String, CommandInput) -> Void
+    @State private var picked: [String: Set<String>] = [:]
+    @State private var texts: [String: String] = [:]
+    @State private var notes: [String: String] = [:]
+    @State private var mode: Mode?
+    @State private var draft = ""
+    @State private var reason: String?
 
-    init(sheet: DecisionSheet, card: String, close: @escaping () -> Void, submit: @escaping (String, String, String) -> Void) {
-      self.sheet = sheet; self.card = card; self.close = close; self.submit = submit
-      let answered = sheet.state == .answered
-      _picked = State(initialValue: Dictionary(uniqueKeysWithValues: sheet.questions.filter { $0.kind != .text }.map {
-        ($0.id, Set(answered ? sheet.answers[$0.id] ?? [] : $0.recommended ?? []))
-      }))
-      _texts = State(initialValue: Dictionary(uniqueKeysWithValues: sheet.questions.filter { $0.kind == .text }.map {
-        ($0.id, answered ? sheet.answers[$0.id]?.first ?? "" : "")
-      }))
-      _notes = State(initialValue: sheet.notes)
-      _comment = State(initialValue: sheet.comment ?? "")
-    }
-
-    private var pending: Bool { sheet.state == .pending }
+    private var current: DecisionSheet.Question? { sheet.state == .pending ? sheet.current : nil }
 
     var body: some View {
       VStack(alignment: .leading, spacing: 0) {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 8) {
           HStack(spacing: 8) {
-            Circle().fill(pending ? C.attention : C.textMuted).frame(width: 6, height: 6)
+            Circle().fill(sheet.owed > 0 ? C.attention : C.textMuted).frame(width: 6, height: 6)
             Text(sheet.title ?? tr("判断")).font(Typography.font(Typography.title)).foregroundStyle(C.textPrimary).lineLimit(2)
             Spacer(minLength: 0)
+            Text(tr("残り %@ 問", sheet.questions.filter { !$0.settled && $0.status != .returned }.count))
+              .font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
             Button(action: close) { Image(systemName: "xmark").foregroundStyle(C.textTertiary) }
               .buttonStyle(.plain).keyboardShortcut(.cancelAction).accessibilityLabel(tr("閉じる"))
           }
-          Text(pending ? tr("%@ 問。推奨を選んだ状態で開いています。", sheet.questions.count) : tr("回答済み"))
-            .font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
-        }.padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 12)
+          queue
+        }.padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 10)
         Rectangle().fill(L.hairlineFaint).frame(height: 1)
         ScrollView {
-          VStack(alignment: .leading, spacing: 12) {
-            ForEach(Array(sheet.questions.enumerated()), id: \.element.id) { i, q in question(i + 1, q) }
-            commentEditor
-          }.padding(16).clairScroller()
+          VStack(alignment: .leading, spacing: 10) {
+            if let q = current { question(q) } else { finished }
+          }.padding(16).frame(maxWidth: .infinity, alignment: .leading).clairScroller()
         }
-        Rectangle().fill(L.hairlineFaint).frame(height: 1)
-        HStack(spacing: 8) {
-          Spacer(minLength: 0)
-          if pending {
-            Text(tr("回答は質問した agent に届きます")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
-            Button(action: send) {
-              Text(tr("まとめて回答")).font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.canvas)
-                .padding(.horizontal, 12).frame(height: RowHeight.default)
-                .background(C.textPrimary, in: RoundedRectangle(cornerRadius: Radius.control))
-            }.buttonStyle(.plain).keyboardShortcut(.return, modifiers: .command)
-          }
-        }.padding(.horizontal, 16).frame(height: 52)
+        if let q = current {
+          Rectangle().fill(L.hairlineFaint).frame(height: 1)
+          footer(q).padding(.horizontal, 16).frame(height: 52)
+        }
       }
       .background(C.canvas)
     }
 
-    private func send() {
-      var answers: [String: [String]] = [:]
-      for (id, set) in picked { answers[id] = sheet.questions.first { $0.id == id }?.options?.map(\.id).filter(set.contains) ?? [] }
-      for (id, text) in texts { answers[id] = [text] }
-      let enc = JSONEncoder(); enc.outputFormatting = .sortedKeys
-      submit(String(decoding: (try? enc.encode(answers)) ?? Data("{}".utf8), as: UTF8.self),
-             String(decoding: (try? enc.encode(notes)) ?? Data("{}".utf8), as: UTF8.self), comment)
+    // MARK: queue
+
+    /// Settled and sent-back questions first, then the open ones in the order the panel takes them.
+    private var queue: some View {
+      let order = sheet.questions.filter { $0.settled || $0.status == .returned } + sheet.questions.filter { !$0.settled && $0.status != .returned }
+      return ScrollView(.horizontal, showsIndicators: false) {
+        HStack(spacing: 6) { ForEach(order, id: \.id) { chip($0) } }
+      }
     }
 
-    private func question(_ n: Int, _ q: DecisionSheet.Question) -> some View {
-      VStack(alignment: .leading, spacing: 8) {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-          Text(verbatim: "\(n)").font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
-          Text(q.prompt).font(Typography.font(Typography.sidebar)).fontWeight(.semibold).foregroundStyle(C.textPrimary)
-            .fixedSize(horizontal: false, vertical: true)
-        }
-        if let ctx = q.context, !ctx.isEmpty {
-          Text(ctx).font(Typography.font(Typography.chrome)).foregroundStyle(C.textSecondary).fixedSize(horizontal: false, vertical: true)
-        }
-        if q.kind == .text {
-          field(tr("任意(空なら agent が決める)"), text: Binding(get: { texts[q.id] ?? "" }, set: { texts[q.id] = $0 }))
-        } else {
-          ForEach(q.options ?? [], id: \.id) { o in option(q, o) }
-          field(tr("補足(任意)"), text: Binding(get: { notes[q.id] ?? "" }, set: { notes[q.id] = $0 }))
-        }
+    private func chip(_ q: DecisionSheet.Question) -> some View {
+      let now = q.id == current?.id
+      let (tag, tint): (String?, Color?) = switch q.status {
+      case .answered: ("✓", C.success)
+      case .delegated: (tr("任せた"), C.success)
+      case .returned: (tr("書き直し中"), C.danger)
+      case .waiting: (tr("相談中"), C.attention)
+      case .replied: (tr("返事あり"), C.codeFunc)
+      case .open: (nil, nil)
       }
-      .padding(12).frame(maxWidth: .infinity, alignment: .leading)
-      .background(C.surface, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
-      .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(L.strong))
-      .accessibilityElement(children: .contain)
+      let label = q.status == .answered ? "✓ " + q.prompt : [q.prompt, tag].compactMap { $0 }.joined(separator: " · ")
+      return Text(label).font(Typography.font(Typography.sidebarMicro)).lineLimit(1).frame(maxWidth: 180)
+        .foregroundStyle(now ? C.textPrimary : tint ?? C.textTertiary)
+        .padding(.horizontal, 8).frame(height: 20)
+        .background((tint ?? C.surfaceHover).opacity(tint == nil ? 1 : 0.16), in: Capsule())
+        .overlay(Capsule().strokeBorder(now ? L.ring : .clear))
     }
+
+    // MARK: the current question
+
+    @ViewBuilder private func question(_ q: DecisionSheet.Question) -> some View {
+      if let k = kicker(q) { Text(k).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted) }
+      Text(q.prompt).font(Typography.font(Typography.title)).fontWeight(.semibold).foregroundStyle(C.textPrimary)
+        .fixedSize(horizontal: false, vertical: true)
+      let why = [(tr("なぜいま"), q.context), (tr("変わること"), q.impact)].compactMap { k, v in v.flatMap { $0.isEmpty ? nil : (k, $0) } }
+      if !why.isEmpty {
+        Grid(alignment: .topLeading, horizontalSpacing: 10, verticalSpacing: 4) {
+          ForEach(why, id: \.0) { k, v in
+            GridRow {
+              Text(k).foregroundStyle(C.textMuted)
+              Text(v).foregroundStyle(C.textSecondary).fixedSize(horizontal: false, vertical: true)
+            }
+          }
+        }
+        .font(Typography.font(Typography.chrome)).padding(.horizontal, 10).padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading).background(C.surfaceHover, in: RoundedRectangle(cornerRadius: Radius.control))
+      }
+      if q.kind == .text {
+        field(tr("任意(空なら agent が決める)"), text: Binding(get: { texts[q.id] ?? "" }, set: { texts[q.id] = $0 }))
+      } else {
+        ForEach(q.options ?? [], id: \.id) { o in option(q, o) }
+        field(tr("補足(任意)"), text: Binding(get: { notes[q.id] ?? "" }, set: { notes[q.id] = $0 }))
+      }
+      if !q.thread.isEmpty { thread(q) }
+      if let mode { form(mode) }
+    }
+
+    private func kicker(_ q: DecisionSheet.Question) -> String? {
+      switch q.status {
+      case .waiting: tr("agent が返事を書いています")
+      case .replied where q.thread.contains(where: { $0.owner && $0.text.hasPrefix("突き返し") }): tr("書き直した問")
+      case .replied: tr("相談して戻ってきた問")
+      case .open where !q.thread.isEmpty: tr("書き直した問")
+      default: nil
+      }
+    }
+
+    private func choice(_ q: DecisionSheet.Question) -> Set<String> { picked[q.id] ?? Set(q.recommended ?? []) }
 
     private func option(_ q: DecisionSheet.Question, _ o: DecisionSheet.Option) -> some View {
-      let on = picked[q.id]?.contains(o.id) == true
+      let on = choice(q).contains(o.id)
+      let recommended = q.recommended?.contains(o.id) == true
       return Button {
-        var set = picked[q.id] ?? []
-        if q.kind == .multi { if on { set.remove(o.id) } else { set.insert(o.id) } } else { set = on ? [] : [o.id] }
+        var set = choice(q)
+        if q.kind == .multi { if on { set.remove(o.id) } else { set.insert(o.id) } } else { set = [o.id] }
         picked[q.id] = set
       } label: {
         HStack(alignment: .top, spacing: 8) {
           Image(systemName: q.kind == .multi ? (on ? "checkmark.square.fill" : "square") : (on ? "largecircle.fill.circle" : "circle"))
             .font(Typography.font(Typography.chrome)).foregroundStyle(on ? C.textPrimary : C.textMuted).padding(.top, 1)
-          VStack(alignment: .leading, spacing: 2) {
+          VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
               Text(o.label).font(Typography.font(Typography.chrome)).foregroundStyle(C.textPrimary).fixedSize(horizontal: false, vertical: true)
-              if q.recommended?.contains(o.id) == true {
+              if recommended {
                 Text(tr("推奨")).font(Typography.font(Typography.sidebarMicro)).foregroundStyle(C.success)
                   .padding(.horizontal, 6).background(C.success.opacity(0.16), in: Capsule())
               }
             }
-            if let d = o.detail, !d.isEmpty {
-              Text(d).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary).fixedSize(horizontal: false, vertical: true)
-            }
-            if let html = o.html, let text = try? String(contentsOfFile: html, encoding: .utf8) {
-              HTMLWebView(html: text, directory: URL(fileURLWithPath: DecisionSheet.folder(card: card), isDirectory: true))
-                .frame(height: 180).clipShape(RoundedRectangle(cornerRadius: Radius.control))
-                .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(L.strong))
-                .padding(.top, 6).accessibilityLabel(tr("HTML プレビュー"))
+            if let path = o.html { look(path) }
+            let lines = [o.detail, recommended ? q.reason.map { tr("推奨の理由: %@", $0) } : nil].compactMap { $0 }.filter { !$0.isEmpty }
+            if !lines.isEmpty {
+              Text(lines.joined(separator: "\n")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
+                .fixedSize(horizontal: false, vertical: true)
             }
           }
           Spacer(minLength: 0)
@@ -139,23 +160,127 @@
         .background(on ? C.surfaceActive : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
         .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(on ? L.ring : L.hairlineFaint))
       }
-      .buttonStyle(.plain).disabled(!pending)
+      .buttonStyle(.plain)
       .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
 
-    /// Return inserts a newline here (a TextField would end editing); ⌘Return still sends.
-    private var commentEditor: some View {
-      TextEditor(text: $comment).scrollContentBackground(.hidden)
-        .font(Typography.font(Typography.chrome)).foregroundStyle(C.textPrimary)
-        .frame(minHeight: 64, maxHeight: 160).padding(.horizontal, 6).padding(.vertical, 6)
-        .overlay(alignment: .topLeading) {
-          if comment.isEmpty {
-            Text(tr("全体へのコメント(任意)")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
-              .padding(.horizontal, 11).padding(.vertical, 6).allowsHitTesting(false)
-          }
+    /// The option's real look: a screenshot at its own size (scaled down only to fit), or an HTML page in the HTML
+    /// preview pane's WebView.
+    @ViewBuilder private func look(_ path: String) -> some View {
+      let isImage = ["png", "jpg", "jpeg", "gif", "webp"].contains((path as NSString).pathExtension.lowercased())
+      Group {
+        if isImage, let image = NSImage(contentsOfFile: path) {
+          Image(nsImage: image).resizable().aspectRatio(contentMode: .fit)
+            .frame(maxWidth: image.size.width, maxHeight: image.size.height).frame(maxWidth: .infinity)
+            .padding(8).accessibilityLabel(tr("実際の見た目"))
+        } else if !isImage, let text = try? String(contentsOfFile: path, encoding: .utf8) {
+          HTMLWebView(html: text, directory: URL(fileURLWithPath: DecisionSheet.folder(card: card), isDirectory: true))
+            .frame(height: 180).accessibilityLabel(tr("実際の見た目"))
         }
-        .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(L.strong))
-        .disabled(!pending).accessibilityLabel(tr("全体へのコメント(任意)"))
+      }
+      .background(C.panel, in: RoundedRectangle(cornerRadius: Radius.control))
+      .clipShape(RoundedRectangle(cornerRadius: Radius.control))
+      .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(L.strong))
+    }
+
+    private func thread(_ q: DecisionSheet.Question) -> some View {
+      VStack(alignment: .leading, spacing: 6) {
+        ForEach(Array(q.thread.enumerated()), id: \.offset) { _, m in
+          VStack(alignment: .leading, spacing: 1) {
+            Text(m.owner ? tr("あなた") : "agent").font(Typography.font(Typography.sidebarMicro)).foregroundStyle(C.textMuted)
+            Text(m.text).font(Typography.font(Typography.chrome)).foregroundStyle(C.textSecondary).fixedSize(horizontal: false, vertical: true)
+              .textSelection(.enabled)
+          }
+          .padding(.horizontal, 9).padding(.vertical, 6)
+          .background(m.owner ? C.codeFunc.opacity(0.14) : C.surfaceHover, in: RoundedRectangle(cornerRadius: Radius.control))
+          .frame(maxWidth: .infinity, alignment: m.owner ? .trailing : .leading)
+        }
+      }
+      .padding(8).overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(L.hairlineFaint))
+    }
+
+    @ViewBuilder private func form(_ mode: Mode) -> some View {
+      switch mode {
+      case .consult:
+        Text(tr("この問について agent に聞く(送ると列の最後に回ります)")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
+      case .sendBack:
+        Text(tr("突き返す理由(agent が問を書き直して出し直します)")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
+        // ponytail: two fixed rows sized for the 420pt panel; a flow layout if the presets grow.
+        HStack(spacing: 6) { ForEach(Self.reasons, id: \.self, content: reasonChip) }
+        reasonChip(Self.delegate)
+      }
+      field(mode == .consult ? tr("例: B にしたら何が変わる?") : tr("理由(任意)"), text: $draft)
+    }
+
+    private func reasonChip(_ r: String) -> some View {
+      Button { reason = reason == r ? nil : r } label: {
+        Text(tr(r)).font(Typography.font(Typography.chrome)).lineLimit(1).fixedSize()
+          .foregroundStyle(reason == r ? C.canvas : C.textSecondary)
+          .padding(.horizontal, 10).frame(height: 24)
+          .background(reason == r ? C.textPrimary : .clear, in: Capsule())
+          .overlay(Capsule().strokeBorder(reason == r ? .clear : L.stronger))
+      }.buttonStyle(.plain).accessibilityAddTraits(reason == r ? [.isButton, .isSelected] : .isButton)
+    }
+
+    // MARK: footer
+
+    @ViewBuilder private func footer(_ q: DecisionSheet.Question) -> some View {
+      HStack(spacing: 8) {
+        switch mode {
+        case nil:
+          button(tr("この問について聞く")) { mode = .consult }
+          button(tr("突き返す")) { mode = .sendBack }
+          Spacer(minLength: 0)
+          button(tr("これで決める"), fill: C.textPrimary) { decide(q) }.keyboardShortcut(.return, modifiers: .command)
+        case .consult?:
+          button(tr("やめる")) { reset() }
+          Spacer(minLength: 0)
+          button(tr("送って次の問へ"), fill: C.textPrimary) {
+            run("ask.consult", ["question": .string(q.id), "text": .string(draft)]); reset()
+          }.keyboardShortcut(.return, modifiers: .command).disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        case .sendBack?:
+          button(tr("やめる")) { reset() }
+          Spacer(minLength: 0)
+          button(tr("突き返して次の問へ"), fill: C.danger) {
+            let note = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+            let delegate = reason == Self.delegate
+            let why = [delegate ? nil : reason, note.isEmpty ? nil : note].compactMap { $0 }.joined(separator: ": ")
+            run("ask.return", ["question": .string(q.id), "reason": .string(why), "delegate": .bool(delegate)]); reset()
+          }.keyboardShortcut(.return, modifiers: .command)
+            .disabled(reason == nil && draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }
+      }
+    }
+
+    private func reset() { mode = nil; draft = ""; reason = nil }
+
+    private func decide(_ q: DecisionSheet.Question) {
+      let answer = q.kind == .text ? [texts[q.id] ?? ""] : q.options?.map(\.id).filter(choice(q).contains) ?? []
+      let enc = JSONEncoder()
+      let a = String(decoding: (try? enc.encode([q.id: answer])) ?? Data("{}".utf8), as: UTF8.self)
+      let n = String(decoding: (try? enc.encode(notes[q.id].map { [q.id: $0] } ?? [:])) ?? Data("{}".utf8), as: UTF8.self)
+      run("ask.answer", ["answers": .string(a), "notes": .string(n)])
+    }
+
+    private var finished: some View {
+      let rewriting = sheet.questions.contains { $0.status == .returned }
+      return VStack(alignment: .leading, spacing: 8) {
+        Text(rewriting ? tr("agent が問を書き直しています") : tr("回答済み")).font(Typography.font(Typography.title)).fontWeight(.semibold)
+          .foregroundStyle(C.textPrimary)
+        Text(rewriting ? tr("書き直した問が届くと、この窓の列に戻ります。答えた問は1問ずつ agent に届いています。") : sheet.summary)
+          .font(Typography.font(Typography.chrome)).foregroundStyle(C.textSecondary).fixedSize(horizontal: false, vertical: true)
+          .textSelection(.enabled)
+      }
+    }
+
+    private func button(_ title: String, fill: Color? = nil, action: @escaping () -> Void) -> some View {
+      Button(action: action) {
+        Text(title).font(Typography.font(fill == nil ? Typography.chrome : Typography.chromeStrong))
+          .foregroundStyle(fill == nil ? C.textSecondary : C.canvas)
+          .padding(.horizontal, 12).frame(height: RowHeight.default)
+          .background(fill ?? .clear, in: RoundedRectangle(cornerRadius: Radius.control))
+          .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(fill == nil ? L.stronger : .clear))
+      }.buttonStyle(.plain)
     }
 
     private func field(_ placeholder: String, text: Binding<String>) -> some View {
@@ -163,7 +288,6 @@
         .font(Typography.font(Typography.chrome)).foregroundStyle(C.textPrimary)
         .padding(.horizontal, 10).padding(.vertical, 8)
         .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(L.strong))
-        .disabled(!pending)
     }
   }
 #endif

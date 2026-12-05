@@ -1,8 +1,9 @@
 import Foundation
 
-/// ADR-0030: an agent's questions to the owner about one card (`ask.post`), answered all at once in a tab
-/// (`ask.answer`). Kept next to the card as `<card>/ask.json`, so a restart or an hours-long wait loses nothing; the
-/// answers also go to `<card>/decisions.md` and into the asking agent's pane.
+/// ADR-0030 / ADR-0041: an agent's questions to the owner about one card (`ask.post`), answered one at a time in a
+/// floating panel (`ask.answer`), talked over (`ask.consult` / `ask.reply`) or sent back (`ask.return`). Kept next to the
+/// card as `<card>/ask.json`, so a restart or an hours-long wait loses nothing; each answer also goes to
+/// `<card>/decisions.md` and into the asking agent's pane.
 public struct DecisionSheet: Codable, Equatable, Sendable {
   public struct Option: Codable, Equatable, Sendable {
     public var id: String
@@ -14,22 +15,46 @@ public struct DecisionSheet: Codable, Equatable, Sendable {
 
   public struct Question: Codable, Equatable, Sendable {
     public enum Kind: String, Codable, Sendable { case single, multi, text }
+    /// ADR-0041: whose turn the question is. open / replied: the owner's; waiting (a consult) / returned: the agent's;
+    /// answered / delegated (「任せる」): settled.
+    public enum Status: String, Codable, Sendable { case open, waiting, replied, returned, answered, delegated }
+    public struct Message: Codable, Equatable, Sendable {
+      public var owner: Bool
+      public var text: String
+    }
     public var id: String
     public var kind: Kind
+    /// What to decide, in one sentence.
     public var prompt: String
+    /// Why it is asked now.
     public var context: String?
+    /// What the choice changes.
+    public var impact: String?
     public var options: [Option]?
     /// Option id(s) selected when the sheet opens.
     public var recommended: [String]?
+    /// Why the recommended option.
+    public var reason: String?
+    public var status: Status = .open
+    /// The owner's consults and send-backs and the agent's replies, oldest first.
+    public var thread: [Message] = []
+
+    public var settled: Bool { status == .answered || status == .delegated }
+    /// The owner has something to do on it.
+    public var owed: Bool { status == .open || status == .replied }
 
     // `recommended` may come as one id or a list.
-    enum CodingKeys: String, CodingKey { case id, kind, prompt, context, options, recommended }
+    enum CodingKeys: String, CodingKey { case id, kind, prompt, context, impact, options, recommended, reason, status, thread }
     public init(from d: Decoder) throws {
       let c = try d.container(keyedBy: CodingKeys.self)
       id = try c.decode(String.self, forKey: .id)
       kind = try c.decodeIfPresent(Kind.self, forKey: .kind) ?? .single
       prompt = try c.decode(String.self, forKey: .prompt)
       context = try c.decodeIfPresent(String.self, forKey: .context)
+      impact = try c.decodeIfPresent(String.self, forKey: .impact)
+      reason = try c.decodeIfPresent(String.self, forKey: .reason)
+      status = try c.decodeIfPresent(Status.self, forKey: .status) ?? .open
+      thread = try c.decodeIfPresent([Message].self, forKey: .thread) ?? []
       options = try c.decodeIfPresent([Option].self, forKey: .options)
       if let list = try? c.decodeIfPresent([String].self, forKey: .recommended) { recommended = list }
       else { recommended = try c.decodeIfPresent(String.self, forKey: .recommended).map { [$0] } }
@@ -63,6 +88,17 @@ public struct DecisionSheet: Codable, Equatable, Sendable {
 
   public static let maxQuestions = 20
 
+  /// The question the panel shows: the first one not settled and not sent back. A consulted question waits at the end.
+  public var current: Question? { questions.first { !$0.settled && $0.status != .returned } }
+  /// How many questions need the owner (the board's 「判断 N」).
+  public var owed: Int { questions.filter(\.owed).count }
+
+  /// Moves a question to the end of the queue: the panel takes questions in array order.
+  mutating func toBack(_ id: String) {
+    guard let i = questions.firstIndex(where: { $0.id == id }) else { return }
+    questions.append(questions.remove(at: i))
+  }
+
   /// `~/.clair/todo/<name>/` — where the card's research.md / plan.md live.
   public static func folder(card: String) -> String { (card as NSString).deletingPathExtension }
   static func file(card: String) -> String { folder(card: card) + "/ask.json" }
@@ -88,6 +124,7 @@ public struct DecisionSheet: Codable, Equatable, Sendable {
     }
     var s = sheet
     s.state = .pending; s.answers = [:]; s.comment = nil; s.notes = [:]; s.asker = nil
+    for i in s.questions.indices { s.questions[i].status = .open; s.questions[i].thread = [] }
     guard !s.questions.isEmpty, s.questions.count <= maxQuestions else { throw CommandError(.invalidInput, "1 to \(maxQuestions) questions") }
     guard Set(s.questions.map(\.id)).count == s.questions.count else { throw CommandError(.invalidInput, "question ids must be unique") }
     // Symlinks resolved: the preview gets read access to this folder, so it must not lead elsewhere.
@@ -152,9 +189,13 @@ public struct DecisionSheet: Codable, Equatable, Sendable {
   }
 
   /// The answers as Markdown: what goes to decisions.md and, flattened, into the agent's pane.
-  public var summary: String {
+  public var summary: String { summary(of: nil) }
+
+  /// The answers to `ids` (every question when nil), numbered as they stand in the sheet.
+  public func summary(of ids: Set<String>?) -> String {
     var lines: [String] = []
-    for (i, q) in questions.enumerated() {
+    for (i, q) in questions.enumerated() where ids?.contains(q.id) ?? true {
+      if q.status == .delegated { lines.append("\(i + 1). \(q.prompt) → 任せる(agent が決める)"); continue }
       let picked = answers[q.id] ?? []
       let value = q.kind == .text
         ? (picked.first ?? "(回答なし — agent が決める)")
@@ -162,25 +203,107 @@ public struct DecisionSheet: Codable, Equatable, Sendable {
       let note = notes[q.id].map { " — 補足: \($0)" } ?? ""
       lines.append("\(i + 1). \(q.prompt) → \(value)\(note)")
     }
-    if let c = comment?.trimmingCharacters(in: .whitespacesAndNewlines), !c.isEmpty { lines.append("コメント: \(c)") }
+    if ids == nil, let c = comment?.trimmingCharacters(in: .whitespacesAndNewlines), !c.isEmpty { lines.append("コメント: \(c)") }
     return lines.joined(separator: "\n")
   }
 
   /// One line for the asking agent's prompt (a newline would submit early).
-  public func reply(card: String) -> String {
-    "[判断シートの回答] \(summary.replacingOccurrences(of: "\n", with: " / ")) (記録: \(Self.folder(card: card))/decisions.md)"
+  public func reply(card: String, of ids: Set<String>? = nil) -> String {
+    "[判断シートの回答] \(summary(of: ids).replacingOccurrences(of: "\n", with: " / ")) (記録: \(Self.folder(card: card))/decisions.md)"
   }
 
-  /// Records the answers: the sheet, then a dated block appended to decisions.md.
+  /// One line for the agent; newlines in the owner's text would submit early.
+  static func line(_ text: String) -> String { text.split(whereSeparator: \.isNewline).joined(separator: " ") }
+
+  /// The question `id`, still open to the owner (not settled, not sent back).
+  func live(_ id: String) throws(CommandError) -> Int {
+    guard state == .pending, let i = questions.firstIndex(where: { $0.id == id }) else { throw CommandError(.preconditionFailed, "no open question \(id)") }
+    guard !questions[i].settled, questions[i].status != .returned else { throw CommandError(.preconditionFailed, "question \(id) is not waiting for the owner") }
+    return i
+  }
+
+  /// ADR-0041: the owner asks the agent about a question. It waits at the end of the queue for the reply.
+  mutating func consult(_ id: String, text: String, card: String) throws(CommandError) -> String {
+    let i = try live(id), t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !t.isEmpty else { throw CommandError(.invalidInput, "text is empty") }
+    questions[i].thread.append(Question.Message(owner: true, text: t)); questions[i].status = .waiting
+    let q = questions[i]; toBack(id)
+    try store(card: card)
+    return Self.line("[判断シートの相談] \(id)「\(q.prompt)」: \(t) — 返事は clair ask reply card=\(card) question=\(id) text=\"<返事>\" --compact")
+  }
+
+  /// ADR-0041: the owner sends a question back with a reason; the agent rewrites it (`ask.reply … revised=`). 「任せる」
+  /// (`delegate`) settles it instead: the agent decides.
+  mutating func sendBack(_ id: String, reason: String, delegate: Bool, card: String, now: Date = .now) throws(CommandError) -> String {
+    let i = try live(id), r = reason.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard delegate || !r.isEmpty else { throw CommandError(.invalidInput, "reason is empty") }
+    questions[i].thread.append(Question.Message(owner: true, text: delegate ? "任せる" + (r.isEmpty ? "" : ": \(r)") : "突き返し: \(r)"))
+    if delegate {
+      questions[i].status = .delegated
+      if !r.isEmpty { notes[id] = r }
+      try settle([id], card: card, now: now)
+      return reply(card: card, of: [id])
+    }
+    questions[i].status = .returned
+    try store(card: card)
+    return Self.line("[判断シートの差し戻し] \(id)「\(questions[i].prompt)」: \(r) — 書き直した問を clair ask reply card=\(card) question=\(id) text=\"<何を変えたか>\" revised='<この問の JSON>' --compact で出し直す")
+  }
+
+  /// ADR-0041: the agent answers a consult or a send-back. `revised` (one question's JSON) replaces the question, which
+  /// goes back to the end of the queue for the owner.
+  mutating func reply(_ id: String, text: String, revised: String?, card: String) throws(CommandError) {
+    guard state == .pending, let i = questions.firstIndex(where: { $0.id == id }), !questions[i].settled else {
+      throw CommandError(.preconditionFailed, "no open question \(id)")
+    }
+    let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !t.isEmpty else { throw CommandError(.invalidInput, "text is empty") }
+    var q = questions[i]
+    let was = q.status
+    if let revised {
+      guard let obj = try? JSONSerialization.jsonObject(with: Data(revised.utf8)) as? [String: Any] else {
+        throw CommandError(.invalidInput, "revised must be one question's JSON")
+      }
+      var o = obj; o["id"] = id
+      let one = String(decoding: (try? JSONSerialization.data(withJSONObject: ["questions": [o]])) ?? Data(), as: UTF8.self)
+      let thread = q.thread
+      q = try Self.validate(one, card: card).questions[0]
+      q.thread = thread
+      q.status = .open
+    } else if q.status != .open {
+      q.status = .replied
+    }
+    q.thread.append(Question.Message(owner: false, text: t))
+    questions[i] = q
+    if revised != nil || was == .returned { toBack(id) }  // a consulted question already waits at the end
+    try store(card: card)
+  }
+
+  /// nil (the whole sheet, with its comment) when `ids` names every question.
+  static func whole(_ ids: Set<String>, of sheet: DecisionSheet) -> Set<String>? { ids == Set(sheet.questions.map(\.id)) ? nil : ids }
+
+  private func store(card: String) throws(CommandError) {
+    do { try save(card: card) } catch { throw CommandError(.preconditionFailed, error.localizedDescription) }
+  }
+
+  /// Records answers to some questions: the sheet, then a dated block appended to decisions.md. Every question named in
+  /// `answers` or `notes` is settled; the sheet is answered once all are.
   mutating func answer(_ answers: [String: [String]], comment: String?, notes: [String: String] = [:], card: String,
                        now: Date = .now) throws(CommandError) {
     guard state == .pending else { throw CommandError(.preconditionFailed, "the sheet is already answered") }
-    self.answers = try checked(answers)
-    self.notes = try checked(notes: notes)
-    self.comment = comment
-    state = .answered
+    let ids = Set(answers.keys).union(notes.keys)
+    guard !ids.isEmpty else { throw CommandError(.invalidInput, "answer at least one question") }
+    for id in ids where questions.first(where: { $0.id == id })?.settled == true { throw CommandError(.preconditionFailed, "question \(id) is already answered") }
+    self.answers.merge(try checked(answers)) { $1 }
+    self.notes.merge(try checked(notes: notes)) { $1 }
+    if let comment { self.comment = comment }
+    for i in questions.indices where ids.contains(questions[i].id) { questions[i].status = .answered }
+    try settle(ids, card: card, now: now)
+  }
+
+  private mutating func settle(_ ids: Set<String>, card: String, now: Date) throws(CommandError) {
+    if questions.allSatisfy(\.settled) { state = .answered }
     let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd HH:mm"
-    let block = "## \(title ?? "判断") (\(f.string(from: now)))\n\n\(summary)\n\n"
+    let block = "## \(title ?? "判断") (\(f.string(from: now)))\n\n\(summary(of: Self.whole(ids, of: self)))\n\n"
     let path = Self.folder(card: card) + "/decisions.md"
     do {
       try save(card: card)

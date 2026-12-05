@@ -36,22 +36,43 @@ clair todo update path=<カードのパス> result=failed note="<できなかっ
 
 ## ユーザーに聞くとき(判断シート)
 
-1. 質問を JSON にする。シートは図で答えてもらう前提で作る。選択肢ごとに、違いが一目で分かる図(画面のモック、構成図、流れ、before/after の比較)を単体の HTML(外部の CSS・JS を読まない。幅 380px・高さ 180px に収める)にしてカードのフォルダに置き、`html` にそのフォルダからの相対パスを書く。図で示せることを `prompt` / `context` / `detail` の文章で説明しない。文章は図だけでは伝わらない要点を 1 行で書く。
-2. 出す。JSON が長いときはファイルに書いて `questions="$(cat <ファイル>)"` で渡す。
+上司は判断シートの問に1問ずつ答える。1問 = 1つの決めごと。上司がその問だけを読んで決められるように、問ごとにじっくり書く。
+
+- `prompt`: 決めたいことを1文で。
+- `context`: なぜいま聞くのか。`impact`: 決めると何が変わるのか。
+- 選択肢の `detail`: 選ぶとどうなるかを1行で。`recommended` に推奨を入れ、`reason` に推奨の理由を書く。
+- 見た目を決める問にだけ、選択肢ごとに実際の見た目を `html` で付ける。実際の画面のスクリーンショット(png / jpg)か、実際のビューを再現した単体の HTML(外部の CSS・JS を読まない。高さ 180px に収める)をカードのフォルダに置き、そのフォルダからの相対パスを書く。見た目と関係ない問には付けない。
+
+1. 出す。JSON が長いときはファイルに書いて `questions="$(cat <ファイル>)"` で渡す。
 
 ```sh
 clair ask post card=<カードのパス> questions='<JSON>' --compact
 ```
 
-3. ターンを終えて待つ。回答は `[判断シートの回答] …` の 1 行でこのペインに届き、カードのフォルダの `decisions.md` にも残る。回答の無い質問は自分で決めてよい。
+2. ターンを終えて待つ。上司からは問ごとに 1 行ずつ届く。届いた分から先に進めてよい。
+   - `[判断シートの回答] …`: その問の答え。カードのフォルダの `decisions.md` にも残る。「任せる」と書かれた問や回答の無い自由記述は、自分で決める。
+   - `[判断シートの相談] <id>「…」: <質問>`: 上司がその問について聞いている。短く答えてターンを終える。
+
+     ```sh
+     clair ask reply card=<カードのパス> question=<id> text="<返事>" --compact
+     ```
+
+   - `[判断シートの差し戻し] <id>「…」: <理由>`: 問そのものを突き返された。理由を受けて問を書き直し、出し直す(`revised` はその問の JSON。`id` は要らない)。
+
+     ```sh
+     clair ask reply card=<カードのパス> question=<id> text="<何を変えたか1行>" revised='<書き直した問の JSON>' --compact
+     ```
 
 ```json
 {"title":"<短い見出し>","questions":[
-  {"id":"approach","kind":"single","prompt":"この方式で進めます","context":"<選んだ方式を2〜3行>",
-   "options":[{"id":"go","label":"この方式で進める"},{"id":"alt","label":"<退けた案>","detail":"退けた理由: …"}],"recommended":"go"},
-  {"id":"layout","kind":"single","prompt":"<決めてほしいこと>",
-   "options":[{"id":"a","label":"…","detail":"…","html":"layout-a.html"},{"id":"b","label":"…"}],"recommended":"a"},
-  {"id":"note","kind":"text","prompt":"<自由記述で聞きたいこと>"}]}
+  {"id":"badge","kind":"single","prompt":"カードのどこに PR の状態を出すか",
+   "context":"カードの高さが変わるので、実装を始める前に決めたい","impact":"看板に並ぶカードの数と、PR の状態の分かりやすさ",
+   "options":[{"id":"a","label":"タイトルの横にバッジ","detail":"高さは今のまま。状態は色で分かる","html":"badge-a.png"},
+              {"id":"b","label":"下に PR の行を足す","detail":"1行高くなる。状態を言葉で読める","html":"badge-b.png"}],
+   "recommended":"a","reason":"カードの数が減らず、状態は色で足りるため"},
+  {"id":"merge","kind":"single","prompt":"マージした PR のカードを片付けるか","context":"…","impact":"…",
+   "options":[{"id":"days","label":"マージした日から数える","detail":"…"},{"id":"now","label":"すぐ片付ける","detail":"…"}],"recommended":"days","reason":"…"},
+  {"id":"note","kind":"text","prompt":"<自由記述で聞きたいこと>","context":"…"}]}
 ```
 
 `kind` は `single`(1 つ選ぶ)/ `multi`(複数選ぶ)/ `text`(自由記述)。`recommended` は選択肢の `id`(multi は配列)で、シートはその選択肢を選んだ状態で開く。

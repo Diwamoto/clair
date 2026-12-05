@@ -71,7 +71,7 @@ extension WorkbenchState {
       let live = t.agent.flatMap { cardAgent($0, path: t.path) ? terminal($0) : nil }  // a forged agent= shows no pane
       let session = live.flatMap { l in sessions.first { $0.project == l.project && $0.pane == l.pane } }
       let named = t.project.flatMap { p in projects.first { $0.name == p || $0.path == p }?.name }
-      let sheet = DecisionSheet.load(card: t.path).flatMap { $0.state == .pending ? $0 : nil }
+      let sheet = DecisionSheet.load(card: t.path).flatMap { $0.state == .pending && $0.owed > 0 ? $0 : nil }  // ADR-0041: only what waits on the owner
       let state = cardState(t, session: session, sheet: sheet != nil)
       let dir = (t.path as NSString).deletingPathExtension
       let artifacts = ["research.md", "plan.md", "review.md", "decisions.md"].map { "\(dir)/\($0)" }.filter { FileManager.default.fileExists(atPath: $0) }
@@ -83,7 +83,7 @@ extension WorkbenchState {
       return TodoBoardCard(
         todo: t, project: live?.project ?? named ?? t.project, pane: live?.pane, state: state, doneAt: doneAt,
         body: ClairTodo.split(text).body.trimmingCharacters(in: .whitespacesAndNewlines),
-        artifacts: artifacts, asking: sheet?.questions.count ?? 0)
+        artifacts: artifacts, asking: sheet?.owed ?? 0)
     }
     let cutoff = now.addingTimeInterval(-Double(doneDays) * 86400)
     func old(_ c: TodoBoardCard) -> Bool { c.state == .done && (c.doneAt ?? .distantPast) < cutoff }

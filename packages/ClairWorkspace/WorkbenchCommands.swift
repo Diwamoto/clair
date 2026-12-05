@@ -257,6 +257,8 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
   public var noticesOpen = false
   /// The card whose decision sheet floats in the bottom-right corner (ADR-0030), nil when closed.
   public var decisionSheet: String?
+  /// Bumped when an `ask.*` command changes a sheet on disk, so the open panel reads it again. Transient.
+  public var decisionSheetVersion = 0
   /// Transient UI navigation request. The sidebar selection itself belongs to the app shell.
   public var debugNavigationGeneration = 0
   /// Screen and sidebar-panel requests by name (`board` flips board ⇄ IDE; `explorer` `tools` `changes` `chats` show
@@ -1558,12 +1560,13 @@ extension CommandRegistry {
           }
           _ = try DecisionSheet.validate(i["questions"]!.string!, card: card)
           return .additive
-        }) { _, i throws(CommandError) in
+        }) { s, i throws(CommandError) in
       let card = i["card"]!.string!
       var sheet = try DecisionSheet.validate(i["questions"]!.string!, card: card)
       sheet.asker = i["parent"]?.string
       do { try sheet.save(card: card) } catch { throw CommandError(.preconditionFailed, error.localizedDescription) }
-      return .text("判断シートを出しました。回答はこのペインに届きます。ここでターンを終えて待ってください。")
+      s.decisionSheetVersion += 1
+      return .text("判断シートを出しました。回答は1問ずつこのペインに届きます。ここでターンを終えて待ってください。")
     },
     cmd("ask.open", "判断シートを開く", .read, params: [CommandParam("card", .string)], palette: false,
         preflight: { _, i throws(CommandError) in
@@ -1572,7 +1575,55 @@ extension CommandRegistry {
       s.decisionSheet = i["card"]!.string!
       return .ok
     },
-    // The sheet's まとめて回答 button: the owner's own answer, so agents cannot call it.
+    // ADR-0041: the agent answers the owner's consult or send-back on one question; `revised` rewrites it.
+    cmd("ask.reply", "判断シートの相談に返事", .additive,
+        params: [CommandParam("card", .string), CommandParam("question", .string), CommandParam("text", .string),
+                 CommandParam("revised", .string, required: false), CommandParam("parent", .string, required: false)], palette: false,
+        preflight: { s, i throws(CommandError) in
+          let card = i["card"]!.string!
+          guard let sheet = DecisionSheet.load(card: card) else { throw CommandError(.preconditionFailed, "no decision sheet for \(card)") }
+          try require(i["parent"]?.string.map { $0 == sheet.asker && s.cardAgent($0, path: card) } == true, "only the agent that asked can reply on \(card)")
+          let q = i["question"]!.string!
+          try require(sheet.state == .pending && sheet.questions.contains { $0.id == q && !$0.settled }, "no open question \(q)")
+          return .additive
+        }) { s, i throws(CommandError) in
+      let card = i["card"]!.string!
+      var sheet = DecisionSheet.load(card: card)!
+      try sheet.reply(i["question"]!.string!, text: i["text"]!.string!, revised: i["revised"]?.string, card: card)
+      s.decisionSheetVersion += 1
+      return .text("返事を判断シートに出しました。ここでターンを終えて待ってください。")
+    },
+    // ADR-0041: 「この問について聞く」. The owner's words, so agents cannot call it.
+    cmd("ask.consult", "判断シートで相談", .write, ai: false,
+        params: [CommandParam("card", .string), CommandParam("question", .string), CommandParam("text", .string)], palette: false,
+        preflight: { _, i throws(CommandError) in
+          guard let sheet = DecisionSheet.load(card: i["card"]!.string!) else { throw CommandError(.preconditionFailed, "no decision sheet") }
+          _ = try sheet.live(i["question"]!.string!); return .write
+        }) { s, i throws(CommandError) in
+      let card = i["card"]!.string!
+      var sheet = DecisionSheet.load(card: card)!
+      let line = try sheet.consult(i["question"]!.string!, text: i["text"]!.string!, card: card)
+      s.decisionSheetVersion += 1
+      let sent = sheet.asker.map { WorkbenchState.keyInput($0, line) } ?? false
+      return .text(sent ? "ok" : "記録しました(質問した agent のペインが無いため、届けていません)")
+    },
+    // ADR-0041: 「突き返す」 with a reason, or 「それは任せる」 (`delegate`). The owner's, so agents cannot call it.
+    cmd("ask.return", "判断シートの問を突き返す", .write, ai: false,
+        params: [CommandParam("card", .string), CommandParam("question", .string), CommandParam("reason", .string, required: false),
+                 CommandParam("delegate", .bool, required: false)], palette: false,
+        preflight: { _, i throws(CommandError) in
+          guard let sheet = DecisionSheet.load(card: i["card"]!.string!) else { throw CommandError(.preconditionFailed, "no decision sheet") }
+          _ = try sheet.live(i["question"]!.string!); return .write
+        }) { s, i throws(CommandError) in
+      let card = i["card"]!.string!
+      var sheet = DecisionSheet.load(card: card)!
+      let line = try sheet.sendBack(i["question"]!.string!, reason: i["reason"]?.string ?? "", delegate: i["delegate"]?.bool == true, card: card)
+      s.decisionSheetVersion += 1
+      if sheet.state == .answered, s.decisionSheet == card { s.decisionSheet = nil }
+      let sent = sheet.asker.map { WorkbenchState.keyInput($0, line) } ?? false
+      return .text(sent ? "ok" : "記録しました(質問した agent のペインが無いため、届けていません)")
+    },
+    // The sheet's これで決める button: the owner's own answer, so agents cannot call it.
     cmd("ask.answer", "判断シートに回答", .write, ai: false,
         params: [CommandParam("card", .string), CommandParam("answers", .string), CommandParam("comment", .string, required: false),
                  CommandParam("notes", .string, required: false)],
@@ -1594,12 +1645,13 @@ extension CommandRegistry {
         }) { s, i throws(CommandError) in
       let card = i["card"]!.string!
       var sheet = DecisionSheet.load(card: card)!
-      try sheet.answer(try! JSONDecoder().decode([String: [String]].self, from: Data(i["answers"]!.string!.utf8)),
-                       comment: i["comment"]?.string,
-                       notes: i["notes"]?.string.flatMap { try? JSONDecoder().decode([String: String].self, from: Data($0.utf8)) } ?? [:],
-                       card: card)
-      if s.decisionSheet == card { s.decisionSheet = nil }
-      let sent = sheet.asker.map { WorkbenchState.keyInput($0, sheet.reply(card: card)) } ?? false
+      let answers = try! JSONDecoder().decode([String: [String]].self, from: Data(i["answers"]!.string!.utf8))
+      let notes = i["notes"]?.string.flatMap { try? JSONDecoder().decode([String: String].self, from: Data($0.utf8)) } ?? [:]
+      try sheet.answer(answers, comment: i["comment"]?.string, notes: notes, card: card)
+      s.decisionSheetVersion += 1
+      if sheet.state == .answered, s.decisionSheet == card { s.decisionSheet = nil }
+      let ids = DecisionSheet.whole(Set(answers.keys).union(notes.keys), of: sheet)
+      let sent = sheet.asker.map { WorkbenchState.keyInput($0, sheet.reply(card: card, of: ids)) } ?? false
       return .text(sent ? "ok" : "回答を記録しました(質問した agent のペインが無いため、届けていません)")
     },
     // The proposal tab's 適用 button is the approval; trash makes it destructive (the GUI passes `confirmed`).

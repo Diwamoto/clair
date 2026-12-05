@@ -83,4 +83,59 @@ import Testing
     let done = WorkbenchState().board([ClairTodo(path: card, title: "c").with { $0.result = "ok"; $0.doneAt = ISO8601DateFormatter().string(from: .now) }]).cards.first
     #expect(done?.state == .done && done?.asking == 1)
   }
+
+  /// ADR-0041: one question at a time; a consult waits at the end, a send-back leaves the queue until rewritten.
+  @Test func oneQuestionAtATime() throws {
+    let card = try Self.card()
+    let json = #"{"questions":[{"id":"a","prompt":"A?","context":"now","impact":"x","options":[{"id":"x","label":"X"},{"id":"y","label":"Y"}],"recommended":"x","reason":"r"},{"id":"b","prompt":"B?","options":[{"id":"x","label":"X"}]},{"id":"c","prompt":"C?","options":[{"id":"x","label":"X"}]}]}"#
+    var sheet = try DecisionSheet.validate(json, card: card)
+    try sheet.save(card: card)
+    #expect(sheet.current?.id == "a" && sheet.owed == 3 && sheet.questions[0].reason == "r" && sheet.questions[0].impact == "x")
+
+    let line = try sheet.consult("a", text: "why\nX?", card: card)
+    #expect(!line.contains("\n") && line.contains("clair ask reply") && line.contains("why X?"))
+    #expect(sheet.questions.map(\.id) == ["b", "c", "a"] && sheet.current?.id == "b" && sheet.owed == 2)
+    try sheet.reply("a", text: "because", revised: nil, card: card)
+    #expect(sheet.questions.last?.status == .replied && sheet.questions.last?.thread.map(\.owner) == [true, false])
+
+    let back = try sheet.sendBack("b", reason: "前提が違う", delegate: false, card: card)
+    #expect(back.contains("[判断シートの差し戻し]") && back.contains("revised=") && sheet.current?.id == "c")
+    do { _ = try sheet.consult("b", text: "x", card: card); Issue.record("consulted a sent-back question") } catch {}
+    do { try sheet.reply("b", text: "x", revised: #"{"prompt":"B2?","options":[]}"#, card: card); Issue.record("an invalid rewrite") } catch {}
+    try sheet.reply("b", text: "直しました", revised: #"{"prompt":"B2?","options":[{"id":"z","label":"Z"}]}"#, card: card)
+    #expect(sheet.questions.last?.id == "b" && sheet.questions.last?.prompt == "B2?" && sheet.questions.last?.status == .open)
+
+    try sheet.answer(["c": ["x"]], comment: nil, card: card)
+    #expect(sheet.state == .pending && sheet.questions.first { $0.id == "c" }?.status == .answered)
+    #expect(sheet.reply(card: card, of: ["c"]).contains("C? → X") && !sheet.reply(card: card, of: ["c"]).contains("A?"))
+    do { try sheet.answer(["c": ["x"]], comment: nil, card: card); Issue.record("answered c twice") } catch {}
+    #expect(try sheet.sendBack("a", reason: "", delegate: true, card: card).contains("任せる(agent が決める)"))
+    try sheet.answer(["b": ["z"]], comment: nil, card: card)
+    #expect(sheet.state == .answered && sheet.owed == 0)
+
+    let saved = try #require(DecisionSheet.load(card: card))
+    #expect(saved.questions.first { $0.id == "b" }?.thread.count == 2 && saved.state == .answered)
+    let log = try String(contentsOfFile: DecisionSheet.folder(card: card) + "/decisions.md", encoding: .utf8)
+    #expect(log.contains("C? → X") && log.contains("A? → 任せる") && log.contains("B2? → Z"))
+  }
+
+  @Test func theOwnerConsultsAndSendsBackThroughCommands() throws {
+    let card = try Self.card(), r = CommandRegistry.workbench
+    try DecisionSheet.validate(#"{"questions":[{"id":"a","prompt":"A?","options":[{"id":"x","label":"X"}]},{"id":"b","prompt":"B?","options":[{"id":"x","label":"X"}]}]}"#, card: card).save(card: card)
+    var s = WorkbenchState()
+    _ = try r.execute("ask.open", ["card": .string(card)], state: &s).get()
+    let v = s.decisionSheetVersion
+    _ = try r.execute("ask.consult", ["card": .string(card), "question": .string("a"), "text": .string("?")], confirmed: true, state: &s).get()
+    #expect(s.decisionSheetVersion == v + 1 && DecisionSheet.load(card: card)?.current?.id == "b")
+    _ = try r.execute("ask.return", ["card": .string(card), "question": .string("b"), "delegate": .bool(true)], confirmed: true, state: &s).get()
+    #expect(s.decisionSheet == card, "a stays open: a waits on the agent")
+    // Only the agent that asked replies; nobody here asked.
+    #expect(throws: CommandError.self) {
+      try r.execute("ask.reply", ["card": .string(card), "question": .string("a"), "text": .string("x")], state: &s).get()
+    }
+    #expect(r.commands.first { $0.id == "ask.consult" }?.aiAvailable == false && r.commands.first { $0.id == "ask.return" }?.aiAvailable == false)
+    // The board counts only what waits on the owner: a waits on the agent, b is settled.
+    let c = WorkbenchState().board([ClairTodo(path: card, title: "c").with { $0.agent = "/gone#1" }]).cards.first
+    #expect(c?.asking == 0 && c?.state != .blocked)
+  }
 }

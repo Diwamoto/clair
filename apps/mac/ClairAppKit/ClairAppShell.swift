@@ -3805,25 +3805,26 @@ import Observation
         removeFavorite: { store.run("finder.removeFavorite", ["path": .string($0)]) })
     }
 
-    /// ADR-0030: the decision sheet floats in the bottom-right corner; answering closes it.
+    /// ADR-0030 / ADR-0041: the decision sheet floats in the bottom-right corner, one question at a time; answering the
+    /// last one closes it. `decisionSheetVersion` makes an agent's reply show up while it is open.
     @ViewBuilder private func decisionSheetPanel(_ card: String) -> some View {
       let close = { store.state.decisionSheet = nil }
+      let _ = st.decisionSheetVersion
       Group {
         if let sheet = DecisionSheet.load(card: card) {
-          DecisionSheetView(sheet: sheet, card: card, close: close) { answers, notes, comment in
-            var input: CommandInput = ["card": .string(card), "answers": .string(answers), "notes": .string(notes)]
-            if !comment.isEmpty { input["comment"] = .string(comment) }
-            // The まとめて回答 button is the owner's answer.
-            let r = store.run("ask.answer", input, confirmed: true)
-            if case .failure(let e) = r { menus.ask(ClairDialog(title: tr("回答できませんでした"), message: e.message) { _ in }) }
+          DecisionSheetView(sheet: sheet, card: card, close: close) { id, input in
+            var input = input; input["card"] = .string(card)
+            // The panel's buttons are the owner's own answer, consult or send-back.
+            let r = store.run(id, input, confirmed: true)
+            if case .failure(let e) = r { menus.ask(ClairDialog(title: tr("判断シートに送れませんでした"), message: e.message) { _ in }) }
             ui.todos = ClairTodo.list()
-          }.id("\(card)#\(sheet.state.rawValue)")
+          }.id(card)
         } else {
           Text(tr("この判断シートは見つかりません")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
             .frame(maxWidth: .infinity).padding(16).background(C.canvas).onTapGesture(perform: close)
         }
       }
-      .frame(width: 420).frame(maxHeight: 560)
+      .frame(width: 420).frame(maxHeight: 640)
       .clipShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
       .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(L.strong))
       .shadow(color: .black.opacity(0.25), radius: 16, y: 6)
