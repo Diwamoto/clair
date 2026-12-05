@@ -33,6 +33,8 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
   public enum Palette: String, Sendable, Codable { case commands, files, search, symbols, references, branches, compare, recent, languages }
 
   public static let sections = ["一般", "AIプロバイダー", "使用状況", "エディタ", "ターミナル", "通知", "モバイル", "アップデート"]
+  /// The usage view's editor tab (`settings.open section=使用状況`).
+  public static let usageTab = "usage:"
   public static let toggleKeys = ["restoreLayout", "confirmClose", "hideQuota", "preventSleepOnBattery", "formatOnSave", "showWhitespace", "softWrap", "terminalApprovals", "lineNumbers", "minimap", "terminalCursorBlink", "notifyEnabled", "notifyOnBell", "notifyOnExit", "notifyWhenActive", "notifySound", "autoEqualize", "focusExpand"]
     + AgentProfile.all.map { agentKey($0.id) } + autoApproveCommands.keys.sorted().map(autoApproveKey)
   /// ADR-0027: commands the owner may let an agent in a Clair terminal run without the approval card. Off by default.
@@ -265,7 +267,8 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
   /// ⌘B hides the sidebar panel (activity bar stays). Transient.
   public var sidebarHidden = false
   public var debugPhase = "idle"  // transient; refreshed by the GUI before a debugger command
-  public var section = "一般"
+  /// The settings section open in the inspector; empty = the section list (what ⌘, opens on).
+  public var section = ""
   public var palette: Palette?
   /// E17: definition-jump history for ⌃- / ⌃⇧-. Transient (not in `WorkspaceSnapshot`).
   public var navigation = NavigationHistory()
@@ -1661,8 +1664,10 @@ extension CommandRegistry {
     },
     cmd("settings.open", "設定を開く", .read, params: [CommandParam("section", .string, required: false, allowed: WorkbenchState.sections)],
         shortcut: "⌘,") { s, i in
-      s.settingsOpen = true; s.palette = nil
-      if let sec = i["section"]?.string { s.section = sec }
+      s.palette = nil
+      s.section = i["section"]?.string ?? ""
+      // 使用状況 is too big for the inspector: it is an editor tab (2026-12-05 owner).
+      if s.section == "使用状況" { s.settingsOpen = false; s.openTab(WorkbenchState.usageTab) } else { s.settingsOpen = true }
       return .ok
     },
     // The GUI performs these after success (they touch the file system outside any Project); state is unchanged here.

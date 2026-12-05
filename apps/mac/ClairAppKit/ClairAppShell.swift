@@ -1782,6 +1782,9 @@ import Observation
       var serverLanguage = EditorLanguageID.go.rawValue
       var serverCommand = ""
       var notificationTestResult: String?
+      var settingsQuery = ""
+      /// The workbench part a pointed-at settings row changes (`SettingsInspectOutline`).
+      var settingsInspect: SettingsInspect?
       var quota: [ProviderQuota] = []
       var quotaHovered = false
       /// Status-bar hover popovers; `headInfo` is read when the branch or sync popover opens.
@@ -1907,10 +1910,9 @@ import Observation
 
     public var body: some View {
       VStack(spacing: 0) {
-        // Mock `sheet` motion: settings comes over the top (scale 1.04 → 1 + fade).
-        // Settings covers the workbench instead of replacing it: tearing the
-        // workbench down destroyed every terminal surface and its scrollback.
-        ZStack {
+        // Settings floats over the workbench (2026-12-05 owner, canvas 「設定 — インスペクター」): the workbench stays
+        // mounted and visible (tearing it down destroyed every terminal surface), takes no input, and shows each change live.
+        ZStack(alignment: .topTrailing) {
           VStack(spacing: 0) {
             region { titlebar }
             HStack(spacing: 0) {
@@ -1928,22 +1930,19 @@ import Observation
           }
           .allowsHitTesting(!st.settingsOpen)
           .accessibilityHidden(st.settingsOpen)
+          .environment(\.settingsInspect, st.settingsOpen ? ui.settingsInspect : nil)
           if st.settingsOpen {
-            VStack(spacing: 0) {
-              region { settingsHeader }
-              HStack(spacing: 0) {
-                region { settingsPanel }
-                region { settingsMain }.readingPanel()
-              }
-            }
-            .background { GlassWallpaper() }
-            .background(ResignWorkbenchFocus())
-            .transition(.opacity.combined(with: .scale(scale: 1.04)))
-            // A ZStack child being removed loses its place on top, so closing played behind the workbench (unseen).
-            .zIndex(1)
+            // A click on the workbench closes settings, like Esc and ✕.
+            Color.black.opacity(0.001).contentShape(Rectangle()).onTapGesture { store.run("settings.close") }
+              .accessibilityHidden(true)
+            settingsInspector
+              .background(ResignWorkbenchFocus())
+              .transition(.move(edge: .trailing).combined(with: .opacity))
+              // A ZStack child being removed loses its place on top, so closing played behind the workbench (unseen).
+              .zIndex(1)
           }
         }
-        .animation(reduceMotion ? nil : .easeOut(duration: Motion.screenDuration), value: st.settingsOpen)
+        .animation(reduceMotion ? nil : .easeOut(duration: Motion.overlayDuration), value: st.settingsOpen)
         region { statusBar }
       }
       .background { GlassWallpaper() }
@@ -2490,10 +2489,10 @@ import Observation
       // ADR-0025: a browser tab is named after the folder its columns start from; a proposal stays marked until answered.
       let browser = FileBrowser.root(tab: path) != nil ? store.browser(path) : nil
       let proposal = FileProposal.id(tab: path).flatMap { st.fileProposals[$0] }
-      let gallery = path == HTMLTools.galleryTab
-      let label = gallery ? tr("HTML ツール") : browser.map { ($0.root as NSString).lastPathComponent }
+      let gallery = path == HTMLTools.galleryTab, usage = path == WorkbenchState.usageTab
+      let label = usage ? tr("使用状況") : gallery ? tr("HTML ツール") : browser.map { ($0.root as NSString).lastPathComponent }
         ?? (FileProposal.id(tab: path) != nil ? tr("整理の提案") : historyID == nil ? name(path) : chat?.title ?? tr("チャット履歴"))
-      let icon: String? = gallery ? HTMLToolsSidebar.mode : browser != nil ? Self.browserMode : FileProposal.id(tab: path) != nil ? "sparkles" : historyID == nil ? nil : "bubble.left.and.bubble.right"
+      let icon: String? = usage ? "chart.bar" : gallery ? HTMLToolsSidebar.mode : browser != nil ? Self.browserMode : FileProposal.id(tab: path) != nil ? "sparkles" : historyID == nil ? nil : "bubble.left.and.bubble.right"
       return FileTabButton(
         path: WorkbenchTab.file(path).dragID, name: label, selected: selected, dirty: dirty || proposal?.state == .pending,
         onActivate: {
@@ -2666,52 +2665,98 @@ import Observation
       func updateNSView(_ nsView: NSView, context: Context) {}
     }
 
-    /// Settings takes over the whole window — its own header (with the one
-    /// way back: a close ✕, top-right) in place of the normal titlebar, its
-    /// own section-nav panel in place of the sidebar, no activity bar. It
-    /// used to be a plain panel/main swap that left the titlebar's project
-    /// tabs and the activity bar's other destinations clickable underneath
-    /// (mock review feedback: settings had no single way out). `statusBar`
-    /// already renders its settings-specific line and needs no change.
-    private var settingsHeader: some View {
-      HStack(spacing: 0) {
-        Color.clear.frame(width: 76 + 25)  // room for the native traffic lights (inset 5pt by AppDelegate)
-        Text(tr("設定")).font(Typography.font(Typography.title)).foregroundStyle(C.textPrimary)
-        Spacer(minLength: 0)
-        Button { store.run("settings.close") } label: {
-          Image(systemName: "xmark").font(.system(size: Typography.chromeSize(13), weight: .medium)).foregroundStyle(C.textMuted)
-            .frame(width: RowHeight.default, height: RowHeight.default)
-        }.buttonStyle(.hoverWash).keyboardShortcut(.cancelAction).padding(.trailing, 16).help(tr("設定を閉じる"))
+    /// The sections as System Settings groups them; together they are `WorkbenchState.sections`.
+    private static let settingsGroups = [["一般", "エディタ", "ターミナル"], ["AIプロバイダー", "通知", "モバイル"], ["使用状況", "アップデート"]]
+
+    /// ⌘, opens this on the section list; a section's rows replace it, ‹ goes back. The search is the palette's
+    /// settings index (spec §9), so a result row does what the palette row does.
+    private var settingsInspector: some View {
+      let section = st.section
+      let query = ui.settingsQuery.trimmingCharacters(in: .whitespaces)
+      return VStack(spacing: 0) {
+        HStack(spacing: 8) {
+          if !section.isEmpty && query.isEmpty {
+            Button { store.run("settings.open") } label: {
+              Image(systemName: "chevron.left").font(.system(size: 12, weight: .semibold)).foregroundStyle(C.textTertiary).frame(width: 22, height: 22)
+            }.buttonStyle(.hoverWash).help(tr("戻る")).accessibilityLabel(tr("戻る"))
+            SettingsSectionIcon(section: section, size: 20)
+          }
+          Text(query.isEmpty && !section.isEmpty ? tr(section) : tr("設定")).font(Typography.font(Typography.title)).foregroundStyle(C.textPrimary)
+          Spacer(minLength: 0)
+          Button { store.run("settings.close") } label: {
+            Image(systemName: "xmark").font(.system(size: Typography.chromeSize(13), weight: .medium)).foregroundStyle(C.textMuted)
+              .frame(width: RowHeight.default, height: RowHeight.default)
+          }.buttonStyle(.hoverWash).keyboardShortcut(.cancelAction).help(tr("設定を閉じる"))
+        }
+        .padding(.leading, 14).padding(.trailing, 8).frame(height: 44)
+        HStack(spacing: 8) {
+          Image(systemName: "magnifyingglass").font(.system(size: 11)).foregroundStyle(C.textMuted)
+          TextField(tr("設定を検索"), text: bind.settingsQuery).textFieldStyle(.plain).font(Typography.font(Typography.chrome))
+        }
+        .padding(.horizontal, 12).frame(height: 30).fieldWell(radius: Radius.pill)
+        .padding(.horizontal, 12).padding(.bottom, 6)
+        ScrollView {
+          VStack(alignment: .leading, spacing: 14) {
+            if !query.isEmpty {
+              settingsSearchResults(query)
+            } else if section.isEmpty {
+              ForEach(Self.settingsGroups, id: \.self) { group in
+                VStack(spacing: 0) {
+                  ForEach(Array(group.enumerated()), id: \.element) { i, name in
+                    Button { store.run("settings.open", ["section": .string(name)]) } label: {
+                      HStack(spacing: 10) {
+                        SettingsSectionIcon(section: name)
+                        Text(tr(name)).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textPrimary)
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(C.textMuted)
+                      }
+                      .padding(.horizontal, 12).frame(minHeight: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.hoverWash)
+                    .overlay(alignment: .top) { if i > 0 { DesignTokens.Glass.guide.frame(height: 1).padding(.horizontal, 12) } }
+                  }
+                }
+                .background(DesignTokens.Glass.cardFill, in: RoundedRectangle(cornerRadius: DesignTokens.Glass.cardRadius, style: .continuous))
+              }
+            } else {
+              settingsSection
+            }
+          }
+          .font(Typography.font(Typography.sidebar))
+          .padding(.horizontal, 12).padding(.top, 4).padding(.bottom, 14)
+          // Into a section and back: a short push on the screen token; reduce motion swaps instantly.
+          .id(query.isEmpty ? section : "search")
+          .transition(reduceMotion ? .identity : .push(from: section.isEmpty ? .leading : .trailing))
+        }
+        .animation(reduceMotion ? nil : .easeOut(duration: Motion.screenDuration), value: section)
+        .environment(\.settingsInspectHover) { ui.settingsInspect = $0 }
       }
-      .frame(height: ChromeBudget.titlebar + ChromeBudget.glassReach).padding(.bottom, -ChromeBudget.glassReach)
-      .background(TitlebarArea())
+      .frame(width: 330)
+      .sheetSurface(palette: true)
+      .overlayShadow()
+      .padding(.top, verticalTabs ? DesignTokens.Glass.inset : ChromeBudget.titlebar + 4)
+      .padding(.trailing, 20).padding(.bottom, DesignTokens.Glass.inset)
+      .onChange(of: st.settingsOpen) { _, open in if !open { ui.settingsQuery = ""; ui.settingsInspect = nil } }
     }
 
-    private var settingsPanel: some View {
-      VStack(alignment: .leading, spacing: 12) {
-        Text(tr("設定を検索")).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textMuted)
-          .padding(.horizontal, 8).frame(maxWidth: .infinity, minHeight: RowHeight.control, alignment: .leading)
-          .background(C.chrome, in: RoundedRectangle(cornerRadius: Radius.control))
-          .overlay(RoundedRectangle(cornerRadius: Radius.control).stroke(L.hairline))
-        VStack(alignment: .leading, spacing: 0) {
-          ForEach(WorkbenchState.sections, id: \.self) { section in
-            let selected = st.section == section
-            Button { store.run("settings.open", ["section": .string(section)]) } label: {
-              Text(tr(section))
-                .font(Typography.font(selected ? Typography.sidebarStrong : Typography.sidebar))
-                .foregroundStyle(selected ? C.textPrimary : C.textSecondary)
-                .frame(maxWidth: .infinity, minHeight: RowHeight.control, alignment: .leading)
-                .padding(.horizontal, 8)
-                .background(selected ? C.surfaceActive : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
-            }
-            .buttonStyle(.hoverWash)
-          }
+    /// The palette's settings rows (`settings.set` / `settings.choose` / `settings.open`) that match `query`.
+    private func settingsSearchResults(_ query: String) -> some View {
+      let rows = store.registry.paletteItems(.commands, query: query, state: st.all).filter { $0.id.hasPrefix("settings.") }
+      return VStack(spacing: 0) {
+        if rows.isEmpty {
+          Text(tr("一致する設定はありません")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
+            .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 12)
         }
-        Spacer(minLength: 0)
+        ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
+          Button { store.run(row.id, row.input) } label: {
+            Text(row.title).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textPrimary).multilineTextAlignment(.leading)
+              .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading).padding(.horizontal, 12).contentShape(Rectangle())
+          }
+          .buttonStyle(.hoverWash)
+          .overlay(alignment: .top) { if i > 0 { DesignTokens.Glass.guide.frame(height: 1).padding(.horizontal, 12) } }
+        }
       }
-      .padding(.horizontal, 8).padding(.vertical, 16)
-      .frame(width: 240)
-      .glassPanel()
+      .background(DesignTokens.Glass.cardFill, in: RoundedRectangle(cornerRadius: DesignTokens.Glass.cardRadius, style: .continuous))
     }
 
     private var searchPattern: SearchPattern {
@@ -3796,6 +3841,15 @@ import Observation
 
     /// Tabs that are not files: a browser's columns, or an agent's file-operation proposal.
     private func customTab(_ path: String) -> AnyView? {
+      if path == WorkbenchState.usageTab {
+        return AnyView(ScrollView {
+          AgentUsageView(projects: st.projects, activeProject: st.project) { history in
+            guard let project = st.projects.first(where: { $0.path == history.project }) else { return }
+            resume(history, in: project.name)
+          }
+          .padding(24).frame(maxWidth: 880, alignment: .leading).frame(maxWidth: .infinity, alignment: .leading)
+        }.background(C.canvas))
+      }
       if path == HTMLTools.galleryTab {
         return AnyView(HTMLToolsGallery(open: { store.run("tool.open", ["name": .string($0)]) }, add: addTools, menus: menus))
       }
@@ -4388,11 +4442,6 @@ import Observation
       return Set((s.breakpoints[key] ?? []).map { s.breakpointStatus[key]?[$0]?.line ?? $0 })
     }
 
-    private static let sectionNotes = [
-      "一般": "ワークスペースの基本動作とアプリ全体の表示を設定します。",
-      "使用状況": "依頼・追記と推定費用の集計",
-    ]
-
     /// Home screen rows (new Project, or every pane closed): commands with a bound key, in this order.
     private func homeShortcuts() -> [HomeView.Row] {
       var keys = WorkbenchState(); keys.shortcuts = st.shortcuts  // only the shortcuts: `st.all` depends on every field
@@ -4403,19 +4452,9 @@ import Observation
       }
     }
 
-    private var settingsMain: some View {
-      ScrollView {
-        VStack(alignment: .leading, spacing: 8) {
-          Text(tr(st.section)).font(Typography.font(Typography.title)).foregroundStyle(C.textPrimary)
-          Text(Self.sectionNotes[st.section].map { tr($0) } ?? tr("%@ の設定です。", tr(st.section))).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textTertiary)
-            .padding(.bottom, 16)
+    /// The open section's rows, in the inspector.
+    @ViewBuilder private var settingsSection: some View {
           switch st.section {
-          case "使用状況":
-            AgentUsageView(projects: st.projects, activeProject: st.project) { history in
-              guard let project = st.projects.first(where: { $0.path == history.project }) else { return }
-              store.run("settings.close")
-              resume(history, in: project.name)
-            }
           case "一般":
             SettingsCard(title: tr("ワークスペース")) {
               switchRow(tr("前回のレイアウトを復元"), "restoreLayout", note: tr("Projectごとのファイル、ターミナル、分割位置を再開します。"))
@@ -4480,13 +4519,13 @@ import Observation
                 ForEach(bind.associationRows) { $row in
                   HStack(spacing: 8) {
                     TextField("tpl", text: $row.ext).textFieldStyle(.plain)
-                      .padding(.horizontal, 8).frame(width: 160, height: RowHeight.default)
+                      .padding(.horizontal, 8).frame(width: 64, height: RowHeight.default)
                       .background(RoundedRectangle(cornerRadius: Radius.control).fill(C.surfaceActive))
                       .accessibilityLabel(tr("拡張子"))
                     Picker(tr("言語"), selection: $row.lang) {
                       ForEach(EditorLanguageID.allCases, id: \.rawValue) { Text($0.rawValue).tag($0.rawValue) }
                     }
-                    .labelsHidden().controlSize(.large).frame(width: 180)
+                    .labelsHidden().frame(width: 150)
                     Button { ui.associationRows.removeAll { $0.id == row.id } } label: { Image(systemName: "minus.circle") }
                       .buttonStyle(.plain).foregroundStyle(C.textTertiary).accessibilityLabel(tr("削除"))
                   }
@@ -4508,7 +4547,7 @@ import Observation
                 SettingsRow(title: tr("言語ごとのサーバー"), note: tr("組み込みの既定より優先されます。実行ファイルと引数を指定します。")) { EmptyView() }
                 ForEach(st.languageServers.sorted { $0.key < $1.key }, id: \.key) { lang, command in
                   HStack(spacing: 8) {
-                    Text(lang).frame(width: 120, alignment: .leading)
+                    Text(lang).frame(width: 72, alignment: .leading)
                     Text(command).font(.system(.body, design: .monospaced)).foregroundStyle(C.textMuted)
                       .lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading)
                     Button { store.run("settings.languageServer", ["language": .string(lang), "value": .string("")]) } label: { Image(systemName: "minus.circle") }
@@ -4519,7 +4558,7 @@ import Observation
                   Picker(tr("言語"), selection: bind.serverLanguage) {
                     ForEach(EditorLanguageID.allCases.filter { $0.defaultLanguageServer != nil }, id: \.rawValue) { Text($0.rawValue).tag($0.rawValue) }
                   }
-                  .labelsHidden().controlSize(.large).frame(width: 150)
+                  .labelsHidden().frame(width: 96)
                   TextField("gopls -remote=auto", text: bind.serverCommand).textFieldStyle(.plain)
                     .padding(.horizontal, 8).frame(height: RowHeight.default)
                     .background(RoundedRectangle(cornerRadius: Radius.control).fill(C.surfaceActive))
@@ -4554,14 +4593,6 @@ import Observation
           default:
             EmptyView()
           }
-        }
-        .font(Typography.font(Typography.sidebar))
-        .padding(.horizontal, 24).padding(.vertical, 24).frame(maxWidth: 880, alignment: .leading).frame(maxWidth: .infinity, alignment: .leading)
-        // Destination change: short cross-fade on the screen token; SwiftUI retargets it mid-flight (interruptible), and reduce motion swaps instantly.
-        .id(st.section).transition(.opacity)
-      }
-      .animation(reduceMotion ? nil : .easeOut(duration: Motion.screenDuration), value: st.section)
-      .background(C.canvas)
     }
 
     /// V16: lets agents in Clair terminals drive Clair (`clair agent launch` …) and know how (the clair-agents skill).
@@ -4675,8 +4706,15 @@ import Observation
       }
     }
 
+    /// What a setting changes on screen, outlined while its row is pointed at; nil = nothing visible.
+    private static func inspect(_ key: String) -> SettingsInspect? {
+      if key.hasPrefix("terminal") { return .terminal }
+      if ["editor", "editorFontSize", "lineNumbers", "minimap", "softWrap", "showWhitespace", "tabWidth"].contains(key) { return .editor }
+      return ["autoEqualize", "focusExpand", "focusExpandRatio"].contains(key) ? .panes : nil
+    }
+
     private func switchRow(_ title: String, _ key: String, note: String? = nil) -> some View {
-      SettingsRow(title: title, note: note) {
+      SettingsRow(title: title, note: note, inspect: Self.inspect(key)) {
         SettingsSwitch(on: st.toggles[key] ?? false) { store.run("settings.set", ["key": .string(key), "value": .bool($0)]) }
       }
     }
@@ -4698,17 +4736,13 @@ import Observation
       // The editor takes any installed family; the terminal grid needs fixed pitch.
       let pool = key == "editor" ? NSFontManager.shared.availableFontFamilies : Self.monospacedFamilies
       let families = pool + (current.isEmpty || pool.contains(current) ? [] : [current])
-      let size = Double(st.choices[key == "editor" ? "editorFontSize" : "terminalFontSize"] ?? "") ?? (key == "editor" ? 12 : 13)
-      return VStack(spacing: 0) {
-      SettingsRow(title: tr("フォント"), note: key == "editor"
-        ? tr("インストール済みのフォントから選びます。等幅以外では桁が揃いません。") : tr("インストール済みの等幅フォントから選びます。")) {
+      return SettingsRow(title: tr("フォント"), note: key == "editor"
+        ? tr("インストール済みのフォントから選びます。等幅以外では桁が揃いません。") : tr("インストール済みの等幅フォントから選びます。"), inspect: Self.inspect(key)) {
         Picker(tr("フォント"), selection: Binding(get: { current }, set: { store.run("settings.font", ["key": .string(key), "value": .string($0)]) })) {
           Text(tr("システム等幅")).tag("")
           ForEach(families, id: \.self) { Text($0).tag($0) }
         }
-        .labelsHidden().controlSize(.large).frame(width: 220)
-      }
-      FontPreview(terminal: key == "terminal", family: current, size: CGFloat(size))
+        .labelsHidden().frame(width: 140)
       }
     }
 
@@ -4754,7 +4788,7 @@ import Observation
     /// Any size in points, fractions included; Return or leaving the field applies it, an invalid entry reverts.
     private func fontSizeRow(_ key: String) -> some View {
       let r = WorkbenchState.fontSizeRange
-      return SettingsRow(title: tr("文字サイズ"), note: tr("⌘= / ⌘- はフォーカス中のペインだけを変えます。⌘0 でこの大きさに戻ります。")) {
+      return SettingsRow(title: tr("文字サイズ"), note: tr("⌘= / ⌘- はフォーカス中のペインだけを変えます。⌘0 でこの大きさに戻ります。"), inspect: Self.inspect(key)) {
         HStack(spacing: 6) {
           TextField(tr("文字サイズ"), value: Binding(get: { Double(st.choices[key] ?? "") ?? 12 }, set: { v in
             let v = min(max(v, r.lowerBound), r.upperBound)
@@ -4769,9 +4803,16 @@ import Observation
     }
 
     private func choiceRow(_ title: String, _ key: String, note: String? = nil) -> some View {
-      SettingsRow(title: title, note: note) {
-        SettingsSegmented(options: WorkbenchState.choiceOptions[key] ?? [], value: st.choices[key] ?? "") {
-          store.run("settings.choose", ["key": .string(key), "value": .string($0)])
+      let options = WorkbenchState.choiceOptions[key] ?? []
+      let choose = { (v: String) in _ = store.run("settings.choose", ["key": .string(key), "value": .string(v)]) }
+      return SettingsRow(title: title, note: note, inspect: Self.inspect(key)) {
+        // The inspector is 330 wide: more than three options do not fit a segmented row, so they become a menu.
+        if options.count > 3 {
+          Menu { ForEach(options, id: \.self) { o in Button(tr(o)) { choose(o) } } } label: {
+            Text(tr(st.choices[key] ?? "")).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textSecondary)
+          }.fixedSize()
+        } else {
+          SettingsSegmented(options: options, value: st.choices[key] ?? "", onChange: choose).fixedSize()
         }
       }
     }
@@ -5170,7 +5211,7 @@ import Observation
       // Items pad themselves (`footerItem`), so 4 + 4 + 4 keeps the old 12pt gap with hover areas almost touching.
       return HStack(spacing: 4) {
         if st.settingsOpen {
-          Text(tr("設定 · %@", tr(st.section))).footerItem()
+          Text(st.section.isEmpty ? tr("設定") : tr("設定 · %@", tr(st.section))).footerItem()
         } else {
           if let branch = ui.branch {
             Button { ui.footerHover = nil; store.run("git.branches") } label: {
@@ -6198,6 +6239,7 @@ import Observation
           }
         }
         .paneCard(focused: id == focused)
+        .overlay { if kind == .editor || kind == .terminal { SettingsInspectOutline(kind: kind == .editor ? .editor : .terminal) } }
         // Keep the editor and preview panes fully legible even when another pane is focused.
         .opacity(kind == .editor || kind == .preview || kind == .chat || id == focused ? 1 : 0.75)
         // A split focuses the new pane, so the focused leaf fades in when it appears.

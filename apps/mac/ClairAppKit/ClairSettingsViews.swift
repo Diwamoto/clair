@@ -6,36 +6,91 @@
   private typealias C = DesignTokens.Color
   private typealias L = DesignTokens.Line
 
-  /// Mock `Settings.tsx` building blocks: a card of rows, each row a title (+ note) and one control.
+  /// Settings inspector building blocks (canvas 「設定 — インスペクター」, 2026-12-05): a micro heading over a rounded
+  /// box of rows, each row a title (+ note) and one control.
   struct SettingsCard<Content: View>: View {
     let title: String
     @ViewBuilder var content: Content
     var body: some View {
-      VStack(alignment: .leading, spacing: 16) {
-        Text(title).font(Typography.font(Typography.title)).foregroundStyle(C.textPrimary)
+      VStack(alignment: .leading, spacing: 6) {
+        Text(title).font(SidebarStyle.heading).tracking(SidebarStyle.headingTracking).foregroundStyle(SidebarStyle.headingInk)
+          .padding(.horizontal, 4)
         VStack(spacing: 0) { content }
+          .padding(.horizontal, 12)
+          .background(DesignTokens.Glass.cardFill, in: RoundedRectangle(cornerRadius: DesignTokens.Glass.cardRadius, style: .continuous))
       }
-      .padding(24)
       .frame(maxWidth: .infinity, alignment: .leading)
-      .background(C.chrome, in: RoundedRectangle(cornerRadius: Radius.card))
     }
   }
 
   struct SettingsRow<Control: View>: View {
     let title: String
     var note: String?
+    /// What this row changes on screen (`SettingsInspect`); the workbench outlines it while the row is pointed at.
+    var inspect: SettingsInspect?
     @ViewBuilder var control: Control
+    @Environment(\.settingsInspectHover) private var hover
     var body: some View {
-      HStack(spacing: 12) {
-        VStack(alignment: .leading, spacing: 2) {
-          Text(title).font(Typography.font(Typography.sidebarStrong)).foregroundStyle(C.textPrimary)
-          if let note { Text(note).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textTertiary).fixedSize(horizontal: false, vertical: true) }
+      HStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: 1) {
+          Text(title).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textPrimary).fixedSize(horizontal: false, vertical: true)
+          if let note { Text(note).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted).fixedSize(horizontal: false, vertical: true) }
         }
         Spacer(minLength: 0)
         control
       }
-      .frame(minHeight: RowHeight.control).padding(.vertical, 12)
-      .overlay(alignment: .top) { Rectangle().fill(L.hairlineSoft).frame(height: 1) }
+      .frame(minHeight: 36).padding(.vertical, 4)
+      .overlay(alignment: .top) { Rectangle().fill(DesignTokens.Glass.guide).frame(height: 1) }
+      .contentShape(Rectangle())
+      .onHover { inside in if let inspect { hover(inside ? inspect : nil) } }
+    }
+  }
+
+  /// The part of the workbench a settings row changes, outlined in the group blue while the row is pointed at.
+  enum SettingsInspect: String { case editor, terminal, panes }
+
+  private struct SettingsInspectHoverKey: EnvironmentKey { static let defaultValue: @MainActor @Sendable (SettingsInspect?) -> Void = { _ in } }
+  private struct SettingsInspectKey: EnvironmentKey { static let defaultValue: SettingsInspect? = nil }
+  extension EnvironmentValues {
+    /// Set by the inspector: a row reports what it changes as the pointer enters and leaves it.
+    var settingsInspectHover: @MainActor @Sendable (SettingsInspect?) -> Void {
+      get { self[SettingsInspectHoverKey.self] } set { self[SettingsInspectHoverKey.self] = newValue }
+    }
+    /// Read by the workbench's panes: the target currently outlined.
+    var settingsInspect: SettingsInspect? {
+      get { self[SettingsInspectKey.self] } set { self[SettingsInspectKey.self] = newValue }
+    }
+  }
+
+  /// A pane's outline while a settings row that changes it is pointed at: 2pt group blue, 2pt outside the card.
+  struct SettingsInspectOutline: View {
+    let kind: SettingsInspect
+    @Environment(\.settingsInspect) private var target
+    var body: some View {
+      if target == kind || target == .panes {
+        RoundedRectangle(cornerRadius: DesignTokens.Glass.panelRadius + 2, style: .continuous)
+          .strokeBorder(DesignTokens.GroupColor.blue.color, lineWidth: 2).padding(-2).allowsHitTesting(false)
+      }
+    }
+  }
+
+  /// A settings section's square glyph (System Settings grammar). Colour lives only inside the inspector, and only
+  /// the GROUP COLORS (canvas Tokens, 2026-12-05).
+  struct SettingsSectionIcon: View {
+    let section: String
+    var size: CGFloat = 24
+    static let glyphs: [String: (symbol: String, color: DesignTokens.GroupColor?)] = [
+      "一般": ("gearshape", nil), "エディタ": ("chevron.left.forwardslash.chevron.right", .blue), "ターミナル": ("terminal", nil),
+      "AIプロバイダー": ("sparkles", .purple), "通知": ("bell", .red), "モバイル": ("iphone", .blue),
+      "使用状況": ("chart.bar", .green), "アップデート": ("arrow.down.circle", .amber),
+    ]
+    var body: some View {
+      let g = Self.glyphs[section] ?? ("gearshape", nil)
+      let light = g.color == .green || g.color == .amber
+      RoundedRectangle(cornerRadius: size / 4, style: .continuous).fill(g.color?.color ?? C.surfaceActive)
+        .frame(width: size, height: size)
+        .overlay(Image(systemName: g.symbol).font(.system(size: size * 0.5, weight: .semibold)).foregroundStyle(light ? C.panelDeep : .white))
+        .accessibilityHidden(true)
     }
   }
 
@@ -73,9 +128,9 @@
     let onChange: (Bool) -> Void
     var body: some View {
       Button { onChange(!on) } label: {
-        Capsule().fill(on ? C.textSecondary : C.surfaceActive).frame(width: 34, height: 20)
+        Capsule().fill(on ? DesignTokens.GroupColor.blue.color : DesignTokens.Glass.capsuleSelected).frame(width: 32, height: 19)
           .overlay(alignment: on ? .trailing : .leading) {
-            Circle().fill(on ? C.canvas : C.textTertiary).frame(width: 14, height: 14).padding(3)
+            Circle().fill(Color.white).frame(width: 15, height: 15).padding(2).shadow(color: .black.opacity(0.4), radius: 1, y: 1)
           }
           .animation(.easeOut(duration: 0.12), value: on)
       }
@@ -91,63 +146,6 @@
         .padding(.horizontal, 8).frame(minHeight: RowHeight.control)
         .background(C.chrome, in: RoundedRectangle(cornerRadius: Radius.control))
         .overlay(RoundedRectangle(cornerRadius: Radius.control).stroke(L.hairline))
-    }
-  }
-#endif
-
-#if os(macOS)
-  import AppKit
-  import ClairDesignSystem
-  import ClairEditorView
-  import SwiftUI
-
-  /// A fixed sample under the font picker, drawn in the chosen family and size.
-  // ponytail: hand-tokenized sample, not the real highlighter or Ghostty; enough to judge a font.
-  struct FontPreview: View {
-    let terminal: Bool
-    let family: String
-    let size: CGFloat
-
-    private typealias K = EditorTokenKind
-    private static let go: [[(String, K)]] = [
-      [("// Greet returns a friendly message.", .comment)],
-      [("func ", .keyword), ("Greet", .function), ("(name ", .plain), ("string", .type), (") ", .plain), ("string", .type), (" {", .plain)],
-      [("\tif ", .keyword), ("len", .function), ("(name) == ", .plain), ("0", .number), (" {", .plain)],
-      [("\t\treturn ", .keyword), ("\"Hello, 世界\"", .string)],
-      [("\t}", .plain)],
-      [("\treturn ", .keyword), ("fmt", .plain), (".", .plain), ("Sprintf", .function), ("(", .plain), ("\"Hi %s\\n\"", .string), (", name)", .plain)],
-      [("}", .plain), ("  // 0O 1lI {}[]", .comment)],
-    ]
-    private static let claude: [[(String, Color)]] = [
-      [("> ", .gray), ("greet.go のテストを追加して", .white)],
-      [("", .white)],
-      [("⏺ ", .white), ("Update(", .white), ("greet_test.go", .gray), (")", .white)],
-      [("  ⎿  ", .gray), ("Updated greet_test.go with 12 additions", .gray)],
-      [("      1 ", .gray), ("+ func TestGreet(t *testing.T) {", .green)],
-      [("      2 ", .gray), ("- // TODO", .red)],
-      [("", .white)],
-      [("✻ ", .orange), ("Thinking… ", .orange), ("(3s · esc to interrupt)", .gray)],
-    ]
-
-    private var font: Font {
-      Font((family.isEmpty ? nil : NSFontManager.shared.font(withFamily: family, traits: [], weight: 5, size: size))
-        ?? .monospacedSystemFont(ofSize: size, weight: .regular))
-    }
-
-    private func line(_ runs: [(String, Color)]) -> Text {
-      runs.reduce(Text(verbatim: "")) { $0 + Text(verbatim: $1.0).foregroundColor($1.1) }
-    }
-
-    var body: some View {
-      let lines = terminal ? Self.claude : Self.go.map { $0.map { ($0.0, Color(nsColor: $0.1.defaultColor)) } }
-      VStack(alignment: .leading, spacing: size * 0.35) {
-        ForEach(lines.indices, id: \.self) { line(lines[$0]).font(font).lineLimit(1) }
-      }
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .padding(12)
-      .background(terminal ? Color.black : Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
-      .padding(.bottom, 12)
-      .accessibilityHidden(true)
     }
   }
 #endif

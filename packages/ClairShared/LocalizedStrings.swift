@@ -184,6 +184,7 @@ extension LocalizedStrings {
     "チェンジログ": "Changelog",
     "GitHub の CHANGELOG.md をブラウザで開きます。": "Opens CHANGELOG.md on GitHub in your browser.", "ブラウザで開く": "Open in Browser",
     "設定を検索": "Search settings",
+    "一致する設定はありません": "No matching settings",
     "設定": "Settings",
 
     // Commands (registry titles)

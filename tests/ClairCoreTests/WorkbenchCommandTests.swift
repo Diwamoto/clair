@@ -436,8 +436,19 @@ final class WorkbenchCommandTests: XCTestCase {
 
   func testUsageSectionIsReachableThroughSettingsCommand() throws {
     var state = WorkbenchState()
+    state.settingsOpen = true
     _ = try r.execute("settings.open", ["section": .string("使用状況")], state: &state).get()
-    XCTAssertEqual(state.section, "使用状況")
+    XCTAssertFalse(state.settingsOpen)  // an editor tab, not an inspector section
+    XCTAssertEqual(state.active, WorkbenchState.usageTab)
+  }
+
+  func testSettingsOpenStartsOnTheSectionList() throws {
+    var state = WorkbenchState()
+    _ = try r.execute("settings.open", ["section": .string("エディタ")], state: &state).get()
+    XCTAssertEqual(state.section, "エディタ")
+    _ = try r.execute("settings.open", [:], state: &state).get()
+    XCTAssertTrue(state.settingsOpen)
+    XCTAssertEqual(state.section, "")
   }
 
   func testTerminalShortcutOpensOnlyOneAndSplitShortcutsKeepTheirDirections() throws {

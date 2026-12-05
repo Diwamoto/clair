@@ -13,7 +13,7 @@ public enum FileBrowser {
 
   /// Tabs that are not Project files (a browser, a history chat, a proposal, the HTML tools gallery) and so survive a rescan of the tree.
   public static func isVirtualTab(_ path: String) -> Bool {
-    root(tab: path) != nil || AgentHistory.id(tab: path) != nil || FileProposal.id(tab: path) != nil || path == HTMLTools.galleryTab
+    root(tab: path) != nil || AgentHistory.id(tab: path) != nil || FileProposal.id(tab: path) != nil || path == HTMLTools.galleryTab || path == WorkbenchState.usageTab
   }
 
   public struct Entry: Sendable, Equatable, Identifiable {
