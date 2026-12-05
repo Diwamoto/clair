@@ -4185,7 +4185,7 @@ import Observation
         } else if st.panesClosed {
           HomeView(shortcuts: homeShortcuts())
         } else {
-        let node = st.tree.maximized.flatMap { id in st.tree.leaves.first { $0.id == id }.map { PaneTree.Node.leaf(id: $0.id, kind: $0.kind) } } ?? st.tree.root
+        let node = st.tree.maximized.flatMap(st.tree.frame(of:)) ?? st.tree.root
         // Too narrow for every pane side by side: the panes keep a usable width and the area scrolls sideways (owner,
         // 2026-12-04). Squeezed below that, a pane drew as an empty card. Always a ScrollView, so the panes' identity
         // (terminal surfaces) does not change when the window crosses the threshold.
@@ -5851,6 +5851,80 @@ import Observation
     }
   }
 
+  /// A stack's header (canvas「ペインの重ね」): one 22pt capsule tab per stacked pane in the 30pt header row. The selected tab is
+  /// filled (Wash.selected while the frame is focused, Wash.medium otherwise); close shows on the selected or hovered tab.
+  /// Each tab is its pane's drag handle; a pane dropped on the row swaps with the selected one, like a single pane's header.
+  struct PaneStackHeader: View {
+    struct Tab {
+      let id: Int
+      let label: String
+      var provider: String? = nil
+      var symbol: String? = nil
+      var path: String? = nil
+    }
+    let tabs: [Tab]
+    let selected: Int
+    let focused: Bool
+    let onSelect: (Int) -> Void
+    let onSwap: (Int, Int) -> Void
+    let onDragStart: (Int) -> Void
+    var onDragEnd: () -> Void = {}
+    let onClose: (Int) -> Void
+    @State private var hovered: Int?
+    @State private var isDropTarget = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+      // ponytail: tabs shrink to 72pt and then clip; add a scroller or an overflow menu if stacks grow past ~6 panes.
+      HStack(spacing: 2) {
+        ForEach(tabs, id: \.id) { tab($0) }
+        Spacer(minLength: 0)
+      }
+      .padding(.horizontal, 6).frame(height: 30).frame(maxWidth: .infinity).clipped()
+      .background(C.canvas)
+      .overlay(Rectangle().fill(isDropTarget ? L.ring : L.hairlineFaint).frame(height: 1), alignment: .bottom)
+      .animation(reduceMotion ? nil : .easeOut(duration: Motion.overlayDuration), value: hovered)
+      .onDrop(of: [.text], isTargeted: $isDropTarget) { providers in
+        guard let provider = providers.first else { return false }
+        provider.loadObject(ofClass: NSString.self) { object, _ in
+          guard let fromID = (object as? NSString).flatMap({ Int($0 as String) }) else { return }
+          Task { @MainActor in if fromID != selected { onSwap(fromID, selected) }; onDragEnd() }
+        }
+        return true
+      }
+    }
+
+    private func tab(_ t: Tab) -> some View {
+      let on = t.id == selected
+      let ink = on && focused ? C.textSecondary : C.textMuted
+      return HStack(spacing: 6) {
+        Group {
+          if let provider = t.provider { ProviderBrandIcon(provider: provider, size: 12) }
+          else if let symbol = t.symbol { Image(systemName: symbol).font(Typography.font(Typography.micro)) }
+          else if let path = t.path { FileIcon.forPath(path).image(size: 11, ink: ink) }
+        }.foregroundStyle(ink).frame(width: 14).accessibilityHidden(true)
+        Text(t.label).font(Typography.font(Typography.chrome)).fontWeight(on && focused ? .medium : .regular)
+          .foregroundStyle(ink).lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
+        Button { onClose(t.id) } label: {
+          Image(systemName: "xmark").font(.system(size: Typography.chromeSize(7.5), weight: .bold)).frame(width: 16, height: 16)
+        }.buttonStyle(HoverWashStyle(radius: 8)).foregroundStyle(C.textMuted)
+          .help(tr("パネルを閉じる")).accessibilityLabel(tr("パネルを閉じる"))
+          .opacity(on || hovered == t.id ? 1 : 0)
+      }
+      .padding(.leading, 8).padding(.trailing, 3)
+      .frame(minWidth: 72, maxWidth: 180).frame(height: 22)
+      .background(on ? (focused ? W.selected : W.medium) : hovered == t.id ? W.soft : .clear, in: Capsule())
+      .contentShape(Capsule())
+      .onHover { hovered = $0 ? t.id : hovered == t.id ? nil : hovered }
+      .onTapGesture { onSelect(t.id) }
+      .onDrag({ onDragStart(t.id); return NSItemProvider(object: NSString(string: "\(t.id)")) }, preview: { PaneDragPreview(id: t.id) })
+      .accessibilityElement(children: .contain)
+      .accessibilityLabel(t.label)
+      .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+      .accessibilityAction { onSelect(t.id) }
+    }
+  }
+
   /// `onDrag`'s preview closure runs on every header body update; the window capture (a synchronous
   /// WindowServer round trip) lives in this view's own body so it only runs when a drag renders it.
   private struct PaneDragPreview: View {
@@ -5879,18 +5953,32 @@ import Observation
     }
   }
 
-  /// Drag-time overlay on a pane: highlights the half nearest the cursor where the dragged pane or tab will land.
+  /// Drag-time overlay on a pane: highlights the half nearest the cursor where the dragged pane or tab will land,
+  /// or, with `onStack`, the whole pane when the cursor is farther than 25% from every edge (stack it here).
   private struct PaneDropZones: View, DropDelegate {
     let onMove: (PaneTree.Edge) -> Void
     let onCancel: () -> Void
+    var onStack: (() -> Void)? = nil
     @State private var edge: PaneTree.Edge?
+    @State private var center = false
     @State private var size: CGSize = .zero
 
     var body: some View {
       GeometryReader { g in
         ZStack {
           Color.clear.contentShape(Rectangle()).onTapGesture(perform: onCancel)
-          if let edge {
+          if center {
+            RoundedRectangle(cornerRadius: Radius.card)
+              .fill(L.ring.opacity(0.18))
+              .overlay(RoundedRectangle(cornerRadius: Radius.card).stroke(L.ring, lineWidth: 1.5))
+              .overlay {
+                Label(tr("重ねる"), systemImage: "square.stack")
+                  .font(Typography.font(Typography.chrome)).foregroundStyle(C.textSecondary)
+                  .padding(.horizontal, 10).frame(height: 22).background(.regularMaterial, in: Capsule())
+              }
+              .padding(4)
+              .allowsHitTesting(false)
+          } else if let edge {
             let side = edge == .left || edge == .right
             RoundedRectangle(cornerRadius: Radius.card)
               .fill(L.ring.opacity(0.18))
@@ -5914,9 +6002,22 @@ import Observation
       return [(PaneTree.Edge.left, x), (.right, 1 - x), (.top, y), (.bottom, 1 - y)].min { $0.1 < $1.1 }!.0
     }
 
-    func dropUpdated(info: DropInfo) -> DropProposal? { edge = nearest(info.location); return DropProposal(operation: .move) }
-    func dropExited(info: DropInfo) { edge = nil }
-    func performDrop(info: DropInfo) -> Bool { onMove(nearest(info.location)); edge = nil; return true }
+    private func isCenter(_ p: CGPoint) -> Bool {
+      guard onStack != nil, size.width > 0, size.height > 0 else { return false }
+      let x = p.x / size.width, y = p.y / size.height
+      return (0.25...0.75).contains(x) && (0.25...0.75).contains(y)
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+      center = isCenter(info.location); edge = nearest(info.location)
+      return DropProposal(operation: .move)
+    }
+    func dropExited(info: DropInfo) { edge = nil; center = false }
+    func performDrop(info: DropInfo) -> Bool {
+      if isCenter(info.location), let onStack { onStack() } else { onMove(nearest(info.location)) }
+      edge = nil; center = false
+      return true
+    }
   }
 
   /// AppKit strip over a pane divider: resize cursor, and a drag that keeps going over the panes either side.
@@ -5990,6 +6091,7 @@ import Observation
       switch n {
       case .leaf(let id, _): return id
       case .split(_, _, _, let b): return lastLeaf(b)
+      case .stack(_, let panes): return lastLeaf(panes.last!)
       }
     }
 
@@ -6003,20 +6105,55 @@ import Observation
       PaneView(node: b, focused: focused, launches: launches, project: project, onFocus: onFocus, onFacts: onFacts, onTitle: onTitle, title: title, provider: provider, onRatio: onRatio, editor: editor, diff: diff, chat: chat, run: run, dragging: $dragging, draggingTab: $draggingTab, leftmost: false)
     }
 
+    /// What a pane's header or stack tab shows: a title and the identity icon (agent brand, SF Symbol, or file icon).
+    private func identity(_ id: Int, _ kind: PaneKind) -> PaneStackHeader.Tab {
+      switch kind {
+      case .preview:
+        let path = editor.previews[id] ?? editor.path
+        return .init(id: id, label: path.map { ($0 as NSString).lastPathComponent } ?? title(id), path: path)
+      case .terminal: return .init(id: id, label: title(id), provider: provider(id), symbol: "terminal")
+      case .chat: return .init(id: id, label: title(id), provider: AgentHistory.Provider.claude.rawValue, symbol: "bubble.left.and.bubble.right")
+      case .editor:
+        let path = editor.editorFiles[id] ?? editor.path
+        return .init(id: id, label: path.map { ($0 as NSString).lastPathComponent } ?? tr("エディタ"), symbol: path == nil ? "doc" : nil, path: path)
+      case .graph: return .init(id: id, label: tr("コミットグラフ"), symbol: "arrow.triangle.branch")
+      }
+    }
+
+    private func close(_ id: Int) { run("pane.focus", ["id": .int(id)]); run("pane.close", [:]) }
+
     var body: some View {
       switch node {
-      case .leaf(let id, let kind):
+      case .leaf(let id, let kind): card(id, kind, stack: nil)
+      case .stack(let selected, let panes):
+        let members = panes.compactMap { n -> (id: Int, kind: PaneKind)? in if case .leaf(let i, let k) = n { (i, k) } else { nil } }
+        card(selected, members.first { $0.id == selected }?.kind ?? .terminal, stack: members)
+      case .split(let axis, let ratio, let a, let b):
+        split(axis, ratio, a, b)
+      }
+    }
+
+    /// One pane card. A stacked pane's header is the stack's tab row (only the selected pane is drawn).
+    @ViewBuilder
+    private func card(_ id: Int, _ kind: PaneKind, stack: [(id: Int, kind: PaneKind)]?) -> some View {
+      // Only the first pane all the way down is the anchored editor slot; in a stack, only its first tab.
+      let leftmost = self.leftmost && (stack?.first?.id ?? id) == id
         VStack(spacing: 0) {
-          if kind != .editor && kind != .graph {
-            let preview = kind == .preview ? editor.previews[id] ?? editor.path : nil
+          if let stack {
+            PaneStackHeader(
+              tabs: stack.map { identity($0.id, $0.kind) }, selected: id, focused: id == focused,
+              onSelect: { onFocus($0) },
+              onSwap: { run("pane.swap", ["idA": .int($0), "idB": .int($1)]) },
+              onDragStart: { dragging = $0 }, onDragEnd: { dragging = nil },
+              onClose: close)
+          } else if kind != .editor && kind != .graph {
+            let tab = identity(id, kind)
             PaneHeaderView(
-              id: id, label: preview.map { ($0 as NSString).lastPathComponent } ?? title(id),
-              provider: kind == .chat ? AgentHistory.Provider.claude.rawValue : kind == .terminal ? provider(id) : nil,
-              symbol: kind == .terminal ? "terminal" : kind == .chat ? "bubble.left.and.bubble.right" : nil, path: preview,
+              id: id, label: tab.label, provider: tab.provider, symbol: tab.symbol, path: tab.path,
               focused: id == focused,
               onSwap: { run("pane.swap", ["idA": .int($0), "idB": .int($1)]) },
               onDragStart: { dragging = id }, onDragEnd: { dragging = nil },
-              onClose: { run("pane.focus", ["id": .int(id)]); run("pane.close", [:]) })
+              onClose: { close(id) })
           }
           ZStack {
             C.surface
@@ -6041,7 +6178,10 @@ import Observation
               PaneDropZones { edge in
                 run("pane.move", ["id": .int(from), "target": .int(id), "edge": .string(edge.rawValue)])
                 dragging = nil
-              } onCancel: { dragging = nil }
+              } onCancel: { dragging = nil } onStack: {
+                run("pane.stack", ["id": .int(from), "target": .int(id)])
+                dragging = nil
+              }
             } else if kind == .editor, let tab = draggingTab {
               // Only editors: a tab dropped on a terminal still types its path there (ADR-0025).
               PaneDropZones { edge in
@@ -6060,7 +6200,9 @@ import Observation
         .onAppear { withAnimation(.easeOut(duration: Motion.screenDuration)) { shown = true } }
         // Simultaneous, so a click on selectable text or a button inside the pane (a history chat's bubbles) still focuses it.
         .simultaneousGesture(TapGesture().onEnded { if id != focused { onFocus(id) } })
-      case .split(let axis, let ratio, let a, let b):
+    }
+
+    private func split(_ axis: PaneTree.Axis, _ ratio: Double, _ a: PaneTree.Node, _ b: PaneTree.Node) -> some View {
         GeometryReader { g in
           let h = axis == .horizontal
           let total = h ? g.size.width : g.size.height
@@ -6077,7 +6219,6 @@ import Observation
               .position(x: h ? at : g.size.width / 2, y: h ? g.size.height / 2 : at)
           }
         }
-      }
     }
   }
 

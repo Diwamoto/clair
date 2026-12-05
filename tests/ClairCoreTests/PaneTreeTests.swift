@@ -158,4 +158,62 @@ final class PaneTreeTests: XCTestCase {
     XCTAssertEqual(try JSONDecoder().decode(PaneTree.Node.self, from: Data(json.utf8)), .leaf(id: 2, kind: .terminal))
     XCTAssertThrowsError(try JSONDecoder().decode(PaneKind.self, from: Data(#""nonsense""#.utf8)))
   }
+
+  /// Stacked panes: a dropped pane joins the target's frame as a selected tab; focus picks the tab;
+  /// closing down to one tab unstacks; splitting or moving onto a stacked pane splits the whole stack.
+  func testStackLeafJoinsFrameAndCollapsesOnClose() throws {
+    var t = PaneTree()  // editor 1 | (terminal 2 / terminal 3)
+    t.stackLeaf(3, onto: 2)
+    XCTAssertEqual(t.root, .split(axis: .horizontal, ratio: 0.62, first: .leaf(id: 1, kind: .editor),
+      second: .stack(selected: 3, panes: [.leaf(id: 2, kind: .terminal), .leaf(id: 3, kind: .terminal)])))
+    XCTAssertEqual(t.focused, 3)
+    XCTAssertEqual(t.stack(of: 2), [2, 3])
+    XCTAssertEqual(PaneTree.columns(t.root), 2)
+    XCTAssertTrue(t.isValid)
+    t.focus(2)
+    guard case .split(_, _, _, .stack(let selected, _)) = t.root else { return XCTFail() }
+    XCTAssertEqual(selected, 2)
+    t.cycleStack(1); XCTAssertEqual(t.focused, 3)
+    t.cycleStack(1); XCTAssertEqual(t.focused, 2)
+    // A split on a stacked pane splits the stack's frame, never the inside of the stack.
+    let new = t.split(3, .vertical)
+    guard case .split(_, _, _, .split(.vertical, _, .stack(_, let panes), .leaf(new, .terminal))) = t.root else { return XCTFail() }
+    XCTAssertEqual(panes.count, 2)
+    t.close(3)
+    XCTAssertNil(t.stack(of: 2))
+    XCTAssertEqual(t.leaves.map(\.id), [1, 2, new])
+    // Codable round trip keeps the stack.
+    t.stackLeaf(new, onto: 2)
+    XCTAssertEqual(try JSONDecoder().decode(PaneTree.self, from: JSONEncoder().encode(t)), t)
+  }
+
+  func testToggleStackJoinsPreviousAndLeavesToTheSide() {
+    var t = PaneTree()
+    t.focus(3)
+    t.toggleStack()  // joins pane 2, the pane before it
+    XCTAssertEqual(t.stack(of: 3), [2, 3])
+    t.toggleStack()  // leaves to the right of the stack it was in
+    XCTAssertNil(t.stack(of: 3))
+    XCTAssertEqual(t.leaves.map(\.id), [1, 2, 3])
+    XCTAssertEqual(t.focused, 3)
+    // The first pane takes in the next one, so a leftmost editor can host the stack.
+    t.focus(1)
+    t.toggleStack()
+    XCTAssertEqual(t.stack(of: 1), [1, 2])
+    XCTAssertEqual(t.leaves.first?.kind, .editor)
+    // The anchored editor cannot be stacked away from the left edge.
+    var u = PaneTree()
+    u.stackLeaf(1, onto: 2)
+    XCTAssertEqual(u, PaneTree())
+  }
+
+  func testStackedEditorReplacementKeepsSelection() {
+    var t = PaneTree()
+    t.stackLeaf(2, onto: 1)
+    t.focus(1)
+    t.replaceFocusedEditor()
+    XCTAssertEqual(t.stack(of: 2), [4, 2])
+    XCTAssertEqual(t.focused, 4)
+    XCTAssertTrue(t.isValid)
+  }
 }

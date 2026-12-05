@@ -24,12 +24,15 @@ public struct PaneTree: Sendable, Equatable, Codable {
   public indirect enum Node: Sendable, Equatable, Codable {
     case leaf(id: Int, kind: PaneKind)
     case split(axis: Axis, ratio: Double, first: Node, second: Node)
+    /// Panes stacked in one frame behind a tab row; only `selected` shows. `panes` are 2+ leaves.
+    case stack(selected: Int, panes: [Node])
   }
 
   public static let ratioRange: ClosedRange<Double> = 0.08...0.92
 
   public private(set) var root: Node
-  public private(set) var focused: Int
+  /// Focusing a stacked pane selects it in its stack.
+  public private(set) var focused: Int { didSet { root = Self.select(root, focused) } }
   public private(set) var maximized: Int?
   private var nextID: Int
 
@@ -69,13 +72,14 @@ public struct PaneTree: Sendable, Equatable, Codable {
     switch n {
     case .leaf(let id, let kind): return [(id, kind)]
     case .split(_, _, let a, let b): return leaves(a) + leaves(b)
+    case .stack(_, let panes): return panes.flatMap(leaves)
     }
   }
 
   /// Panes side by side across the widest row: what the pane area needs room for before it scrolls sideways.
   public static func columns(_ n: Node) -> Int {
     switch n {
-    case .leaf: return 1
+    case .leaf, .stack: return 1
     case .split(.horizontal, _, let a, let b): return columns(a) + columns(b)
     case .split(.vertical, _, let a, let b): return max(columns(a), columns(b))
     }
@@ -102,9 +106,10 @@ public struct PaneTree: Sendable, Equatable, Codable {
   public mutating func split(_ target: Int, _ axis: Axis, kind newKind: PaneKind? = nil, before: Bool = false) -> Int {
     let new = nextID
     nextID += 1
+    guard let kind = leaves.first(where: { $0.id == target })?.kind else { return new }
+    let added = Node.leaf(id: new, kind: newKind ?? kind)
     root = Self.map(root) { n in
-      guard case .leaf(let id, let kind) = n, id == target else { return nil }
-      let added = Node.leaf(id: new, kind: newKind ?? kind)
+      guard Self.isFrame(n, of: target) else { return nil }
       return .split(axis: axis, ratio: 0.5, first: before ? added : n, second: before ? n : added)
     }
     maximized = nil
@@ -141,10 +146,7 @@ public struct PaneTree: Sendable, Equatable, Codable {
     let old = focused
     let replacement = nextID
     nextID += 1
-    root = Self.map(root) { n in
-      guard case .leaf(let id, .editor) = n, id == old else { return nil }
-      return .leaf(id: replacement, kind: .editor)
-    }
+    root = Self.mapLeaves(root) { id, kind in id == old && kind == .editor ? (replacement, .editor) : nil }
     focused = replacement
     if maximized == old { maximized = replacement }
   }
@@ -161,7 +163,7 @@ public struct PaneTree: Sendable, Equatable, Codable {
   /// False for a decoded tree that could crash or mislead the UI (restore degrades to the default layout).
   public var isValid: Bool {
     let ids = leaves.map(\.id)
-    return Self.anchored(leaves) && Set(ids).count == ids.count && ids.contains(focused) && (maximized.map(ids.contains) ?? true)
+    return Self.anchored(leaves) && Self.stacksValid(root) && Set(ids).count == ids.count && ids.contains(focused) && (maximized.map(ids.contains) ?? true)
       && nextID > (ids.max() ?? 0)
   }
 
@@ -195,12 +197,13 @@ public struct PaneTree: Sendable, Equatable, Codable {
     switch n {
     case .leaf(let i, _): i == id
     case .split(_, _, let a, let b): contains(a, id) || contains(b, id)
+    case .stack(_, let panes): panes.contains { contains($0, id) }
     }
   }
 
   private static func weight(_ n: Node, _ axis: Axis, _ id: Int, _ w: Double) -> Double {
     switch n {
-    case .leaf(let i, _): return i == id ? w : 1
+    case .leaf, .stack: return contains(n, id) ? w : 1
     case .split(let ax, _, let a, let b):
       return ax == axis ? weight(a, axis, id, w) + weight(b, axis, id, w) : max(weight(a, axis, id, w), weight(b, axis, id, w))
     }
@@ -241,12 +244,7 @@ public struct PaneTree: Sendable, Equatable, Codable {
     let all = leaves
     guard let kindA = all.first(where: { $0.id == idA })?.kind, let kindB = all.first(where: { $0.id == idB })?.kind
     else { return }
-    let swapped = Self.map(root) { n in
-      guard case .leaf(let id, _) = n else { return nil }
-      if id == idA { return .leaf(id: idA, kind: kindB) }
-      if id == idB { return .leaf(id: idB, kind: kindA) }
-      return nil
-    }
+    let swapped = Self.mapLeaves(root) { id, _ in id == idA ? (idA, kindB) : id == idB ? (idB, kindA) : nil }
     guard Self.anchored(Self.leaves(swapped)) else { return }
     root = swapped
   }
@@ -265,7 +263,7 @@ public struct PaneTree: Sendable, Equatable, Codable {
     else { return }
     let moved = Node.leaf(id: id, kind: kind)
     let candidate = Self.map(pruned) { n in
-      guard case .leaf(let i, _) = n, i == target else { return nil }
+      guard Self.isFrame(n, of: target) else { return nil }
       return .split(axis: edge.axis, ratio: 0.5, first: edge.before ? moved : n, second: edge.before ? n : moved)
     }
     guard Self.anchored(Self.leaves(candidate)) else { return }
@@ -282,7 +280,7 @@ public struct PaneTree: Sendable, Equatable, Codable {
 
   private static func clamp(_ r: Double) -> Double { min(max(r, ratioRange.lowerBound), ratioRange.upperBound) }
 
-  /// Bottom-up rewrite; `f` returns a replacement or nil to keep the node.
+  /// Bottom-up rewrite of leaves, splits and stacks (not a stack's members); `f` returns a replacement or nil to keep the node.
   private static func map(_ n: Node, _ f: (Node) -> Node?) -> Node {
     var n = n
     if case .split(let ax, let r, let a, let b) = n {
@@ -294,12 +292,118 @@ public struct PaneTree: Sendable, Equatable, Codable {
   private static func remove(_ n: Node, _ id: Int) -> Node? {
     switch n {
     case .leaf(let i, _): return i == id ? nil : n
+    case .stack(let selected, let panes):
+      let rest = panes.filter { !contains($0, id) }
+      if rest.count == panes.count { return n }
+      if rest.count == 1 { return rest[0] }
+      // The pane before the removed one shows next.
+      let shown = selected != id ? selected : leaves(rest[max(0, (panes.firstIndex { contains($0, id) } ?? 0) - 1)])[0].id
+      return .stack(selected: shown, panes: rest)
     case .split(let ax, let r, let a, let b):
       switch (remove(a, id), remove(b, id)) {
       case (nil, let s?), (let s?, nil): return s
       case (let x?, let y?): return .split(axis: ax, ratio: r, first: x, second: y)
       default: return nil
       }
+    }
+  }
+
+  // MARK: - Stacks (pane-internal tabs)
+
+  /// The frame `id` shows in: its stack, or the leaf itself (a maximized stacked pane keeps its tab row).
+  public func frame(of id: Int) -> Node? { Self.frame(root, id) }
+
+  private static func frame(_ n: Node, _ id: Int) -> Node? {
+    switch n {
+    case .leaf(let i, _): return i == id ? n : nil
+    case .stack: return contains(n, id) ? n : nil
+    case .split(_, _, let a, let b): return frame(a, id) ?? frame(b, id)
+    }
+  }
+
+  /// The ids stacked with `id` (itself included), in tab order; nil when it is not stacked.
+  public func stack(of id: Int) -> [Int]? {
+    guard case .stack(_, let panes)? = frame(of: id) else { return nil }
+    return panes.flatMap(Self.leaves).map(\.id)
+  }
+
+  /// Stacks leaf `id` onto `target`'s frame (a lone pane becomes a stack of two); `id` is selected and focused.
+  /// The moved pane keeps its id (so its terminal session).
+  public mutating func stackLeaf(_ id: Int, onto target: Int) {
+    guard id != target, let kind = leaves.first(where: { $0.id == id })?.kind,
+      leaves.contains(where: { $0.id == target }), stack(of: target)?.contains(id) != true,
+      let pruned = Self.remove(root, id)
+    else { return }
+    let moved = Node.leaf(id: id, kind: kind)
+    let candidate = Self.map(pruned) { n in
+      switch n {
+      case .leaf(target, _): return .stack(selected: id, panes: [n, moved])
+      case .stack(_, let panes) where Self.contains(n, target): return .stack(selected: id, panes: panes + [moved])
+      default: return nil
+      }
+    }
+    guard Self.anchored(Self.leaves(candidate)) else { return }
+    root = candidate
+    focused = id
+    maximized = nil
+  }
+
+  /// ⌃⌘S: a stacked pane leaves its stack to the right (the first tab to the left, so an anchored editor stays leftmost);
+  /// a lone pane joins the pane before it (the first pane takes in the one after it instead).
+  public mutating func toggleStack() {
+    let id = focused
+    if let mates = stack(of: id) {
+      moveLeaf(id, to: mates.first { $0 != id }!, mates.first == id ? .left : .right)
+      return
+    }
+    let all = leaves
+    guard all.count > 1, let i = all.firstIndex(where: { $0.id == id }) else { return }
+    if i == 0 { stackLeaf(all[1].id, onto: id) } else { stackLeaf(id, onto: all[i - 1].id) }
+  }
+
+  /// ⌥⌘→ / ⌥⌘←: the next / previous tab of the focused pane's stack.
+  public mutating func cycleStack(_ delta: Int) {
+    guard let mates = stack(of: focused), let i = mates.firstIndex(of: focused) else { return }
+    focused = mates[(i + delta + mates.count) % mates.count]
+    if maximized != nil { maximized = focused }
+  }
+
+  /// `n` is the frame showing `target`: the leaf itself or the stack holding it.
+  private static func isFrame(_ n: Node, of target: Int) -> Bool {
+    switch n {
+    case .leaf(let i, _): return i == target
+    case .stack: return contains(n, target)
+    case .split: return false
+    }
+  }
+
+  private static func select(_ n: Node, _ id: Int) -> Node {
+    map(n) { n in
+      guard case .stack(let selected, let panes) = n, selected != id, contains(n, id) else { return nil }
+      return .stack(selected: id, panes: panes)
+    }
+  }
+
+  /// Rewrites leaves anywhere, stack members included; `f` returns the new (id, kind) or nil to keep the leaf.
+  private static func mapLeaves(_ n: Node, _ f: (Int, PaneKind) -> (Int, PaneKind)?) -> Node {
+    switch n {
+    case .leaf(let id, let kind): return f(id, kind).map { .leaf(id: $0.0, kind: $0.1) } ?? n
+    case .split(let ax, let r, let a, let b): return .split(axis: ax, ratio: r, first: mapLeaves(a, f), second: mapLeaves(b, f))
+    case .stack(let selected, let panes):
+      let mapped = panes.map { mapLeaves($0, f) }
+      // A replaced selected pane stays selected under its new id.
+      let index = panes.firstIndex { contains($0, selected) } ?? 0
+      return .stack(selected: leaves(mapped[index])[0].id, panes: mapped)
+    }
+  }
+
+  /// Every stack holds 2+ leaves and shows one of them.
+  private static func stacksValid(_ n: Node) -> Bool {
+    switch n {
+    case .leaf: return true
+    case .split(_, _, let a, let b): return stacksValid(a) && stacksValid(b)
+    case .stack(let selected, let panes):
+      return panes.count > 1 && panes.allSatisfy { if case .leaf = $0 { true } else { false } } && contains(n, selected)
     }
   }
 }

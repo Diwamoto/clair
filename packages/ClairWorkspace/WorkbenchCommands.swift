@@ -761,6 +761,28 @@ extension CommandRegistry {
       s.autoEqualize()
       return .ok
     },
+    // Stacked panes (pane-internal tabs): `id` joins `target`'s frame as a new tab. With neither, ⌃⌘S toggles the focused
+    // pane: a stacked one leaves its stack, a lone one joins the pane before it.
+    cmd("pane.stack", "ペインを重ねる", .write, params: [CommandParam("id", .int, required: false), CommandParam("target", .int, required: false)],
+        shortcut: "⌃⌘S",
+        preflight: { s, i throws(CommandError) in
+          let a = i["id"]?.int, b = i["target"]?.int
+          try require((a == nil) == (b == nil), "give both id and target, or neither")
+          if let a, let b {
+            try require(a != b, "need two different pane ids")
+            try require(s.tree.leaves.contains { $0.id == a } && s.tree.leaves.contains { $0.id == b }, "no such pane")
+          }
+          var stacked = s.tree
+          if let a, let b { stacked.stackLeaf(a, onto: b) } else { stacked.toggleStack() }
+          try require(stacked != s.tree, a == nil ? "nothing to stack" : "already stacked there, or the leftmost pane must remain an editor")
+          return .write
+        }) { s, i in
+      if let a = i["id"]?.int, let b = i["target"]?.int { s.tree.stackLeaf(a, onto: b) } else { s.tree.toggleStack() }
+      s.autoEqualize()
+      return .pane(s.tree.focused)
+    },
+    cmd("pane.stackNext", "重なりの次のペイン", .read, shortcut: "⌥⌘→") { s, _ in s.tree.cycleStack(1); return .ok },
+    cmd("pane.stackPrevious", "重なりの前のペイン", .read, shortcut: "⌥⌘←") { s, _ in s.tree.cycleStack(-1); return .ok },
     // Header drag handle drop target swaps what two panes show; tree shape/ratios/focus stay put.
     cmd("pane.swap", "ペインの表示を入れ替え", .write, params: [CommandParam("idA", .int), CommandParam("idB", .int)],
         preflight: { s, i throws(CommandError) in
