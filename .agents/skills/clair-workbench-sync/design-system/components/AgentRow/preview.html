@@ -1,0 +1,17 @@
+<!-- @dsCard group="Agents" height=330 -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>AgentRow</title><style>html,body,#root{height:100%;margin:0}</style></head>
+<body>
+<div id="root" class="cl-stage is-column"></div>
+<script>
+  var X = window.Clair, h = React.createElement;
+  ReactDOM.createRoot(document.getElementById('root')).render(h(React.Fragment, null, [h('div',{key:1,style:{width:280,padding:'8px 0',borderRadius:12,background:'var(--glass-panel-fill)'}},
+h(X.AgentRow,{provider:'Claude Code',state:'waiting',title:'PaneStack のタブ幅',detail:'承認・回答待ち · clair',elapsed:'4分'}),
+h(X.AgentRow,{provider:'Claude Code',state:'working',title:'テストを実行しています',detail:'Bash · make test · clair',elapsed:'34秒'}),
+h(X.AgentRow,{provider:'Codex',state:'done',title:'docs-site のリンクを修正',detail:'完了 · docs-site'}),
+h(X.AgentRow,{state:'stopped',title:'ターミナル 2',detail:'ターミナル · 異常終了 (exit 1) · api'}),
+h(X.AgentRow,{state:'idle',title:'ターミナル 3',detail:'ターミナル · 待機中 · clair',selected:true}))]));
+</script>
+</body>
+</html>

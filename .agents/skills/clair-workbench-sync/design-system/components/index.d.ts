@@ -62,3 +62,23 @@ export interface QuickLookProps { title: string; status?: string; project?: stri
 export interface ReviewCommentProps { kind?: "thread" | "add" | "compose"; comments?: string[]; draft?: string; style?: CSSProperties }
 export interface SystemAlertProps { title: string; message?: string; buttons?: string[] }
 export interface PairingPanelProps { issued?: boolean; code?: string; fingerprint?: string; expires?: string }
+
+// ---- Content (pass 3) ----
+type CodeLine = string | [("kw" | "type" | "func" | "string" | "number" | "comment" | "bright" | ""), string][];
+export interface BreadcrumbProps { path: string; closable?: boolean }
+export interface CodeViewProps { lines: CodeLine[]; start?: number; caret?: number; caretCol?: boolean; breakpoints?: number[]; debugLine?: number; selected?: number[];
+  marks?: Record<number, "error" | "warning">; numbers?: boolean; style?: CSSProperties }
+export interface DiffViewProps { path?: string; rows: { k: "+" | "-" | " " | "@@" | "fold"; old?: number; new?: number; text?: CodeLine; count?: number }[]; side?: string; staged?: boolean; header?: boolean; style?: CSSProperties }
+export interface TerminalProps { lines: (string | [string, string][])[]; style?: CSSProperties }
+export interface ChatTurnProps { kind: "user" | "assistant" | "tools" | "thinking" | "status" | "working"; text?: string; paragraphs?: string[]; summary?: string;
+  tools?: { name: string; summary?: string; icon?: string; error?: boolean }[]; open?: boolean; title?: string; elapsed?: string; error?: boolean }
+export interface ChatComposerProps { text?: string; placeholder?: string; mode?: string; context?: string; model?: string; effort?: string; running?: boolean; style?: CSSProperties }
+export interface AgentRowProps { provider?: string; state?: "waiting" | "working" | "done" | "stopped" | "idle"; title: string; detail?: string; elapsed?: string; selected?: boolean }
+export interface BoardColumnProps { title: string; count?: number; width?: number; style?: CSSProperties; children?: ReactNode }
+export interface BoardCardProps { title: string; state?: "running" | "blocked" | "done" | "failed"; asking?: number; project?: string; agent?: boolean; screen?: string; note?: string; selected?: boolean }
+export interface BoardChipProps { on?: boolean; dot?: string; count?: number; menu?: boolean; children?: ReactNode }
+export interface CommitRowProps { lanes?: number; lane?: number; passing?: number[]; from?: number[]; parents?: number[]; first?: boolean; last?: boolean; head?: boolean;
+  hash: string; refs?: string[]; subject: string; author: string; date: string; selected?: boolean }
+export interface FileColumnProps { rows: { name: string; folder?: boolean; date?: string; selected?: boolean; trail?: boolean; hidden?: boolean }[]; note?: string }
+export interface HTMLToolCardProps { name: string; builtin?: boolean; style?: CSSProperties; children?: ReactNode }
+export interface HomeProps { rows?: [string, string][]; style?: CSSProperties }

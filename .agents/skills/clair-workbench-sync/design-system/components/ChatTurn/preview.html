@@ -1,0 +1,18 @@
+<!-- @dsCard group="Agents" height=420 -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>ChatTurn</title><style>html,body,#root{height:100%;margin:0}</style></head>
+<body>
+<div id="root" class="cl-stage is-column"></div>
+<script>
+  var X = window.Clair, h = React.createElement;
+  ReactDOM.createRoot(document.getElementById('root')).render(h(React.Fragment, null, [h('div',{key:1,className:'cl-chat',style:{width:640,padding:24,display:'flex',flexDirection:'column',gap:12,borderRadius:12}},
+h(X.ChatTurn,{kind:'user',text:'PaneStack のタブ幅を ADR に合わせて'}),
+h(X.ChatTurn,{kind:'thinking'}),
+h(X.ChatTurn,{kind:'tools',summary:'3 ファイルを読み、1 ファイルを編集',open:true,tools:[{name:'Read',summary:'apps/mac/ClairAppKit/ClairAppShell.swift',icon:'doc.text'},{name:'Edit',summary:'PaneStackHeader: maxWidth 180',icon:'square.split.2x1'}]}),
+h(X.ChatTurn,{kind:'assistant',paragraphs:['タブを 72–180 pt に揃えました。選択中のタブはフォーカス時だけ wash-selected になります。']}),
+h(X.ChatTurn,{kind:'status',text:'コンテキストを圧縮しました'}),
+h(X.ChatTurn,{kind:'working',text:'テストを実行しています',elapsed:'34秒'}))]));
+</script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+<!-- @dsCard group="Board" height=380 -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>BoardColumn</title><style>html,body,#root{height:100%;margin:0}</style></head>
+<body>
+<div id="root" class="cl-stage "></div>
+<script>
+  var X = window.Clair, h = React.createElement;
+  ReactDOM.createRoot(document.getElementById('root')).render(h(React.Fragment, null, [h(X.BoardColumn,{key:1,title:'Inbox'},h(X.BoardCard,{title:'通知パネルに Project の絞り込み',project:'clair'}),h(X.BoardCard,{title:'README の英語版',project:'docs-site'})),
+h(X.BoardColumn,{key:2,title:'判断待ち'},h(X.BoardCard,{title:'PaneStack のタブ幅',state:'blocked',asking:2,project:'clair',agent:true,screen:'? タブの最大幅を 180 にしますか? (Y/n)'}))]));
+</script>
+</body>
+</html>

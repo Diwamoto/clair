@@ -1,0 +1,18 @@
+<!-- @dsCard group="Board" height=380 -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>BoardCard</title><style>html,body,#root{height:100%;margin:0}</style></head>
+<body>
+<div id="root" class="cl-stage "></div>
+<script>
+  var X = window.Clair, h = React.createElement;
+  ReactDOM.createRoot(document.getElementById('root')).render(h(React.Fragment, null, [h('div',{key:1,style:{width:260,display:'flex',flexDirection:'column',gap:6}},
+h(X.BoardCard,{title:'PaneStack のタブ幅',state:'blocked',asking:2,project:'clair',agent:true,screen:'Reading ClairAppShell.swift\n? タブの最大幅を 180 にしますか? (Y/n)'}),
+h(X.BoardCard,{title:'テストの並列化',state:'running',project:'clair',agent:true,screen:'Building for debugging...\n[412/980] Compiling ClairCore',selected:true})),
+h('div',{key:2,style:{width:260,display:'flex',flexDirection:'column',gap:6}},
+h(X.BoardCard,{title:'docs-site のリンク切れ',state:'done',project:'docs-site'}),
+h(X.BoardCard,{title:'iOS の通知',state:'failed',project:'clair',note:'APNs キーが必要'}),
+h(X.BoardCard,{title:'README の英語版',project:'docs-site'}))]));
+</script>
+</body>
+</html>

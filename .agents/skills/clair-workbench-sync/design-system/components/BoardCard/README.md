@@ -1,0 +1,9 @@
+# BoardCard
+
+A TODO on the board, with the agent working on it.
+
+- From `ClairConciergeViews.swift` `card`: 10 pt padding on `canvas` at `radius-card` with a `line-strong` edge. Selected is `surface-active` with `line-ring`. A card waiting on you wears a 2 pt `attention` ring.
+- The title is `sidebar` (`text-tertiary` once done). Then the state dot and label (実行中 `success`, 判断待ち / 承認待ち `attention`, 完了 `text-muted`, 未完了 `danger`) · Project, and the agent's last screen lines in 9 pt mono on `wash-soft` with a `line-hairline` edge.
+- A finished card shows 結果 / 理由 / 判断 instead. Actions are 22 pt hairline buttons: 判断する(N 問), or 実行 for a card nobody has started. ↗ opens the terminal.
+- Clicking opens its decision sheet, or a Quick Look of its agent.
+- Props: `title`, `state` (`running`, `blocked`, `done`, `failed`, or none for not started), `asking`, `project`, `agent`, `screen`, `note`, `selected`.

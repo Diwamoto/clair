@@ -14,6 +14,13 @@ function useHover() {
 // weight (README › Iconography). The git branch is GitBranchGlyph's own path.
 var GLYPH = {
   "chevron.up": "M5 15l7-7 7 7",
+  "asterisk": "M12 4v16M5 8l14 8M19 8L5 16",
+  "checkmark": "M5 12.5l4.5 4.5L19 7",
+  "exclamationmark.circle": "M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16zM12 8v5M12 16v.5",
+  "arrow.up": "M12 19V5M6 11l6-6 6 6",
+  "ellipsis": "M6 12h.01M12 12h.01M18 12h.01",
+  "rectangle": "M5 6h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z",
+  "photo": "M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM3 16l5-5 4 4 3-3 6 6M15.5 9h.01",
   "hand.raised": "M8 13V6.5a1.5 1.5 0 0 1 3 0V12M11 11V4.5a1.5 1.5 0 0 1 3 0V12M14 11V5.5a1.5 1.5 0 0 1 3 0V14M8 12.5V10a1.5 1.5 0 0 0-3 0v4.5c0 3.6 2.9 6.5 6.5 6.5h.5c3.3 0 5-2.4 5-5.5",
   "wrench.adjustable": "M14.5 4a4.5 4.5 0 0 0-4.2 6.1L4 16.4a1.9 1.9 0 0 0 2.7 2.7l6.3-6.3A4.5 4.5 0 0 0 19.4 8l-2.6 2.6-2.4-.6-.6-2.4L16.4 5A4.5 4.5 0 0 0 14.5 4z",
   "lightbulb": "M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z",
@@ -589,4 +596,228 @@ C.PairingPanel = function PairingPanel(p) {
       h("div", { key: 3, className: "chrome mono", style: { color: "var(--text-tertiary)" } }, "Fingerprint: " + (p.fingerprint || "9a4c1e07b2d85f13") + "…"),
       h("div", { key: 4, className: "chrome", style: { color: "var(--text-tertiary)" } }, "Expires " + (p.expires || "14:32:05")),
       h("div", { key: 5, className: "chrome", style: { color: "var(--text-muted)", maxWidth: 280, textAlign: "center" } }, "Confirm this fingerprint matches the pairing device before trusting it.")] : null);
+};
+
+
+// ==== Content (pass 3) ============================================================================
+
+// Editor breadcrumb (ClairEditorPane.swift `breadcrumb`): 24 pt on canvas, directories text-muted, the file chrome-strong
+// text-secondary, joined by a muted ›. A click copies the relative path.
+C.Breadcrumb = function Breadcrumb(p) {
+  var parts = (p.path || "").split("/");
+  return h("div", { className: "cl-breadcrumb chrome" }, h("span", { className: "cl-breadcrumb-path" }, parts.map(function (part, i) {
+    var last = i === parts.length - 1;
+    return [i ? h("span", { key: "s" + i, style: { color: "var(--text-muted)" } }, "›") : null,
+      h("span", { key: i, className: last ? "chrome-strong" : "", style: { color: last ? "var(--text-secondary)" : "var(--text-muted)" } }, part)];
+  })), h("span", { style: { flex: 1 } }), p.closable ? h("span", { style: { color: "var(--text-secondary)" } }, h(C.Icon, { name: "xmark", size: 11 })) : null);
+};
+
+// One line of code: a string, or a list of [token, text] where token is kw | type | func | string | number | comment | bright.
+function codeSpans(line) {
+  if (typeof line === "string") return line;
+  return line.map(function (seg, i) { return h("span", { key: i, className: seg[0] ? "cl-tok-" + seg[0] : undefined }, seg[1]); });
+}
+
+// The editor (ClairEditorPane.swift EditorStyle + ClairEditorView): 12 pt mono on 19 pt rows, on canvas. The gutter is a
+// 16 pt breakpoint column (danger dots) and a 54 pt number column (line-number, the caret's line text-tertiary).
+// The debugger's stopped line is debug-blue at 14 %; a selection is debug-blue at 30 %. Diagnostics underline in
+// danger / attention. lines: string | [token, text][]; marks: {line: "error"|"warning"} ; breakpoints: [line].
+C.CodeView = function CodeView(p) {
+  var start = p.start || 1, bps = p.breakpoints || [], marks = p.marks || {};
+  return h("div", { className: "cl-code", style: p.style }, (p.lines || []).map(function (l, i) {
+    var n = start + i, cur = n === p.caret, stopped = n === p.debugLine, sel = (p.selected || []).indexOf(n) >= 0;
+    return h("div", { key: i, className: cx("cl-code-row", stopped && "is-stopped", sel && "is-selected") },
+      h("span", { className: "cl-code-bp" }, bps.indexOf(n) >= 0 ? h("span", { className: "cl-code-bp-dot" }) : null),
+      p.numbers === false ? null : h("span", { className: "cl-code-num", style: { color: cur ? "var(--text-tertiary)" : "var(--line-number)" } }, n),
+      h("span", { className: cx("cl-code-text", marks[n] && "is-" + marks[n]) }, codeSpans(l), cur && p.caretCol != null ? h("span", { className: "cl-caret" }) : null));
+  }));
+};
+
+// DiffView (ClairReviewViews.swift): a 32 pt header (file icon, mono path, +N −N, the side pill, then actions) over editor
+// metrics — 19 pt rows, two 44 pt number gutters, a coloured + / − and the line wash at 10 % (success / danger).
+// rows: {k: "+"|"-"|" "|"@@"|"fold", old, new, text}.
+C.DiffView = function DiffView(p) {
+  var rows = p.rows || [], add = rows.filter(function (r) { return r.k === "+"; }).length, del = rows.filter(function (r) { return r.k === "-"; }).length;
+  var side = p.side || "変更", staged = p.staged;
+  return h("div", { className: "cl-diff", style: p.style },
+    p.header === false ? null : h("div", { className: "cl-diff-head" },
+      h(C.FileIcon, { path: p.path || "", size: 11, ink: "var(--text-tertiary)" }),
+      h("span", { className: "mono cl-ellipsis", style: { color: "var(--text-secondary)" } }, p.path),
+      add + del ? h("span", { className: "mono" }, h("span", { style: { color: "var(--success)" } }, "+" + add), " ", h("span", { style: { color: "var(--danger)" } }, "−" + del)) : null,
+      h("span", { style: { flex: 1 } }),
+      h("span", { className: "cl-side-pill", style: { "--tint": staged ? "var(--success)" : "var(--text-tertiary)" } }, side),
+      h("span", { className: "cl-find-text chrome" }, h(C.Icon, { name: "square.split.2x1", size: 12 })), h("span", { className: "cl-find-text chrome" }, "変更箇所"),
+      h("span", { className: "micro", style: { color: "var(--text-muted)" } }, "1/" + Math.max(1, rows.filter(function (r) { return r.k === "@@"; }).length)),
+      h("span", { className: "cl-find-btn", style: { color: "var(--chrome-ink)" } }, h(C.Icon, { name: "chevron.up", size: 11 })),
+      h("span", { className: "cl-find-btn", style: { color: "var(--chrome-ink)" } }, h(C.Icon, { name: "chevron.down", size: 11 })),
+      h("span", { className: "cl-find-btn", style: { color: "var(--chrome-ink)" } }, h(C.Icon, { name: "xmark", size: 11 }))),
+    h("div", { className: "cl-diff-body" }, rows.map(function (r, i) {
+      if (r.k === "fold") return h("div", { key: i, className: "cl-diff-fold chrome" }, "⋯ 変更のない " + r.count + " 行を表示");
+      var tint = r.k === "+" ? "cl-diff-add" : r.k === "-" ? "cl-diff-del" : "";
+      return h("div", { key: i, className: cx("cl-diff-row", tint) },
+        h("span", { className: "cl-diff-num", style: { background: r.k === "-" ? "transparent" : "var(--canvas)" } }, r.old || ""),
+        h("span", { className: "cl-diff-num" }, r.new || ""),
+        r.k === "@@" ? h("span", { className: "cl-diff-text", style: { color: "var(--text-muted)" } }, r.text) :
+          h("span", { className: "cl-diff-text" }, h("span", { className: "cl-diff-sign", style: { color: r.k === "+" ? "var(--success)" : "var(--danger)" } }, r.k === "+" ? "+" : r.k === "-" ? "−" : " "), codeSpans(r.text)));
+    })));
+};
+
+// The terminal (Ghostty): the user's terminal font on canvas. A stand-in that renders lines as given.
+C.Terminal = function Terminal(p) {
+  return h("pre", { className: "cl-terminal", style: p.style }, (p.lines || []).map(function (l, i) {
+    return h("div", { key: i }, typeof l === "string" ? l : l.map(function (s, j) { return h("span", { key: j, style: { color: s[0] } }, s[1]); }));
+  }));
+};
+
+// Chat transcript (ClairClaudeChatView.swift ChatTranscriptView): 14 pt (editor size + 2) on chat-ground, at most 688 wide.
+// kind: user (chat-bubble, radius 20, right) | assistant (bubble-less Markdown) | tools (a chat-card group, radius 16) |
+// thinking (folded) | status (a chat-island capsule) | working (the ✳ line while a turn runs).
+C.ChatTurn = function ChatTurn(p) {
+  var k = p.kind || "assistant";
+  if (k === "user") return h("div", { className: "cl-chat-user" }, h("div", { className: "cl-chat-bubble" }, p.text));
+  if (k === "status") return h("div", { className: "cl-chat-status" }, h("span", { style: { color: p.error ? "var(--danger)" : "var(--text-tertiary)" } }, p.text));
+  if (k === "thinking") return h("div", { className: "cl-chat-fold" }, h(C.Icon, { name: "chevron.right", size: 8, weight: 2.6 }), p.title || "途中経過 1 件");
+  if (k === "working") return h("div", { className: "cl-chat-working" }, h("span", { style: { color: "var(--attention)" } }, h(C.Icon, { name: "asterisk", size: 13, weight: 2.6 })),
+    h("span", { style: { color: "var(--text-secondary)" } }, p.text || "考えています…"), h("span", { className: "cl-tabular", style: { color: "var(--text-muted)" } }, (p.elapsed || "12秒") + " · Esc で止める"));
+  if (k === "tools") {
+    var failed = (p.tools || []).some(function (t) { return t.error; });
+    return h("div", { className: "cl-chat-tools" },
+      h("div", { className: "cl-chat-tools-head" }, h("span", { style: { width: 14, color: failed ? "var(--danger)" : "var(--success)" } }, h(C.Icon, { name: failed ? "exclamationmark.circle" : "checkmark", size: 10, weight: 3 })),
+        h("span", { style: { flex: 1, color: "var(--text-secondary)" } }, p.summary || "ツールを使いました"), h(C.Icon, { name: p.open ? "chevron.down" : "chevron.right", size: 8, weight: 2.6, style: { color: "var(--text-muted)" } })),
+      p.open ? (p.tools || []).map(function (t, i) {
+        return h("div", { key: i, className: "cl-chat-tool" }, h("span", { style: { width: 14, color: t.error ? "var(--danger)" : "var(--text-muted)" } }, h(C.Icon, { name: t.icon || "terminal", size: 11 })),
+          h("span", { style: { fontWeight: 500, color: "var(--text-secondary)" } }, t.name), h("span", { className: "cl-ellipsis cl-chat-tool-arg" }, t.summary));
+      }) : null);
+  }
+  return h("div", { className: "cl-chat-assistant" }, (p.paragraphs || [p.text]).map(function (t, i) { return h("p", { key: i }, t); }));
+};
+
+// The chat composer: a chat-well at radius 20 with a chat-line edge. The input (15 pt), then + (attach), the mode,
+// context, model and the send circle (chat-ink, or a stop square while a turn runs).
+C.ChatComposer = function ChatComposer(p) {
+  return h("div", { className: "cl-composer", style: p.style },
+    h("div", { className: "cl-composer-input", style: { color: p.text ? "var(--text-primary)" : "var(--text-muted)" } }, p.text || p.placeholder || "何を進めますか？"),
+    h("div", { className: "cl-composer-row" },
+      h("span", { className: "cl-composer-plus" }, h(C.Icon, { name: "plus", size: 13, weight: 2.4 })),
+      h("span", { className: "cl-composer-chip" }, h(C.Icon, { name: "hand.raised", size: 11 }), p.mode || "毎回聞く", h("span", { className: "cl-composer-kbd" }, "⇧⇥")),
+      h("span", { style: { flex: 1 } }),
+      h("span", { className: "cl-composer-chip", style: { color: "var(--text-tertiary)" } }, p.context || "12%"),
+      h("span", { className: "cl-composer-chip" }, p.model || "Opus", h("span", { style: { color: "var(--text-muted)" } }, "·"), p.effort || "高", h(C.Icon, { name: "chevron.down", size: 8, weight: 3 })),
+      p.running ? h("span", { className: "cl-composer-send is-stop" }, h("span", null)) :
+        h("span", { className: cx("cl-composer-send", p.text && "is-ok") }, h(C.Icon, { name: "arrow.up", size: 14, weight: 3 }))));
+};
+
+// An agent row in the エージェント panel (ADR-0036, ReviewViews sessionRow): a 30 pt rounded tile with the provider's mark
+// (its tint at 16 %), a 10 pt state dot ringed in panel — あなた待ち attention, 作業中 success (pulsing), 完了・未読 white
+// (title bold), 止まった danger, 待機 none — then what it is doing, the elapsed time and a detail line.
+C.AgentRow = function AgentRow(p) {
+  var st = p.state || "idle";
+  var dot = { waiting: "var(--attention)", working: "var(--success)", done: "var(--text-primary)", stopped: "var(--danger)" }[st];
+  var detailInk = st === "waiting" ? "var(--attention)" : st === "stopped" ? "var(--danger)" : "var(--text-tertiary)";
+  return h("div", { className: cx("cl-agent-row", p.selected && "is-selected") },
+    h("span", { className: "cl-agent-tile", style: { background: p.provider ? "color-mix(in srgb, var(--provider-claude) 16%, transparent)" : "var(--surface-active)" } },
+      p.provider ? h(C.ProviderIcon, { provider: p.provider, size: 16 }) : h("span", { style: { color: "var(--text-tertiary)" } }, h(C.Icon, { name: "terminal", size: 14 })),
+      dot ? h("span", { className: cx("cl-agent-dot", st === "working" && "is-pulse"), style: { background: dot } }) : null),
+    h("span", { className: "cl-agent-text" },
+      h("span", { className: "cl-row-gap", style: { gap: 6 } }, h("span", { className: cx(st === "done" ? "sidebar-strong" : "sidebar", "cl-ellipsis"), style: { flex: 1, color: "var(--text-primary)" } }, p.title),
+        p.elapsed ? h("span", { className: "chrome cl-tabular", style: { color: "var(--text-tertiary)" } }, p.elapsed) : null),
+      h("span", { className: "chrome cl-ellipsis", style: { color: detailInk } }, p.detail)));
+};
+
+// The board (ClairConciergeViews.swift TodoBoardView). A column: a mono head and count, cards 6 apart in a wash-soft well
+// at radius-overlay. Columns: Inbox, 実行中, 判断待ち, 完了, 未完了.
+C.BoardColumn = function BoardColumn(p) {
+  var kids = window.React.Children.toArray(p.children);
+  return h("section", { className: "cl-board-col", style: Object.assign({ width: p.width || 260 }, p.style) },
+    h("div", { className: "cl-board-head" }, h("span", { className: "sidebar-micro mono-face", style: { color: "var(--text-tertiary)" } }, p.title),
+      h("span", { className: "mono", style: { color: "var(--text-muted)" } }, p.count != null ? p.count : kids.length)),
+    h("div", { className: "cl-board-well" }, kids));
+};
+
+// A card: the title (sidebar), its state dot and label · Project, the agent's last screen lines (9 pt mono in a wash-soft
+// box) or, when finished, 結果 / 理由 / 判断, then 判断する(N 問) or 実行. Waiting cards wear a 2 pt attention ring;
+// the selected card is surface-active with a line-ring edge.
+C.BoardCard = function BoardCard(p) {
+  var lab = { running: ["実行中", "var(--success)"], blocked: [p.asking ? "判断待ち" : "承認待ち", "var(--attention)"], done: ["完了", "var(--text-muted)"], failed: ["未完了", "var(--danger)"] }[p.state];
+  var finished = p.state === "done" || p.state === "failed";
+  return h("div", { className: cx("cl-board-card", p.selected && "is-selected", p.state === "blocked" && "is-waiting") },
+    h("div", { className: "cl-row-gap", style: { alignItems: "flex-start", gap: 6 } },
+      h("span", { className: "sidebar", style: { flex: 1, color: p.state === "done" ? "var(--text-tertiary)" : "var(--text-primary)" } }, p.title),
+      p.agent ? h("span", { className: "cl-board-open" }, h(C.Icon, { name: "arrow.up.right", size: 11 })) : null),
+    h("div", { className: "chrome cl-row-gap", style: { gap: 6, color: "var(--text-tertiary)" } },
+      lab ? [h("span", { key: 1, className: "cl-dot", style: { background: lab[1] } }), h("span", { key: 2, style: { color: lab[1] === "var(--text-muted)" ? "var(--text-tertiary)" : lab[1] } }, lab[0])] : null,
+      p.project ? h("span", null, lab ? "· " + p.project : p.project) : null),
+    finished ? h("div", { className: "cl-board-result chrome" },
+      h("span", null, "結果"), h("span", { style: { color: p.state === "done" ? "var(--text-secondary)" : "var(--danger)" } }, p.state === "done" ? "完了" : "未完了"),
+      h("span", null, "理由"), h("span", { style: { color: p.note ? "var(--text-secondary)" : "var(--text-muted)" } }, p.note || "—"),
+      h("span", null, "判断"), h("span", { style: { color: p.asking ? "var(--attention)" : "var(--text-muted)" } }, p.asking ? "要(" + p.asking + " 問)" : "不要"))
+      : p.screen ? h("pre", { className: "cl-board-screen" }, p.screen) : null,
+    p.asking && !finished ? h("span", { className: "cl-board-action chrome" }, "判断する(" + p.asking + " 問)") : null,
+    !p.state ? h("span", { className: "cl-board-action chrome" }, "実行") : null);
+};
+
+// The board's header filter chip: a hairline chip, filled (wash-strongest, line-ring) while it narrows the board.
+C.BoardChip = function BoardChip(p) {
+  return h("span", { className: cx("cl-board-chip chrome", p.on && "is-on") }, p.dot ? h("span", { className: "cl-dot", style: { background: p.dot } }) : null, p.children,
+    p.count != null ? h("span", { className: "mono", style: { color: "var(--text-muted)" } }, p.count) : null,
+    p.menu ? h(C.Icon, { name: "chevron.down", size: 8, weight: 3, style: { color: "var(--text-muted)" } }) : null);
+};
+
+// CommitGraphPane: 32 pt rows; 12 pt lanes coloured from debug-blue and the code palette; the node 3.5 (4.5 and ringed in
+// text-primary for HEAD); the short hash mono muted; refs in surface-active chips (tags in code-type); subject; author · date.
+var LANES = ["var(--debug-blue)", "var(--code-string)", "var(--code-keyword)", "var(--code-type)", "var(--code-func)", "var(--code-number)", "var(--danger)"];
+C.CommitRow = function CommitRow(p) {
+  var lanes = p.lanes || 1, lane = p.lane || 0, w = lanes * 12, mid = 16;
+  function x(l) { return l * 12 + 6; }
+  var paths = [];
+  (p.passing || []).forEach(function (l) { paths.push(h("line", { key: "p" + l, x1: x(l), y1: 0, x2: x(l), y2: 32, stroke: LANES[l % 7], strokeWidth: 1.5 })); });
+  if (!p.first) paths.push(h("line", { key: "in", x1: x(lane), y1: 0, x2: x(lane), y2: mid, stroke: LANES[lane % 7], strokeWidth: 1.5 }));
+  (p.from || []).forEach(function (l) { paths.push(h("line", { key: "f" + l, x1: x(l), y1: 0, x2: x(lane), y2: mid, stroke: LANES[l % 7], strokeWidth: 1.5 })); });
+  (p.parents || (p.last ? [] : [lane])).forEach(function (l) { paths.push(h("line", { key: "o" + l, x1: x(lane), y1: mid, x2: x(l), y2: 32, stroke: LANES[l % 7], strokeWidth: 1.5 })); });
+  var r = p.head ? 4.5 : 3.5;
+  return h("div", { className: cx("cl-commit", p.selected && "is-selected") },
+    h("svg", { width: w, height: 32, "aria-hidden": "true", style: { flexShrink: 0 } }, paths,
+      h("circle", { cx: x(lane), cy: mid, r: r, fill: LANES[lane % 7] }), p.head ? h("circle", { cx: x(lane), cy: mid, r: r + 2, fill: "none", stroke: "var(--text-primary)", strokeWidth: 1 }) : null),
+    h("span", { className: "mono", style: { color: "var(--text-muted)" } }, p.hash),
+    (p.refs || []).map(function (ref) { return h("span", { key: ref, className: "cl-ref chrome-strong", style: { color: ref.indexOf("tag: ") === 0 ? "var(--code-type)" : "var(--text-primary)" } }, ref); }),
+    h("span", { className: cx(p.head ? "chrome-strong" : "chrome", "cl-ellipsis"), style: { color: p.selected ? "var(--text-primary)" : "var(--text-secondary)" } }, p.subject),
+    h("span", { style: { flex: 1, minWidth: 8 } }),
+    h("span", { className: "chrome cl-ellipsis", style: { color: "var(--text-muted)" } }, p.author + " · " + p.date));
+};
+
+// FileBrowserView: 260 pt columns split by line-hairline-faint; 26 pt rows inset 6 with the file icon, the name (sidebar),
+// the short date and a folder chevron. Selected is surface-active; the folder on the open path is surface-hover.
+// rows: {name, folder, date, selected, trail, hidden}.
+C.FileColumn = function FileColumn(p) {
+  return h("div", { className: "cl-fb-col" }, (p.rows || []).map(function (r, i) {
+    return h("div", { key: i, className: "cl-fb-row", style: { background: r.selected ? "var(--surface-active)" : r.trail ? "var(--surface-hover)" : "transparent" } },
+      h("span", { style: { width: 14, display: "inline-flex", justifyContent: "center" } }, h(C.FileIcon, { path: r.name, folder: r.folder, size: 11, ink: "var(--text-tertiary)" })),
+      h("span", { className: "sidebar cl-ellipsis", style: { flex: 1, color: r.hidden ? "var(--text-muted)" : r.selected || r.trail ? "var(--text-primary)" : "var(--text-secondary)" } }, r.name),
+      r.date ? h("span", { className: "chrome cl-tabular", style: { color: "var(--text-muted)" } }, r.date) : null,
+      h("span", { style: { color: "var(--text-muted)", opacity: r.folder ? 1 : 0 } }, h(C.Icon, { name: "chevron.right", size: 8, weight: 3 })));
+  }), p.note ? h("div", { className: "chrome", style: { padding: "0 16px", height: 26, display: "flex", alignItems: "center", color: "var(--text-tertiary)" } }, p.note) : null);
+};
+
+// HTMLToolsGallery: an adaptive grid of cards (min 240, 16 apart). A card: the live page at 150 pt, a hairline-soft rule,
+// then the mode glyph, the name (sidebar) and 標準 / マイツール, on canvas at radius-card with a line-strong edge.
+C.HTMLToolCard = function HTMLToolCard(p) {
+  return h("div", { className: "cl-tool-card", style: p.style },
+    h("div", { className: "cl-tool-preview" }, p.children || h("div", { className: "chrome cl-center", style: { color: "var(--text-muted)" } }, "HTML")),
+    h("div", { className: "cl-tool-foot" }, h("span", { style: { color: "var(--text-tertiary)" } }, h(C.Icon, { name: "hammer", size: 12 })),
+      h("span", { className: "sidebar cl-ellipsis", style: { flex: 1, color: "var(--text-primary)" } }, p.name),
+      h("span", { className: "chrome", style: { color: "var(--text-muted)" } }, p.builtin ? "標準" : "マイツール")));
+};
+
+// HomeView: an editor pane with nothing open. The app mark (88 pt, the icon's four squares in its three blues) and
+// the shortcut rows (title right-aligned 150, keys text-tertiary 60).
+C.Home = function Home(p) {
+  var rows = p.rows || [["コマンドパレット", "⇧⌘P"], ["ファイルを開く", "⌘P"], ["フォルダを開く", "⌘O"], ["新しいターミナル", "⌃`"], ["新しいチャット", "⌃⌘N"]];
+  return h("div", { className: "cl-home", style: p.style },
+    h("svg", { width: 88, height: 88, viewBox: "0 0 20 20", "aria-hidden": "true" },
+      h("rect", { x: 0, y: 0, width: 10, height: 10, rx: 2.2, fill: "rgb(46,158,255)" }), h("rect", { x: 13, y: 0, width: 7, height: 6, rx: 1.32, fill: "rgb(13,120,217)" }),
+      h("rect", { x: 0, y: 14, width: 7, height: 6, rx: 1.32, fill: "rgb(13,120,217)" }), h("rect", { x: 10, y: 10, width: 10, height: 10, rx: 2.2, fill: "rgb(105,196,255)" })),
+    h("div", { className: "chrome" }, rows.map(function (r) {
+      return h("div", { key: r[0], className: "cl-home-row" }, h("span", { style: { width: 150, textAlign: "right", color: "var(--text-secondary)" } }, r[0]),
+        h("span", { style: { width: 60, color: "var(--text-tertiary)" } }, r[1]));
+    })));
 };

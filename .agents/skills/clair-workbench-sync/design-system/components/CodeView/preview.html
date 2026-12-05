@@ -1,0 +1,12 @@
+<!-- @dsCard group="Editor" height=300 -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>CodeView</title><style>html,body,#root{height:100%;margin:0}</style></head>
+<body>
+<div id="root" class="cl-stage is-column"></div>
+<script>
+  var X = window.Clair, h = React.createElement;
+  ReactDOM.createRoot(document.getElementById('root')).render(h(React.Fragment, null, [h('div',{key:1,style:{width:620}},h(X.CodeView,{lines:[[['kw','struct '],['type','PaneStack'],['',': '],['type','View'],['',' {']],[['','  '],['kw','let '],['','panes: ['],['type','PaneID'],['',']']],[['','  '],['kw','var '],['','selected = '],['number','0']],'',[['','  '],['comment','// The tab row over the stacked panes.']],[['','  '],['kw','var '],['','body: '],['kw','some '],['type','View'],['',' {']],[['','    '],['func','VStack'],['','(spacing: '],['number','0'],[''," ) {"]],[['','      '],['func','PaneStackHeader'],['','(tabs: panes, selected: '],['string','$selected'],['',')']],'    }','  }','}'],caret:3,caretCol:true,breakpoints:[7],debugLine:7,selected:[2],marks:{8:'warning'}}))]));
+</script>
+</body>
+</html>

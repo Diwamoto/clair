@@ -1,0 +1,12 @@
+<!-- @dsCard group="Workspace" height=260 -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>FileColumn</title><style>html,body,#root{height:100%;margin:0}</style></head>
+<body>
+<div id="root" class="cl-stage "></div>
+<script>
+  var X = window.Clair, h = React.createElement;
+  ReactDOM.createRoot(document.getElementById('root')).render(h(React.Fragment, null, [h('div',{key:1,style:{display:'flex',height:220}},h(X.FileColumn,{rows:[{name:'apps',folder:true,trail:true,date:'今日'},{name:'docs',folder:true,date:'昨日'},{name:'packages',folder:true,date:'今日'},{name:'.gitignore',hidden:true,date:'9/12'},{name:'Makefile',date:'11/30'},{name:'Package.swift',date:'今日'}]}),h(X.FileColumn,{rows:[{name:'cli',folder:true},{name:'mac',folder:true,selected:true},{name:'mobile',folder:true}]}),h(X.FileColumn,{rows:[],note:'空のフォルダ'}))]));
+</script>
+</body>
+</html>
