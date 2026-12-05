@@ -8,10 +8,10 @@ extension WorkbenchState {
   static func cardPrompt(_ t: ClairTodo, body: String) -> String {
     let dir = (t.path as NSString).deletingPathExtension
     return [
-      "あなたは Clair の看板のカード1枚の担当です。skill `\(ClairCardSkill.name)` に従い、調査から実装・確認まで1人で最後まで進めてください。", "",
+      "あなたは Clair の看板のカード1枚の担当(部下)で、ユーザーは上司です。skill `\(ClairCardSkill.name)` に従い、着手前の確認から自己レビュー・PR まで自律的に最後まで進めてください。", "",
       "カード: \(t.path)", "成果物の置き場: \(dir)/", "", "# \(t.title)", body, "",
       "ユーザーに確認したいことは文章で聞かず `clair ask post card=\(t.path) questions='<JSON>' --compact` の判断シートで聞き、ターンを終えて回答を待ってください。",
-      "終わったら `clair todo update path=\(t.path) result=ok|failed note=\"<1行>\" --compact` で報告してください。",
+      "上司の意図を満たしたら `clair todo update path=\(t.path) result=ok|failed note=\"<1行>\" [pr=<URL>] --compact` で報告し、ペインには skill の 4 行の完了報告だけを書いてください。",
     ].joined(separator: "\n")
   }
 
