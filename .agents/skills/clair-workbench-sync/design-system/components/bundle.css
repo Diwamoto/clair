@@ -288,7 +288,7 @@
 .cl-quicklook-head { height: 40px; flex-shrink: 0; padding: 0 12px; display: flex; align-items: center; gap: 10px; box-shadow: inset 0 -1px 0 var(--line-hairline); }
 .cl-quicklook-open { display: inline-flex; align-items: center; gap: 4px; height: var(--row-compact); padding: 0 8px; border-radius: var(--radius-control); color: var(--text-secondary); }
 .cl-quicklook-close { width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--radius-control); color: var(--text-tertiary); }
-.cl-quicklook-body { flex: 1; min-height: 0; }
+.cl-quicklook-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 
 /* Review comments — ClairCodeReviewView.swift */
 .cl-review-card { max-width: 520px; padding: 8px; display: flex; flex-direction: column; gap: 4px; border-radius: var(--radius-card); background: var(--chrome-raised); }
@@ -404,8 +404,8 @@
 /* ==== Composing screens on a Design canvas ====
    An x-import with a style is a sized box (div.sc-host-x); surfaces fill it. Without a style it is display: contents. */
 .cl-wallpaper.is-screen { width: 1440px; height: 900px; display: flex; flex-direction: column; }
-.sc-host-x:not([style*="contents"]) > :is(.cl-glass-pane, .cl-sidebar, .cl-diff, .cl-code, .cl-terminal, .cl-home, .cl-notice-panel, .cl-quicklook, .cl-fb-col, .cl-decision, .cl-chat, .cl-scrim) { width: 100%; height: 100%; box-sizing: border-box; }
+.sc-host-x:not([style*="contents"]) > :is(.cl-glass-pane, .cl-sidebar, .cl-diff, .cl-code, .cl-terminal, .cl-home, .cl-notice-panel, .cl-quicklook, .cl-fb-col, .cl-decision, .cl-chat, .cl-scrim, .cl-inspector) { width: 100%; height: 100%; box-sizing: border-box; }
 .cl-pane-body { display: flex; flex-direction: column; overflow: hidden; }
-.cl-pane-body :is(.cl-code, .cl-terminal, .cl-diff, .cl-home) { flex: 1; min-height: 0; }
+:is(.cl-pane-body, .cl-quicklook-body) :is(.cl-code, .cl-terminal, .cl-diff, .cl-home) { flex: 1; min-height: 0; }
 
 @media (prefers-reduced-motion: reduce) { .cl-glass *, .cl-btn, .cl-tab, .cl-row, .cl-seg-item, .cl-switch, .cl-switch-knob, .cl-chevron { transition: none !important; } .cl-menu, .cl-dialog, .cl-palette, .cl-toast, .cl-notice-card, .cl-popover, .cl-decision, .cl-quicklook, .cl-approval, .cl-agent-dot { animation: none !important; } }

@@ -89,8 +89,11 @@ screen sits, the row titles, the `designSystems` record) and one
   Attributes are props (kebab-case → camelCase); arrays and objects come from
   `renderVals()` through `{{ }}`; element content is `children`.
 - Screen composition rules are in the design system README (Consuming this
-  system): `Clair.Wallpaper class-name="is-screen"` is the window; give an
-  `x-import` a `style` to make it a sized slot that a surface fills.
+  system): `Clair.Wallpaper class-name="is-screen"` is the window. The
+  runtime keeps only position, sides, `width`, `height`, `z-index` and
+  `transform` from an `x-import`'s `style`, so flex, margins and padding go
+  on a plain `div` around it, and the `x-import` takes
+  `style="width: 100%; height: 100%"` so the surface fills that `div`.
 - Copy the design system in with `files` entries such as
   `"project/ds/clair/components/bundle.js": {"artifact": "https://claude.ai/artifact/WXQQ9YeLLeisFm7eKkX585", "path": "project/components/bundle.js"}`.
   The publish refuses to overwrite a copied file you have not read in this
