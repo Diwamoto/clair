@@ -1,6 +1,7 @@
 # SettingsRow
 
-One setting: a title (and an optional note) on the left, one control on the right.
+One setting: what it is, a note when needed, and one control.
 
-- From `ClairSettingsViews.swift` `SettingsRow`: at least 32 high with 12 pt vertical padding and a `line-hairline-soft` rule above. The title is `sidebar-strong` in `text-primary`; the note is `sidebar` in `text-tertiary`.
-- Props: `title`, `note`, `children` (the control: Switch, Segmented, SettingsField, Button).
+- From `ClairSettingsViews.swift` `SettingsRow`: at least 36 tall with 4 pt above and below and a `glass-guide` rule on top. The title is `sidebar` in `text-primary`; the note is `chrome` in `text-muted` and wraps at the inspector's width.
+- The control sits on the right: `Switch`, `Segmented` (three options at most), a menu for four or more, or `SettingsField`. A row that changes what you see (editor, terminal, panes) outlines that part of the workbench in a 2 pt `group-blue` ring while the pointer is on it, so the live screen is the preview.
+- Props: `title`, `note`, `children` (the control).

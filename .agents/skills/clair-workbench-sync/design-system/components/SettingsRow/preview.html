@@ -1,4 +1,4 @@
-<!-- @dsCard group="Settings" height=140 -->
+<!-- @dsCard group="Settings" height=160 -->
 <!doctype html>
 <html>
 <head><meta charset="utf-8"><title>SettingsRow</title><style>html,body,#root{height:100%;margin:0}</style></head>
@@ -6,7 +6,7 @@
 <div id="root" class="cl-stage is-column"></div>
 <script>
   var X = window.Clair, h = React.createElement;
-  ReactDOM.createRoot(document.getElementById('root')).render(h(React.Fragment, null, [h('div',{key:1,style:{width:600}},h(X.SettingsRow,{title:'ターミナルのフォント',note:'エディタとは別に選べます。'},h(X.SettingsField,null,'SF Mono 13')),h(X.SettingsRow,{title:'通知を送る'},h(X.Switch,{on:false,label:'通知を送る'})))]));
+  ReactDOM.createRoot(document.getElementById('root')).render(h('div',{style:{width:306}},h('div',{className:'cl-settings-box'},h(X.SettingsRow,{title:'タブ幅'},h(X.Segmented,{options:['2','4','8'],value:'4',label:'タブ幅'})),h(X.SettingsRow,{title:'保存時に整形',note:'⌘S のタイミングでフォーマッタを実行します。'},h(X.Switch,{on:true,label:'保存時に整形'})))));
 </script>
 </body>
 </html>

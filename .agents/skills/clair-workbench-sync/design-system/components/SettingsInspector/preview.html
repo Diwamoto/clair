@@ -1,0 +1,14 @@
+<!-- @dsCard group="Settings" height=700 -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>SettingsInspector</title><style>html,body,#root{height:100%;margin:0}</style></head>
+<body>
+<div id="root" class="cl-stage"></div>
+<script>
+  var X = window.Clair, h = React.createElement;
+  ReactDOM.createRoot(document.getElementById('root')).render(h(React.Fragment, null, [h(X.SettingsInspector,{key:1,style:{height:640}}),
+    h(X.SettingsInspector,{key:2,section:'エディタ',style:{height:640}},h(X.SettingsCard,{title:'表示'},h(X.SettingsRow,{title:'フォント'},h(X.SettingsField,null,'SF Mono')),h(X.SettingsRow,{title:'文字サイズ'},h(X.SettingsField,null,'13')),h(X.SettingsRow,{title:'行番号を表示'},h(X.Switch,{on:true,label:'行番号を表示'})),h(X.SettingsRow,{title:'ミニマップを表示',note:'エディタの右端にファイル全体の縮図を出します。クリックやドラッグでスクロールします。'},h(X.Switch,{on:false,label:'ミニマップを表示'}))),
+      h(X.SettingsCard,{title:'編集'},h(X.SettingsRow,{title:'保存時に整形',note:'⌘S のタイミングでフォーマッタを実行します。'},h(X.Switch,{on:true,label:'保存時に整形'})),h(X.SettingsRow,{title:'タブ幅'},h(X.Segmented,{options:['2','4','8'],value:'4',label:'タブ幅'}))))]));
+</script>
+</body>
+</html>

@@ -36,6 +36,8 @@ export interface PaneProps { label?: string; icon?: string; path?: string; provi
 export interface PaneHeaderProps { label: string; icon?: string; path?: string; provider?: string; focused?: boolean; hovered?: boolean }
 export interface PaneStackHeaderProps { tabs: { label: string; icon?: string; path?: string; provider?: string }[]; selected?: number; focused?: boolean }
 
+export interface SettingsSectionIconProps { section: string; size?: number }
+export interface SettingsInspectorProps { section?: string; query?: string; style?: CSSProperties; children?: ReactNode }
 export interface SettingsCardProps { title: string; children?: ReactNode }
 export interface SettingsRowProps { title: string; note?: string; children?: ReactNode }
 export interface SettingsFieldProps { children?: ReactNode }

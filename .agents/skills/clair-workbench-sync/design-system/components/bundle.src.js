@@ -13,6 +13,10 @@ function useHover() {
 // SF Symbols cannot ship outside Apple platforms: these are stroke stand-ins at the same size and
 // weight (README › Iconography). The git branch is GitBranchGlyph's own path.
 var GLYPH = {
+  "chevron.left": "M15 5l-7 7 7 7",
+  "iphone": "M8 3h8a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM11 18h2",
+  "chart.bar": "M5 20v-8M12 20V5M19 20v-5",
+  "arrow.down.circle": "M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16zM12 8v8M8.5 12.5L12 16l3.5-3.5",
   "chevron.up": "M5 15l7-7 7 7",
   "asterisk": "M12 4v16M5 8l14 8M19 8L5 16",
   "checkmark": "M5 12.5l4.5 4.5L19 7",
@@ -58,7 +62,7 @@ var GLYPH = {
   "folder.fill": "M3 7.5A2.5 2.5 0 0 1 5.5 5H9l2 2.5h7.5A2.5 2.5 0 0 1 21 10v7.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"
 };
 // SF Symbol names the app uses for a file icon map onto the stand-ins above.
-var GLYPH_ALIAS = { "cylinder": "doc.text", "tablecells": "doc.text", "shippingbox": "doc.text", "key": "doc.text", "list.bullet.rectangle": "doc.text", "plus.forwardslash.minus": "plusminus", "bell.badge": "bell", "wand.and.stars": "sparkles" };
+var GLYPH_ALIAS = { "cylinder": "doc.text", "tablecells": "doc.text", "shippingbox": "doc.text", "key": "doc.text", "list.bullet.rectangle": "doc.text", "plus.forwardslash.minus": "plusminus", "bell.badge": "bell", "wand.and.stars": "sparkles", "chevron.left.forwardslash.chevron.right": "curlybraces" };
 
 C.Icon = function Icon(p) {
   var size = p.size || 16, name = GLYPH_ALIAS[p.name] || p.name;
@@ -135,9 +139,9 @@ C.Segmented = function Segmented(p) {
 
 // SettingsSwitch: 34×20 capsule, 14 pt knob.
 C.Switch = function Switch(p) {
-  var R = window.React, s = R.useState(!!p.on), on = p.onChange ? !!p.on : s[0];
+  var R = window.React, st = R.useState(!!p.on), on = p.onChange ? !!p.on : st[0];
   return h("button", { type: "button", role: "switch", "aria-checked": on, "aria-label": p.label, className: cx("cl-switch", on && "is-on"),
-    onClick: function () { p.onChange ? p.onChange(!on) : s[1](!on); } }, h("span", { className: "cl-switch-knob" }));
+    onClick: function () { p.onChange ? p.onChange(!on) : st[1](!on); } }, h("span", { className: "cl-switch-knob" }));
 };
 
 // fieldWell: somewhere you type is a well cut into the glass. `sidebar` uses the control radius.
@@ -325,14 +329,49 @@ C.Pane = function Pane(p) {
 };
 
 // ---- Settings ------------------------------------------------------------------------------------
+// ClairSettingsViews.swift (ADR-0040): a sidebar-heading over a glass-card-fill box (radius 12, 12 pt sides) of rows.
 C.SettingsCard = function SettingsCard(p) {
-  return h("section", { className: "cl-settings-card" }, h("h3", { className: "title" }, p.title), h("div", null, p.children));
+  return h("section", { className: "cl-settings-card" }, h("div", { className: "sidebar-heading cl-settings-heading" }, p.title),
+    h("div", { className: "cl-settings-box" }, p.children));
 };
+// A row: title (sidebar, text-primary) and note (chrome, text-muted) on the left, one control on the right; 36 min, a glass-guide rule on top.
 C.SettingsRow = function SettingsRow(p) {
   return h("div", { className: "cl-settings-row" },
-    h("div", { className: "cl-settings-text" }, h("div", { className: "sidebar-strong", style: { color: "var(--text-primary)" } }, p.title),
-      p.note ? h("div", { className: "sidebar", style: { color: "var(--text-tertiary)" } }, p.note) : null),
-    h("div", { className: "cl-settings-control" }, p.children));
+    h("div", { className: "cl-settings-text" }, h("div", { className: "sidebar", style: { color: "var(--text-primary)" } }, p.title),
+      p.note ? h("div", { className: "chrome", style: { color: "var(--text-muted)" } }, p.note) : null),
+    p.children ? h("div", { className: "cl-settings-control" }, p.children) : null);
+};
+// SettingsSectionIcon: a rounded square (size / 4) in a GROUP colour, or surface-active, with a white glyph (panel-deep on green / amber).
+var SECTION_ICON = { "一般": ["gearshape"], "エディタ": ["chevron.left.forwardslash.chevron.right", "blue"], "ターミナル": ["terminal"],
+  "AIプロバイダー": ["sparkles", "purple"], "通知": ["bell", "red"], "モバイル": ["iphone", "blue"], "使用状況": ["chart.bar", "green"],
+  "アップデート": ["arrow.down.circle", "amber"] };
+C.SettingsSectionIcon = function SettingsSectionIcon(p) {
+  var g = SECTION_ICON[p.section] || ["gearshape"], size = p.size || 24, light = g[1] === "green" || g[1] === "amber";
+  return h("span", { className: "cl-section-icon", "aria-hidden": true, style: { width: size, height: size, borderRadius: size / 4,
+    background: g[1] ? "var(--group-" + g[1] + ")" : "var(--surface-active)", color: light ? "var(--panel-deep)" : "#fff" } },
+    h(C.Icon, { name: g[0], size: size * 0.5, weight: 2.2 }));
+};
+// The settings inspector (ADR-0040): a 330 pt palette sheet floating right, 20 pt in, from under the titlebar to above the status bar.
+// Header 44 (‹ and the section's icon inside a section, the title, ✕), the 30 pt pill search well, then the section list
+// (groups of 44 pt rows in glass-card-fill boxes) or the section's cards (children).
+var SETTINGS_GROUPS = [["一般", "エディタ", "ターミナル"], ["AIプロバイダー", "通知", "モバイル"], ["使用状況", "アップデート"]];
+C.SettingsInspector = function SettingsInspector(p) {
+  var section = p.section;
+  return h("aside", { className: "cl-glass cl-glass-palette cl-inspector", style: p.style },
+    h("div", { className: "cl-inspector-head" },
+      section ? [h("span", { key: "b", className: "cl-inspector-back" }, h(C.Icon, { name: "chevron.left", size: 12, weight: 2.4 })),
+        h(C.SettingsSectionIcon, { key: "i", section: section, size: 20 })] : null,
+      h("span", { className: "title", style: { flex: 1, color: "var(--text-primary)" } }, section || "設定"),
+      h("span", { className: "cl-inspector-close" }, h(C.Icon, { name: "xmark", size: 13 }))),
+    h("div", { className: "cl-inspector-search chrome" }, h(C.Icon, { name: "magnifyingglass", size: 11 }),
+      h("span", { style: { color: p.query ? "var(--text-primary)" : "var(--text-muted)" } }, p.query || "設定を検索")),
+    h("div", { className: "cl-inspector-body" }, section || p.children ? p.children : SETTINGS_GROUPS.map(function (g, i) {
+      return h("div", { key: i, className: "cl-settings-box is-list" }, g.map(function (name) {
+        return h("div", { key: name, className: "cl-inspector-section" }, h(C.SettingsSectionIcon, { section: name }),
+          h("span", { className: "sidebar", style: { flex: 1, color: "var(--text-primary)" } }, name),
+          h("span", { style: { color: "var(--text-muted)" } }, h(C.Icon, { name: "chevron.right", size: 11, weight: 2.4 })));
+      }));
+    })));
 };
 C.SettingsField = function SettingsField(p) { return h("span", { className: "cl-settings-field sidebar" }, p.children); };
 

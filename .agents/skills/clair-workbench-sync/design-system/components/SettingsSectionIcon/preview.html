@@ -1,0 +1,12 @@
+<!-- @dsCard group="Settings" height=80 -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>SettingsSectionIcon</title><style>html,body,#root{height:100%;margin:0}</style></head>
+<body>
+<div id="root" class="cl-stage"></div>
+<script>
+  var X = window.Clair, h = React.createElement;
+  ReactDOM.createRoot(document.getElementById('root')).render(h(React.Fragment, null, ['一般','エディタ','ターミナル','AIプロバイダー','通知','モバイル','使用状況','アップデート'].map(function(s){return h(X.SettingsSectionIcon,{key:s,section:s});})));
+</script>
+</body>
+</html>

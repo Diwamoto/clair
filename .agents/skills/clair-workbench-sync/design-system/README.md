@@ -26,7 +26,8 @@ Clair is a native macOS workbench for running coding agents beside an editor and
   - 推奨 in the decision sheet = `success`;
   - unsaved files and context at 80% or more = `attention`.
 - Tab-group identity is the one place a hue labels something. Use `group-*` at 16% fill and 50% edge for the active group's vessel, 7% and 24% for the others.
-- The usage screen may paint each card with its own accent (blue, purple, orange, amber). Activity uses 10 steps of green; the top three costs are gold, silver and bronze. Nowhere else.
+- The usage screen may paint each card with its own accent (blue, purple, orange, amber). Activity uses 10 steps of green; the top three costs are gold, silver and bronze.
+- Inside the settings inspector (ADR-0040), the section icons and a switch that is on take the group colours. Nowhere else.
 - `provider-claude` is Claude Code's mark, never an accent.
 
 ### Type

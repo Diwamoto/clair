@@ -43,10 +43,10 @@
 .cl-seg { display: inline-flex; padding: 4px; border-radius: 999px; background: var(--glass-capsule-fill); }
 .cl-seg-item { height: var(--row-default); padding: 0 12px; border-radius: 999px; font: 400 13px/1 var(--font-sans); color: var(--text-secondary); transition: background-color var(--duration-screen) ease-out; }
 .cl-seg-item.is-on { background: var(--glass-capsule-selected); color: var(--text-primary); font-weight: 600; }
-.cl-switch { width: 34px; height: 20px; border-radius: 999px; background: var(--surface-active); position: relative; flex-shrink: 0; transition: background-color 120ms ease-out; }
-.cl-switch-knob { position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 999px; background: var(--text-tertiary); transition: left 120ms ease-out, background-color 120ms ease-out; }
-.cl-switch.is-on { background: var(--text-secondary); }
-.cl-switch.is-on .cl-switch-knob { left: 17px; background: var(--canvas); }
+.cl-switch { width: 32px; height: 19px; border-radius: 999px; background: var(--glass-capsule-selected); position: relative; flex-shrink: 0; transition: background-color 120ms ease-out; }
+.cl-switch-knob { position: absolute; top: 2px; left: 2px; width: 15px; height: 15px; border-radius: 999px; background: #fff; box-shadow: 0 1px 1px rgba(0,0,0,.4); transition: left 120ms ease-out; }
+.cl-switch.is-on { background: var(--group-blue); }
+.cl-switch.is-on .cl-switch-knob { left: 15px; }
 .cl-field { box-sizing: border-box; width: 100%; min-height: var(--row-control); padding: 8px 10px; border-radius: var(--radius-card); border: 0;
   background: var(--glass-well-fill); box-shadow: inset 0 0 0 1px var(--glass-well-edge); font: 400 12px/1.45 var(--font-sans); color: var(--text-primary); resize: none; }
 .cl-field.is-sidebar { border-radius: var(--radius-control); }
@@ -132,11 +132,23 @@
 .cl-stack-close { width: 16px; height: 16px; display: inline-flex; align-items: center; justify-content: center; color: var(--text-muted); }
 
 /* Settings — ClairSettingsViews.swift */
-.cl-settings-card { box-sizing: border-box; padding: 24px; display: flex; flex-direction: column; gap: 16px; border-radius: var(--radius-card); background: var(--chrome); font-family: var(--font-sans); }
-.cl-settings-card h3 { margin: 0; color: var(--text-primary); }
-.cl-settings-row { display: flex; align-items: center; gap: 12px; min-height: var(--row-control); padding: 12px 0; box-shadow: inset 0 1px 0 var(--line-hairline-soft); }
-.cl-settings-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.cl-settings-card { display: flex; flex-direction: column; gap: 6px; font-family: var(--font-sans); }
+.cl-settings-heading { padding: 0 4px; color: var(--text-secondary); }
+.cl-settings-box { padding: 0 12px; border-radius: var(--glass-card-radius); background: var(--glass-card-fill); }
+.cl-settings-row { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 4px 0; box-shadow: inset 0 1px 0 var(--glass-guide); }
+.cl-settings-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .cl-settings-control { flex-shrink: 0; display: inline-flex; align-items: center; gap: 8px; }
+.cl-section-icon { flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; }
+.cl-inspector { width: 330px; display: flex; flex-direction: column; box-shadow: inset 0 0 0 1px var(--glass-edge), inset 0 1px 0 var(--glass-rim), var(--shadow-overlay); overflow: hidden; font-family: var(--font-sans); }
+.cl-inspector-head { height: 44px; flex-shrink: 0; padding: 0 8px 0 14px; display: flex; align-items: center; gap: 8px; }
+.cl-inspector-back { width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; color: var(--text-tertiary); margin-left: -6px; }
+.cl-inspector-close { width: 26px; height: 26px; display: inline-flex; align-items: center; justify-content: center; color: var(--text-muted); }
+.cl-inspector-search { height: 30px; flex-shrink: 0; margin: 0 12px 6px; padding: 0 12px; display: flex; align-items: center; gap: 8px; border-radius: 999px;
+  background: var(--glass-well-fill); box-shadow: inset 0 0 0 1px var(--glass-well-edge); color: var(--text-muted); }
+.cl-inspector-body { flex: 1; min-height: 0; overflow: hidden; padding: 4px 12px 14px; display: flex; flex-direction: column; gap: 14px; }
+.cl-settings-box.is-list { padding: 0; }
+.cl-inspector-section { min-height: 44px; padding: 0 12px; display: flex; align-items: center; gap: 10px; position: relative; }
+.cl-inspector-section + .cl-inspector-section::before { content: ""; position: absolute; top: 0; left: 12px; right: 12px; height: 1px; background: var(--glass-guide); }
 .cl-settings-field { display: inline-flex; align-items: center; min-height: var(--row-control); padding: 0 8px; border-radius: var(--radius-control);
   background: var(--chrome); box-shadow: inset 0 0 0 1px var(--line-hairline); color: var(--text-secondary); white-space: nowrap; }
 
