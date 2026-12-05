@@ -53,8 +53,11 @@ export interface UpdateToastProps { version?: string; installing?: boolean }
 export interface PopoverProps { title?: string; rows?: ({ label: string; value: ReactNode } | ReactNode)[]; style?: CSSProperties; children?: ReactNode }
 export interface ApprovalCardProps { id: string; input?: Record<string, string | number | boolean>; risk?: string; destructive?: boolean; seconds?: number }
 export interface PermissionCardProps { tool?: string; detail: string; verdict?: string; canAlways?: boolean }
-export interface DecisionSheetProps { title?: string; answered?: boolean; style?: CSSProperties;
-  questions: { prompt: string; context?: string; kind?: "single" | "multi" | "text"; options?: { label: string; detail?: string; recommended?: boolean; picked?: boolean }[] }[] }
+export interface DecisionSheetProps { title?: string; style?: CSSProperties;
+  queue?: { prompt: string; status?: "open" | "waiting" | "replied" | "returned" | "answered" | "delegated"; current?: boolean }[];
+  question?: { prompt: string; kicker?: string; context?: string; impact?: string; kind?: "single" | "multi" | "text"; reason?: string;
+    options?: { label: string; detail?: string; recommended?: boolean; picked?: boolean; look?: ReactNode }[]; thread?: { owner?: boolean; text: string }[] };
+  mode?: "consult" | "sendBack"; reason?: string; draft?: string; finished?: "answered" | "rewriting"; summary?: string }
 export interface FindBarProps { query?: string; status?: string; caseSensitive?: boolean; regex?: boolean; options?: boolean; replace?: string; replaceOpen?: boolean }
 export interface EditorPopupProps { kind: "completion" | "hover" | "signature" | "actions" | "rename"; items?: { label: string; detail?: string; icon?: string }[]; selected?: number;
   text?: string; head?: string; param?: string; tail?: string; doc?: string; value?: string; style?: CSSProperties }

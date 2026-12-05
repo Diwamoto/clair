@@ -481,37 +481,80 @@ C.PermissionCard = function PermissionCard(p) {
       p.canAlways === false ? null : h("span", { className: "cl-tint-btn", style: { "--tint": "var(--text-tertiary)" } }, "このセッションでは常に許可")) : null);
 };
 
-// DecisionSheetView: 420 wide (max 560 tall), canvas ground, bottom-right. Header (attention dot while pending), numbered
-// questions in surface cards with a line-strong edge, options (推奨 in success), notes, the overall comment, and 「まとめて回答」.
-// questions: {prompt, context, kind:"single"|"multi"|"text", options:[{label, detail, recommended, picked}]}.
+// DecisionSheetView (ClairDecisionSheet.swift, ADR-0041): one question at a time. 420 wide, at most 640 tall, canvas ground at
+// radius-card with a line-strong edge, floating bottom-right. Header: the dot (attention while a question is yours), the title,
+// 「残り N 問」, close, and the queue of questions as 20 pt chips. Body: the current question — a kicker, the prompt (title 600),
+// なぜいま / 変わること on surface-hover, the options (推奨 in success; the recommended one carries 推奨の理由), an option's real look,
+// 補足, the consult thread, and the consult / send-back form. Footer (52): この問について聞く · 突き返す … これで決める.
+// queue: [{prompt, status: open|waiting|replied|returned|answered|delegated, current}].
+// question: {prompt, kicker, context, impact, kind, reason, options:[{label, detail, recommended, picked, look}], thread:[{owner, text}]}.
+// mode: consult | sendBack; reason: the picked send-back chip; draft. finished: answered | rewriting, with summary.
+var DQ_TAG = { answered: ["✓", "var(--success)"], delegated: ["任せた", "var(--success)"], returned: ["書き直し中", "var(--danger)"],
+  waiting: ["相談中", "var(--attention)"], replied: ["返事あり", "var(--code-func)"] };
+var DQ_REASONS = ["前提が違う", "選択肢が足りない", "何を決めたいか分からない"], DQ_DELEGATE = "それは任せる(聞かずに決めて)";
 C.DecisionSheet = function DecisionSheet(p) {
-  var pending = !p.answered, qs = p.questions || [];
+  var qs = p.queue || [], q = p.finished ? null : p.question, mode = p.mode;
+  var left = qs.filter(function (x) { return x.status !== "answered" && x.status !== "delegated" && x.status !== "returned"; }).length;
+  var owed = qs.some(function (x) { return !x.status || x.status === "open" || x.status === "replied"; });
+  function chip(x, i) {
+    var t = DQ_TAG[x.status], tint = t && t[1];
+    var label = x.status === "answered" ? "✓ " + x.prompt : t ? x.prompt + " · " + t[0] : x.prompt;
+    return h("span", { key: i, className: cx("cl-dq-chip sidebar-micro", x.current && "is-now"),
+      style: { color: x.current ? "var(--text-primary)" : tint || "var(--text-tertiary)",
+        background: tint ? "color-mix(in srgb, " + tint + " 16%, transparent)" : "var(--surface-hover)" } }, label);
+  }
+  function btn(t, fill) { return h("span", { key: t, className: cx("cl-dq-btn", fill ? "chrome-strong is-fill" : "chrome"), style: fill ? { background: fill } : null }, t); }
+  function rchip(r) { return h("span", { key: r, className: cx("cl-dq-reason chrome", p.reason === r && "is-on") }, r); }
+  var body;
+  if (!q) {
+    var rewriting = p.finished === "rewriting";
+    body = [h("div", { key: 1, className: "title", style: { fontWeight: 600, color: "var(--text-primary)" } }, rewriting ? "agent が問を書き直しています" : "回答済み"),
+      h("div", { key: 2, className: "chrome", style: { color: "var(--text-secondary)" } },
+        rewriting ? "書き直した問が届くと、この窓の列に戻ります。答えた問は1問ずつ agent に届いています。" : p.summary)];
+  } else {
+    var why = [["なぜいま", q.context], ["変わること", q.impact]].filter(function (r) { return r[1]; });
+    body = [q.kicker ? h("div", { key: "k", className: "chrome", style: { color: "var(--text-muted)" } }, q.kicker) : null,
+      h("div", { key: "p", className: "title", style: { fontWeight: 600, color: "var(--text-primary)" } }, q.prompt),
+      why.length ? h("div", { key: "w", className: "cl-dq-why chrome" }, why.map(function (r) {
+        return [h("span", { key: r[0], style: { color: "var(--text-muted)" } }, r[0]), h("span", { key: r[0] + "v", style: { color: "var(--text-secondary)" } }, r[1])];
+      })) : null,
+      q.kind === "text" ? h("div", { key: "t", className: "cl-decision-field chrome" }, "任意(空なら agent が決める)") :
+        (q.options || []).map(function (o, j) {
+          var on = o.picked != null ? o.picked : !!o.recommended;
+          var glyph = q.kind === "multi" ? (on ? "checkmark.square.fill" : "square") : (on ? "largecircle.fill.circle" : "circle");
+          var lines = [o.detail, o.recommended && q.reason ? "推奨の理由: " + q.reason : null].filter(Boolean);
+          return h("div", { key: j, className: cx("cl-decision-option", on && "is-on") },
+            h("span", { style: { color: on ? "var(--text-primary)" : "var(--text-muted)", paddingTop: 1 } }, h(C.Icon, { name: glyph, size: 12 })),
+            h("div", { style: { flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 6 } },
+              h("div", { className: "cl-row-gap", style: { gap: 6 } }, h("span", { className: "chrome", style: { color: "var(--text-primary)" } }, o.label),
+                o.recommended ? h("span", { className: "cl-recommend" }, "推奨") : null),
+              o.look ? h("div", { className: "cl-dq-look" }, o.look) : null,
+              lines.length ? h("div", { className: "chrome", style: { color: "var(--text-tertiary)", whiteSpace: "pre-line" } }, lines.join("\n")) : null));
+        }),
+      q.kind === "text" ? null : h("div", { key: "n", className: "cl-decision-field chrome" }, "補足(任意)"),
+      q.thread && q.thread.length ? h("div", { key: "th", className: "cl-dq-thread" }, q.thread.map(function (m, i) {
+        return h("div", { key: i, className: cx("cl-dq-msg", m.owner && "is-owner") },
+          h("div", { className: "sidebar-micro", style: { color: "var(--text-muted)" } }, m.owner ? "あなた" : "agent"),
+          h("div", { className: "chrome", style: { color: "var(--text-secondary)" } }, m.text));
+      })) : null,
+      mode === "consult" ? h("div", { key: "f", className: "chrome", style: { color: "var(--text-muted)" } }, "この問について agent に聞く(送ると列の最後に回ります)") : null,
+      mode === "sendBack" ? [h("div", { key: "f", className: "chrome", style: { color: "var(--text-muted)" } }, "突き返す理由(agent が問を書き直して出し直します)"),
+        h("div", { key: "r", className: "cl-row-gap", style: { gap: 6, flexWrap: "wrap" } }, DQ_REASONS.map(rchip), rchip(DQ_DELEGATE))] : null,
+      mode ? h("div", { key: "d", className: "cl-decision-field chrome", style: p.draft ? { color: "var(--text-primary)" } : null },
+        p.draft || (mode === "consult" ? "例: B にしたら何が変わる?" : "理由(任意)")) : null];
+  }
+  var foot = !q ? null : mode === "consult" ? [btn("やめる"), h("span", { key: "s", style: { flex: 1 } }), btn("送って次の問へ", "var(--text-primary)")]
+    : mode === "sendBack" ? [btn("やめる"), h("span", { key: "s", style: { flex: 1 } }), btn("突き返して次の問へ", "var(--danger)")]
+    : [btn("この問について聞く"), btn("突き返す"), h("span", { key: "s", style: { flex: 1 } }), btn("これで決める", "var(--text-primary)")];
   return h("div", { className: "cl-decision", style: p.style },
     h("div", { className: "cl-decision-head" },
-      h("div", { className: "cl-row-gap", style: { gap: 8 } }, h("span", { className: "cl-dot", style: { background: pending ? "var(--attention)" : "var(--text-muted)" } }),
-        h("span", { className: "title", style: { flex: 1, color: "var(--text-primary)" } }, p.title || "判断"),
+      h("div", { className: "cl-row-gap", style: { gap: 8 } }, h("span", { className: "cl-dot", style: { background: owed ? "var(--attention)" : "var(--text-muted)" } }),
+        h("span", { className: "title cl-clamp2", style: { flex: 1, color: "var(--text-primary)" } }, p.title || "判断"),
+        h("span", { className: "chrome", style: { color: "var(--text-tertiary)" } }, "残り " + left + " 問"),
         h("span", { style: { color: "var(--text-tertiary)" } }, h(C.Icon, { name: "xmark", size: 11 }))),
-      h("div", { className: "chrome", style: { color: "var(--text-tertiary)" } }, pending ? qs.length + " 問。推奨を選んだ状態で開いています。" : "回答済み")),
-    h("div", { className: "cl-decision-body" }, qs.map(function (q, i) {
-      return h("div", { key: i, className: "cl-decision-q" },
-        h("div", { className: "cl-row-gap", style: { gap: 8, alignItems: "baseline" } }, h("span", { className: "chrome", style: { color: "var(--text-muted)" } }, i + 1),
-          h("span", { className: "sidebar", style: { fontWeight: 600, color: "var(--text-primary)" } }, q.prompt)),
-        q.context ? h("div", { className: "chrome", style: { color: "var(--text-secondary)" } }, q.context) : null,
-        q.kind === "text" ? h("div", { className: "cl-decision-field chrome" }, "任意(空なら agent が決める)") :
-          (q.options || []).map(function (o, j) {
-            var on = o.picked != null ? o.picked : !!o.recommended;
-            var glyph = q.kind === "multi" ? (on ? "checkmark.square.fill" : "square") : (on ? "largecircle.fill.circle" : "circle");
-            return h("div", { key: j, className: cx("cl-decision-option", on && "is-on") },
-              h("span", { style: { color: on ? "var(--text-primary)" : "var(--text-muted)", paddingTop: 1 } }, h(C.Icon, { name: glyph, size: 12 })),
-              h("div", { style: { flex: 1 } }, h("div", { className: "cl-row-gap", style: { gap: 6 } },
-                  h("span", { className: "chrome", style: { color: "var(--text-primary)" } }, o.label),
-                  o.recommended ? h("span", { className: "cl-recommend" }, "推奨") : null),
-                o.detail ? h("div", { className: "chrome", style: { color: "var(--text-tertiary)" } }, o.detail) : null));
-          }),
-        q.kind === "text" ? null : h("div", { className: "cl-decision-field chrome" }, "補足(任意)"));
-    }), h("div", { className: "cl-decision-field chrome", style: { minHeight: 64 } }, "全体へのコメント(任意)")),
-    h("div", { className: "cl-decision-foot" }, pending ? [h("span", { key: 1, className: "chrome", style: { color: "var(--text-muted)" } }, "回答は質問した agent に届きます"),
-      h(C.Button, { key: 2, variant: "solid" }, "まとめて回答")] : null));
+      qs.length ? h("div", { className: "cl-dq-queue" }, qs.map(chip)) : null),
+    h("div", { className: "cl-decision-body" }, body),
+    foot ? h("div", { className: "cl-decision-foot" }, foot) : null);
 };
 
 // FindPanel (ClairFindBar.swift): chrome-raised card at radius-card with a line-strong edge, 8 pt in from the pane's corner.

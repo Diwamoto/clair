@@ -62,3 +62,11 @@ Clair is a native macOS workbench for running coding agents beside an editor and
 
 - Put a screen on `Clair.Wallpaper`. Lay out the `Clair.Titlebar` (48), then the `Clair.ActivityBar` (48 wide), a `Clair.SidebarPanel` and the pane cards (`Clair.Pane`) inset by 10, then the `Clair.StatusBar` (26).
 - Build the sidebar from `SidebarHeading`, `SidebarRow`, `SidebarNote` and `SidebarAction`. They share one geometry: an 8 pt inset, 26 pt rows, text at 16 pt, 12 pt per level.
+
+## Consuming this system
+
+- Namespace `Clair`: the bundle sets `window.Clair`, and every component is `Clair.<Name>` (for example `Clair.Titlebar`, `Clair.Pane`, `Clair.DecisionSheet`). The components are React 18 function components that read `window.React` at render time.
+- Load order on a Design canvas: `tokens.css`, then `components/bundle.css`, then `components/bundle.js`. React comes from the page.
+- A screen is a 1440 × 900 Mac window: `Clair.Wallpaper` with `className="is-screen"` (a flex column of that size). Then lay out the titlebar, the activity bar, the sidebar panel and the panes 10 apart, and the status bar, as described in Building screens.
+- Size a surface by giving its `x-import` a `style` (for example `flex: 1; min-height: 0`). The slot becomes a box, and surfaces (Pane, SidebarPanel, DiffView, CodeView, Terminal, Home, NoticePanel, QuickLook, FileColumn, DecisionSheet, Scrim) fill it. Inside a Pane, the code, terminal, diff and home views fill the body. Overlays (palette, menus, sheets, notices) are positioned by the screen, absolutely, where the app puts them.
+- Light mode applies to the iOS app only. Mac screens are always drawn with the dark theme.

@@ -146,8 +146,8 @@
 .cl-head { direction: rtl; text-align: left; max-width: 220px; }
 .cl-tabular { font-variant-numeric: tabular-nums; }
 .cl-row-gap { display: flex; align-items: center; gap: 8px; }
-.cl-clamp3, .cl-clamp4 { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
-.cl-clamp3 { -webkit-line-clamp: 3; } .cl-clamp4 { -webkit-line-clamp: 4; }
+.cl-clamp2, .cl-clamp3, .cl-clamp4 { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
+.cl-clamp2 { -webkit-line-clamp: 2; } .cl-clamp3 { -webkit-line-clamp: 3; } .cl-clamp4 { -webkit-line-clamp: 4; }
 .cl-center { display: flex; align-items: center; justify-content: center; height: 100%; }
 .cl-link { color: var(--text-secondary); } .cl-link[aria-disabled] { color: var(--text-muted); opacity: .6; }
 @keyframes cl-open { from { opacity: 0; transform: scale(var(--scale-overlay-open)); } }
@@ -227,16 +227,27 @@
   color: var(--tint); background: color-mix(in srgb, var(--tint) 14%, transparent); }
 
 /* Decision sheet — ClairDecisionSheet.swift */
-.cl-decision { width: 420px; max-height: 560px; display: flex; flex-direction: column; background: var(--canvas); border-radius: var(--radius-overlay); overflow: hidden;
-  box-shadow: inset 0 0 0 1px var(--glass-edge), var(--shadow-overlay); font-family: var(--font-sans); }
-.cl-decision-head { padding: 16px 16px 12px; display: flex; flex-direction: column; gap: 4px; box-shadow: inset 0 -1px 0 var(--line-hairline-faint); }
-.cl-decision-body { padding: 16px; display: flex; flex-direction: column; gap: 12px; overflow: auto; }
-.cl-decision-q { padding: 12px; display: flex; flex-direction: column; gap: 8px; border-radius: var(--radius-card); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.cl-decision { width: 420px; max-height: 640px; display: flex; flex-direction: column; background: var(--canvas); border-radius: var(--radius-card); overflow: hidden;
+  box-shadow: inset 0 0 0 1px var(--line-strong), 0 6px 16px rgba(0,0,0,.25); font-family: var(--font-sans); }
+.cl-decision-head { padding: 14px 16px 10px; display: flex; flex-direction: column; gap: 8px; box-shadow: inset 0 -1px 0 var(--line-hairline-faint); }
+.cl-decision-body { padding: 16px; display: flex; flex-direction: column; gap: 10px; overflow: auto; flex: 1; min-height: 0; }
 .cl-decision-option { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border-radius: var(--radius-control); box-shadow: inset 0 0 0 1px var(--line-hairline-faint); }
 .cl-decision-option.is-on { background: var(--surface-active); box-shadow: inset 0 0 0 1px var(--line-ring); }
 .cl-recommend { font: 500 12px/1.35 var(--font-sans); color: var(--success); padding: 0 6px; border-radius: 999px; background: color-mix(in srgb, var(--success) 16%, transparent); }
 .cl-decision-field { padding: 8px 10px; border-radius: var(--radius-control); box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--text-muted); }
-.cl-decision-foot { height: 52px; flex-shrink: 0; padding: 0 16px; display: flex; align-items: center; justify-content: flex-end; gap: 8px; box-shadow: inset 0 1px 0 var(--line-hairline-faint); }
+.cl-decision-foot { height: 52px; flex-shrink: 0; padding: 0 16px; display: flex; align-items: center; gap: 8px; box-shadow: inset 0 1px 0 var(--line-hairline-faint); }
+.cl-dq-queue { display: flex; gap: 6px; overflow: hidden; }
+.cl-dq-chip { flex-shrink: 0; max-width: 180px; height: 20px; padding: 0 8px; border-radius: 999px; display: inline-flex; align-items: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cl-dq-chip.is-now { box-shadow: inset 0 0 0 1px var(--line-ring); }
+.cl-dq-why { display: grid; grid-template-columns: max-content 1fr; gap: 4px 10px; padding: 8px 10px; border-radius: var(--radius-control); background: var(--surface-hover); }
+.cl-dq-look { border-radius: var(--radius-control); background: var(--panel); box-shadow: inset 0 0 0 1px var(--line-strong); overflow: hidden; }
+.cl-dq-thread { display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: var(--radius-control); box-shadow: inset 0 0 0 1px var(--line-hairline-faint); }
+.cl-dq-msg { align-self: flex-start; max-width: 88%; padding: 6px 9px; border-radius: var(--radius-control); background: var(--surface-hover); display: flex; flex-direction: column; gap: 1px; }
+.cl-dq-msg.is-owner { align-self: flex-end; background: color-mix(in srgb, var(--code-func) 14%, transparent); }
+.cl-dq-btn { height: var(--row-default); padding: 0 12px; display: inline-flex; align-items: center; border-radius: var(--radius-control); color: var(--text-secondary); box-shadow: inset 0 0 0 1px var(--line-stronger); white-space: nowrap; }
+.cl-dq-btn.is-fill { color: var(--canvas); box-shadow: none; }
+.cl-dq-reason { height: 24px; padding: 0 10px; display: inline-flex; align-items: center; border-radius: 999px; color: var(--text-secondary); box-shadow: inset 0 0 0 1px var(--line-stronger); white-space: nowrap; }
+.cl-dq-reason.is-on { background: var(--text-primary); color: var(--canvas); box-shadow: none; }
 
 /* Find bar — ClairFindBar.swift FindPanel */
 .cl-find { display: inline-flex; align-items: flex-start; gap: 4px; padding: 6px; border-radius: var(--radius-card); background: var(--chrome-raised); box-shadow: inset 0 0 0 1px var(--line-strong); font-variant-numeric: tabular-nums; }
@@ -377,5 +388,12 @@
 
 .cl-home { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; background: var(--canvas); }
 .cl-home-row { display: flex; gap: 24px; padding: 4px 12px; border-radius: 999px; }
+
+/* ==== Composing screens on a Design canvas ====
+   An x-import with a style is a sized box (div.sc-host-x); surfaces fill it. Without a style it is display: contents. */
+.cl-wallpaper.is-screen { width: 1440px; height: 900px; display: flex; flex-direction: column; }
+.sc-host-x:not([style*="contents"]) > :is(.cl-glass-pane, .cl-sidebar, .cl-diff, .cl-code, .cl-terminal, .cl-home, .cl-notice-panel, .cl-quicklook, .cl-fb-col, .cl-decision, .cl-chat, .cl-scrim) { width: 100%; height: 100%; box-sizing: border-box; }
+.cl-pane-body { display: flex; flex-direction: column; overflow: hidden; }
+.cl-pane-body :is(.cl-code, .cl-terminal, .cl-diff, .cl-home) { flex: 1; min-height: 0; }
 
 @media (prefers-reduced-motion: reduce) { .cl-glass *, .cl-btn, .cl-tab, .cl-row, .cl-seg-item, .cl-switch, .cl-switch-knob, .cl-chevron { transition: none !important; } .cl-menu, .cl-dialog, .cl-palette, .cl-toast, .cl-notice-card, .cl-popover, .cl-decision, .cl-quicklook, .cl-approval, .cl-agent-dot { animation: none !important; } }

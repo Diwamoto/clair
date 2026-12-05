@@ -1,4 +1,4 @@
-<!-- @dsCard group="Agents" height=600 -->
+<!-- @dsCard group="Agents" height=1240 -->
 <!doctype html>
 <html>
 <head><meta charset="utf-8"><title>DecisionSheet</title><style>html,body,#root{height:100%;margin:0}</style></head>
@@ -6,7 +6,18 @@
 <div id="root" class="cl-stage "></div>
 <script>
   var X = window.Clair, h = React.createElement;
-  ReactDOM.createRoot(document.getElementById('root')).render(h(React.Fragment, null, [h(X.DecisionSheet,{key:1,title:'pane-split の判断',questions:[{prompt:'スタックのタブ幅',context:'ADR-0039 では 72–180 pt としています。',kind:'single',options:[{label:'72–180 pt',detail:'既存のタブと同じ考え方',recommended:true},{label:'固定 120 pt'}]},{prompt:'閉じる操作',kind:'multi',options:[{label:'⌘W で閉じる',recommended:true},{label:'中クリックで閉じる',picked:true}]},{prompt:'ほかに伝えること',kind:'text'}]})]));
+  var queue=[{prompt:'スタックのタブ幅',status:'answered'},{prompt:'閉じる操作',current:true},{prompt:'スタックの並び順',status:'waiting'},{prompt:'既定の分割方向'}];
+  var look=function(w){return h('div',{style:{padding:10,display:'flex',gap:6,background:'var(--canvas)'}},h(X.FileTab,{name:'PaneLayout.swift',selected:true,width:w}),h(X.FileTab,{name:'README.md',width:w}));};
+  var q1={prompt:'スタックの見出しでタブをどう閉じるか',context:'⌘W がペインを閉じるのかタブを閉じるのか、いまは決まっていません。',impact:'見出しのタブに × を出すかどうかが変わります。',kind:'single',reason:'エディタのタブと同じ操作で迷わないため。',
+    options:[{label:'タブにホバーで × を出す',detail:'エディタのタブと同じ',recommended:true,look:look('fixed')},{label:'× は出さず ⌘W だけ',look:look('icon')}]};
+  var q2={prompt:'既定の分割方向',kicker:'相談して戻ってきた問',context:'⌘\\ の分割を右にするか下にするか。',kind:'single',options:[{label:'右',recommended:true},{label:'ウィンドウの長い辺に沿って'}],
+    thread:[{owner:true,text:'長い辺に沿わせると何が困りますか？'},{text:'同じ操作で結果が変わるので、⌘\\ を続けて押したときに形が読めなくなります。'}]};
+  var q3={prompt:'スタックの並び順',context:'開いた順か、名前順か。',kind:'single',options:[{label:'開いた順',recommended:true},{label:'名前順'}]};
+  ReactDOM.createRoot(document.getElementById('root')).render(h(React.Fragment, null, [
+    h(X.DecisionSheet,{key:1,title:'pane-split の判断',queue:queue,question:q1}),
+    h(X.DecisionSheet,{key:2,title:'pane-split の判断',queue:[{prompt:'閉じる操作',status:'answered'},{prompt:'既定の分割方向',status:'replied',current:true}],question:q2,mode:'consult',draft:'右なら縦長の画面でも同じですか？'}),
+    h(X.DecisionSheet,{key:3,title:'pane-split の判断',queue:[{prompt:'スタックの並び順',current:true}],question:q3,mode:'sendBack',reason:'選択肢が足りない',draft:'最近使った順も選べるようにしてください'}),
+    h(X.DecisionSheet,{key:4,title:'pane-split の判断',queue:[{prompt:'閉じる操作',status:'answered'},{prompt:'既定の分割方向',status:'delegated'},{prompt:'スタックの並び順',status:'returned'}],finished:'rewriting'})]));
 </script>
 </body>
 </html>
