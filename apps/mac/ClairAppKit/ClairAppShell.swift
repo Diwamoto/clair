@@ -995,6 +995,14 @@ import Observation
         _ = run(state.active != nil ? "tab.close" : "pane.close")
         return
       }
+      // ⌘⇧T is the person's own action, like a restored chat pane's start button: a reopened chat resumes right away.
+      // Not in `run`: an agent's `tab.reopenClosed` must not start a `claude` process without the agent.chat approval.
+      if id == "tab.reopenClosed" {
+        _ = run(id)
+        if let chat = state.chats[state.tree.focused], chats.sessions[chat] == nil, let root = activeRoot,
+          let dir = resumeDir(chat, root: root) { chats.open(chat, cwd: dir, resume: true) }
+        return
+      }
       guard id == "file.save" else { _ = run(id, input, confirmed: ["app.restart", "app.investigateCrash", "agent.chat"].contains(id)); return }
       Task { await saveActiveFile() }
     }

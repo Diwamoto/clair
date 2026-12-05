@@ -708,6 +708,14 @@ final class WorkbenchCommandTests: XCTestCase {
     XCTAssertEqual(s.tree.leaves.first { $0.id == s.tree.focused }?.kind, .preview)
     try r.execute("tab.reopenClosed", state: &s).get()
     XCTAssertEqual(s.launches[s.tree.focused]?.command, "claude --resume 0b9d3c1e-3f6a-4c2b-9d1e-2a7b8c9d0e1f")
+    // A chat comes back on its session.
+    try r.execute("agent.chat", confirmed: true, state: &s).get()
+    let chat = s.chats[s.tree.focused]!
+    try r.execute("pane.close", state: &s).get()
+    XCTAssertFalse(s.chats.values.contains(chat))
+    try r.execute("tab.reopenClosed", state: &s).get()
+    XCTAssertEqual(s.chats[s.tree.focused], chat)
+    XCTAssertEqual(s.tree.leaves.first { $0.id == s.tree.focused }?.kind, .chat)
   }
 
   func testLastPaneAndTabPreconditions() {

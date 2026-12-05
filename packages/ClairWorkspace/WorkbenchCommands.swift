@@ -215,8 +215,8 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
   public var collapsedGroups: Set<String> = []
   public var launches: [Int: AgentLaunch] = [:]
   /// ⌘⇧T history, newest last, capped at `closedLimit`. Transient. A pane reopens as what it showed: `file` is the file of a
-  /// preview or split editor (a `.file` entry with `file` was a split editor, not a tab); a terminal comes back as a fresh
-  /// shell, or resumes the `agent` it ran.
+  /// preview or split editor (a `.file` entry with `file` was a split editor, not a tab) or a chat's session id; a terminal
+  /// comes back as a fresh shell, or resumes the `agent` it ran.
   public struct ClosedTab: Sendable, Codable, Equatable {
     public let project: String, tab: WorkbenchTab
     public var file: String? = nil
@@ -228,8 +228,6 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
     closedTabs.append(ClosedTab(project: project, tab: tab, file: file, agent: agent))
     if closedTabs.count > Self.closedLimit { closedTabs.removeFirst() }
   }
-  /// Preview pane id → the file it was opened for (Markdown rendered, CSV/TSV as a table).
-  public var previews: [Int: String] = [:]
   /// The interactive agent in `pane`, set to resume the session it last reported or was resumed with; nil when there is
   /// none to resume (no session known, a delegated run, or a CLI without a resume command).
   func resumableAgent(_ pane: Int) -> AgentLaunch? {
@@ -238,6 +236,8 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
     l.resume = session; l.session = nil
     return l
   }
+  /// Preview pane id → the file it was opened for (Markdown rendered, CSV/TSV as a table).
+  public var previews: [Int: String] = [:]
   /// ADR-0036: chat pane id → Claude Code session id (`ProjectLayout.chats`).
   public var chats: [Int: String] = [:]
   /// Split editor pane id → the file it keeps showing. The editor without an entry is the current one and shows `active`;
@@ -843,7 +843,8 @@ extension CommandRegistry {
       // A split editor (the leftmost is replaced, not closed); its file stays open as a tab.
       case .editor where s.tree.leaves.first?.id != focused:
         if let file = s.editorFiles[focused] ?? s.active { s.recordClosed(.file(file), file: file) }
-      default: break  // chats reopen from the past chats list (ADR-0036)
+      case .chat: if let chat = s.chats[focused] { s.recordClosed(.chat(focused), file: chat) }
+      default: break
       }
       if s.tree.leaves.first?.id == s.tree.focused, s.tree.leaves.first?.kind == .editor, s.active != nil || s.tree.leaves.count == 1 {
         s.tree.replaceFocusedEditor()
@@ -1243,7 +1244,11 @@ extension CommandRegistry {
           guard let file = entry.file, exists(file) else { continue }
           s.tree.splitFocused(.horizontal, kind: .preview); s.autoEqualize()
           s.previews[s.tree.focused] = file
-        case .chat: continue
+        case .chat:  // the GUI resumes its process when the person reopened it (`performFromUI`)
+          guard let chat = entry.file else { continue }
+          if let open = s.chats.first(where: { $0.value == chat })?.key { s.tree.focus(open); return .ok }
+          s.tree.splitFocused(.horizontal, kind: .chat); s.autoEqualize()
+          s.chats[s.tree.focused] = chat
         }
         return .ok
       }
