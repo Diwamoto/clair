@@ -12,7 +12,8 @@ survive a round trip untouched.
 
 Edit the extracted `.dc.html` files as ordinary HTML, then pack them back.
 A `.dc.html` in the directory that the doc does not know about yet is added as
-a new artboard, so a new screen is `canvas.json` plus a file. Pack only
+a new artboard, so a new screen is `canvas.json` plus a file. Removing an
+artboard is the reverse: drop it from `canvas.json` and delete its file. Pack only
 rewrites the JSON payload; the editor bytes around it are copied verbatim, so
 the result stays a working canvas.
 """
@@ -48,10 +49,18 @@ def pack(artifact: pathlib.Path, indir: pathlib.Path, out: pathlib.Path) -> None
     html, doc, start, end = load(artifact)
     files = doc["content"]["files"]
 
+    layout = json.loads((indir / "canvas.json").read_text())
+    boards = {b["file"] for b in layout["artboards"]}
+
     changed = []
     for name in list(files):
         source = indir / name
         if not source.exists():
+            # A removed artboard: its file is gone and canvas.json no longer places it.
+            if name.endswith(".dc.html") and name not in boards:
+                del files[name]
+                changed.append(f"{name} (removed)")
+                continue
             raise SystemExit(f"missing {source} — pack needs every file extract produced")
         body = source.read_text()
         if body != files[name]:

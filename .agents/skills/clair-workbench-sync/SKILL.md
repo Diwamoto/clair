@@ -25,20 +25,36 @@ file paths, component names, commands, and raw tool output as they are.
 
 - **Design canvas (source of truth)**:
   `https://claude.ai/code/artifact/8e7aded4-c0f1-46e4-af9c-4b9501ff4ce1`
-  ("Clair UI"). Thirteen artboards: `Main`, `Search`, `SourceControl`,
-  `Activity`, `Debug`, `DebugAgent` (検討中), `Settings`, `AddAgent`,
-  `CommandPalette`, `SessionRail`, `MergeGraph`, `MobileOverview`, and
-  `Tokens` — the token reference sheet (colors, 4-step type scale, 3-step
-  radius, 7-step spacing, latency budget, chrome budget). `Tokens` is the
-  one artboard that defines rules rather than a screen; read it before
-  deciding anything the other artboards do not literally draw. Above them,
-  the `Current*` boards hold offscreen captures of the shipped app (2026-11-01)
-  and `CurrentTokens` is generated from `packages/ClairDesignSystem`. Where a
-  hand-drawn board disagrees with them, the `Current*` board is right.
+  ("Clair UI"), about 85 artboards in bands:
+  - **`Current*` (top, y < 0) — the shipped app, and the reference.** Offscreen
+    captures of `ClairAppShell` (2026-12-05: home, editor, split, find,
+    Markdown, palette, quick open, search, symbols, branches, changes, diff,
+    graph, agents, debug, file browser, HTML tools, board, vertical tabs,
+    each settings section) plus `CurrentTokens`. Where a hand-drawn board
+    disagrees with them, the `Current*` board is right.
+  - **Hand-drawn boards (y ≥ 0)** — rules and designs not yet in code:
+    `Tokens` (the rule sheet: meaning of colours, type, radius, spacing,
+    latency and chrome budgets, Liquid Glass; read it before deciding anything
+    the boards do not literally draw), `Main` (the spec's "Design canvas Main"),
+    the chat (`Chat*`, `PaneHeader`, `PaneStack`), board and decision sheet,
+    notices, file browser, HTML tools, debug, mobile, settings › 使用状況.
+  - **旧 (x ≥ 11000)** — boards the code has left behind (Light theme,
+    concierge, the first Agents / Settings / Add Agent, the ADR-0035 first
+    chat). Reference only; never build from them.
 - **Native work** goes through [`clair-task`](../clair-task/SKILL.md).
   This skill never edits `apps/`, `packages/`, or `Package.swift`.
 - `scripts/canvas_edit.py` in this skill directory extracts and repacks the
   canvas artifact.
+- **Re-capturing `Current*`**: `testCanvasCurrentBoards` in
+  `tests/ClairCoreTests/ChromeSnapshotTests.swift` seeds sample Projects and
+  TODOs and writes one PNG per board to `/tmp/cmp/current`. Run it with a
+  throwaway home — macOS ignores `HOME` for `NSHomeDirectory`, so without
+  `CFFIXED_USER_HOME` the captures show the owner's real TODOs and chat
+  history:
+  `H=$(mktemp -d); HOME=$H CFFIXED_USER_HOME=$H CLAIR_BIN_DIR=$PWD/.build/debug CLAIR_SNAPSHOT=1 swift test --filter ChromeSnapshotTests/testCanvasCurrentBoards`.
+  Convert to JPEG (`sips -s format jpeg -s formatOptions 85`) before
+  embedding; the page must stay under 16 MB. `scripts/current_tokens.py
+  <repo> <out.dc.html>` regenerates `CurrentTokens` from the token sources.
 
 ## What the canvas owns, and what it cannot
 
@@ -81,6 +97,11 @@ python3 .agents/skills/clair-workbench-sync/scripts/canvas_edit.py \
 - **Read it fresh in the session before editing.** A publish to a canvas
   this conversation has not read is refused, and you would otherwise be
   building on a stale copy.
+- A new artboard is a `canvas.json` entry plus its `.dc.html`; removing one
+  is dropping the entry and deleting the file — pack does both.
+- If the publish is refused because another session published meanwhile,
+  extract that version too, diff it against the copy you started from, and
+  carry its changes into your workdir before packing onto it.
 - Keep the edit surgical. Change the one rule or element the decision
   touches, per artboard, and leave everything else byte-identical.
 - Re-extract the packed file and print the changed region to confirm the

@@ -59,6 +59,100 @@
       for chat in store.chats.sessions.keys { store.chats.close(chat) }  // the `chat` case started a real `claude`
     }
 
+    /// Design canvas `Current*` boards: `CLAIR_SNAPSHOT=1 swift test --filter ChromeSnapshotTests/testCanvasCurrentBoards`
+    /// renders each shipped screen offscreen to /tmp/cmp/current/<Board>.png, named as the canvas board it replaces.
+    /// Run it with `CFFIXED_USER_HOME=$(mktemp -d)` (macOS ignores HOME for the home directory): the board, Agents panel and
+    /// quota read `~/.clair` / `~/.claude`, and the canvas must not carry the owner's own TODOs, chats or usage. The test
+    /// seeds sample cards there and refuses to run against a real home.
+    func testCanvasCurrentBoards() throws {
+      try XCTSkipUnless(ProcessInfo.processInfo.environment["CLAIR_SNAPSHOT"] != nil, "opt-in: set CLAIR_SNAPSHOT=1")
+      let home = URL.homeDirectory.path
+      try XCTSkipUnless(home.hasPrefix("/tmp/") || home.hasPrefix("/private/tmp/") || home.hasPrefix("/private/var/folders/"),
+                        "run with CFFIXED_USER_HOME=$(mktemp -d) so no personal data reaches the captures")
+      try fixture(home + "/.clair/todo", [
+        "readme-en.md": "---\ntitle: README の英訳\npriority: 2\nproject: clair\n---\nREADME.md を英語にして docs/en に置く\n",
+        "log-cleanup.md": "---\ntitle: ログ出力の整理\npriority: 2\nproject: api\n---\n",
+        "pricing.md": "---\ntitle: 料金比較\npriority: 2\nproject: docs-site\nresult: ok\nnote: 3 社の表を docs/pricing.md に追加\ndoneAt: 2026-12-05T09:00:00Z\n---\n",
+        "sbx.md": "---\ntitle: sbx の寿命設計\npriority: 2\nproject: clair\nresult: failed\nnote: sbx の CLI が手元に無く検証できない\ndoneAt: 2026-12-05T08:00:00Z\n---\n",
+      ])
+      let out = "/tmp/cmp/current"
+      try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+      setenv("CLAIR_CHANNEL", "dev", 1)
+      let base = "/tmp/fx/" + UUID().uuidString
+      let swift = "import SwiftUI\n\n/// The workspace surface owns one pane tree per project.\nstruct ProjectWorkspaceView: View {\n  @State private var ratio = 0.6\n\n  var body: some View {\n    HStack(spacing: 0) {\n      Text(\"editor\")\n      Divider()\n      Text(\"terminal\")\n    }\n  }\n}\n"
+      let readme = "# clair\n\nA native macOS workspace for parallel coding agents.\n\n## Build\n\n| Command | What it does |\n| --- | --- |\n| `make dev` | build and launch |\n| `make test` | unit tests |\n\n```swift\nlet store = ClairWorkbenchStore()\n```\n"
+      try fixture(base + "/clair", ["apps/mac/ProjectWorkspace.swift": swift, "apps/mac/PaneSplit.swift": swift, "apps/mac/ContentView.swift": swift,
+                                    "docs/pane-layout.md": "# Pane layout\n", "README.md": readme])
+      try fixture(base + "/docs-site", ["index.md": "# docs\n"])
+      try fixture(base + "/api", ["main.go": "package main\n\nfunc main() {}\n"])
+      // A repo with history, a branch and uncommitted changes, so changes / diff / graph / branches have something to show.
+      func git(_ args: String...) throws {
+        let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/git"); p.currentDirectoryURL = URL(fileURLWithPath: base + "/clair")
+        p.arguments = ["-c", "user.name=diwamoto", "-c", "user.email=dev@example.invalid", "-c", "commit.gpgsign=false"] + args
+        try p.run(); p.waitUntilExit()
+      }
+      try git("init", "-q", "-b", "main"); try git("add", "."); try git("commit", "-qm", "Initial commit")
+      try git("switch", "-qc", "pane-split")
+      try fixture(base + "/clair", ["apps/mac/PaneSplit.swift": swift + "\nextension ProjectWorkspaceView {\n  func focusPane() {}\n}\n"])
+      try git("commit", "-qam", "Add focusPane keyboard nav"); try git("switch", "-q", "main")
+      try git("merge", "-q", "--no-ff", "-m", "Merge pane-split into main", "pane-split")
+      try fixture(base + "/clair", ["apps/mac/ProjectWorkspace.swift": swift.replacingOccurrences(of: "0.6", with: "0.62") + "\n// Focus moves by geometry.\n",
+                                    "apps/mac/SessionRail.swift": swift])
+      try git("add", "apps/mac/ProjectWorkspace.swift")
+
+      let store = ClairWorkbenchStore(persistAt: nil)
+      let settle = { RunLoop.current.run(until: Date().addingTimeInterval(1.5)) }
+      store.run("settings.choose", ["key": .string("language"), "value": .string("日本語")], confirmed: true)
+      store.run("settings.choose", ["key": .string("projectLayout"), "value": .string("空")], confirmed: true)
+      let cwdProjects = store.state.projects.map(\.name)
+      func shot(_ name: String, _ mode: String = "folder", height: CGFloat = 900, _ prep: () -> Void = {}) throws {
+        prep()
+        let host = NSHostingView(rootView: ClairAppShell(store: store, sidebarMode: mode).frame(width: 1440, height: height))
+        let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1440, height: height), styleMask: [.titled], backing: .buffered, defer: false)
+        win.contentView = host
+        win.orderBack(nil)
+        RunLoop.current.run(until: Date().addingTimeInterval(2))
+        host.layoutSubtreeIfNeeded()
+        let rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: rep)
+        try XCTUnwrap(rep.representation(using: .png, properties: [:])).write(to: URL(fileURLWithPath: "\(out)/\(name).png"))
+        store.run("palette.close")
+      }
+      for n in ["api", "docs-site", "clair"] { store.run("project.open", ["path": .string(base + "/" + n)]); settle() }
+      // The store opens the process's cwd as a Project; the boards show only the fixture's.
+      for n in cwdProjects { store.run("project.close", ["name": .string(n)], confirmed: true) }
+      store.run("project.switch", ["name": .string("clair")]); settle()
+      try shot("CurrentHome")
+      store.run("tab.open", ["path": .string("apps/mac/ProjectWorkspace.swift")]); settle()
+      try shot("CurrentEditor")
+      try shot("CurrentVerticalTabs") {
+        store.run("settings.choose", ["key": .string("tabLayout"), "value": .string("縦")], confirmed: true)
+      }
+      store.run("settings.choose", ["key": .string("tabLayout"), "value": .string("横")], confirmed: true)
+      try shot("CurrentFind") { store.run("palette.find") }
+      store.buffers.find = nil
+      try shot("CurrentPalette") { store.run("palette.commands") }
+      try shot("CurrentQuickopen") { store.run("palette.files") }
+      try shot("CurrentSearch") { store.run("palette.search") }
+      try shot("CurrentSymbols") { store.run("palette.symbols") }
+      try shot("CurrentBranches") { store.run("git.branches") }
+      try shot("CurrentChanges", "shield")
+      try shot("CurrentSessions", "terminal")
+      try shot("CurrentDebug", "ladybug")
+      try shot("CurrentFinder", ClairAppShell.browserMode) { store.run("finder.open", ["path": .string(base + "/clair")]) }
+      try shot("CurrentHTMLTools", HTMLToolsSidebar.mode)
+      try shot("CurrentBoard", "concierge")
+      try shot("CurrentDiff", "shield") {
+        store.run("diff.open", ["path": .string("apps/mac/ProjectWorkspace.swift"), "staged": .bool(true), "untracked": .bool(false)])
+      }
+      try shot("CurrentMarkdown") { store.run("tab.open", ["path": .string("README.md")]); store.run("editor.markdownPreview") }
+      try shot("CurrentSplit") { store.run("terminal.show") }
+      try shot("CurrentGraph") { store.run("git.graph") }
+      for (i, section) in WorkbenchState.sections.enumerated() {
+        try shot("CurrentSettings\(i)", height: 1500) { store.run("settings.open", ["section": .string(section)]) }
+      }
+    }
+
     /// ADR-0036: the chat pane alone, wide and narrow, mid-turn (canvas `ChatWorking` / `ChatComposer`): /tmp/cmp/chat-*.png.
     func testChatSnapshot() throws {
       try XCTSkipUnless(ProcessInfo.processInfo.environment["CLAIR_SNAPSHOT"] != nil, "opt-in: set CLAIR_SNAPSHOT=1")
