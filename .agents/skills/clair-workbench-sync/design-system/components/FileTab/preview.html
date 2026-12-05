@@ -1,0 +1,12 @@
+<!-- @dsCard group="Titlebar" height=120 -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>FileTab</title><style>html,body,#root{height:100%;margin:0}</style></head>
+<body>
+<div id="root" class="cl-stage "></div>
+<script>
+  var X = window.Clair, h = React.createElement;
+  ReactDOM.createRoot(document.getElementById('root')).render(h(React.Fragment, null, [h(X.FileTab,{key:1,name:'ProjectWorkspace.swift',selected:true}),h(X.FileTab,{key:2,name:'PaneSplit.swift',dirty:true}),h(X.FileTab,{key:3,name:'ターミナル 1',icon:'terminal',hovered:true}),h(X.FileTab,{key:4,name:'pane-split',provider:'Claude Code'}),h(X.FileTab,{key:5,name:'README.md',width:'icon'})]));
+</script>
+</body>
+</html>

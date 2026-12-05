@@ -1,0 +1,12 @@
+<!-- @dsCard group="Controls" height=160 -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>TextField</title><style>html,body,#root{height:100%;margin:0}</style></head>
+<body>
+<div id="root" class="cl-stage is-column"></div>
+<script>
+  var X = window.Clair, h = React.createElement;
+  ReactDOM.createRoot(document.getElementById('root')).render(h(React.Fragment, null, [h(X.TextField,{key:1,placeholder:'コミットメッセージ',sidebar:true,style:{width:260}}),h(X.TextField,{key:2,placeholder:'全体へのコメント(任意)',multiline:true,style:{width:360}})]));
+</script>
+</body>
+</html>

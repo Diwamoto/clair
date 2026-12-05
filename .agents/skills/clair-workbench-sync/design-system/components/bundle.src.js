@@ -1,0 +1,592 @@
+// Clair components, hand-written from the SwiftUI sources named in each one's README.
+// Classic script: build_design_system.py wraps it in an IIFE after SIMPLE_ICONS / FILE_EXT / FILE_NAME.
+// React is read at render time (window.React), so the bundle can load before or after it.
+var C = (window.Clair = window.Clair || {});
+function h() { return window.React.createElement.apply(null, arguments); }
+function cx() { return Array.prototype.filter.call(arguments, Boolean).join(" "); }
+function useHover() {
+  var s = window.React.useState(false);
+  return [s[0], { onMouseEnter: function () { s[1](true); }, onMouseLeave: function () { s[1](false); } }];
+}
+
+// ---- Icons ---------------------------------------------------------------------------------------
+// SF Symbols cannot ship outside Apple platforms: these are stroke stand-ins at the same size and
+// weight (README › Iconography). The git branch is GitBranchGlyph's own path.
+var GLYPH = {
+  "chevron.up": "M5 15l7-7 7 7",
+  "hand.raised": "M8 13V6.5a1.5 1.5 0 0 1 3 0V12M11 11V4.5a1.5 1.5 0 0 1 3 0V12M14 11V5.5a1.5 1.5 0 0 1 3 0V14M8 12.5V10a1.5 1.5 0 0 0-3 0v4.5c0 3.6 2.9 6.5 6.5 6.5h.5c3.3 0 5-2.4 5-5.5",
+  "wrench.adjustable": "M14.5 4a4.5 4.5 0 0 0-4.2 6.1L4 16.4a1.9 1.9 0 0 0 2.7 2.7l6.3-6.3A4.5 4.5 0 0 0 19.4 8l-2.6 2.6-2.4-.6-.6-2.4L16.4 5A4.5 4.5 0 0 0 14.5 4z",
+  "lightbulb": "M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z",
+  "arrow.up.right": "M7 17L17 7M9 7h8v8",
+  "square": "M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z",
+  "checkmark.square.fill": "M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM8 12.5l2.7 2.7L16 9.5",
+  "circle": "M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16z",
+  "largecircle.fill.circle": "M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16zM12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6z",
+  "magnifyingglass": "M10.5 4.5a6 6 0 1 0 0 12a6 6 0 1 0 0-12zM15 15l5 5",
+  "command": "M9 6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3z",
+  "gearshape": "M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6zM12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1",
+  "plus": "M12 5v14M5 12h14",
+  "xmark": "M6 6l12 12M18 6L6 18",
+  "chevron.right": "M9 5l7 7-7 7",
+  "chevron.down": "M5 9l7 7 7-7",
+  "folder": "M3 7.5A2.5 2.5 0 0 1 5.5 5H9l2 2.5h7.5A2.5 2.5 0 0 1 21 10v7.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z",
+  "rectangle.split.3x1": "M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM9 5v14M15 5v14",
+  "hammer": "M13 6l5 5-2.5 2.5-5-5zM10.5 8.5L4 15a1.4 1.4 0 0 0 2 2l6.5-6.5M13 6c1-1.5 3-2 5-1.5",
+  "branch": "M6 3v12M9 18a3 3 0 1 1-6 0a3 3 0 1 1 6 0M18 9c0 5-4 9-9 9M21 6a3 3 0 1 1-6 0a3 3 0 1 1 6 0",
+  "bubble.left.and.bubble.right": "M4 5h10a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H9l-3 3v-3H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM18 9h2a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-1v3l-3-3h-4",
+  "play.circle": "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM10 8.5v7l6-3.5z",
+  "terminal": "M4 5h16a1.5 1.5 0 0 1 1.5 1.5v11A1.5 1.5 0 0 1 20 19H4a1.5 1.5 0 0 1-1.5-1.5v-11A1.5 1.5 0 0 1 4 5zM7 10l3 2.5L7 15M12 15h5",
+  "person.crop.rectangle.stack": "M6 3h12M4 6h16M5 9h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM12 12a2 2 0 1 0 0 4a2 2 0 1 0 0-4zM8 21c.5-2 2-3 4-3s3.5 1 4 3",
+  "curlybraces": "M9 4c-2 0-2.5 1-2.5 3v2c0 1.5-.7 2.5-2.5 3c1.8.5 2.5 1.5 2.5 3v2c0 2 .5 3 2.5 3M15 4c2 0 2.5 1 2.5 3v2c0 1.5.7 2.5 2.5 3c-1.8.5-2.5 1.5-2.5 3v2c0 2-.5 3-2.5 3",
+  "plusminus": "M12 4v8M8 8h8M7 18h10",
+  "arrow.triangle.2.circlepath": "M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3M18 3v4h-4M6 21v-4h4",
+  "sidebar.left": "M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM9 4v16",
+  "bell": "M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0",
+  "doc.text": "M7 3h7l5 5v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM14 3v5h5M8.5 13h7M8.5 16.5h7",
+  "sparkles": "M10 3l1.6 4.4L16 9l-4.4 1.6L10 15l-1.6-4.4L4 9l4.4-1.6zM18 14l.8 2.2L21 17l-2.2.8L18 20l-.8-2.2L15 17l2.2-.8z",
+  "square.split.2x1": "M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM12 4v16",
+  "point.3.connected.trianglepath.dotted": "M6 4a2 2 0 1 0 0 4a2 2 0 1 0 0-4zM18 10a2 2 0 1 0 0 4a2 2 0 1 0 0-4zM6 16a2 2 0 1 0 0 4a2 2 0 1 0 0-4zM6 8v8M7.7 7l8.6 4M7.7 17l8.6-4",
+  "exclamationmark.triangle": "M12 4l9 16H3zM12 10v4.5M12 17.5v.5",
+  "brain.head.profile": "M9 21v-3H6.5A1.5 1.5 0 0 1 5 16.5V14l-2-1 2-3.5A7 7 0 0 1 19 9c0 2.5-1 4.5-3 5.5V21",
+  "folder.fill": "M3 7.5A2.5 2.5 0 0 1 5.5 5H9l2 2.5h7.5A2.5 2.5 0 0 1 21 10v7.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"
+};
+// SF Symbol names the app uses for a file icon map onto the stand-ins above.
+var GLYPH_ALIAS = { "cylinder": "doc.text", "tablecells": "doc.text", "shippingbox": "doc.text", "key": "doc.text", "list.bullet.rectangle": "doc.text", "plus.forwardslash.minus": "plusminus", "bell.badge": "bell", "wand.and.stars": "sparkles" };
+
+C.Icon = function Icon(p) {
+  var size = p.size || 16, name = GLYPH_ALIAS[p.name] || p.name;
+  var d = GLYPH[name] || GLYPH["doc.text"];
+  return h("svg", { width: size, height: size, viewBox: "0 0 24 24", fill: name === "folder.fill" ? "currentColor" : "none", stroke: "currentColor",
+    strokeWidth: p.weight || 1.8, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": p.label ? undefined : "true",
+    role: p.label ? "img" : undefined, "aria-label": p.label, style: Object.assign({ display: "block", flexShrink: 0 }, p.style) },
+    h("path", { d: d }));
+};
+
+// FileIcon: the one table that maps a file name to its icon (FileIcon.swift). Languages get their
+// Simple Icons logo (CC0, the app's own copy), everything else a glyph, all in the caller's ink.
+C.FileIcon = function FileIcon(p) {
+  var size = p.size || 11, name = String(p.path || "").split("/").pop().toLowerCase();
+  var slug = FILE_NAME[name];
+  if (!slug) {
+    var parts = name.split(".").slice(1);
+    for (var i = 0; i < parts.length && !slug; i++) slug = FILE_EXT[parts.slice(i).join(".")];
+  }
+  if (p.folder) slug = p.open ? "folder" : "folder.fill";
+  var ink = p.ink || "currentColor";
+  if (slug && SIMPLE_ICONS[slug]) {
+    var side = size * 1.4;
+    return h("svg", { width: side, height: side, viewBox: "0 0 24 24", "aria-hidden": "true", style: { display: "block", flexShrink: 0, color: ink } },
+      h("path", { d: SIMPLE_ICONS[slug], fill: "currentColor" }));
+  }
+  return h("span", { style: { color: ink, display: "inline-flex" } }, h(C.Icon, { name: slug || "doc.text", size: size + 3, weight: 1.6 }));
+};
+
+// The provider mark (ProviderBrandIcon). The app draws Claude's installed tray symbol; outside the app the
+// letter fallback stands in, as the code does when the symbol is missing.
+C.ProviderIcon = function ProviderIcon(p) {
+  var size = p.size || 13, isClaude = /claude/i.test(p.provider || "");
+  return h("span", { "aria-hidden": "true", className: "cl-provider", style: { width: size, height: size, fontSize: size * 0.7,
+    color: isClaude ? "var(--provider-claude)" : "var(--text-tertiary)" } }, isClaude ? "✳" : String(p.provider || "?").charAt(0));
+};
+
+// ---- Surfaces ------------------------------------------------------------------------------------
+C.Wallpaper = function Wallpaper(p) {
+  return h("div", { className: cx("cl-wallpaper", p.className), style: p.style }, p.children);
+};
+
+// glassPanel / sheetSurface / readingPanel / paneCard (Material.swift).
+C.GlassPanel = function GlassPanel(p) {
+  var v = p.variant || "panel";
+  return h("div", { className: cx("cl-glass", "cl-glass-" + v, p.focused && "is-focused", p.className), style: p.style }, p.children);
+};
+
+// ---- Controls ------------------------------------------------------------------------------------
+// HoverWashStyle + controlFill: a capsule; primary white 20 %, normal 8 %; destructive is weight 600.
+C.Button = function Button(p) {
+  var v = p.variant || "normal";
+  return h("button", { type: "button", disabled: p.disabled, onClick: p.onClick, "aria-label": p.ariaLabel,
+    className: cx("cl-btn", "cl-btn-" + v, p.destructive && "is-destructive", p.className), style: p.style },
+    p.icon ? h(C.Icon, { name: p.icon, size: 13 }) : null, p.children);
+};
+
+// titlebarAction: a 32 pt circle; `on` fills it (capsuleSelected) and lifts the ink to chromeInk.
+C.IconButton = function IconButton(p) {
+  return h("button", { type: "button", onClick: p.onClick, "aria-label": p.label, title: p.label,
+    className: cx("cl-iconbtn", p.on && "is-on", p.className), style: p.style }, h(C.Icon, { name: p.icon, size: p.size || 15 }));
+};
+
+// SettingsSegmented: lightness only — a capsule thumb in a capsule track.
+C.Segmented = function Segmented(p) {
+  var R = window.React, s = R.useState(p.value != null ? p.value : p.options[0]);
+  var value = p.onChange ? p.value : s[0];
+  return h("div", { role: "radiogroup", "aria-label": p.label, className: "cl-seg" }, p.options.map(function (o) {
+    var on = o === value;
+    return h("button", { key: o, type: "button", role: "radio", "aria-checked": on, className: cx("cl-seg-item", on && "is-on"),
+      onClick: function () { p.onChange ? p.onChange(o) : s[1](o); } }, o);
+  }));
+};
+
+// SettingsSwitch: 34×20 capsule, 14 pt knob.
+C.Switch = function Switch(p) {
+  var R = window.React, s = R.useState(!!p.on), on = p.onChange ? !!p.on : s[0];
+  return h("button", { type: "button", role: "switch", "aria-checked": on, "aria-label": p.label, className: cx("cl-switch", on && "is-on"),
+    onClick: function () { p.onChange ? p.onChange(!on) : s[1](!on); } }, h("span", { className: "cl-switch-knob" }));
+};
+
+// fieldWell: somewhere you type is a well cut into the glass. `sidebar` uses the control radius.
+C.TextField = function TextField(p) {
+  var props = { className: cx("cl-field", p.sidebar && "is-sidebar", p.className), placeholder: p.placeholder, defaultValue: p.value,
+    "aria-label": p.label || p.placeholder, rows: p.rows || 3, style: p.style };
+  return p.multiline ? h("textarea", props) : h("input", Object.assign({ type: "text" }, props));
+};
+
+// searchField (titlebar): a 32 pt pill well that names what it finds and its key.
+C.SearchField = function SearchField(p) {
+  return h("button", { type: "button", className: "cl-search", style: p.style, "aria-label": "検索" },
+    h(C.Icon, { name: "magnifyingglass", size: 13 }),
+    h("span", { className: "cl-search-text" }, p.placeholder || "ファイル、シンボル"),
+    h("span", { className: "cl-search-key" }, p.shortcut || "⌘⇧F"));
+};
+
+// ---- Titlebar ------------------------------------------------------------------------------------
+// FileTabButton: a 26 pt capsule, 200 wide (fixed), fill in the vertical column, 32 when folded to icons.
+C.FileTab = function FileTab(p) {
+  var hv = useHover(), hovered = p.hovered || hv[0], width = p.width || "fixed";
+  var tint = p.selected ? "var(--chrome-ink)" : "var(--text-tertiary)";
+  var icon = p.provider ? h(C.ProviderIcon, { provider: p.provider, size: 13 })
+    : p.icon ? h("span", { style: { color: tint } }, h(C.Icon, { name: p.icon, size: 13 }))
+    : h(C.FileIcon, { path: p.path || p.name, size: 11, ink: tint });
+  return h("div", Object.assign({ role: "tab", "aria-selected": !!p.selected, title: p.path || p.name,
+    className: cx("cl-tab", "is-" + width, p.selected && "is-selected", hovered && "is-hovered"), style: { color: tint } }, hv[1]),
+    icon,
+    width === "icon" ? null : h(window.React.Fragment, null,
+      h("span", { className: cx("cl-tab-name", p.selected ? "chrome-strong" : "chrome") }, p.name),
+      p.dirty ? h("span", { className: "cl-dot", style: { background: p.selected ? "var(--text-tertiary)" : "var(--text-muted)" } }) : null,
+      h("button", { type: "button", className: "cl-tab-close", "aria-label": "閉じる", style: { opacity: p.selected || hovered ? 1 : 0 } },
+        h(C.Icon, { name: "xmark", size: 10, weight: 2 }))));
+};
+
+function groupColor(key, alpha) {
+  var hex = { blue: "#5b88f7", green: "#8acb94", amber: "#e5c07b", red: "#e27b83", purple: "#c678dd" }[key] || (/^#/.test(key || "") ? key : null);
+  if (!hex) return "rgba(242, 244, 238, " + (0.28 * alpha).toFixed(3) + ")";
+  var n = parseInt(hex.slice(1), 16);
+  return "rgba(" + (n >> 16 & 255) + ", " + (n >> 8 & 255) + ", " + (n & 255) + ", " + alpha + ")";
+}
+C.groupColor = groupColor;
+
+// projectGroup: a tinted capsule vessel (h36) holds the chip and its tabs. Vertical: no vessel; the chip
+// keeps the colour and a 2 pt line runs down the tabs.
+C.TabGroup = function TabGroup(p) {
+  var color = p.color || "gray", active = !!p.active, vertical = !!p.vertical;
+  var chip = h("span", { className: cx("cl-chip", "chrome-strong"), style: {
+      color: active ? "var(--text-primary)" : "var(--text-secondary)",
+      background: vertical ? groupColor(color, active ? 0.22 : 0.1) : "transparent",
+      boxShadow: vertical ? "inset 0 0 0 1px " + groupColor(color, active ? 0.55 : 0.28) : "none" } },
+    p.name,
+    p.waiting ? h("span", { className: "cl-chip-badge", style: { background: groupColor(color, 1) } }, p.waiting) : null);
+  var tabs = p.folded ? null : h("div", { className: cx("cl-group-tabs", vertical && "is-vertical"),
+      style: vertical ? { borderLeftColor: groupColor(color, 0.6) } : null },
+    (p.tabs || []).map(function (t, i) { return h(C.FileTab, Object.assign({ key: i, width: vertical ? "fill" : "fixed" }, t)); }));
+  return h("div", { role: "tablist", "aria-label": p.name, className: cx("cl-group", vertical && "is-vertical"), style: vertical ? null : {
+      background: groupColor(color, active ? 0.16 : 0.07), boxShadow: "inset 0 0 0 1px " + groupColor(color, active ? 0.5 : 0.24) } },
+    chip, tabs);
+};
+
+// ScreenSwitch: board ⇄ IDE. A lens slides between the two icons; a dot on the board side while an agent waits.
+C.ScreenSwitch = function ScreenSwitch(p) {
+  var board = !!p.board;
+  function icon(name, on, dot) {
+    return h("span", { className: cx("cl-switch-lens", on && "is-on") }, h(C.Icon, { name: name, size: 14 }),
+      dot ? h("span", { className: "cl-dot cl-lens-dot", style: { background: "var(--attention)" } }) : null);
+  }
+  return h("button", { type: "button", className: "cl-screen-switch", "aria-label": board ? "IDE に切り替え" : "ボードに切り替え" },
+    !p.compact || board ? icon("person.crop.rectangle.stack", board, p.waiting && !board) : null,
+    !p.compact || !board ? icon("curlybraces", !board, p.compact && p.waiting) : null);
+};
+
+function TrafficLights() {
+  return h("span", { className: "cl-lights", "aria-hidden": "true" },
+    h("i", { style: { background: "var(--close)" } }), h("i", { style: { background: "var(--minimize)" } }), h("i", { style: { background: "var(--zoom)" } }));
+};
+
+// titlebarStrip: 48 pt (+ the 10 pt reach to the panels). Lights, tab groups, +, then search · switch · palette · settings.
+C.Titlebar = function Titlebar(p) {
+  return h("header", { className: "cl-titlebar", style: p.style },
+    h(TrafficLights),
+    h("div", { className: "cl-titlebar-groups" }, (p.groups || []).map(function (g, i) { return h(C.TabGroup, Object.assign({ key: i }, g)); }),
+      h(C.IconButton, { icon: "plus", label: "フォルダを開く", className: "is-bare" })),
+    h("div", { className: "cl-titlebar-tail" },
+      h(C.SearchField, { style: { width: 200 } }),
+      h(C.ScreenSwitch, { board: p.board, waiting: p.waiting }),
+      h(C.IconButton, { icon: "command", label: "コマンドパレット", on: p.palette }),
+      h(C.IconButton, { icon: "gearshape", label: "設定", on: p.settings })));
+};
+
+// ---- Activity bar --------------------------------------------------------------------------------
+var ACTIVITY = [
+  ["folder", "folder", "ファイル"], ["browser", "rectangle.split.3x1", "ファイルブラウザ"], ["tools", "hammer", "HTML ツール"],
+  ["changes", "branch", "変更"], ["agents", "bubble.left.and.bubble.right", "エージェント"], ["debug", "play.circle", "実行とデバッグ"]
+];
+C.ACTIVITY = ACTIVITY;
+// activityBar: a 48 pt column; the icons float in a 38 pt glass capsule only as tall as they are.
+C.ActivityBar = function ActivityBar(p) {
+  return h("nav", { className: "cl-activity", "aria-label": "サイドバー" },
+    h("div", { className: "cl-glass cl-glass-panel cl-activity-rail" }, ACTIVITY.map(function (a) {
+      var on = p.active === a[0];
+      return h("button", { key: a[0], type: "button", title: a[2], "aria-label": a[2], "aria-pressed": on, className: cx("cl-activity-btn", on && "is-on") },
+        h(C.Icon, { name: a[1], size: 17 }));
+    })));
+};
+
+// ---- Status bar ----------------------------------------------------------------------------------
+// footerItem: bare text for what you read, a 22 pt capsule for what you press.
+C.StatusItem = function StatusItem(p) {
+  return h(p.capsule ? "button" : "span", { type: p.capsule ? "button" : undefined, className: cx("cl-status-item", p.capsule && "is-capsule"),
+    style: p.tone ? { color: "var(--" + p.tone + ")" } : null },
+    p.dot ? h("span", { className: "cl-dot", style: { background: "var(--" + (p.tone || "text-tertiary") + ")" } }) : null,
+    p.icon ? h(C.Icon, { name: p.icon, size: 12, weight: p.icon === "branch" ? 2 : 1.8 }) : null, p.children);
+};
+C.StatusBar = function StatusBar(p) {
+  function items(list) { return (list || []).map(function (it, i) { return h(C.StatusItem, Object.assign({ key: i }, it), it.text); }); }
+  return h("footer", { className: "cl-statusbar", style: p.style }, items(p.left), h("span", { style: { flex: 1 } }), items(p.right));
+};
+
+// ---- Sidebar -------------------------------------------------------------------------------------
+// SidebarRow: inset 8, a rounded 26 pt row with 8 pt inner padding (text at 16), 12 pt per level, a 1 pt guide per level.
+C.SidebarRow = function SidebarRow(p) {
+  var depth = p.depth || 0, guides = [];
+  for (var i = 0; i < depth; i++) guides.push(h("i", { key: i, style: { left: 16 + 5 + i * 12 } }));
+  return h("div", { className: "cl-row-wrap" }, guides,
+    h("button", { type: "button", className: cx("cl-row", p.selected && "is-selected", p.tall && "is-tall"),
+      style: { paddingLeft: 8 + depth * 12 }, "aria-current": p.selected ? "true" : undefined },
+      p.chevron != null ? h(Chevron, { open: p.chevron }) : null,
+      p.icon ? h("span", { className: "cl-row-icon", style: { color: p.iconInk || "var(--text-tertiary)" } },
+        p.file ? h(C.FileIcon, { path: p.file, folder: p.folder, open: p.chevron, size: 11, ink: p.iconInk || "var(--text-tertiary)" }) : h(C.Icon, { name: p.icon, size: 14 })) : null,
+      h("span", { className: "cl-row-label", style: { color: p.ink || "var(--text-secondary)", fontWeight: p.selected && p.strong ? 600 : 400 } }, p.label),
+      p.detail ? h("span", { className: "cl-row-detail" }, p.detail) : null,
+      p.trailing ? h("span", { className: "cl-row-trailing" }, p.trailing) : null));
+};
+function Chevron(p) {
+  return h("span", { className: "cl-chevron", style: { transform: p.open ? "rotate(90deg)" : "none" } }, h(C.Icon, { name: "chevron.right", size: 10, weight: 2.6 }));
+};
+// SidebarHeading: the micro step, semibold, tracked 0.6, text-secondary. With `open`, it folds its section.
+C.SidebarHeading = function SidebarHeading(p) {
+  return h("div", { role: "heading", "aria-level": 3, className: cx("cl-heading", p.open != null && "has-chevron") },
+    p.open != null ? h(Chevron, { open: p.open }) : null,
+    h("span", { className: "cl-heading-title sidebar-heading" }, p.title),
+    h("span", { style: { flex: 1 } }),
+    p.accessory ? h("span", { className: "cl-heading-acc chrome" }, p.accessory) : null);
+};
+C.SidebarNote = function SidebarNote(p) { return h("p", { className: "cl-note chrome" }, p.children); };
+C.SidebarAction = function SidebarAction(p) {
+  return h(C.SidebarRow, { icon: p.icon, label: p.title, ink: "var(--text-secondary)" });
+};
+// A sidebar panel: the glass panel at the default 242 pt width with its rows.
+C.SidebarPanel = function SidebarPanel(p) {
+  return h(C.GlassPanel, { variant: "panel", className: "cl-sidebar", style: Object.assign({ width: p.width || 242 }, p.style) },
+    p.title ? h("div", { className: "cl-sidebar-title title" }, p.title) : null, p.children);
+};
+
+// ---- Panes ---------------------------------------------------------------------------------------
+// PaneHeaderView: 30 pt on canvas, what runs there, a grip on hover, close on hover or focus.
+C.PaneHeader = function PaneHeader(p) {
+  var hv = useHover(), hovered = p.hovered || hv[0], ink = p.focused ? "var(--text-tertiary)" : "var(--text-muted)";
+  return h("div", Object.assign({ className: "cl-pane-header" }, hv[1]),
+    h("span", { className: "cl-pane-grip", style: { opacity: hovered ? 1 : 0 } }),
+    h("span", { className: "cl-pane-icon", style: { color: ink } }, p.provider ? h(C.ProviderIcon, { provider: p.provider, size: 12 })
+      : p.path ? h(C.FileIcon, { path: p.path, size: 11, ink: ink }) : h(C.Icon, { name: p.icon || "terminal", size: 12 })),
+    h("span", { className: "cl-pane-label chrome", style: { color: p.focused ? "var(--text-secondary)" : "var(--text-muted)", fontWeight: p.focused ? 500 : 400 } }, p.label),
+    h("button", { type: "button", className: "cl-pane-close", "aria-label": "パネルを閉じる", style: { opacity: hovered || p.focused ? 1 : 0 } },
+      h(C.Icon, { name: "xmark", size: 10, weight: 2.4 })));
+};
+// PaneStackHeader: one 22 pt capsule tab per stacked pane in the 30 pt row.
+C.PaneStackHeader = function PaneStackHeader(p) {
+  return h("div", { className: "cl-pane-header is-stack", role: "tablist" }, (p.tabs || []).map(function (t, i) {
+    var on = i === (p.selected || 0), ink = on && p.focused ? "var(--text-secondary)" : "var(--text-muted)";
+    return h("div", { key: i, role: "tab", "aria-selected": on, className: "cl-stack-tab", style: {
+        background: on ? (p.focused ? "var(--wash-selected)" : "var(--wash-medium)") : "transparent", color: ink } },
+      h("span", { className: "cl-pane-icon" }, t.provider ? h(C.ProviderIcon, { provider: t.provider, size: 12 }) : t.path ? h(C.FileIcon, { path: t.path, size: 11, ink: ink }) : h(C.Icon, { name: t.icon || "terminal", size: 12 })),
+      h("span", { className: "cl-pane-label chrome", style: { fontWeight: on && p.focused ? 500 : 400 } }, t.label),
+      h("span", { className: "cl-stack-close", style: { opacity: on ? 1 : 0 } }, h(C.Icon, { name: "xmark", size: 9, weight: 2.4 })));
+  }));
+};
+// A pane: its own rounded canvas card (paneCard), rim-lit while focused, with a header.
+C.Pane = function Pane(p) {
+  return h(C.GlassPanel, { variant: "pane", focused: p.focused, className: "cl-pane", style: p.style },
+    p.header === false ? null : h(C.PaneHeader, { label: p.label, icon: p.icon, path: p.path, provider: p.provider, focused: p.focused }),
+    h("div", { className: "cl-pane-body" }, p.children));
+};
+
+// ---- Settings ------------------------------------------------------------------------------------
+C.SettingsCard = function SettingsCard(p) {
+  return h("section", { className: "cl-settings-card" }, h("h3", { className: "title" }, p.title), h("div", null, p.children));
+};
+C.SettingsRow = function SettingsRow(p) {
+  return h("div", { className: "cl-settings-row" },
+    h("div", { className: "cl-settings-text" }, h("div", { className: "sidebar-strong", style: { color: "var(--text-primary)" } }, p.title),
+      p.note ? h("div", { className: "sidebar", style: { color: "var(--text-tertiary)" } }, p.note) : null),
+    h("div", { className: "cl-settings-control" }, p.children));
+};
+C.SettingsField = function SettingsField(p) { return h("span", { className: "cl-settings-field sidebar" }, p.children); };
+
+
+// ==== Overlays (pass 2) ===========================================================================
+// Every Clair overlay opens from 0.97 scale over duration-overlay near where it was asked for; closing is not animated.
+
+// Scrim behind the centred overlays: the palette and search use rgb(8,10,12) at 68 %, dialogs and Quick Look black 32 %.
+C.Scrim = function Scrim(p) {
+  return h("div", { className: cx("cl-scrim", p.strong && "is-strong"), style: p.style }, p.children);
+};
+
+// ClairContextMenu.swift MenuPanel: a sheet, 4 pt padding, 26 pt rows, hover = surface-active at radius-card.
+// entries: {label, shortcut, disabled, destructive, submenu:true, active} | "-" (rule) | {color:"#hex"} (the 色を変更 row).
+C.Menu = function Menu(p) {
+  return h(C.GlassPanel, { variant: "sheet", className: "cl-menu", style: p.style },
+    p.title ? h("div", { className: "cl-menu-title" }, h("div", { className: "chrome-strong", style: { color: "var(--text-primary)" } }, p.title),
+      p.sub ? h("div", { className: "chrome cl-menu-sub" }, h("bdi", { dir: "ltr" }, p.sub)) : null) : null,
+    p.title ? h("div", { className: "cl-menu-rule" }) : null,
+    (p.entries || []).map(function (e, i) {
+      if (e === "-") return h("div", { key: i, className: "cl-menu-rule", role: "separator" });
+      if (e.color) return h("div", { key: i, className: "cl-menu-color" }, h("span", { className: "cl-menu-swatch", style: { background: e.color } }),
+        h("span", { className: "chrome", style: { flex: 1, color: "var(--text-secondary)" } }, "色を変更"), h(C.Icon, { name: "chevron.down", size: 9, weight: 2.6 }));
+      var on = e.active && !e.disabled, quiet = e.disabled || !on ? "var(--text-muted)" : "var(--text-secondary)";
+      return h("div", { key: i, role: "menuitem", "aria-disabled": e.disabled || undefined, className: cx("cl-menu-row", on && "is-on") },
+        h("span", { className: e.destructive ? "chrome-strong" : "chrome", style: { flex: 1, color: e.disabled ? "var(--text-muted)" : on || e.destructive ? "var(--text-primary)" : "var(--text-secondary)" } }, e.label),
+        e.shortcut ? h("span", { className: "chrome cl-menu-key", style: { color: quiet } }, e.shortcut) : null,
+        e.submenu ? h("span", { style: { color: quiet, paddingLeft: 12 } }, h(C.Icon, { name: "chevron.right", size: 9, weight: 2.6 })) : null);
+    }));
+};
+
+// DialogLayer: a 360 pt sheet, 16 pt padding: title, message, an optional name field, キャンセル and the confirm.
+C.Dialog = function Dialog(p) {
+  return h(C.GlassPanel, { variant: "sheet", className: "cl-dialog", style: p.style },
+    h("div", { className: "title", style: { color: "var(--text-primary)" } }, p.title),
+    p.message ? h("div", { className: "chrome", style: { color: "var(--text-secondary)" } }, p.message) : null,
+    p.initial != null ? h("input", { className: "cl-dialog-field chrome", defaultValue: p.initial, "aria-label": p.title }) : null,
+    h("div", { className: "cl-dialog-actions" }, h(C.Button, { variant: "quiet" }, "キャンセル"),
+      h(C.Button, { variant: "primary", className: "chrome-strong" }, p.confirm || "OK")));
+};
+
+// paletteView: 560 wide, palette sheet. A 32 pt field (chrome-raised, hairline), 32 pt rows behind one surface-active
+// highlight, key caps for shortcuts, and the コマンド / ファイルへ移動 footer.
+// rows: {title, detail, path (file modes show name + path), icon, keys:"⌘P" (one cap per character), hint}.
+C.CommandPalette = function CommandPalette(p) {
+  var rows = p.rows || [], sel = p.selected || 0, mode = p.mode || "commands";
+  return h(C.GlassPanel, { variant: "palette", className: "cl-palette", style: p.style },
+    h("div", { className: "cl-palette-field" }, h("span", { style: { color: "var(--text-muted)" } }, h(C.Icon, { name: "magnifyingglass", size: 13 })),
+      h("span", { className: "sidebar", style: { flex: 1, color: p.query ? "var(--text-primary)" : "var(--text-muted)" } }, p.query || ""),
+      h("span", { className: "chrome", style: { color: "var(--text-muted)" } }, rows.length + " 件")),
+    h("div", { className: "cl-palette-list", role: "listbox" }, rows.map(function (r, i) {
+      var on = i === sel;
+      return h("div", { key: i, role: "option", "aria-selected": on, className: cx("cl-palette-row", on && "is-on") },
+        r.path ? h("span", { className: "cl-palette-icon" }, h(C.FileIcon, { path: r.path, size: 11, ink: "var(--text-tertiary)" }))
+          : r.icon ? h("span", { className: "cl-palette-icon", style: { color: "var(--text-tertiary)" } }, h(C.Icon, { name: r.icon, size: 11 })) : null,
+        h("span", { className: "sidebar cl-ellipsis", style: { color: on ? "var(--text-primary)" : "var(--text-secondary)" } }, r.path ? r.path.split("/").pop() : r.title),
+        r.detail ? h("span", { className: "chrome cl-ellipsis", style: { color: "var(--text-muted)" } }, r.detail) : null,
+        h("span", { style: { flex: 1 } }),
+        r.path ? h("span", { className: "chrome cl-ellipsis cl-head", style: { color: "var(--text-muted)" } }, h("bdi", { dir: "ltr" }, r.path)) : null,
+        r.hint ? h("span", { className: "chrome", style: { color: "var(--text-muted)" } }, r.hint) : null,
+        r.keys ? h("span", { className: "cl-keys" }, Array.from(r.keys).map(function (k, j) {
+          return h("span", { key: j, className: "cl-keycap chrome", style: { color: on ? "var(--text-secondary)" : "var(--text-tertiary)" } }, k); })) : null);
+    })),
+    h("div", { className: "cl-palette-foot" }, [["commands", "コマンド"], ["files", "ファイルへ移動"]].map(function (m) {
+      return h("span", { key: m[0], className: cx("cl-palette-mode chrome-strong", mode === m[0] && "is-on") }, m[1]); })));
+};
+
+// noticeContent + noticeStackView: a 340 pt sheet card in the bottom-right corner. The dot is attention (unread) or
+// danger (a terminal that exited non-zero); the second line is Project · agent/terminal · fact.
+C.NoticeCard = function NoticeCard(p) {
+  var failed = p.failed;
+  var body = h("div", { className: "cl-notice chrome" },
+    h("div", { className: "cl-notice-head" },
+      h("span", { className: "cl-dot", style: { background: p.read ? "transparent" : failed ? "var(--danger)" : "var(--attention)" } }),
+      h("span", { className: "title cl-ellipsis", style: { flex: 1, color: "var(--text-primary)" } }, p.title),
+      h("span", { style: { color: "var(--text-muted)" } }, p.time),
+      p.closable === false ? null : h("span", { className: "cl-notice-close" }, h(C.Icon, { name: "xmark", size: 9, weight: 2.6 }))),
+    h("div", { className: "cl-notice-indent" },
+      h("div", { className: "cl-ellipsis", style: { color: failed ? "var(--attention)" : "var(--text-tertiary)" } }, p.fact),
+      p.body ? h("div", { className: "cl-clamp3", style: { color: "var(--text-secondary)" } }, p.body) : null));
+  return p.bare ? body : h(C.GlassPanel, { variant: "sheet", className: "cl-notice-card" }, body);
+};
+// The chip over a stack of more than four: 「ほか N 件 · ⇧⌘H で一覧」.
+C.NoticeMore = function NoticeMore(p) {
+  return h("span", { className: "cl-notice-more chrome" }, "ほか " + p.count + " 件 · ⇧⌘H で一覧");
+};
+
+// noticePanel: a 360 pt column on chrome-raised at the window's right edge with a line-strong left rule.
+C.NoticePanel = function NoticePanel(p) {
+  var items = p.items || [], unread = items.filter(function (n) { return !n.read; }).length;
+  return h("aside", { className: "cl-notice-panel", style: p.style },
+    h("div", { className: "cl-notice-panel-head chrome" }, h("span", { className: "title", style: { color: "var(--text-primary)" } }, "通知"),
+      unread ? h("span", { style: { color: "var(--attention)" } }, "未読 " + unread) : null, h("span", { style: { flex: 1 } }),
+      h("span", { className: "cl-link", "aria-disabled": !unread || undefined }, "すべて既読"), h("span", { className: "cl-link", "aria-disabled": !items.length || undefined }, "消去")),
+    h("div", { className: "cl-notice-panel-rule" }),
+    items.length ? items.map(function (n, i) {
+      return h("div", { key: i, className: "cl-notice-panel-row" }, h(C.NoticeCard, Object.assign({ bare: true, closable: false }, n)));
+    }) : h("div", { className: "chrome", style: { padding: 12, color: "var(--text-muted)" } }, "通知はありません"));
+};
+
+// updateToast: a 300 pt sheet in the bottom-right: 「Clair X が利用できます」 with あとで / 適用して再起動, or the installing note.
+C.UpdateToast = function UpdateToast(p) {
+  return h(C.GlassPanel, { variant: "sheet", className: "cl-toast" },
+    h("div", { className: "title", style: { color: "var(--text-primary)" } }, p.installing ? "更新を適用しています" : "Clair " + (p.version || "0.21.0") + " が利用できます"),
+    p.installing ? h("div", { className: "sidebar", style: { color: "var(--text-tertiary)" } }, "完了後に再起動します。") :
+      h("div", { className: "cl-row-gap" }, h(C.Button, null, "あとで"), h(C.Button, { variant: "primary" }, "適用して再起動")));
+};
+
+// FooterPopover: hovering a status bar item opens a native popover (system material) with chrome text, 240–420 wide, 12 pt padding.
+// Drawn here as a sheet with its arrow; rows are {label, value} or a node.
+C.Popover = function Popover(p) {
+  return h("div", { className: "cl-popover", style: p.style }, h("span", { className: "cl-popover-arrow" }),
+    h(C.GlassPanel, { variant: "sheet", className: "cl-popover-body chrome" },
+      p.title ? h("div", { className: "chrome-strong", style: { color: "var(--text-primary)" } }, p.title) : null,
+      (p.rows || []).map(function (r, i) {
+        return r.label ? h("div", { key: i, className: "cl-popover-row" }, h("span", { style: { color: "var(--text-muted)" } }, r.label), h("span", null, r.value)) : h("div", { key: i }, r);
+      }), p.children));
+};
+
+// ApprovalCard (ClairReviewViews.swift): 380 pt, canvas card with a line-stronger edge. Title and countdown, the command
+// in a canvas box (mono), the risk (danger from destructive up), then 拒否 / 許可して実行 (text-secondary fill).
+C.ApprovalCard = function ApprovalCard(p) {
+  var args = p.input || {};
+  return h("div", { className: "cl-approval" },
+    h("div", { className: "cl-approval-head" }, h("span", { className: "title", style: { flex: 1, color: "var(--text-primary)" } }, "AI が実行を求めています"),
+      h("span", { className: "chrome cl-tabular", style: { color: "var(--text-muted)" } }, "残り " + (p.seconds != null ? p.seconds : 42) + " 秒")),
+    h("div", { className: "cl-approval-body" },
+      h("div", { className: "cl-approval-cmd" }, h("div", { style: { color: "var(--text-secondary)" } }, p.id),
+        Object.keys(args).sort().map(function (k) { return h("div", { key: k, style: { color: "var(--text-tertiary)" } }, k + ": " + args[k]); })),
+      h("div", { className: "chrome", style: { color: p.destructive ? "var(--danger)" : "var(--text-muted)" } }, "リスク " + (p.risk || "write"))),
+    h("div", { className: "cl-approval-foot" }, h("button", { type: "button", className: "cl-approval-btn chrome" }, "拒否"),
+      h("button", { type: "button", className: "cl-approval-btn is-primary chrome-strong" }, "許可して実行")));
+};
+
+// PermissionCard (ClairClaudeChatView.swift): a tool permission inside the chat transcript. Pending: attention edge and hand;
+// the answer buttons tint their text and a 14 % wash with success / danger. Answered: the verdict replaces the buttons.
+C.PermissionCard = function PermissionCard(p) {
+  var pending = !p.verdict;
+  return h("div", { className: "cl-permission", style: { borderColor: pending ? "color-mix(in srgb, var(--attention) 70%, transparent)" : "color-mix(in srgb, var(--divider) 60%, transparent)" } },
+    h("div", { className: "cl-permission-head" }, h("span", { style: { color: pending ? "var(--attention)" : "var(--text-muted)" } }, h(C.Icon, { name: "hand.raised", size: 13 })),
+      h("span", { style: { flex: 1, fontWeight: 600, color: "var(--text-primary)" } }, (p.tool || "Bash") + " の許可"),
+      p.verdict ? h("span", { style: { fontSize: 11, color: "var(--text-muted)" } }, p.verdict) : null),
+    h("pre", { className: "cl-permission-detail" }, p.detail),
+    pending ? h("div", { className: "cl-row-gap" }, h("span", { className: "cl-tint-btn", style: { "--tint": "var(--success)" } }, "許可"),
+      h("span", { className: "cl-tint-btn", style: { "--tint": "var(--danger)" } }, "拒否"),
+      p.canAlways === false ? null : h("span", { className: "cl-tint-btn", style: { "--tint": "var(--text-tertiary)" } }, "このセッションでは常に許可")) : null);
+};
+
+// DecisionSheetView: 420 wide (max 560 tall), canvas ground, bottom-right. Header (attention dot while pending), numbered
+// questions in surface cards with a line-strong edge, options (推奨 in success), notes, the overall comment, and 「まとめて回答」.
+// questions: {prompt, context, kind:"single"|"multi"|"text", options:[{label, detail, recommended, picked}]}.
+C.DecisionSheet = function DecisionSheet(p) {
+  var pending = !p.answered, qs = p.questions || [];
+  return h("div", { className: "cl-decision", style: p.style },
+    h("div", { className: "cl-decision-head" },
+      h("div", { className: "cl-row-gap", style: { gap: 8 } }, h("span", { className: "cl-dot", style: { background: pending ? "var(--attention)" : "var(--text-muted)" } }),
+        h("span", { className: "title", style: { flex: 1, color: "var(--text-primary)" } }, p.title || "判断"),
+        h("span", { style: { color: "var(--text-tertiary)" } }, h(C.Icon, { name: "xmark", size: 11 }))),
+      h("div", { className: "chrome", style: { color: "var(--text-tertiary)" } }, pending ? qs.length + " 問。推奨を選んだ状態で開いています。" : "回答済み")),
+    h("div", { className: "cl-decision-body" }, qs.map(function (q, i) {
+      return h("div", { key: i, className: "cl-decision-q" },
+        h("div", { className: "cl-row-gap", style: { gap: 8, alignItems: "baseline" } }, h("span", { className: "chrome", style: { color: "var(--text-muted)" } }, i + 1),
+          h("span", { className: "sidebar", style: { fontWeight: 600, color: "var(--text-primary)" } }, q.prompt)),
+        q.context ? h("div", { className: "chrome", style: { color: "var(--text-secondary)" } }, q.context) : null,
+        q.kind === "text" ? h("div", { className: "cl-decision-field chrome" }, "任意(空なら agent が決める)") :
+          (q.options || []).map(function (o, j) {
+            var on = o.picked != null ? o.picked : !!o.recommended;
+            var glyph = q.kind === "multi" ? (on ? "checkmark.square.fill" : "square") : (on ? "largecircle.fill.circle" : "circle");
+            return h("div", { key: j, className: cx("cl-decision-option", on && "is-on") },
+              h("span", { style: { color: on ? "var(--text-primary)" : "var(--text-muted)", paddingTop: 1 } }, h(C.Icon, { name: glyph, size: 12 })),
+              h("div", { style: { flex: 1 } }, h("div", { className: "cl-row-gap", style: { gap: 6 } },
+                  h("span", { className: "chrome", style: { color: "var(--text-primary)" } }, o.label),
+                  o.recommended ? h("span", { className: "cl-recommend" }, "推奨") : null),
+                o.detail ? h("div", { className: "chrome", style: { color: "var(--text-tertiary)" } }, o.detail) : null));
+          }),
+        q.kind === "text" ? null : h("div", { className: "cl-decision-field chrome" }, "補足(任意)"));
+    }), h("div", { className: "cl-decision-field chrome", style: { minHeight: 64 } }, "全体へのコメント(任意)")),
+    h("div", { className: "cl-decision-foot" }, pending ? [h("span", { key: 1, className: "chrome", style: { color: "var(--text-muted)" } }, "回答は質問した agent に届きます"),
+      h(C.Button, { key: 2, variant: "solid" }, "まとめて回答")] : null));
+};
+
+// FindPanel (ClairFindBar.swift): chrome-raised card at radius-card with a line-strong edge, 8 pt in from the pane's corner.
+// 200 pt canvas inputs (ring when focused), Aa / .* toggles, the count, ↑ ↓ ×, and the replace row.
+C.FindBar = function FindBar(p) {
+  function tog(t, on) { return h("span", { className: cx("cl-find-toggle", on && "is-on") }, t); }
+  function btn(n) { return h("span", { className: "cl-find-btn" }, h(C.Icon, { name: n, size: 11 })); }
+  return h("div", { className: "cl-find chrome" },
+    p.replace != null ? h("span", { className: "cl-find-chevron" }, h(C.Icon, { name: p.replaceOpen ? "chevron.down" : "chevron.right", size: 10, weight: 2.2 })) : null,
+    h("div", { className: "cl-find-rows" },
+      h("div", { className: "cl-row-gap", style: { gap: 4 } },
+        h("span", { className: "cl-find-input is-focused", style: { color: p.query ? "var(--text-primary)" : "var(--text-muted)" } }, p.query || "検索"),
+        p.options === false ? null : tog("Aa", p.caseSensitive), p.options === false ? null : tog(".*", p.regex),
+        h("span", { className: "cl-tabular", style: { minWidth: 56, color: "var(--text-tertiary)" } }, p.status || ""),
+        btn("chevron.up"), btn("chevron.down"), btn("xmark")),
+      p.replace != null && p.replaceOpen ? h("div", { className: "cl-row-gap", style: { gap: 4 } },
+        h("span", { className: "cl-find-input", style: { color: p.replace ? "var(--text-primary)" : "var(--text-muted)" } }, p.replace || "置換"),
+        h("span", { className: "cl-find-text" }, "置換"), h("span", { className: "cl-find-text" }, "すべて置換")) : null));
+};
+
+// The editor's raised popups (LanguagePopupView, CompletionList): chrome-raised at radius-card with a line-strong edge.
+// kind: completion | hover | signature | actions | rename. Lists use 22 pt rows with a surface-active selection.
+C.EditorPopup = function EditorPopup(p) {
+  var k = p.kind || "completion", body;
+  if (k === "hover") body = h("pre", { className: "cl-popup-hover" }, p.text);
+  else if (k === "signature") {
+    body = h("div", { className: "cl-popup-sig" }, h("div", { className: "mono" }, h("span", { style: { color: "var(--text-secondary)" } }, p.head),
+        h("span", { style: { color: "var(--text-primary)", fontWeight: 600 } }, p.param), h("span", { style: { color: "var(--text-secondary)" } }, p.tail)),
+      p.doc ? h("div", { className: "chrome cl-clamp4", style: { color: "var(--text-muted)" } }, p.doc) : null);
+  } else if (k === "rename") body = h("div", { className: "cl-popup-rename mono" }, p.value);
+  else body = h("div", { className: "cl-popup-list" }, (p.items || []).map(function (it, i) {
+    var on = i === (p.selected || 0);
+    return h("div", { key: i, className: cx("cl-popup-row", on && "is-on") },
+      k === "actions" ? h("span", { style: { color: "var(--text-tertiary)", width: 14 } }, h(C.Icon, { name: it.icon || "lightbulb", size: 11 })) : null,
+      h("span", { className: cx(k === "completion" ? "mono" : "chrome", "cl-ellipsis"), style: { color: on ? "var(--text-primary)" : "var(--text-secondary)" } }, it.label),
+      h("span", { style: { flex: 1 } }), it.detail ? h("span", { className: "chrome cl-ellipsis", style: { color: "var(--text-muted)" } }, it.detail) : null);
+  }));
+  return h("div", { className: "cl-popup is-" + k, style: p.style, role: k === "hover" || k === "signature" ? "tooltip" : undefined }, body);
+};
+
+// Concierge Quick Look: a pane's live terminal over the board. Black 32 % scrim; a canvas card at radius-overlay with a
+// line-strong edge; a 40 pt header (status dot, title, status · Project, ターミナルを開く, close); the terminal below.
+C.QuickLook = function QuickLook(p) {
+  return h("div", { className: "cl-quicklook", style: p.style },
+    h("div", { className: "cl-quicklook-head" }, h("span", { className: "cl-dot", style: { width: 7, height: 7, background: p.color || "var(--attention)" } }),
+      h("span", { className: "sidebar cl-ellipsis", style: { color: "var(--text-primary)" } }, p.title),
+      h("span", { className: "chrome cl-ellipsis", style: { color: "var(--text-tertiary)" } }, (p.status || "あなた待ち") + " · " + (p.project || "clair")),
+      h("span", { style: { flex: 1 } }),
+      h("span", { className: "cl-quicklook-open chrome" }, h(C.Icon, { name: "arrow.up.right", size: 11 }), "ターミナルを開く"),
+      h("span", { className: "cl-quicklook-close" }, h(C.Icon, { name: "xmark", size: 10, weight: 2.4 }))),
+    h("div", { className: "cl-quicklook-body" }, p.live === false ? h("div", { className: "sidebar cl-center", style: { color: "var(--text-tertiary)" } }, "このペインのターミナルはもう動いていません") : p.children));
+};
+
+// CodeReviewView: comments inline under a code line. kind: thread (chrome-raised card, 解決する) | add (the 22 pt 「+ コメント」) | compose.
+C.ReviewComment = function ReviewComment(p) {
+  var k = p.kind || "thread";
+  if (k === "add") return h("span", { className: "cl-review-add chrome", style: p.style }, h(C.Icon, { name: "plus", size: 11, weight: 2.4 }), "コメント");
+  if (k === "compose") return h("div", { className: "cl-review-card is-compose chrome", style: p.style },
+    h("span", { className: "cl-review-input", style: { color: p.draft ? "var(--text-primary)" : "var(--text-muted)" } }, p.draft || "コメント"),
+    h("span", { className: "cl-find-text" }, "追加"), h("span", { className: "cl-find-text", style: { color: "var(--text-tertiary)" } }, "キャンセル"));
+  return h("div", { className: "cl-review-card chrome", style: p.style }, (p.comments || []).map(function (c, i) {
+    return h("div", { key: i, style: { color: "var(--text-secondary)" } }, c); }), h("span", { className: "cl-find-text", style: { color: "var(--text-tertiary)", alignSelf: "flex-start" } }, "解決する"));
+};
+
+// ClairCrashReport.swift: after a crash the app shows a native NSAlert (system look, not Clair glass) offering a prefilled
+// GitHub issue. This is a stand-in for that system alert, for laying out screens only.
+C.SystemAlert = function SystemAlert(p) {
+  return h("div", { className: "cl-alert", role: "alertdialog" }, h("div", { className: "cl-alert-icon" }),
+    h("div", { className: "cl-alert-title" }, p.title), p.message ? h("div", { className: "cl-alert-msg" }, p.message) : null,
+    h("div", { className: "cl-alert-actions" }, (p.buttons || ["OK"]).map(function (b, i) {
+      return h("span", { key: i, className: cx("cl-alert-btn", i === 0 && "is-default") }, b); })));
+};
+
+// ClairPairingBootstrapView: the Mac side of pairing — a 180 pt QR code, the code, fingerprint and expiry in chrome type.
+// Its strings are English in the code today (not yet localized).
+C.PairingPanel = function PairingPanel(p) {
+  var issued = p.issued !== false;
+  return h("div", { className: "cl-pairing" }, h("div", { className: "title" }, "Pair a device"),
+    h(C.Button, { variant: issued ? "normal" : "primary" }, issued ? "Issue a new code" : "Pair a device"),
+    issued ? [h("div", { key: 1, className: "cl-qr", role: "img", "aria-label": "QR code" }),
+      h("div", { key: 2, className: "chrome mono" }, p.code || "clair-pair-7F3K-29QD"),
+      h("div", { key: 3, className: "chrome mono", style: { color: "var(--text-tertiary)" } }, "Fingerprint: " + (p.fingerprint || "9a4c1e07b2d85f13") + "…"),
+      h("div", { key: 4, className: "chrome", style: { color: "var(--text-tertiary)" } }, "Expires " + (p.expires || "14:32:05")),
+      h("div", { key: 5, className: "chrome", style: { color: "var(--text-muted)", maxWidth: 280, textAlign: "center" } }, "Confirm this fingerprint matches the pairing device before trusting it.")] : null);
+};

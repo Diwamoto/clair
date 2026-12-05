@@ -1,0 +1,13 @@
+<!-- @dsCard group="Overlays" height=420 -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>CommandPalette</title><style>html,body,#root{height:100%;margin:0}</style></head>
+<body>
+<div id="root" class="cl-stage "></div>
+<script>
+  var X = window.Clair, h = React.createElement;
+  ReactDOM.createRoot(document.getElementById('root')).render(h(React.Fragment, null, [h(X.CommandPalette,{key:1,query:'split',selected:1,rows:[{title:'ペインを右に分割',keys:'⌘\\'},{title:'ペインを下に分割',keys:'⇧⌘\\'},{title:'ペインを均等にする',detail:'すべてのペイン'},{title:'タブを分割',hint:'Pane'}]}),
+h(X.CommandPalette,{key:2,mode:'files',query:'work',rows:[{path:'apps/mac/ProjectWorkspace.swift'},{path:'packages/ClairWorkspace/WorkbenchCommands.swift'},{path:'docs/decisions/0039-pane-stack.md'}]})]));
+</script>
+</body>
+</html>

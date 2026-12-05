@@ -1,0 +1,12 @@
+<!-- @dsCard group="Overlays" height=200 -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Popover</title><style>html,body,#root{height:100%;margin:0}</style></head>
+<body>
+<div id="root" class="cl-stage "></div>
+<script>
+  var X = window.Clair, h = React.createElement;
+  ReactDOM.createRoot(document.getElementById('root')).render(h(React.Fragment, null, [h(X.Popover,{key:1,title:'main',rows:[{label:'上流',value:'origin/main'},{label:'先行',value:'2 コミット'},{label:'最新',value:'feat(panes): stack panes behind a tab row'}]}),h(X.Popover,{key:2,title:'セッション',rows:[{label:'作業中',value:'1'},{label:'あなた待ち',value:'1'}]})]));
+</script>
+</body>
+</html>

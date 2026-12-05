@@ -1,0 +1,12 @@
+<!-- @dsCard group="Overlays" height=200 -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Scrim</title><style>html,body,#root{height:100%;margin:0}</style></head>
+<body>
+<div id="root" class="cl-stage "></div>
+<script>
+  var X = window.Clair, h = React.createElement;
+  ReactDOM.createRoot(document.getElementById('root')).render(h(React.Fragment, null, [h(X.Scrim,{key:1,strong:true,style:{width:300,height:160,borderRadius:12}},h('span',{className:'chrome',style:{color:'var(--text-tertiary)'}},'palette, search — rgb(8,10,12) 68%')),h(X.Scrim,{key:2,style:{width:300,height:160,borderRadius:12}},h('span',{className:'chrome',style:{color:'var(--text-tertiary)'}},'dialog, Quick Look — black 32%'))]));
+</script>
+</body>
+</html>

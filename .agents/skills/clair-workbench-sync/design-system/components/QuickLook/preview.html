@@ -1,0 +1,12 @@
+<!-- @dsCard group="Agents" height=360 -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>QuickLook</title><style>html,body,#root{height:100%;margin:0}</style></head>
+<body>
+<div id="root" class="cl-stage "></div>
+<script>
+  var X = window.Clair, h = React.createElement;
+  ReactDOM.createRoot(document.getElementById('root')).render(h(React.Fragment, null, [h(X.QuickLook,{key:1,title:'pane-split の作業',status:'あなた待ち',project:'clair',style:{width:640,height:320}},h('pre',{className:'mono',style:{margin:0,padding:12,color:'var(--code)'}},'? タブの最大幅を 180 にしますか? (Y/n)')),h(X.QuickLook,{key:2,title:'docs の更新',status:'止まった',color:'var(--danger)',live:false,style:{width:420,height:200}})]));
+</script>
+</body>
+</html>

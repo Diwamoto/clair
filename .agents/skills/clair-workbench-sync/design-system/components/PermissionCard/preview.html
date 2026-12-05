@@ -1,0 +1,12 @@
+<!-- @dsCard group="Agents" height=280 -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>PermissionCard</title><style>html,body,#root{height:100%;margin:0}</style></head>
+<body>
+<div id="root" class="cl-stage is-column"></div>
+<script>
+  var X = window.Clair, h = React.createElement;
+  ReactDOM.createRoot(document.getElementById('root')).render(h(React.Fragment, null, [h(X.PermissionCard,{key:1,tool:'Bash',detail:'git push origin main'}),h(X.PermissionCard,{key:2,tool:'Edit',detail:'apps/mac/ClairAppKit/ClairAppShell.swift',verdict:'許可しました'})]));
+</script>
+</body>
+</html>

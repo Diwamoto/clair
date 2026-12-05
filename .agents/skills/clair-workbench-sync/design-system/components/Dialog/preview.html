@@ -1,0 +1,12 @@
+<!-- @dsCard group="Overlays" height=220 -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Dialog</title><style>html,body,#root{height:100%;margin:0}</style></head>
+<body>
+<div id="root" class="cl-stage "></div>
+<script>
+  var X = window.Clair, h = React.createElement;
+  ReactDOM.createRoot(document.getElementById('root')).render(h(React.Fragment, null, [h(X.Dialog,{key:1,title:'名前を変更',initial:'ProjectWorkspace.swift',confirm:'変更'}),h(X.Dialog,{key:2,title:'Projectを閉じますか？',message:'開いているターミナルも終了します。',confirm:'閉じる'})]));
+</script>
+</body>
+</html>

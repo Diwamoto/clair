@@ -1,0 +1,12 @@
+<!-- @dsCard group="Foundations" height=96 -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>FileIcon</title><style>html,body,#root{height:100%;margin:0}</style></head>
+<body>
+<div id="root" class="cl-stage "></div>
+<script>
+  var X = window.Clair, h = React.createElement;
+  ReactDOM.createRoot(document.getElementById('root')).render(h(React.Fragment, null, [["main.go","App.swift","index.ts","app.py","lib.rs","README.md","package.json","Makefile","config.yaml","style.css","notes.txt","Dockerfile"].map(function(n){return h('span',{key:n,style:{display:'inline-flex',alignItems:'center',gap:6,color:'var(--text-tertiary)',font:'400 12px var(--font-sans)'}},h(X.FileIcon,{path:n,size:11}),n);})]));
+</script>
+</body>
+</html>

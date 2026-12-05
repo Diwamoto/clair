@@ -1,0 +1,13 @@
+<!-- @dsCard group="Overlays" height=330 -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Menu</title><style>html,body,#root{height:100%;margin:0}</style></head>
+<body>
+<div id="root" class="cl-stage "></div>
+<script>
+  var X = window.Clair, h = React.createElement;
+  ReactDOM.createRoot(document.getElementById('root')).render(h(React.Fragment, null, [h(X.Menu,{key:1,title:'ProjectWorkspace.swift',sub:'~/Projects/clair/apps/mac/ProjectWorkspace.swift',entries:[{label:'右に分割',shortcut:'⌘\\'},{label:'ターミナルで開く',active:true},{label:'パスをコピー',shortcut:'⌥⌘C'},{label:'移動',submenu:true},'-',{label:'名前を変更…'},{label:'Git の履歴',disabled:true},'-',{label:'ゴミ箱に入れる',destructive:true}]}),
+h(X.Menu,{key:2,title:'clair',entries:[{label:'タブグループを折りたたむ'},{color:'#5b88f7'},'-',{label:'Projectを閉じる',destructive:true}]})]));
+</script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+<!-- @dsCard group="Editor" height=240 -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>EditorPopup</title><style>html,body,#root{height:100%;margin:0}</style></head>
+<body>
+<div id="root" class="cl-stage "></div>
+<script>
+  var X = window.Clair, h = React.createElement;
+  ReactDOM.createRoot(document.getElementById('root')).render(h(React.Fragment, null, [h(X.EditorPopup,{key:1,kind:'completion',items:[{label:'paneStack',detail:'PaneStack'},{label:'paneStackHeader(_:)',detail:'some View'},{label:'paneSplit',detail:'PaneSplit'}]}),
+h(X.EditorPopup,{key:2,kind:'actions',selected:2,items:[{label:'import ClairShared を追加',icon:'wrench.adjustable'},{label:'関数に抽出',icon:'lightbulb'},{label:'Agent で直す',icon:'sparkles'}]}),
+h(X.EditorPopup,{key:3,kind:'signature',head:'func split(',param:'axis: Axis',tail:', ratio: Double) -> PaneSplit',doc:'Splits the focused pane along the axis.'}),
+h(X.EditorPopup,{key:4,kind:'hover',text:'struct PaneStack\n\nA frame that holds several panes behind a tab row.'}),
+h(X.EditorPopup,{key:5,kind:'rename',value:'PaneStack'})]));
+</script>
+</body>
+</html>

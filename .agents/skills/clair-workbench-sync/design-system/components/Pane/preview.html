@@ -1,0 +1,12 @@
+<!-- @dsCard group="Panes" height=240 -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Pane</title><style>html,body,#root{height:100%;margin:0}</style></head>
+<body>
+<div id="root" class="cl-stage "></div>
+<script>
+  var X = window.Clair, h = React.createElement;
+  ReactDOM.createRoot(document.getElementById('root')).render(h(React.Fragment, null, [h(X.Pane,{key:1,label:'ProjectWorkspace.swift',path:'ProjectWorkspace.swift',focused:true,style:{width:320,height:200}}),h(X.Pane,{key:2,label:'ターミナル 1',icon:'terminal',style:{width:320,height:200}})]));
+</script>
+</body>
+</html>

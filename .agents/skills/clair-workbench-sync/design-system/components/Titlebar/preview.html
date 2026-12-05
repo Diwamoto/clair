@@ -1,0 +1,12 @@
+<!-- @dsCard group="Titlebar" height=96 -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Titlebar</title><style>html,body,#root{height:100%;margin:0}</style></head>
+<body>
+<div id="root" class="cl-stage is-column"></div>
+<script>
+  var X = window.Clair, h = React.createElement;
+  ReactDOM.createRoot(document.getElementById('root')).render(h(React.Fragment, null, [h('div',{key:1,style:{width:1280}},h(X.Titlebar,{groups:[{name:'clair',color:'blue',active:true,tabs:[{name:'ProjectWorkspace.swift',selected:true},{name:'README.md'}]},{name:'api',color:'green',tabs:[{name:'main.go'}]},{name:'docs-site',color:'amber',folded:true}]}))]));
+</script>
+</body>
+</html>

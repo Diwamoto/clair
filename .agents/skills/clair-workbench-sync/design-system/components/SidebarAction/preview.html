@@ -1,0 +1,12 @@
+<!-- @dsCard group="Sidebar" height=72 -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>SidebarAction</title><style>html,body,#root{height:100%;margin:0}</style></head>
+<body>
+<div id="root" class="cl-stage "></div>
+<script>
+  var X = window.Clair, h = React.createElement;
+  ReactDOM.createRoot(document.getElementById('root')).render(h(React.Fragment, null, [h('div',{key:1,style:{width:242}},h(X.SidebarAction,{icon:'gearshape',title:'設定を開く'}),h(X.SidebarAction,{icon:'person.crop.rectangle.stack',title:'ボード'}))]));
+</script>
+</body>
+</html>

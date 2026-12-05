@@ -1,0 +1,12 @@
+<!-- @dsCard group="Controls" height=64 -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Switch</title><style>html,body,#root{height:100%;margin:0}</style></head>
+<body>
+<div id="root" class="cl-stage "></div>
+<script>
+  var X = window.Clair, h = React.createElement;
+  ReactDOM.createRoot(document.getElementById('root')).render(h(React.Fragment, null, [h(X.Switch,{key:1,on:true,label:'オン'}),h(X.Switch,{key:2,on:false,label:'オフ'})]));
+</script>
+</body>
+</html>

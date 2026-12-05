@@ -1,0 +1,12 @@
+<!-- @dsCard group="Agents" height=600 -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>DecisionSheet</title><style>html,body,#root{height:100%;margin:0}</style></head>
+<body>
+<div id="root" class="cl-stage "></div>
+<script>
+  var X = window.Clair, h = React.createElement;
+  ReactDOM.createRoot(document.getElementById('root')).render(h(React.Fragment, null, [h(X.DecisionSheet,{key:1,title:'pane-split の判断',questions:[{prompt:'スタックのタブ幅',context:'ADR-0039 では 72–180 pt としています。',kind:'single',options:[{label:'72–180 pt',detail:'既存のタブと同じ考え方',recommended:true},{label:'固定 120 pt'}]},{prompt:'閉じる操作',kind:'multi',options:[{label:'⌘W で閉じる',recommended:true},{label:'中クリックで閉じる',picked:true}]},{prompt:'ほかに伝えること',kind:'text'}]})]));
+</script>
+</body>
+</html>

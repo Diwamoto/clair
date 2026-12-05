@@ -1,0 +1,12 @@
+<!-- @dsCard group="Controls" height=72 -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Segmented</title><style>html,body,#root{height:100%;margin:0}</style></head>
+<body>
+<div id="root" class="cl-stage "></div>
+<script>
+  var X = window.Clair, h = React.createElement;
+  ReactDOM.createRoot(document.getElementById('root')).render(h(React.Fragment, null, [h(X.Segmented,{key:1,options:['横','縦'],value:'横',label:'タブの配置'}),h(X.Segmented,{key:2,options:['空','前回のまま','エディタ'],value:'前回のまま',label:'起動時'})]));
+</script>
+</body>
+</html>

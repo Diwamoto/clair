@@ -1,0 +1,12 @@
+<!-- @dsCard group="Controls" height=72 -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>IconButton</title><style>html,body,#root{height:100%;margin:0}</style></head>
+<body>
+<div id="root" class="cl-stage "></div>
+<script>
+  var X = window.Clair, h = React.createElement;
+  ReactDOM.createRoot(document.getElementById('root')).render(h(React.Fragment, null, [h(X.IconButton,{key:1,icon:'command',label:'コマンドパレット'}),h(X.IconButton,{key:2,icon:'gearshape',label:'設定',on:true}),h(X.IconButton,{key:3,icon:'plus',label:'フォルダを開く',className:'is-bare'}),h(X.IconButton,{key:4,icon:'sidebar.left',label:'タブ列をたたむ'})]));
+</script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+<!-- @dsCard group="Overlays" height=300 -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>SystemAlert</title><style>html,body,#root{height:100%;margin:0}</style></head>
+<body>
+<div id="root" class="cl-stage "></div>
+<script>
+  var X = window.Clair, h = React.createElement;
+  ReactDOM.createRoot(document.getElementById('root')).render(h(React.Fragment, null, [h(X.SystemAlert,{key:1,title:'Clair は前回、予期せず終了しました',message:'クラッシュの内容を GitHub の issue に送れます。',buttons:['issue を作成','閉じる']})]));
+</script>
+</body>
+</html>

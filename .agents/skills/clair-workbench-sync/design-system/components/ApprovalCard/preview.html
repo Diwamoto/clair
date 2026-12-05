@@ -1,0 +1,12 @@
+<!-- @dsCard group="Agents" height=260 -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>ApprovalCard</title><style>html,body,#root{height:100%;margin:0}</style></head>
+<body>
+<div id="root" class="cl-stage "></div>
+<script>
+  var X = window.Clair, h = React.createElement;
+  ReactDOM.createRoot(document.getElementById('root')).render(h(React.Fragment, null, [h(X.ApprovalCard,{key:1,id:'pane.close',input:{id:3,force:true},risk:'destructive',destructive:true,seconds:42}),h(X.ApprovalCard,{key:2,id:'file.save',input:{path:'README.md'},risk:'write',seconds:9})]));
+</script>
+</body>
+</html>

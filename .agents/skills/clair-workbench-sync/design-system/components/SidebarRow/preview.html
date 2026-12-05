@@ -1,0 +1,12 @@
+<!-- @dsCard group="Sidebar" height=220 -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>SidebarRow</title><style>html,body,#root{height:100%;margin:0}</style></head>
+<body>
+<div id="root" class="cl-stage is-column"></div>
+<script>
+  var X = window.Clair, h = React.createElement;
+  ReactDOM.createRoot(document.getElementById('root')).render(h(React.Fragment, null, [h('div',{key:1,style:{width:242}},h(X.SidebarRow,{chevron:true,icon:'folder',file:'apps',folder:true,label:'apps'}),h(X.SidebarRow,{depth:1,icon:'doc',file:'main.go',label:'main.go',selected:true,ink:'var(--text-primary)'}),h(X.SidebarRow,{depth:1,icon:'doc',file:'go.mod',label:'go.mod',detail:'M'}),h(X.SidebarRow,{icon:'terminal',label:'ターミナル 1',trailing:'2分'}),h(X.SidebarRow,{icon:'bubble.left.and.bubble.right',label:'2 行の行は高さ自動',tall:true}))]));
+</script>
+</body>
+</html>

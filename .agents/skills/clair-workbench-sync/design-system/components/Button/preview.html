@@ -1,0 +1,12 @@
+<!-- @dsCard group="Controls" height=120 -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Button</title><style>html,body,#root{height:100%;margin:0}</style></head>
+<body>
+<div id="root" class="cl-stage "></div>
+<script>
+  var X = window.Clair, h = React.createElement;
+  ReactDOM.createRoot(document.getElementById('root')).render(h(React.Fragment, null, [h(X.Button,{key:1,variant:'primary'},'まとめて回答'),h(X.Button,{key:2},'あとで'),h(X.Button,{key:3,variant:'normal',destructive:true},'Projectを閉じる'),h(X.Button,{key:4,variant:'quiet',icon:'plus'},'フォルダを追加'),h(X.Button,{key:5,variant:'solid'},'まとめて回答'),h(X.Button,{key:6,disabled:true},'適用')]));
+</script>
+</body>
+</html>

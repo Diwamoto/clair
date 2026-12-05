@@ -1,0 +1,12 @@
+<!-- @dsCard group="Editor" height=180 -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>ReviewComment</title><style>html,body,#root{height:100%;margin:0}</style></head>
+<body>
+<div id="root" class="cl-stage is-column"></div>
+<script>
+  var X = window.Clair, h = React.createElement;
+  ReactDOM.createRoot(document.getElementById('root')).render(h(React.Fragment, null, [h(X.ReviewComment,{key:1,kind:'thread',comments:['ここは PaneStack.header を使った方が、ヘッダの高さが揃います。']}),h(X.ReviewComment,{key:2,kind:'add'}),h(X.ReviewComment,{key:3,kind:'compose'})]));
+</script>
+</body>
+</html>

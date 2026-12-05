@@ -1,0 +1,43 @@
+<!-- @dsCard height=288 -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Clair</title>
+<style>
+  html,body{margin:0;height:100%;background:var(--panel-deep)}
+  .cover{position:relative;width:960px;height:288px;overflow:hidden;background:var(--panel-deep)}
+  svg{position:absolute;inset:0}
+  .slab{fill:var(--divider)} .pane{fill:var(--canvas)}
+  .blue{fill:var(--group-blue)} .purple{fill:var(--group-purple)}
+  .green{fill:var(--success)} .amber{fill:var(--attention)}
+  .sel{fill:var(--text-primary)} .cap{fill:var(--line-stronger)}
+  .panel{rx:var(--glass-panel-radius)} .pill{rx:13px}
+  .name{position:absolute;left:40px;bottom:32px;max-width:440px}
+  .name h1{margin:0;font:600 120px/.92 var(--font-sans);color:var(--text-primary);letter-spacing:0}
+  .name p{margin:16px 0 0;font:400 14px/1.4 var(--font-sans);color:var(--text-muted)}
+</style></head>
+<body>
+<div class="cover">
+<svg width="960" height="288" viewBox="0 0 960 288" aria-hidden="true">
+  <!-- blocks: divider slab 420×230 + canvas pane 300×150 (glass-panel-radius 18), group-blue 166×146, group-purple 96×96, success / attention as pills.
+       arrangement: one tall glass slab bleeding off the top and right, a pane card set into it, the blue group vessel bleeding off the bottom.
+       pattern: capsules (row-default 26, radius-pill) laid as titlebar tab rows — "anything you press is a capsule" is the most Clair-specific rule.
+       scales: space-10 (glass-inset) gaps, space-24 row pitch + 12, rows 26, radii 18 and 13. -->
+  <rect class="slab panel" x="560" y="-18" width="420" height="230"/>
+  <rect class="pane panel" x="660" y="74" width="300" height="150"/>
+  <rect class="blue panel" x="484" y="160" width="166" height="146"/>
+  <rect class="purple panel" x="874" y="234" width="96" height="96"/>
+  <rect class="sel pill" x="580" y="10" width="120" height="26"/>
+  <rect class="cap pill" x="710" y="10" width="96" height="26"/>
+  <rect class="cap pill" x="816" y="10" width="72" height="26"/>
+  <rect class="green pill" x="898" y="10" width="80" height="26"/>
+  <rect class="cap pill" x="580" y="46" width="64" height="26"/>
+  <rect class="amber pill" x="680" y="98" width="56" height="26"/>
+  <rect class="cap pill" x="746" y="98" width="140" height="26"/>
+  <rect class="cap pill" x="680" y="134" width="96" height="26"/>
+  <rect class="green pill" x="786" y="134" width="40" height="26"/>
+  <rect class="cap pill" x="680" y="170" width="180" height="26"/>
+</svg>
+<div class="name"><h1>Clair</h1><p>Liquid Glass の上に、色は意味のあるところだけに置く。</p></div>
+</div>
+</body>
+</html>

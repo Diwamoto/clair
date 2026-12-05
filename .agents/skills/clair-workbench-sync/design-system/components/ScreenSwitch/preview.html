@@ -1,0 +1,12 @@
+<!-- @dsCard group="Titlebar" height=72 -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>ScreenSwitch</title><style>html,body,#root{height:100%;margin:0}</style></head>
+<body>
+<div id="root" class="cl-stage "></div>
+<script>
+  var X = window.Clair, h = React.createElement;
+  ReactDOM.createRoot(document.getElementById('root')).render(h(React.Fragment, null, [h(X.ScreenSwitch,{key:1,board:false}),h(X.ScreenSwitch,{key:2,board:false,waiting:true}),h(X.ScreenSwitch,{key:3,board:true})]));
+</script>
+</body>
+</html>

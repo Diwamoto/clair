@@ -1,0 +1,289 @@
+/* Clair components. Every value is a token from tokens.css or a literal the SwiftUI source states. */
+.cl-stage { box-sizing: border-box; padding: 20px; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 16px; min-height: 100%;
+  font-family: var(--font-sans); color: var(--text-secondary); -webkit-font-smoothing: antialiased;
+  background: radial-gradient(700px 700px at 15% 10%, var(--glass-wallpaper-glow), transparent 70%), linear-gradient(135deg, var(--glass-wallpaper-top), var(--glass-wallpaper-bottom)); }
+.cl-stage.is-column { flex-direction: column; }
+.cl-stage .cl-caption { width: 100%; margin: 4px 0 -8px; font: 500 10px/1.35 var(--font-sans); color: var(--text-muted); }
+.cl-wallpaper { position: relative; overflow: hidden; font-family: var(--font-sans); color: var(--text-secondary);
+  background: radial-gradient(700px 700px at 15% 10%, var(--glass-wallpaper-glow), transparent 70%), linear-gradient(135deg, var(--glass-wallpaper-top), var(--glass-wallpaper-bottom)); }
+.cl-dot { width: 6px; height: 6px; border-radius: 999px; flex-shrink: 0; display: inline-block; }
+.cl-provider { display: inline-flex; align-items: center; justify-content: center; font-weight: 600; line-height: 1; flex-shrink: 0; }
+:where(button.cl-btn, button.cl-iconbtn, button.cl-search, button.cl-screen-switch, button.cl-row, button.cl-activity-btn, .cl-tab button, button.cl-status-item, button.cl-seg-item, button.cl-switch, .cl-pane-header button, button.cl-approval-btn) {
+  font: inherit; color: inherit; border: 0; background: none; padding: 0; margin: 0; cursor: default; }
+
+/* Glass — Material.swift */
+.cl-glass { box-sizing: border-box; position: relative; }
+.cl-glass-panel { background: var(--glass-panel-fill); -webkit-backdrop-filter: blur(28px) saturate(170%); backdrop-filter: blur(28px) saturate(170%);
+  border: 1px solid var(--glass-edge); border-radius: var(--glass-panel-radius); box-shadow: inset 0 1px 0 var(--glass-rim), var(--shadow-panel); }
+.cl-glass-sheet, .cl-glass-palette { background: var(--glass-sheet-fill); -webkit-backdrop-filter: blur(28px) saturate(170%); backdrop-filter: blur(28px) saturate(170%);
+  border: 1px solid var(--glass-edge); border-radius: var(--radius-overlay); box-shadow: inset 0 1px 0 var(--glass-rim), var(--shadow-overlay); }
+.cl-glass-palette { border-radius: var(--glass-sheet-radius); }
+.cl-glass-reading, .cl-glass-pane { background: var(--canvas); border: 1px solid var(--glass-edge); border-radius: var(--glass-panel-radius); overflow: hidden; }
+.cl-glass-pane.is-focused { border-color: var(--glass-rim); }
+
+/* Buttons — HoverWashStyle, controlFill */
+.cl-btn { display: inline-flex; align-items: center; gap: 6px; height: var(--row-default); padding: 0 12px; border-radius: var(--radius-pill);
+  font: 400 12px/1 var(--font-sans); color: var(--text-primary); white-space: nowrap; transition: background-color var(--duration-overlay) ease-out, transform 80ms ease-out; }
+.cl-btn-primary { background: var(--glass-capsule-selected); }
+.cl-btn-normal { background: var(--glass-capsule-fill); color: var(--text-secondary); }
+.cl-btn-solid { background: var(--text-primary); color: var(--canvas); font-weight: 600; border-radius: var(--radius-control); }
+.cl-btn-quiet { background: transparent; color: var(--text-tertiary); }
+.cl-btn.is-destructive { font-weight: 600; }
+.cl-btn:hover:not(:disabled) { box-shadow: inset 0 0 0 999px var(--wash-selected); }
+.cl-btn:active:not(:disabled) { box-shadow: inset 0 0 0 999px var(--wash-strongest); transform: scale(var(--scale-press)); }
+.cl-btn:disabled { opacity: .4; }
+.cl-btn:focus-visible, .cl-iconbtn:focus-visible, .cl-row:focus-visible, .cl-seg-item:focus-visible, .cl-switch:focus-visible, .cl-field:focus { outline: 2px solid var(--line-ring); outline-offset: 1px; }
+.cl-iconbtn { width: var(--row-control); height: var(--row-control); border-radius: 999px; display: inline-flex; align-items: center; justify-content: center;
+  color: var(--text-muted); background: var(--glass-capsule-fill); flex-shrink: 0; }
+.cl-iconbtn.is-on { color: var(--chrome-ink); background: var(--glass-capsule-selected); }
+.cl-iconbtn.is-bare { background: transparent; color: var(--chrome-ink); }
+.cl-iconbtn:hover { box-shadow: inset 0 0 0 999px var(--wash-selected); }
+
+/* Segmented, switch, fields — ClairSettingsViews.swift, Material.fieldWell */
+.cl-seg { display: inline-flex; padding: 4px; border-radius: 999px; background: var(--glass-capsule-fill); }
+.cl-seg-item { height: var(--row-default); padding: 0 12px; border-radius: 999px; font: 400 13px/1 var(--font-sans); color: var(--text-secondary); transition: background-color var(--duration-screen) ease-out; }
+.cl-seg-item.is-on { background: var(--glass-capsule-selected); color: var(--text-primary); font-weight: 600; }
+.cl-switch { width: 34px; height: 20px; border-radius: 999px; background: var(--surface-active); position: relative; flex-shrink: 0; transition: background-color 120ms ease-out; }
+.cl-switch-knob { position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 999px; background: var(--text-tertiary); transition: left 120ms ease-out, background-color 120ms ease-out; }
+.cl-switch.is-on { background: var(--text-secondary); }
+.cl-switch.is-on .cl-switch-knob { left: 17px; background: var(--canvas); }
+.cl-field { box-sizing: border-box; width: 100%; min-height: var(--row-control); padding: 8px 10px; border-radius: var(--radius-card); border: 0;
+  background: var(--glass-well-fill); box-shadow: inset 0 0 0 1px var(--glass-well-edge); font: 400 12px/1.45 var(--font-sans); color: var(--text-primary); resize: none; }
+.cl-field.is-sidebar { border-radius: var(--radius-control); }
+.cl-field::placeholder { color: var(--text-muted); }
+.cl-search { box-sizing: border-box; flex-shrink: 0; height: var(--row-control); padding: 0 12px; display: inline-flex; align-items: center; gap: 4px; border-radius: 999px;
+  background: var(--glass-well-fill); box-shadow: inset 0 0 0 1px var(--glass-well-edge); color: var(--text-muted); font: 400 12px/1 var(--font-sans); }
+.cl-search-text { flex: 1; text-align: left; color: var(--text-tertiary); white-space: nowrap; overflow: hidden; }
+.cl-search-key { color: var(--text-muted); white-space: nowrap; }
+
+/* Titlebar — titlebarStrip, projectGroup, FileTabButton, ScreenSwitch */
+.cl-titlebar { box-sizing: border-box; height: var(--chrome-titlebar); display: flex; align-items: center; padding-right: 12px; gap: 4px; font-family: var(--font-sans); }
+.cl-lights { display: inline-flex; gap: 8px; width: 101px; padding-left: 18px; box-sizing: border-box; flex-shrink: 0; }
+.cl-lights i { width: 12px; height: 12px; border-radius: 999px; display: block; }
+.cl-titlebar-groups { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; overflow: hidden; }
+.cl-titlebar-tail { display: flex; align-items: center; gap: 4px; padding-left: 12px; }
+.cl-group { display: inline-flex; align-items: center; height: 36px; padding: 0 4px; border-radius: 999px; flex-shrink: 0; }
+.cl-group.is-vertical { flex-direction: column; align-items: stretch; height: auto; padding: 0; gap: 4px; background: none; }
+.cl-chip { position: relative; display: inline-flex; align-items: center; height: var(--row-default); padding: 0 10px; border-radius: var(--radius-card); white-space: nowrap; }
+.cl-chip-badge { position: absolute; top: -4px; right: -2px; padding: 0 4px; border-radius: 999px; font: 600 10px/14px var(--font-sans); color: var(--text-primary); }
+.cl-group-tabs { display: flex; gap: 4px; padding-left: 4px; }
+.cl-group-tabs.is-vertical { flex-direction: column; padding-left: 8px; border-left: 2px solid; border-radius: 1px; }
+.cl-tab { box-sizing: border-box; display: flex; align-items: center; gap: 4px; height: var(--row-default); padding: 0 12px; border-radius: 999px; flex-shrink: 0;
+  transition: background-color var(--duration-overlay) ease-out; }
+.cl-tab.is-fixed { width: 200px; }
+.cl-tab.is-icon { width: var(--row-control); padding: 0; justify-content: center; }
+.cl-tab.is-hovered { background: var(--glass-capsule-fill); }
+.cl-tab.is-selected { background: var(--glass-capsule-selected); }
+.cl-tab-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cl-tab-close { width: 16px; height: 16px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; color: var(--text-tertiary); flex-shrink: 0; }
+.cl-tab-close:hover { background: var(--wash-selected); }
+.cl-screen-switch { display: inline-flex; padding: 2px; border-radius: 999px; background: var(--glass-well-fill); box-shadow: inset 0 0 0 1px var(--glass-well-edge); }
+.cl-switch-lens { position: relative; width: 28px; height: 28px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; color: var(--text-muted); }
+.cl-switch-lens.is-on { background: var(--glass-capsule-selected); color: var(--chrome-ink); }
+.cl-lens-dot { position: absolute; top: 3px; right: 3px; }
+
+/* Activity bar */
+.cl-activity { width: var(--chrome-activity-bar-width); box-sizing: border-box; padding: var(--glass-inset) 0; display: flex; justify-content: center; }
+.cl-activity-rail { width: var(--glass-rail-width); border-radius: 19px; padding: 4px 3px; display: flex; flex-direction: column; align-items: center; gap: 4px; height: max-content; }
+.cl-activity-btn { width: var(--row-control); height: var(--row-control); border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; color: var(--text-muted); }
+.cl-activity-btn.is-on { background: var(--glass-capsule-selected); color: var(--chrome-ink); }
+.cl-activity-btn:hover { box-shadow: inset 0 0 0 999px var(--wash-selected); }
+
+/* Status bar — statusBar, footerItem */
+.cl-statusbar { box-sizing: border-box; height: var(--chrome-status-bar); padding: 0 8px; display: flex; align-items: center; gap: 4px;
+  font: 400 12px/1 var(--font-sans); font-variant-numeric: tabular-nums; color: var(--text-tertiary); white-space: nowrap; }
+.cl-status-item { display: inline-flex; align-items: center; gap: 4px; padding: 0 4px; height: 100%; }
+.cl-status-item.is-capsule { height: var(--row-compact); padding: 0 8px; margin: 0 2px; border-radius: 999px; background: var(--glass-capsule-fill); }
+.cl-status-item.is-capsule:hover { box-shadow: inset 0 0 0 999px var(--wash-selected); }
+
+/* Sidebar — ClairSidebar.swift */
+.cl-sidebar { display: flex; flex-direction: column; padding-bottom: 8px; overflow: hidden; }
+.cl-sidebar-title { padding: 14px 16px 2px; color: var(--text-primary); }
+.cl-row-wrap { position: relative; padding: 0 var(--sidebar-inset); }
+.cl-row-wrap > i { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--glass-guide); }
+.cl-row { box-sizing: border-box; width: 100%; height: var(--row-default); padding-right: 8px; display: flex; align-items: center; gap: 8px; border-radius: var(--radius-card);
+  font: 400 13px/1 var(--font-sans); text-align: left; transition: background-color var(--duration-overlay) ease-out; }
+.cl-row.is-tall { height: auto; padding-top: 6px; padding-bottom: 6px; }
+.cl-row:hover { background: var(--wash-selected); }
+.cl-row.is-selected { background: var(--glass-card-selected); }
+.cl-row-icon { width: 16px; display: inline-flex; justify-content: center; flex-shrink: 0; }
+.cl-row-label { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cl-row-detail { font-size: 12px; color: var(--text-muted); white-space: nowrap; }
+.cl-row-trailing { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-muted); }
+.cl-chevron { width: 10px; display: inline-flex; justify-content: center; color: var(--text-tertiary); flex-shrink: 0; transition: transform var(--duration-overlay) ease-out; }
+.cl-heading { display: flex; align-items: center; gap: 4px; padding: 14px 16px 4px; }
+.cl-heading.has-chevron { padding-left: 2px; }
+.cl-heading-title { color: var(--text-secondary); white-space: nowrap; }
+.cl-heading-acc { color: var(--text-muted); }
+.cl-note { margin: 0; padding: 6px 16px; color: var(--text-muted); line-height: 1.5; }
+
+/* Panes — PaneHeaderView, PaneStackHeader, paneCard */
+.cl-pane { display: flex; flex-direction: column; }
+.cl-pane-body { flex: 1; min-height: 0; }
+.cl-pane-header { position: relative; box-sizing: border-box; height: 30px; padding: 0 6px 0 12px; display: flex; align-items: center; gap: 7px;
+  background: var(--canvas); box-shadow: inset 0 -1px 0 var(--line-hairline-faint); flex-shrink: 0; }
+.cl-pane-header.is-stack { padding: 0 6px; gap: 2px; }
+.cl-pane-grip { position: absolute; top: 5px; left: 50%; margin-left: -14px; width: 28px; height: 3px; border-radius: 999px; background: var(--line-strong); transition: opacity var(--duration-overlay) ease-out; }
+.cl-pane-icon { width: 14px; display: inline-flex; justify-content: center; flex-shrink: 0; }
+.cl-pane-label { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cl-pane-close { width: 20px; height: 20px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; color: var(--text-muted); }
+.cl-pane-close:hover { background: var(--wash-selected); }
+.cl-stack-tab { box-sizing: border-box; min-width: 72px; max-width: 180px; height: 22px; padding: 0 3px 0 8px; display: flex; align-items: center; gap: 6px; border-radius: 999px; }
+.cl-stack-close { width: 16px; height: 16px; display: inline-flex; align-items: center; justify-content: center; color: var(--text-muted); }
+
+/* Settings — ClairSettingsViews.swift */
+.cl-settings-card { box-sizing: border-box; padding: 24px; display: flex; flex-direction: column; gap: 16px; border-radius: var(--radius-card); background: var(--chrome); font-family: var(--font-sans); }
+.cl-settings-card h3 { margin: 0; color: var(--text-primary); }
+.cl-settings-row { display: flex; align-items: center; gap: 12px; min-height: var(--row-control); padding: 12px 0; box-shadow: inset 0 1px 0 var(--line-hairline-soft); }
+.cl-settings-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.cl-settings-control { flex-shrink: 0; display: inline-flex; align-items: center; gap: 8px; }
+.cl-settings-field { display: inline-flex; align-items: center; min-height: var(--row-control); padding: 0 8px; border-radius: var(--radius-control);
+  background: var(--chrome); box-shadow: inset 0 0 0 1px var(--line-hairline); color: var(--text-secondary); white-space: nowrap; }
+
+/* ==== Overlays (pass 2) ==== */
+.mono { font: 400 12px/1.4 var(--font-mono); }
+.cl-ellipsis { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.cl-head { direction: rtl; text-align: left; max-width: 220px; }
+.cl-tabular { font-variant-numeric: tabular-nums; }
+.cl-row-gap { display: flex; align-items: center; gap: 8px; }
+.cl-clamp3, .cl-clamp4 { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
+.cl-clamp3 { -webkit-line-clamp: 3; } .cl-clamp4 { -webkit-line-clamp: 4; }
+.cl-center { display: flex; align-items: center; justify-content: center; height: 100%; }
+.cl-link { color: var(--text-secondary); } .cl-link[aria-disabled] { color: var(--text-muted); opacity: .6; }
+@keyframes cl-open { from { opacity: 0; transform: scale(var(--scale-overlay-open)); } }
+.cl-menu, .cl-dialog, .cl-palette, .cl-toast, .cl-notice-card, .cl-popover, .cl-decision, .cl-quicklook, .cl-approval { animation: cl-open var(--duration-overlay) cubic-bezier(.2,0,0,1); }
+
+/* Scrim — paletteView / searchOverlay (rgb 8,10,12 at 68 %), DialogLayer / Quick Look (black 32 %) */
+.cl-scrim { position: relative; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.32); }
+.cl-scrim.is-strong { background: rgba(8,10,12,.68); }
+
+/* Menu — ClairContextMenu.swift */
+.cl-menu { padding: 4px; min-width: 220px; max-width: 320px; display: flex; flex-direction: column; font-family: var(--font-sans); }
+.cl-menu-title { padding: 4px 8px; display: flex; flex-direction: column; gap: 2px; }
+.cl-menu-sub { color: var(--text-muted); direction: rtl; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cl-menu-rule { height: 1px; margin: 4px 8px; background: var(--line-hairline); }
+.cl-menu-row { display: flex; align-items: center; gap: 8px; height: var(--row-default); padding: 0 8px; border-radius: var(--radius-card); white-space: nowrap; }
+.cl-menu-row.is-on { background: var(--surface-active); }
+.cl-menu-key { padding-left: 12px; font-variant-numeric: tabular-nums; }
+.cl-menu-color { display: flex; align-items: center; gap: 8px; padding: 6px; width: 208px; color: var(--text-muted); }
+.cl-menu-swatch { width: 18px; height: 12px; border-radius: var(--radius-control); }
+
+/* Dialog — DialogLayer */
+.cl-dialog { width: 360px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.cl-dialog-field { height: var(--row-default); padding: 0 8px; border-radius: var(--radius-control); border: 1px solid var(--line-ring); background: var(--chrome); color: var(--text-primary); outline: none; }
+.cl-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* Command palette — paletteView */
+.cl-palette { width: 560px; display: flex; flex-direction: column; overflow: hidden; }
+.cl-palette-field { margin: 12px; height: var(--row-control); padding: 0 8px; display: flex; align-items: center; gap: 8px; border-radius: var(--radius-control);
+  background: var(--chrome-raised); box-shadow: inset 0 0 0 1px var(--line-hairline); }
+.cl-palette-list { padding: 0 8px 8px; max-height: 420px; overflow: auto; }
+.cl-palette-row { display: flex; align-items: center; gap: 8px; height: var(--row-control); padding: 0 8px; border-radius: var(--radius-control); }
+.cl-palette-row.is-on { background: var(--surface-active); }
+.cl-palette-icon { width: 14px; display: inline-flex; justify-content: center; flex-shrink: 0; }
+.cl-keys { display: inline-flex; gap: 2px; }
+.cl-keycap { min-width: 20px; height: 20px; padding: 0 4px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center;
+  border-radius: var(--radius-control); box-shadow: inset 0 0 0 1px var(--line-hairline); font-variant-numeric: tabular-nums; }
+.cl-palette-foot { height: var(--row-control); padding: 0 12px; display: flex; align-items: center; gap: 8px; box-shadow: inset 0 1px 0 var(--line-hairline); }
+.cl-palette-mode { height: var(--row-compact); padding: 0 8px; display: inline-flex; align-items: center; border-radius: var(--radius-control); color: var(--text-tertiary); }
+.cl-palette-mode.is-on { background: var(--surface-active); color: var(--text-primary); }
+
+/* Notices — noticeContent / noticeStackView / noticePanel */
+.cl-notice-card { width: 340px; padding: 12px; }
+.cl-notice { display: flex; flex-direction: column; gap: 4px; font-variant-numeric: tabular-nums; }
+.cl-notice-head { display: flex; align-items: center; gap: 8px; }
+.cl-notice-close { width: 16px; height: 16px; display: inline-flex; align-items: center; justify-content: center; color: var(--text-muted); border-radius: 999px; }
+.cl-notice-indent { padding-left: 14px; display: flex; flex-direction: column; gap: 4px; }
+.cl-notice-more { display: inline-flex; align-items: center; height: var(--row-default); padding: 0 10px; border-radius: 999px; color: var(--text-tertiary);
+  background: var(--chrome-raised); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.cl-notice-panel { width: 360px; box-sizing: border-box; background: var(--chrome-raised); box-shadow: inset 1px 0 0 var(--line-strong); display: flex; flex-direction: column; font-family: var(--font-sans); }
+.cl-notice-panel-head { display: flex; align-items: center; gap: 10px; padding: 12px; }
+.cl-notice-panel-rule { height: 1px; background: var(--divider); }
+.cl-notice-panel-row { padding: 10px 12px; box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--divider) 50%, transparent); }
+
+/* Update toast, popover */
+.cl-toast { width: 300px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.cl-popover { position: relative; display: inline-flex; flex-direction: column; align-items: flex-start; padding-top: 7px; }
+.cl-popover-arrow { position: absolute; top: 1px; left: 24px; width: 12px; height: 12px; transform: rotate(45deg); background: var(--glass-sheet-fill);
+  border-left: 1px solid var(--glass-edge); border-top: 1px solid var(--glass-edge); }
+.cl-popover-body { min-width: 240px; max-width: 420px; padding: 12px; display: flex; flex-direction: column; gap: 6px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.cl-popover-row { display: flex; justify-content: space-between; gap: 16px; }
+
+/* Approval card — ClairReviewViews.swift ApprovalCard */
+.cl-approval { width: 380px; border-radius: var(--radius-card); overflow: hidden; background: linear-gradient(var(--wash-faint), var(--wash-faint)), var(--canvas);
+  box-shadow: inset 0 0 0 1px var(--line-stronger), var(--shadow-overlay); font-family: var(--font-sans); }
+.cl-approval-head { display: flex; align-items: center; gap: 12px; padding: 12px 16px; box-shadow: inset 0 -1px 0 var(--line-hairline); }
+.cl-approval-body { padding: 12px 16px; display: flex; flex-direction: column; gap: 8px; }
+.cl-approval-cmd { font: 400 12px/1.45 var(--font-mono); padding: 8px; border-radius: var(--radius-card); background: var(--canvas); box-shadow: inset 0 0 0 1px var(--line-hairline); display: flex; flex-direction: column; gap: 2px; }
+.cl-approval-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 0 16px 12px; }
+.cl-approval-btn { min-height: var(--row-control); padding: 0 12px; border-radius: var(--radius-control); background: var(--wash-medium); color: var(--text-secondary); }
+.cl-approval-btn.is-primary { background: var(--text-secondary); color: var(--canvas); }
+
+/* Permission card — ClairClaudeChatView.swift PermissionCard (chat type follows the chat font size; 14 here) */
+.cl-permission { width: 520px; padding: 12px; display: flex; flex-direction: column; gap: 8px; border-radius: var(--radius-card); border: 1px solid; background: var(--surface-hover); font: 400 13px/1.4 var(--font-sans); }
+.cl-permission-head { display: flex; align-items: center; gap: 6px; }
+.cl-permission-detail { margin: 0; max-height: 160px; overflow: auto; padding: 8px; border-radius: var(--radius-control); background: var(--canvas); color: var(--text-secondary); font: 400 12px/1.45 var(--font-mono); white-space: pre-wrap; }
+.cl-tint-btn { display: inline-flex; align-items: center; height: var(--row-default); padding: 0 10px; border-radius: var(--radius-control); font-size: 12px; font-weight: 500;
+  color: var(--tint); background: color-mix(in srgb, var(--tint) 14%, transparent); }
+
+/* Decision sheet — ClairDecisionSheet.swift */
+.cl-decision { width: 420px; max-height: 560px; display: flex; flex-direction: column; background: var(--canvas); border-radius: var(--radius-overlay); overflow: hidden;
+  box-shadow: inset 0 0 0 1px var(--glass-edge), var(--shadow-overlay); font-family: var(--font-sans); }
+.cl-decision-head { padding: 16px 16px 12px; display: flex; flex-direction: column; gap: 4px; box-shadow: inset 0 -1px 0 var(--line-hairline-faint); }
+.cl-decision-body { padding: 16px; display: flex; flex-direction: column; gap: 12px; overflow: auto; }
+.cl-decision-q { padding: 12px; display: flex; flex-direction: column; gap: 8px; border-radius: var(--radius-card); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.cl-decision-option { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border-radius: var(--radius-control); box-shadow: inset 0 0 0 1px var(--line-hairline-faint); }
+.cl-decision-option.is-on { background: var(--surface-active); box-shadow: inset 0 0 0 1px var(--line-ring); }
+.cl-recommend { font: 500 12px/1.35 var(--font-sans); color: var(--success); padding: 0 6px; border-radius: 999px; background: color-mix(in srgb, var(--success) 16%, transparent); }
+.cl-decision-field { padding: 8px 10px; border-radius: var(--radius-control); box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--text-muted); }
+.cl-decision-foot { height: 52px; flex-shrink: 0; padding: 0 16px; display: flex; align-items: center; justify-content: flex-end; gap: 8px; box-shadow: inset 0 1px 0 var(--line-hairline-faint); }
+
+/* Find bar — ClairFindBar.swift FindPanel */
+.cl-find { display: inline-flex; align-items: flex-start; gap: 4px; padding: 6px; border-radius: var(--radius-card); background: var(--chrome-raised); box-shadow: inset 0 0 0 1px var(--line-strong); font-variant-numeric: tabular-nums; }
+.cl-find-rows { display: flex; flex-direction: column; gap: 4px; }
+.cl-find-chevron { width: 16px; height: var(--row-default); display: inline-flex; align-items: center; justify-content: center; color: var(--text-tertiary); }
+.cl-find-input { width: 200px; height: var(--row-default); padding: 0 6px; display: inline-flex; align-items: center; border-radius: var(--radius-control); background: var(--canvas); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.cl-find-input.is-focused { box-shadow: inset 0 0 0 1px var(--line-ring); }
+.cl-find-toggle { height: var(--row-default); min-width: 22px; padding: 0 4px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center;
+  border-radius: var(--radius-control); font: 600 12px/1 var(--font-mono); color: var(--text-muted); }
+.cl-find-toggle.is-on { background: var(--surface-active); color: var(--text-primary); }
+.cl-find-btn { width: 22px; height: var(--row-default); display: inline-flex; align-items: center; justify-content: center; color: var(--text-secondary); border-radius: 999px; }
+.cl-find-text { height: var(--row-default); padding: 0 6px; display: inline-flex; align-items: center; color: var(--text-secondary); border-radius: 999px; }
+
+/* Editor popups — LanguagePopupView, CompletionList */
+.cl-popup { box-sizing: border-box; border-radius: var(--radius-card); background: var(--chrome-raised); box-shadow: inset 0 0 0 1px var(--line-strong); overflow: hidden; }
+.cl-popup-list { padding: 4px; }
+.cl-popup.is-actions { width: 380px; } .cl-popup.is-completion { min-width: 280px; } .cl-popup.is-rename { width: 280px; }
+.cl-popup-row { display: flex; align-items: center; gap: 8px; height: var(--row-compact); padding: 0 8px; border-radius: var(--radius-control); }
+.cl-popup-row.is-on { background: var(--surface-active); }
+.cl-popup-hover { margin: 0; padding: 8px; max-width: 480px; max-height: 260px; overflow: auto; font: 400 12px/1.4 var(--font-mono); color: var(--text-secondary); white-space: pre-wrap; }
+.cl-popup-sig { padding: 6px 10px; display: flex; flex-direction: column; gap: 2px; max-width: 560px; }
+.cl-popup-rename { height: var(--row-control); padding: 0 10px; display: flex; align-items: center; color: var(--text-primary); }
+
+/* Quick Look — ClairConciergeViews.swift quickLook */
+.cl-quicklook { display: flex; flex-direction: column; background: var(--canvas); border-radius: var(--radius-overlay); overflow: hidden; box-shadow: inset 0 0 0 1px var(--line-strong), var(--shadow-overlay); }
+.cl-quicklook-head { height: 40px; flex-shrink: 0; padding: 0 12px; display: flex; align-items: center; gap: 10px; box-shadow: inset 0 -1px 0 var(--line-hairline); }
+.cl-quicklook-open { display: inline-flex; align-items: center; gap: 4px; height: var(--row-compact); padding: 0 8px; border-radius: var(--radius-control); color: var(--text-secondary); }
+.cl-quicklook-close { width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--radius-control); color: var(--text-tertiary); }
+.cl-quicklook-body { flex: 1; min-height: 0; }
+
+/* Review comments — ClairCodeReviewView.swift */
+.cl-review-card { max-width: 520px; padding: 8px; display: flex; flex-direction: column; gap: 4px; border-radius: var(--radius-card); background: var(--chrome-raised); }
+.cl-review-card.is-compose { flex-direction: row; align-items: center; gap: 8px; }
+.cl-review-input { width: 360px; }
+.cl-review-add { display: inline-flex; align-items: center; gap: 4px; height: var(--row-compact); padding: 0 8px; border-radius: var(--radius-control); background: var(--chrome-raised); color: var(--text-secondary); }
+
+/* System alert stand-in (NSAlert) and pairing */
+.cl-alert { width: 260px; padding: 20px 16px 16px; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; border-radius: 14px;
+  background: rgba(50,50,52,.92); box-shadow: 0 0 0 1px rgba(255,255,255,.12), 0 16px 40px rgba(0,0,0,.45); color: #fff; font: 400 11px/1.35 var(--font-sans); }
+.cl-alert-icon { width: 52px; height: 52px; border-radius: 12px; background: linear-gradient(#3a3f48, #20242a); box-shadow: inset 0 0 0 1px rgba(255,255,255,.14); }
+.cl-alert-title { font-weight: 700; font-size: 13px; }
+.cl-alert-msg { color: rgba(255,255,255,.8); white-space: pre-wrap; }
+.cl-alert-actions { width: 100%; display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.cl-alert-btn { height: 24px; border-radius: 6px; display: flex; align-items: center; justify-content: center; background: rgba(255,255,255,.16); font-size: 13px; }
+.cl-alert-btn.is-default { background: #0a84ff; }
+.cl-pairing { padding: 16px; display: inline-flex; flex-direction: column; align-items: center; gap: 12px; color: var(--text-primary); font-family: var(--font-sans); }
+.cl-qr { width: 180px; height: 180px; background: #fff; border-radius: 4px;
+  background-image: conic-gradient(#000 25%, #fff 0 50%, #000 0 75%, #fff 0); background-size: 18px 18px; image-rendering: pixelated; }
+
+@media (prefers-reduced-motion: reduce) { .cl-glass *, .cl-btn, .cl-tab, .cl-row, .cl-seg-item, .cl-switch, .cl-switch-knob, .cl-chevron { transition: none !important; } .cl-menu, .cl-dialog, .cl-palette, .cl-toast, .cl-notice-card, .cl-popover, .cl-decision, .cl-quicklook, .cl-approval { animation: none !important; } }

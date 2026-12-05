@@ -1,0 +1,12 @@
+<!-- @dsCard group="Sidebar" height=110 -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>SidebarHeading</title><style>html,body,#root{height:100%;margin:0}</style></head>
+<body>
+<div id="root" class="cl-stage is-column"></div>
+<script>
+  var X = window.Clair, h = React.createElement;
+  ReactDOM.createRoot(document.getElementById('root')).render(h(React.Fragment, null, [h('div',{key:1,style:{width:242}},h(X.SidebarHeading,{title:'ステージ済み',accessory:'2'}),h(X.SidebarHeading,{title:'変更',open:true,accessory:'3'}),h(X.SidebarHeading,{title:'未追跡',open:false}))]));
+</script>
+</body>
+</html>

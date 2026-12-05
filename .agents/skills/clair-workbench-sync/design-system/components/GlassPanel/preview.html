@@ -1,0 +1,15 @@
+<!-- @dsCard group="Foundations" height=200 -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>GlassPanel</title><style>html,body,#root{height:100%;margin:0}</style></head>
+<body>
+<div id="root" class="cl-stage "></div>
+<script>
+  var X = window.Clair, h = React.createElement;
+  ReactDOM.createRoot(document.getElementById('root')).render(h(React.Fragment, null, [h(X.GlassPanel,{key:1,variant:'panel',style:{width:200,height:150,padding:14}},h('div',{className:'chrome',style:{color:'var(--text-tertiary)'}},'panel — sidebar, rail')),
+h(X.GlassPanel,{key:2,variant:'sheet',style:{width:200,height:150,padding:14}},h('div',{className:'chrome',style:{color:'var(--text-tertiary)'}},'sheet — menu, notice, dialog')),
+h(X.GlassPanel,{key:3,variant:'pane',focused:true,style:{width:200,height:150,padding:14}},h('div',{className:'chrome',style:{color:'var(--text-tertiary)'}},'pane, focused — canvas')),
+h(X.GlassPanel,{key:4,variant:'pane',style:{width:200,height:150,padding:14}},h('div',{className:'chrome',style:{color:'var(--text-muted)'}},'pane')),]));
+</script>
+</body>
+</html>

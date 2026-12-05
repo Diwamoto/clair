@@ -1,0 +1,12 @@
+<!-- @dsCard group="Panes" height=120 -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>PaneHeader</title><style>html,body,#root{height:100%;margin:0}</style></head>
+<body>
+<div id="root" class="cl-stage is-column"></div>
+<script>
+  var X = window.Clair, h = React.createElement;
+  ReactDOM.createRoot(document.getElementById('root')).render(h(React.Fragment, null, [h('div',{key:1,style:{width:420}},h(X.PaneHeader,{label:'ターミナル 1 — make test',icon:'terminal',focused:true})),h('div',{key:2,style:{width:420}},h(X.PaneHeader,{label:'pane-split の作業',provider:'Claude Code',hovered:true})),h('div',{key:3,style:{width:420}},h(X.PaneHeader,{label:'index.html',path:'index.html'}))]));
+</script>
+</body>
+</html>

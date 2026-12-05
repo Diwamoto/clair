@@ -2,10 +2,11 @@ import SwiftUI
 
 // Dark values transcribed verbatim from `tokens.ts`'s `color` map; the
 // second value is its `light` scheme (One Light) / checklist §2.1.
-// Color is allowed for exactly three purposes elsewhere in the app: diff,
-// debug and tab-group identity (checklist §5) — this table is the full set
-// the canvas defines, including those three groups; it is not itself a
-// statement that every value here may be used decoratively.
+// Color carries meaning, never decoration (canvas Tokens `MEANING`): diff and
+// debug, an agent's state, the decision sheet's 推奨, tab-group identity, and
+// the usage screen's per-card accents (spec: 使用状況). This table is the full
+// set the canvas defines; it is not a statement that every value here may be
+// used decoratively.
 extension DesignTokens {
   public enum Color {
     // SURFACE
@@ -29,7 +30,7 @@ extension DesignTokens {
     public static let lineNumber = SwiftUI.Color(hex: "#5f636d", light: "#9d9fa6")
     public static let divider = SwiftUI.Color(hex: "#494d56", light: "#d0d1d4")
 
-    // MEANING — diff/debug only (checklist §5).
+    // MEANING — diff, debug, agent state (success = working, attention = waiting on you, danger = stopped).
     public static let success = SwiftUI.Color(hex: "#8acb94", light: "#3d8a4a")
     public static let attention = SwiftUI.Color(hex: "#e5c07b", light: "#9a6700")
     public static let danger = SwiftUI.Color(hex: "#e27b83", light: "#c8323f")
@@ -90,8 +91,7 @@ extension DesignTokens {
     public static let strongest = SwiftUI.Color(dark: SwiftUI.Color(rgb255: 242, 244, 238, alpha: 0.12), light: SwiftUI.Color(rgb255: 31, 33, 38, alpha: 0.12))
   }
 
-  /// Tab-group identity colors — the third and last place color is allowed,
-  /// alongside diff and debug (checklist §5). Reuses the existing accents
+  /// Tab-group identity colors. Reuses the existing accents
   /// rather than introducing new hues; `gray` is the uncolored default and
   /// is `Line.stronger` verbatim, not its own swatch.
   public enum GroupColor: String, CaseIterable, Sendable {
