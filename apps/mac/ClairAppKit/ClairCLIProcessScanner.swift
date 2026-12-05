@@ -27,6 +27,30 @@
     static let profileTTL: TimeInterval = 1.5
 
     static func profiles(keys: [String]) -> [String: String] {
+      let (shells, processes) = cached(keys: keys)
+      return shells.compactMapValues { profile(shell: $0, processes: processes) }
+    }
+
+    /// Each terminal's running Claude Code: its session id and `idle` / `busy`, from the `~/.claude/sessions/<pid>.json`
+    /// Claude Code keeps for every live CLI.
+    // ponytail: an undocumented Claude Code file; when it is missing or changes shape the row stays plain 「Claude Code」.
+    struct ClaudeLive: Equatable, Sendable {
+      let session: String
+      let status: String?
+    }
+
+    static func claudeSessions(keys: [String], home: URL = .homeDirectory) -> [String: ClaudeLive] {
+      let (shells, processes) = cached(keys: keys)
+      return shells.compactMapValues { shell in
+        guard let agent = agent(shell: shell, processes: processes), agent.profile == "claude",
+          let data = try? Data(contentsOf: home.appending(path: ".claude/sessions/\(agent.pid).json")),
+          let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let session = o["sessionId"] as? String
+        else { return nil }
+        return ClaudeLive(session: session, status: o["status"] as? String)
+      }
+    }
+
+    private static func cached(keys: [String]) -> (shells: [String: Int32], processes: [ProcessInfo]) {
       let now = Foundation.ProcessInfo.processInfo.systemUptime
       return profileLock.withLock {
         var cache = profileCache.flatMap { now - $0.at < profileTTL ? $0 : nil } ?? (at: now, shells: [:], processes: snapshot())
@@ -34,7 +58,7 @@
         if !missing.isEmpty { cache.shells.merge(shells(keys: missing)) { $1 } }
         profileCache = cache
         let wanted = Set(keys)
-        return cache.shells.filter { wanted.contains($0.key) }.compactMapValues { profile(shell: $0, processes: cache.processes) }
+        return (cache.shells.filter { wanted.contains($0.key) }, cache.processes)
       }
     }
 
@@ -66,7 +90,10 @@
       return nil
     }
 
-    static func profile(shell: Int32, processes: [ProcessInfo]) -> String? {
+    static func profile(shell: Int32, processes: [ProcessInfo]) -> String? { agent(shell: shell, processes: processes)?.profile }
+
+    /// The known CLI running under `shell` and its process id.
+    static func agent(shell: Int32, processes: [ProcessInfo]) -> (profile: String, pid: Int32)? {
       let byPID = Dictionary(uniqueKeysWithValues: processes.map { ($0.pid, $0) })
       for process in processes {
         // Claude's native installer runs `~/.local/share/claude/versions/<version>`, so its
@@ -79,11 +106,11 @@
         var parent = process.parent
         var seen: Set<Int32> = [process.pid]
         while parent > 1, seen.insert(parent).inserted {
-          if parent == shell { return profile }
+          if parent == shell { return (profile, process.pid) }
           guard let next = byPID[parent] else { break }
           parent = next.parent
         }
-        if process.pid == shell { return profile } // shell replaced itself with the CLI
+        if process.pid == shell { return (profile, process.pid) } // shell replaced itself with the CLI
       }
       return nil
     }

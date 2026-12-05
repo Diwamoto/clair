@@ -199,7 +199,7 @@ public struct AgentSession: Sendable, Equatable, Identifiable {
   public let pane: Int
   public let title: String
   public let cwd: String
-  public let status: Status
+  public var status: Status
   /// The terminal's window title (what the agent says it is doing), if it set one.
   public var activity: String? = nil
   /// Claude Code's session id once the agent reported it (or was resumed), for its subagents.
@@ -208,8 +208,10 @@ public struct AgentSession: Sendable, Equatable, Identifiable {
   public var detail: String? = nil
   /// ADR-0036: a chat pane (GUI-owned stream-json process), not a terminal agent.
   public var chat = false
-  /// ADR-0036: when the running turn started, for the row's timer (chats only; a terminal does not say).
+  /// ADR-0036: when the running turn started, for the row's timer (a terminal's from Claude Code's transcript).
   public var since: Date? = nil
+  /// A terminal Claude Code's latest tool call (`Bash swift test`), from its transcript, while it works.
+  public var doing: String? = nil
 }
 
 extension AgentSession {

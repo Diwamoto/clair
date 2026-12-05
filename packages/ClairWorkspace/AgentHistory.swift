@@ -441,6 +441,43 @@ public enum AgentHistoryReader {
     return dirs.lazy.map { $0.appending(path: "\(session).jsonl") }.first { FileManager.default.fileExists(atPath: $0.path) }
   }
 
+  /// A glance at a live Claude Code session for its agent-panel row: the first prompt (the title), and in the latest
+  /// turn when it started and the tool it called last (nil once it writes or thinks after it).
+  // ponytail: the first 256 KiB and the last 1 MiB only; a first prompt past that has no title, a longer turn no timer.
+  public static func claudeGlance(session: String, home: URL = .homeDirectory) -> ClaudeGlance {
+    guard let file = claudeTranscript(session: session, home: home), let h = try? FileHandle(forReadingFrom: file) else { return .init() }
+    defer { try? h.close() }
+    func rows(_ data: Data?) -> [[String: Any]] {
+      (data ?? Data()).split(separator: 10).compactMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] }
+        .filter { $0["isSidechain"] as? Bool != true }
+    }
+    var glance = ClaudeGlance()
+    glance.title = rows(try? h.read(upToCount: 1 << 18)).lazy.compactMap { prompt($0)?.text }.first { !$0.hasPrefix("[Skill loaded") }
+      .map { String($0.split(whereSeparator: \.isWhitespace).joined(separator: " ").prefix(100)) }
+    let end = (try? h.seekToEnd()) ?? 0
+    try? h.seek(toOffset: end > 1 << 20 ? end - (1 << 20) : 0)
+    for row in rows(try? h.readToEnd()) {
+      if let p = prompt(row) { glance.since = p.date; glance.doing = nil; continue }
+      guard row["type"] as? String == "assistant", let parts = (row["message"] as? [String: Any])?["content"] as? [[String: Any]] else { continue }
+      glance.doing = parts.last { $0["type"] as? String == "tool_use" }.map {
+        toolLine(name: $0["name"] as? String ?? "?", input: $0["input"] as? [String: Any] ?? [:]).replacing("\t", with: " ")
+      }
+    }
+    return glance
+  }
+
+  /// A row the user typed (not a tool result, meta row, compaction summary or `/clear` noise): its text and time.
+  static func prompt(_ row: [String: Any]) -> (text: String, date: Date?)? {
+    guard row["type"] as? String == "user", row["isMeta"] as? Bool != true, row["isCompactSummary"] as? Bool != true, let message = row["message"] as? [String: Any] else { return nil }
+    let raw = message["content"] as? String
+      ?? (message["content"] as? [[String: Any]])?.filter { $0["type"] as? String == "text" }.compactMap { $0["text"] as? String }.joined(separator: "\n")
+    guard let raw, !raw.isEmpty, let text = formatUserText(raw) else { return nil }
+    let stamp = row["timestamp"] as? String ?? ""
+    let fractional = ISO8601DateFormatter()
+    fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    return (text, fractional.date(from: stamp) ?? ISO8601DateFormatter().date(from: stamp))
+  }
+
   /// ADR-0036: the folder a Claude Code session ran in — the first `cwd` its file records (in its first 256 KB).
   public static func claudeCwd(session: String, home: URL = .homeDirectory) -> String? {
     guard let file = claudeTranscript(session: session, home: home), let h = try? FileHandle(forReadingFrom: file) else { return nil }
@@ -858,4 +895,12 @@ public actor AgentHistoryStore {
     cached.removeAll()
     return await all()
   }
+}
+
+/// See `AgentHistoryReader.claudeGlance`.
+public struct ClaudeGlance: Sendable, Equatable {
+  public var title: String?
+  public var doing: String?
+  public var since: Date?
+  public init(title: String? = nil, doing: String? = nil, since: Date? = nil) { self.title = title; self.doing = doing; self.since = since }
 }

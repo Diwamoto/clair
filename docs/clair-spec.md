@@ -440,7 +440,11 @@ adapter は追加層である([ADR-0002](decisions/0002-layered-agent-remote-con
   `ChatRows`)、左に provider のアイコン(`ProviderBrandIcon`)と右下の状態の点、1 行目に題と経過時間、2 行目に
   いま何をしているか / 何を待っているかを出す。状態は あなた待ち(`attention`)/ 作業中(`success`)/ 完了・未読(白い点、
   ペインを開くと既読)/ 止まった(`danger`)/ 待機で、あなた待ちは Project の中で上に上げる。チャットのペインと terminal の agent を
-  同じ Project の下に並べ、terminal のものは 2 行目の頭に「ターミナル」と出す。クリックでそのペインへ、⌘クリックで右に分割して開き、
+  同じ Project の下に並べ、terminal のものは 2 行目の頭に「ターミナル」と出す。terminal の Claude Code は、その process の
+  `~/.claude/sessions/<pid>.json`(Claude Code が動いている CLI ごとに書く `sessionId` と `idle` / `busy`)で session を知り、
+  hook の報告がなくても `idle` の間は待機にする。題は terminal が自分の題を付けていなければ会話記録の最初の依頼、作業中は 2 行目に
+  最後に呼んだ tool(`Bash swift test`)と、1 行目にその依頼からの経過時間を出す(2026-12-05 オーナー依頼。記録は先頭 256 KiB と
+  末尾 1 MiB だけ読む)。クリックでそのペインへ、⌘クリックで右に分割して開き、
   ホバーで「ターミナルで開く」「閉じる」を出す。パネルの見出しに「＋ チャット ⌃⌘N」、Project の見出しのホバーに ＋(その Project の
   ルートで新しいチャット)を置く。あなた待ちの合計は status bar の「あなた待ち N」に出し、⌥⇥ で次のあなた待ちのペインへ移る。
   Claude Code の agent 行の下には、その session が

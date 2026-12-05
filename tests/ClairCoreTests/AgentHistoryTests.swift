@@ -374,4 +374,32 @@ final class AgentHistoryTests: XCTestCase {
     XCTAssertEqual(AgentHistoryReader.claudeCwd(session: "s1", home: home), "/gone/wt")
     XCTAssertNil(AgentHistoryReader.claudeCwd(session: "s2", home: home))
   }
+
+  func testClaudeGlanceTitlesByTheFirstPromptAndFollowsTheLatestTurn() throws {
+    let home = URL.temporaryDirectory.appending(path: "clair-glance-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: home) }
+    let dir = home.appending(path: ".claude/projects/-p")
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let tool = #"{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"swift test"}}]}}"#
+    var lines = [
+      #"{"type":"user","isMeta":true,"message":{"content":"<local-command-caveat>x</local-command-caveat>"}}"#,
+      #"{"type":"user","isCompactSummary":true,"message":{"content":"This session is being continued"}}"#,
+      #"{"type":"user","timestamp":"2026-12-05T01:00:00.000Z","message":{"content":"Fix   the\nlogin"}}"#,
+      tool,
+      #"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"a","content":"ok"}]}}"#,
+      #"{"type":"user","timestamp":"2026-12-05T02:00:00.000Z","message":{"content":[{"type":"text","text":"Now commit"}]}}"#,
+      #"{"type":"assistant","isSidechain":true,"message":{"content":[{"type":"tool_use","name":"Read","input":{}}]}}"#,
+      tool,
+    ]
+    try lines.joined(separator: "\n").write(to: dir.appending(path: "s1.jsonl"), atomically: true, encoding: .utf8)
+    var g = AgentHistoryReader.claudeGlance(session: "s1", home: home)
+    XCTAssertEqual(g.title, "Fix the login")
+    XCTAssertEqual(g.doing, "Bash swift test")
+    XCTAssertEqual(g.since, ISO8601DateFormatter().date(from: "2026-12-05T02:00:00Z"))
+    lines.append(#"{"type":"assistant","message":{"content":[{"type":"text","text":"Done"}]}}"#)
+    try lines.joined(separator: "\n").write(to: dir.appending(path: "s1.jsonl"), atomically: true, encoding: .utf8)
+    g = AgentHistoryReader.claudeGlance(session: "s1", home: home)
+    XCTAssertNil(g.doing)
+    XCTAssertEqual(AgentHistoryReader.claudeGlance(session: "nope", home: home), ClaudeGlance())
+  }
 }

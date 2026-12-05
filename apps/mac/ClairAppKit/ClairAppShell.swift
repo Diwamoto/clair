@@ -256,6 +256,10 @@ import Observation
 
     /// Claude Code subagents by parent session id, re-read on the detection tick (meta files only).
     public var subagents: [String: [ClaudeSubagent]] = [:]
+    /// ADR-0036: each terminal Claude Code's session (by pane key, from its process) and a glance at it (by session id),
+    /// re-read on the detection tick so its panel row shows the first prompt, the tool it runs and the turn's time.
+    var claudeSessions: [String: ClairCLIProcessScanner.ClaudeLive] = [:]
+    var glances: [String: ClaudeGlance] = [:]
 
     /// Map manually started CLI processes back to the terminal panes Clair already owns.
     func refreshDetectedAgents() async {
@@ -282,16 +286,42 @@ import Observation
         state.detectedLaunches = detected
         refreshSleepAssertion()
       }
-      let sessions = Set(state.agentSessions.compactMap(\.sessionID))
-      let subs = await Task.detached(priority: .utility) {
-        sessions.reduce(into: [String: [ClaudeSubagent]]()) { all, id in
+      var claudePanes: [String: String] = [:]  // terminal key → pane key
+      for s in state.agentSessions where !s.status.isExited && state.agentLaunch(in: s.project, pane: s.pane)?.profile == "claude" {
+        if let root = state.projects.first(where: { $0.name == s.project })?.path { claudePanes[Self.terminalKey(root: root, pane: s.pane)] = s.id }
+      }
+      let reported = state.agentSessions.compactMap(\.sessionID)
+      let (subs, live, looks) = await Task.detached(priority: .utility) {
+        var live: [String: ClairCLIProcessScanner.ClaudeLive] = [:]
+        for (key, found) in ClairCLIProcessScanner.claudeSessions(keys: Array(claudePanes.keys)) { if let pane = claudePanes[key] { live[pane] = found } }
+        let sessions = Set(reported + live.values.map(\.session))
+        let subs = sessions.reduce(into: [String: [ClaudeSubagent]]()) { all, id in
           let list = ClaudeSubagents.list(session: id)
           if !list.isEmpty { all[id] = list }
         }
+        let looks = Dictionary(uniqueKeysWithValues: live.values.map { ($0.session, AgentHistoryReader.claudeGlance(session: $0.session)) })
+        return (subs, live, looks)
       }.value
       if subs != subagents { subagents = subs }
+      if looks != glances { glances = looks }
+      if live != claudeSessions { claudeSessions = live }
       recordAgentPanes()
       runSchedules()
+    }
+
+    /// A terminal Claude Code's row with what its process and transcript say: its session, idle while Claude Code says
+    /// so (a terminal without hooks otherwise reads as working), the first prompt as its title when the terminal set
+    /// none, and while it works the tool it runs and the turn's time.
+    func glanced(_ s: AgentSession) -> AgentSession {
+      guard let live = claudeSessions[s.id] else { return s }
+      var s = s
+      s.sessionID = live.session
+      if s.status == .running, live.status == "idle" { s.status = .idle }
+      guard let g = glances[live.session] else { return s }
+      let generic = s.activity.map { $0.trimmingCharacters(in: CharacterSet.letters.union(.whitespaces).inverted) == s.title } ?? true
+      if generic, let title = g.title { s.activity = title }
+      if s.status == .running { s.since = g.since; s.doing = g.doing }
+      return s
     }
 
     /// #72: fires due schedules on the detection tick (2 s). One made by `schedule.add` runs as is; one that
@@ -2858,7 +2888,7 @@ import Observation
     }
 
     private var sessionList: some View {
-      SessionList(sessions: st.agentSessions + store.chatRows, current: st.project, projects: st.projects, subagents: store.subagents,
+      SessionList(sessions: st.agentSessions.map(store.glanced) + store.chatRows, current: st.project, projects: st.projects, subagents: store.subagents,
         openSubagent: openSubagent) { s in
         if s.project != st.project { store.run("project.switch", ["name": .string(s.project)]) }
         store.run("pane.focus", ["id": .int(s.pane)])

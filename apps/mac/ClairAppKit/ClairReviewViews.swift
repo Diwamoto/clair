@@ -1226,7 +1226,7 @@
       case .exited(let code): code == 0 ? nil : C.danger
       case .idle: nil
       }
-      let detail = s.detail ?? ([tr("ターミナル"), text, gitLabels[s.cwd] ?? URL(fileURLWithPath: s.cwd).lastPathComponent].joined(separator: " · "))
+      let detail = s.detail ?? ([tr("ターミナル"), s.doing ?? text, gitLabels[s.cwd] ?? URL(fileURLWithPath: s.cwd).lastPathComponent].joined(separator: " · "))
       let provider = AgentHistory.Provider(rawValue: s.title)
       return SidebarRow(height: nil, action: { NSEvent.modifierFlags.contains(.command) ? openBeside(s) : open(s) }) {
         HStack(alignment: .center, spacing: 10) {
