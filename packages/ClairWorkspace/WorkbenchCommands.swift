@@ -212,16 +212,30 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
   /// Project groups whose tab strip is folded into the chip; tab cycling skips their tabs. Transient.
   public var collapsedGroups: Set<String> = []
   public var launches: [Int: AgentLaunch] = [:]
-  /// ⌘⇧T history, newest last, capped at `closedLimit`. Terminals reopen as fresh shells. Transient.
-  public struct ClosedTab: Sendable, Codable, Equatable { public let project: String, tab: WorkbenchTab }
+  /// ⌘⇧T history, newest last, capped at `closedLimit`. Transient. A pane reopens as what it showed: `file` is the file of a
+  /// preview or split editor (a `.file` entry with `file` was a split editor, not a tab); a terminal comes back as a fresh
+  /// shell, or resumes the `agent` it ran.
+  public struct ClosedTab: Sendable, Codable, Equatable {
+    public let project: String, tab: WorkbenchTab
+    public var file: String? = nil
+    public var agent: AgentLaunch? = nil
+  }
   public var closedTabs: [ClosedTab] = []
   static let closedLimit = 10
-  mutating func recordClosed(_ tab: WorkbenchTab) {
-    closedTabs.append(ClosedTab(project: project, tab: tab))
+  mutating func recordClosed(_ tab: WorkbenchTab, file: String? = nil, agent: AgentLaunch? = nil) {
+    closedTabs.append(ClosedTab(project: project, tab: tab, file: file, agent: agent))
     if closedTabs.count > Self.closedLimit { closedTabs.removeFirst() }
   }
   /// Preview pane id → the file it was opened for (Markdown rendered, CSV/TSV as a table).
   public var previews: [Int: String] = [:]
+  /// The interactive agent in `pane`, set to resume the session it last reported or was resumed with; nil when there is
+  /// none to resume (no session known, a delegated run, or a CLI without a resume command).
+  func resumableAgent(_ pane: Int) -> AgentLaunch? {
+    guard var l = agentLaunch(in: project, pane: pane), l.run == nil, AgentProfile.named(l.profile)?.resume != nil,
+      let session = l.session ?? l.resume else { return nil }
+    l.resume = session; l.session = nil
+    return l
+  }
   /// ADR-0036: chat pane id → Claude Code session id (`ProjectLayout.chats`).
   public var chats: [Int: String] = [:]
   /// Split editor pane id → the file it keeps showing. The editor without an entry is the current one and shows `active`;
@@ -816,10 +830,15 @@ extension CommandRegistry {
         s.recordClosed(.diff(target)); s.closeDiff(target)
         return .ok
       }
-      switch s.tree.leaves.first(where: { $0.id == s.tree.focused })?.kind {
-      case .terminal: s.recordClosed(.terminal(s.tree.focused))
-      case .graph: s.recordClosed(.graph(s.tree.focused))
-      default: break
+      let focused = s.tree.focused
+      switch s.tree.leaves.first(where: { $0.id == focused })?.kind {
+      case .terminal: s.recordClosed(.terminal(focused), agent: s.resumableAgent(focused))
+      case .graph: s.recordClosed(.graph(focused))
+      case .preview: if let file = s.previews[focused] { s.recordClosed(.preview(focused), file: file) }
+      // A split editor (the leftmost is replaced, not closed); its file stays open as a tab.
+      case .editor where s.tree.leaves.first?.id != focused:
+        if let file = s.editorFiles[focused] ?? s.active { s.recordClosed(.file(file), file: file) }
+      default: break  // chats reopen from the past chats list (ADR-0036)
       }
       if s.tree.leaves.first?.id == s.tree.focused, s.tree.leaves.first?.kind == .editor, s.active != nil || s.tree.leaves.count == 1 {
         s.tree.replaceFocusedEditor()
@@ -1195,16 +1214,31 @@ extension CommandRegistry {
           try require(s.closedTabs.contains { $0.project == s.project }, "no closed tab"); return .additive
         }) { s, _ in
       while let i = s.closedTabs.lastIndex(where: { $0.project == s.project }) {
-        let tab = s.closedTabs.remove(at: i).tab
+        let entry = s.closedTabs.remove(at: i)
+        func exists(_ path: String) -> Bool {
+          s.keepsVirtualTab(path) || s.files.contains { $0.path == path && $0.status != "D" }
+            || (path.hasPrefix("/") && FileManager.default.fileExists(atPath: path))  // an HTML tool's absolute path
+        }
         s.panesClosed = false
-        switch tab {
+        switch entry.tab {
         case .file(let path):
-          guard s.keepsVirtualTab(path) || s.files.contains(where: { $0.path == path && $0.status != "D" }) else { continue }
+          guard exists(path) else { continue }
+          if entry.file != nil {  // a split editor: split again beside the editor that stays
+            s.pinEditors()
+            s.tree.focus(s.tree.split(s.tree.focused, .horizontal, kind: .editor))
+            s.autoEqualize()
+          }
           s.openTab(path)
         case .diff(let target): s.openDiff(target)
-        case .terminal: s.tree.splitFocused(.horizontal, kind: .terminal); s.autoEqualize()
+        case .terminal:
+          s.tree.splitFocused(.horizontal, kind: .terminal); s.autoEqualize()
+          if let agent = entry.agent { s.launches[s.tree.focused] = agent }
         case .graph: s.tree.splitFocused(.horizontal, kind: .graph); s.autoEqualize()
-        case .preview, .chat: continue  // ponytail: preview and chat panes are not recorded; reopen with ⌘⇧V / the agents panel
+        case .preview:
+          guard let file = entry.file, exists(file) else { continue }
+          s.tree.splitFocused(.horizontal, kind: .preview); s.autoEqualize()
+          s.previews[s.tree.focused] = file
+        case .chat: continue
         }
         return .ok
       }

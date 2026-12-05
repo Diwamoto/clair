@@ -665,6 +665,40 @@ final class WorkbenchCommandTests: XCTestCase {
     XCTAssertEqual(s.closedTabs.count, 10)
   }
 
+  func testReopenClosedPanesRestoreWhatTheyShowed() throws {
+    var s = WorkbenchState()
+    s.tree = PaneTree()
+    let file = s.active!
+    s.files = [WorkbenchFile(path: file, status: nil)]
+    // A Claude Code terminal that reported its session resumes it; a plain terminal stays a fresh shell.
+    let agentPane = s.tree.leaves.first { $0.kind == .terminal }!.id
+    var claude = AgentLaunch(profile: "claude", cwd: "/p")
+    claude.session = "0b9d3c1e-3f6a-4c2b-9d1e-2a7b8c9d0e1f"
+    s.launches[agentPane] = claude
+    s.tree.focus(agentPane)
+    try r.execute("pane.close", state: &s).get()
+    // An HTML preview and a split editor.
+    s.tabs.append("index.html"); s.active = "index.html"; s.files.append(WorkbenchFile(path: "index.html", status: nil))
+    try r.execute("editor.markdownPreview", state: &s).get()
+    let preview = s.tree.leaves.first { $0.kind == .preview && s.previews[$0.id] == "index.html" }!.id
+    s.tree.focus(preview)
+    try r.execute("pane.close", state: &s).get()
+    s.tree.focus(s.tree.leaves.first { $0.kind == .editor }!.id)
+    s.splitFocused(.horizontal)
+    let split = s.tree.focused
+    try r.execute("pane.close", state: &s).get()
+    XCTAssertFalse(s.tree.leaves.contains { $0.id == split })
+    let editors = s.tree.leaves.filter { $0.kind == .editor }.count
+    try r.execute("tab.reopenClosed", state: &s).get()
+    XCTAssertEqual(s.tree.leaves.filter { $0.kind == .editor }.count, editors + 1)
+    XCTAssertEqual(s.active, "index.html")
+    try r.execute("tab.reopenClosed", state: &s).get()
+    XCTAssertEqual(s.previews[s.tree.focused], "index.html")
+    XCTAssertEqual(s.tree.leaves.first { $0.id == s.tree.focused }?.kind, .preview)
+    try r.execute("tab.reopenClosed", state: &s).get()
+    XCTAssertEqual(s.launches[s.tree.focused]?.command, "claude --resume 0b9d3c1e-3f6a-4c2b-9d1e-2a7b8c9d0e1f")
+  }
+
   func testLastPaneAndTabPreconditions() {
     var s = WorkbenchState()
     r.execute("tab.close", state: &s)

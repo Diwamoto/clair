@@ -628,6 +628,12 @@ import Observation
         // A language server formats asynchronously: save what it returns as a second write.
         if formatting, !builtin { formatWithServer(p, root: root, thenSave: true) }
       }
+      // A terminal Claude Code without hooks never reports its session: take it from its process so ⌘⇧T can resume it.
+      if id == "pane.close", let live = claudeSessions[NotificationLog.paneKey(state.project, state.tree.focused)] {
+        let pane = state.tree.focused
+        if state.launches[pane] != nil { state.launches[pane]?.session = live.session }
+        else { state.detectedLaunches[state.project]?[pane]?.session = live.session }
+      }
       let closing =
         id == "pane.close" ? Self.terminalKey(root: activeRoot ?? state.project, pane: state.tree.focused)
         : { () -> String? in if id == "agent.close", case .string(let key)? = input["key"] { key } else { nil } }()
