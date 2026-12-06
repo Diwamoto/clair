@@ -23,11 +23,11 @@ export interface ScreenSwitchProps { board?: boolean; waiting?: boolean; compact
 export interface TitlebarProps { groups: TabGroupProps[]; board?: boolean; waiting?: boolean; palette?: boolean; settings?: boolean; style?: CSSProperties }
 
 export interface ActivityBarProps { active: "folder" | "browser" | "tools" | "changes" | "agents" | "debug" }
-export interface StatusItemProps { capsule?: boolean; icon?: string; tone?: "attention" | "danger"; dot?: boolean; children?: ReactNode }
+export interface StatusItemProps { capsule?: boolean; icon?: string; provider?: string; meter?: number; tone?: "attention" | "danger"; dot?: boolean; children?: ReactNode }
 export interface StatusBarProps { left?: (StatusItemProps & { text: string })[]; right?: (StatusItemProps & { text: string })[]; style?: CSSProperties }
 
 export interface SidebarPanelProps { title?: string; width?: number; style?: CSSProperties; children?: ReactNode }
-export interface SidebarRowProps { label: string; depth?: number; selected?: boolean; chevron?: boolean; icon?: string; file?: string; folder?: boolean; open?: boolean; ink?: string; iconInk?: string; strong?: boolean; detail?: string; trailing?: ReactNode; tall?: boolean }
+export interface SidebarRowProps { label: string; depth?: number; selected?: boolean; chevron?: boolean; icon?: string; file?: string; folder?: boolean; open?: boolean; ink?: string; iconInk?: string; strong?: boolean; detail?: string; trailing?: ReactNode; tall?: boolean; leaf?: boolean }
 export interface SidebarHeadingProps { title: string; open?: boolean; accessory?: ReactNode }
 export interface SidebarNoteProps { children?: ReactNode }
 export interface SidebarActionProps { icon: string; title: string }
@@ -72,7 +72,7 @@ export interface PairingPanelProps { issued?: boolean; code?: string; fingerprin
 type CodeLine = string | [("kw" | "type" | "func" | "string" | "number" | "comment" | "bright" | ""), string][];
 export interface BreadcrumbProps { path: string; closable?: boolean }
 export interface CodeViewProps { lines: CodeLine[]; start?: number; caret?: number; caretCol?: boolean; breakpoints?: number[]; debugLine?: number; selected?: number[];
-  marks?: Record<number, "error" | "warning">; numbers?: boolean; style?: CSSProperties }
+  marks?: Record<number, "error" | "warning">; numbers?: boolean; minimap?: boolean; visible?: number; style?: CSSProperties }
 export interface DiffViewProps { path?: string; rows: { k: "+" | "-" | " " | "@@" | "fold"; old?: number; new?: number; text?: CodeLine; count?: number }[]; side?: string; staged?: boolean; header?: boolean; style?: CSSProperties }
 export interface TerminalProps { lines: (string | [string, string][])[]; style?: CSSProperties }
 export interface ChatTurnProps { kind: "user" | "assistant" | "tools" | "thinking" | "status" | "working"; text?: string; paragraphs?: string[]; summary?: string;
@@ -82,7 +82,7 @@ export interface AgentRowProps { provider?: string; state?: "waiting" | "working
 export interface BoardColumnProps { title: string; count?: number; width?: number; style?: CSSProperties; children?: ReactNode }
 export interface BoardCardProps { title: string; state?: "running" | "blocked" | "done" | "failed"; asking?: number; project?: string; agent?: boolean; screen?: string; note?: string; selected?: boolean }
 export interface BoardChipProps { on?: boolean; dot?: string; count?: number; menu?: boolean; children?: ReactNode }
-export interface CommitRowProps { lanes?: number; lane?: number; passing?: number[]; from?: number[]; parents?: number[]; first?: boolean; last?: boolean; head?: boolean;
+export interface CommitRowProps { lanes?: number; lane?: number; passing?: number[]; merges?: number[]; parents?: number[]; first?: boolean; last?: boolean; head?: boolean;
   hash: string; refs?: string[]; subject: string; author: string; date: string; selected?: boolean }
 export interface FileColumnProps { rows: { name: string; folder?: boolean; date?: string; selected?: boolean; trail?: boolean; hidden?: boolean }[]; note?: string }
 export interface HTMLToolCardProps { name: string; builtin?: boolean; style?: CSSProperties; children?: ReactNode }

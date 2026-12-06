@@ -59,10 +59,15 @@ var GLYPH = {
   "point.3.connected.trianglepath.dotted": "M6 4a2 2 0 1 0 0 4a2 2 0 1 0 0-4zM18 10a2 2 0 1 0 0 4a2 2 0 1 0 0-4zM6 16a2 2 0 1 0 0 4a2 2 0 1 0 0-4zM6 8v8M7.7 7l8.6 4M7.7 17l8.6-4",
   "exclamationmark.triangle": "M12 4l9 16H3zM12 10v4.5M12 17.5v.5",
   "brain.head.profile": "M9 21v-3H6.5A1.5 1.5 0 0 1 5 16.5V14l-2-1 2-3.5A7 7 0 0 1 19 9c0 2.5-1 4.5-3 5.5V21",
+  "arrow.up.arrow.down": "M8 20V5M4 9l4-4 4 4M16 4v15M12 15l4 4 4-4",
+  "gauge.with.dots.needle.33percent": "M4.5 17a8.5 8.5 0 1 1 15 0M12 13l-3.5-4M12 12.5a1 1 0 1 0 0 1M7 13h.01M17 13h.01M12 7h.01",
+  "square.grid.2x2": "M4 4h6.5v6.5H4zM13.5 4H20v6.5h-6.5zM4 13.5h6.5V20H4zM13.5 13.5H20V20h-6.5z",
+  "chevron.left.forwardslash.chevron.right": "M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16",
+  "arrow.clockwise": "M19 12a7 7 0 1 1-2.1-5M19 4v4h-4",
   "folder.fill": "M3 7.5A2.5 2.5 0 0 1 5.5 5H9l2 2.5h7.5A2.5 2.5 0 0 1 21 10v7.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"
 };
 // SF Symbol names the app uses for a file icon map onto the stand-ins above.
-var GLYPH_ALIAS = { "cylinder": "doc.text", "tablecells": "doc.text", "shippingbox": "doc.text", "key": "doc.text", "list.bullet.rectangle": "doc.text", "plus.forwardslash.minus": "plusminus", "bell.badge": "bell", "wand.and.stars": "sparkles", "chevron.left.forwardslash.chevron.right": "curlybraces" };
+var GLYPH_ALIAS = { "cylinder": "doc.text", "tablecells": "doc.text", "shippingbox": "doc.text", "key": "doc.text", "list.bullet.rectangle": "doc.text", "plus.forwardslash.minus": "plusminus", "bell.badge": "bell", "wand.and.stars": "sparkles" };
 
 C.Icon = function Icon(p) {
   var size = p.size || 16, name = GLYPH_ALIAS[p.name] || p.name;
@@ -255,8 +260,17 @@ C.StatusItem = function StatusItem(p) {
   return h(p.capsule ? "button" : "span", { type: p.capsule ? "button" : undefined, className: cx("cl-status-item", p.capsule && "is-capsule"),
     style: p.tone ? { color: "var(--" + p.tone + ")" } : null },
     p.dot ? h("span", { className: "cl-dot", style: { background: "var(--" + (p.tone || "text-tertiary") + ")" } }) : null,
-    p.icon ? h(C.Icon, { name: p.icon, size: 12, weight: p.icon === "branch" ? 2 : 1.8 }) : null, p.children);
+    p.provider ? h(C.ProviderIcon, { provider: p.provider, size: 15 }) : null,
+    p.icon ? h(C.Icon, { name: p.icon, size: 12, weight: p.icon === "branch" ? 2 : 1.8 }) : null, p.children,
+    p.meter != null ? quotaMeter(p.meter) : null);
 };
+// The quota capsule's bar and figure (ClairAppShell quotaMeter): 48 × 5, filled by what is left; success up to half used,
+// attention up to 90 %, then danger.
+function quotaMeter(left) {
+  var used = 100 - left, tint = used <= 50 ? "var(--success)" : used <= 90 ? "var(--attention)" : "var(--danger)";
+  return h(React.Fragment, null, h("span", { className: "cl-quota-bar" }, h("span", { style: { width: left + "%", background: tint } })),
+    h("span", { style: { color: tint, fontWeight: 600 } }, "残り" + left + "%"));
+}
 C.StatusBar = function StatusBar(p) {
   function items(list) { return (list || []).map(function (it, i) { return h(C.StatusItem, Object.assign({ key: i }, it), it.text); }); }
   return h("footer", { className: "cl-statusbar", style: p.style }, items(p.left), h("span", { style: { flex: 1 } }), items(p.right));
@@ -270,7 +284,7 @@ C.SidebarRow = function SidebarRow(p) {
   return h("div", { className: "cl-row-wrap" }, guides,
     h("button", { type: "button", className: cx("cl-row", p.selected && "is-selected", p.tall && "is-tall"),
       style: { paddingLeft: 8 + depth * 12 }, "aria-current": p.selected ? "true" : undefined },
-      p.chevron != null ? h(Chevron, { open: p.chevron }) : null,
+      p.chevron != null ? h(Chevron, { open: p.chevron }) : p.leaf ? h("span", { className: "cl-chevron" }) : null,
       p.icon ? h("span", { className: "cl-row-icon", style: { color: p.iconInk || "var(--text-tertiary)" } },
         p.file ? h(C.FileIcon, { path: p.file, folder: p.folder, open: p.chevron, size: 11, ink: p.iconInk || "var(--text-tertiary)" }) : h(C.Icon, { name: p.icon, size: 14 })) : null,
       h("span", { className: "cl-row-label", style: { color: p.ink || "var(--text-secondary)", fontWeight: p.selected && p.strong ? 600 : 400 } }, p.label),
@@ -704,9 +718,28 @@ function codeSpans(line) {
 // 16 pt breakpoint column (danger dots) and a 54 pt number column (line-number, the caret's line text-tertiary).
 // The debugger's stopped line is debug-blue at 14 %; a selection is debug-blue at 30 %. Diagnostics underline in
 // danger / attention. lines: string | [token, text][]; marks: {line: "error"|"warning"} ; breakpoints: [line].
+// minimap (EditorMinimapView, on by default): 76 pt on the right, 2 pt per line, each run of non-blank text a bar in its
+// token colour at 55 %, the caret's row white 40 %, the viewport slider white 6 %.
+function Minimap(p) {
+  var bars = [];
+  (p.lines || []).forEach(function (l, i) {
+    var col = 0;
+    (typeof l === "string" ? [["", l]] : l).forEach(function (seg) {
+      String(seg[1]).replace(/\S+/g, function (run, at) {
+        var x = col + at; if (x < 64) bars.push(h("i", { key: bars.length, className: seg[0] ? "cl-tok-" + seg[0] : undefined,
+          style: { top: i * 2, left: 6 + x, width: Math.min(run.length, 64 - x) } }));
+        return run;
+      });
+      col += String(seg[1]).length;
+    });
+  });
+  var caret = p.caret ? h("b", { style: { top: (p.caret - (p.start || 1)) * 2, left: 6, width: 64 } }) : null;
+  return h("div", { className: "cl-minimap", "aria-hidden": "true" }, h("div", { className: "cl-minimap-bars" }, bars), caret,
+    h("span", { className: "cl-minimap-slider", style: { height: (p.visible || 40) * 2 } }));
+}
 C.CodeView = function CodeView(p) {
   var start = p.start || 1, bps = p.breakpoints || [], marks = p.marks || {};
-  return h("div", { className: "cl-code", style: p.style }, (p.lines || []).map(function (l, i) {
+  return h("div", { className: cx("cl-code", p.minimap && "has-minimap"), style: p.style }, p.minimap ? h(Minimap, p) : null, (p.lines || []).map(function (l, i) {
     var n = start + i, cur = n === p.caret, stopped = n === p.debugLine, sel = (p.selected || []).indexOf(n) >= 0;
     return h("div", { key: i, className: cx("cl-code-row", stopped && "is-stopped", sel && "is-selected") },
       h("span", { className: "cl-code-bp" }, bps.indexOf(n) >= 0 ? h("span", { className: "cl-code-bp-dot" }) : null),
@@ -728,7 +761,7 @@ C.DiffView = function DiffView(p) {
       add + del ? h("span", { className: "mono" }, h("span", { style: { color: "var(--success)" } }, "+" + add), " ", h("span", { style: { color: "var(--danger)" } }, "−" + del)) : null,
       h("span", { style: { flex: 1 } }),
       h("span", { className: "cl-side-pill", style: { "--tint": staged ? "var(--success)" : "var(--text-tertiary)" } }, side),
-      h("span", { className: "cl-find-text chrome" }, h(C.Icon, { name: "square.split.2x1", size: 12 })), h("span", { className: "cl-find-text chrome" }, "変更箇所"),
+      h("span", { className: "cl-find-text chrome" }, h(C.Icon, { name: "square.split.2x1", size: 12 })), h("span", { className: "cl-find-text chrome" }, "全文脈"),
       h("span", { className: "micro", style: { color: "var(--text-muted)" } }, "1/" + Math.max(1, rows.filter(function (r) { return r.k === "@@"; }).length)),
       h("span", { className: "cl-find-btn", style: { color: "var(--chrome-ink)" } }, h(C.Icon, { name: "chevron.up", size: 11 })),
       h("span", { className: "cl-find-btn", style: { color: "var(--chrome-ink)" } }, h(C.Icon, { name: "chevron.down", size: 11 })),
@@ -854,7 +887,7 @@ C.CommitRow = function CommitRow(p) {
   var paths = [];
   (p.passing || []).forEach(function (l) { paths.push(h("line", { key: "p" + l, x1: x(l), y1: 0, x2: x(l), y2: 32, stroke: LANES[l % 7], strokeWidth: 1.5 })); });
   if (!p.first) paths.push(h("line", { key: "in", x1: x(lane), y1: 0, x2: x(lane), y2: mid, stroke: LANES[lane % 7], strokeWidth: 1.5 }));
-  (p.from || []).forEach(function (l) { paths.push(h("line", { key: "f" + l, x1: x(l), y1: 0, x2: x(lane), y2: mid, stroke: LANES[l % 7], strokeWidth: 1.5 })); });
+  (p.merges || []).forEach(function (l) { paths.push(h("line", { key: "f" + l, x1: x(l), y1: 0, x2: x(lane), y2: mid, stroke: LANES[l % 7], strokeWidth: 1.5 })); });
   (p.parents || (p.last ? [] : [lane])).forEach(function (l) { paths.push(h("line", { key: "o" + l, x1: x(lane), y1: mid, x2: x(l), y2: 32, stroke: LANES[l % 7], strokeWidth: 1.5 })); });
   var r = p.head ? 4.5 : 3.5;
   return h("div", { className: cx("cl-commit", p.selected && "is-selected") },

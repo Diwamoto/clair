@@ -57,7 +57,7 @@
 .cl-search-key { color: var(--text-muted); white-space: nowrap; }
 
 /* Titlebar — titlebarStrip, projectGroup, FileTabButton, ScreenSwitch */
-.cl-titlebar { box-sizing: border-box; height: var(--chrome-titlebar); display: flex; align-items: center; padding-right: 12px; gap: 4px; font-family: var(--font-sans); }
+.cl-titlebar { box-sizing: border-box; height: calc(var(--chrome-titlebar) + var(--chrome-glass-reach)); margin-bottom: calc(-1 * var(--chrome-glass-reach)); display: flex; align-items: center; padding-right: 12px; gap: 4px; font-family: var(--font-sans); }
 .cl-lights { display: inline-flex; gap: 8px; width: 101px; padding-left: 18px; box-sizing: border-box; flex-shrink: 0; }
 .cl-lights i { width: 12px; height: 12px; border-radius: 999px; display: block; }
 .cl-titlebar-groups { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; overflow: hidden; }
@@ -90,9 +90,10 @@
 .cl-activity-btn:hover { box-shadow: inset 0 0 0 999px var(--wash-selected); }
 
 /* Status bar — statusBar, footerItem */
-.cl-statusbar { box-sizing: border-box; height: var(--chrome-status-bar); padding: 0 8px; display: flex; align-items: center; gap: 4px;
+.cl-statusbar { box-sizing: border-box; height: calc(var(--chrome-status-bar) + var(--chrome-glass-reach)); margin-top: calc(-1 * var(--chrome-glass-reach)); padding: 0 8px; display: flex; align-items: center; gap: 4px;
   font: 400 12px/1 var(--font-sans); font-variant-numeric: tabular-nums; color: var(--text-tertiary); white-space: nowrap; }
 .cl-status-item { display: inline-flex; align-items: center; gap: 4px; padding: 0 4px; height: 100%; }
+.cl-quota-bar { width: 48px; height: 5px; border-radius: 999px; background: var(--line-strong); display: inline-flex; overflow: hidden; } .cl-quota-bar > span { border-radius: 999px; }
 .cl-status-item.is-capsule { height: var(--row-compact); padding: 0 8px; margin: 0 2px; border-radius: 999px; background: var(--glass-capsule-fill); }
 .cl-status-item.is-capsule:hover { box-shadow: inset 0 0 0 999px var(--wash-selected); }
 
@@ -319,6 +320,11 @@
 
 .cl-code { background: var(--canvas); padding: 4px 0; font: 400 12px/19px var(--font-mono); color: var(--code); overflow: hidden; }
 .cl-code-row { display: flex; height: 19px; white-space: pre; }
+.cl-code.has-minimap { position: relative; padding-right: 76px; }
+.cl-minimap { position: absolute; top: 0; right: 0; bottom: 0; width: 76px; background: var(--canvas); overflow: hidden; }
+.cl-minimap-bars { position: absolute; inset: 0; opacity: .55; } .cl-minimap i { position: absolute; height: 1.4px; background: currentColor; } .cl-minimap i:not([class]) { color: var(--code); }
+.cl-minimap b { position: absolute; height: 2px; background: rgba(255,255,255,.4); }
+.cl-minimap-slider { position: absolute; top: 0; left: 0; right: 0; background: rgba(255,255,255,.06); }
 .cl-code-row.is-stopped { background: color-mix(in srgb, var(--debug-blue) 14%, transparent); }
 .cl-code-row.is-selected .cl-code-text { background: color-mix(in srgb, var(--debug-blue) 30%, transparent); }
 .cl-code-bp { width: 16px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; }
@@ -375,14 +381,14 @@
 .cl-board-col { display: flex; flex-direction: column; gap: 8px; flex-shrink: 0; }
 .cl-board-head { height: 22px; padding-left: 6px; display: flex; align-items: center; gap: 6px; }
 .cl-board-head .sidebar-micro { font-family: var(--font-mono); }
-.cl-board-well { padding: 6px; display: flex; flex-direction: column; gap: 6px; border-radius: var(--radius-overlay); background: var(--wash-soft); }
+.cl-board-well { flex: 1; padding: 6px; display: flex; flex-direction: column; gap: 6px; border-radius: var(--radius-overlay); background: var(--wash-soft); }
 .cl-board-card { position: relative; padding: 10px; display: flex; flex-direction: column; gap: 8px; border-radius: var(--radius-card); background: var(--canvas); box-shadow: inset 0 0 0 1px var(--line-strong); }
 .cl-board-card.is-selected { background: var(--surface-active); box-shadow: inset 0 0 0 1px var(--line-ring); }
 .cl-board-card.is-waiting { box-shadow: inset 0 0 0 2px var(--attention); }
 .cl-board-open { width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; color: var(--text-muted); border-radius: var(--radius-control); flex-shrink: 0; }
 .cl-board-screen { margin: 0; padding: 8px; border-radius: var(--radius-control); background: var(--wash-soft); box-shadow: inset 0 0 0 1px var(--line-hairline);
   font: 400 9px/12px var(--font-mono); color: var(--text-secondary); white-space: pre; overflow: hidden; }
-.cl-board-result { display: grid; grid-template-columns: auto 1fr; gap: 3px 8px; } .cl-board-result > span:nth-child(odd) { color: var(--text-tertiary); }
+.cl-board-result { display: grid; grid-template-columns: auto 1fr; gap: 3px 8px; padding: 6px 8px; border-radius: var(--radius-control); background: var(--wash-soft); box-shadow: inset 0 0 0 1px var(--line-hairline); } .cl-board-result > span:nth-child(odd) { color: var(--text-tertiary); }
 .cl-board-action { align-self: flex-start; height: var(--row-compact); padding: 0 8px; display: inline-flex; align-items: center; border-radius: var(--radius-control); box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--text-secondary); }
 .cl-board-chip { height: var(--row-default); padding: 0 10px; display: inline-flex; align-items: center; gap: 6px; border-radius: var(--radius-card); box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--text-secondary); white-space: nowrap; }
 .cl-board-chip.is-on { background: var(--wash-strongest); box-shadow: inset 0 0 0 1px var(--line-ring); color: var(--text-primary); }
@@ -404,6 +410,7 @@
 /* ==== Composing screens on a Design canvas ====
    An x-import with a style is a sized box (div.sc-host-x); surfaces fill it. Without a style it is display: contents. */
 .cl-wallpaper.is-screen { width: 1440px; height: 900px; display: flex; flex-direction: column; }
+.sc-host-x:not([style*="contents"]) > .cl-btn { width: 100%; justify-content: center; }
 .sc-host-x:not([style*="contents"]) > :is(.cl-glass-pane, .cl-sidebar, .cl-diff, .cl-code, .cl-terminal, .cl-home, .cl-notice-panel, .cl-quicklook, .cl-fb-col, .cl-decision, .cl-chat, .cl-scrim, .cl-inspector) { width: 100%; height: 100%; box-sizing: border-box; }
 .cl-pane-body { display: flex; flex-direction: column; overflow: hidden; }
 :is(.cl-pane-body, .cl-quicklook-body) :is(.cl-code, .cl-terminal, .cl-diff, .cl-home) { flex: 1; min-height: 0; }

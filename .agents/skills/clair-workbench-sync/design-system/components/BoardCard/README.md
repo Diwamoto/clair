@@ -6,4 +6,5 @@ A TODO on the board, with the agent working on it.
 - The title is `sidebar` (`text-tertiary` once done). Then the state dot and label (実行中 `success`, 判断待ち / 承認待ち `attention`, 完了 `text-muted`, 未完了 `danger`) · Project, and the agent's last screen lines in 9 pt mono on `wash-soft` with a `line-hairline` edge.
 - A finished card shows 結果 / 理由 / 判断 instead. Actions are 22 pt hairline buttons: 判断する(N 問), or 実行 for a card nobody has started. ↗ opens the terminal.
 - Clicking opens its decision sheet, or a Quick Look of its agent.
+- A finished card's 結果 / 理由 / 判断 sit in an inset box: wash-soft, a hairline, radius-control, 6 × 8 padding.
 - Props: `title`, `state` (`running`, `blocked`, `done`, `failed`, or none for not started), `asking`, `project`, `agent`, `screen`, `note`, `selected`.

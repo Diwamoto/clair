@@ -4,5 +4,6 @@ The 26 pt strip along the window's bottom: Git and the editor's state on the lef
 
 - From `ClairAppShell.swift` `statusBar`. Text is `chrome` 12 with tabular digits, in `text-tertiary`. Items 4 apart; 8 pt from the edges. It centres between the window edge and the panels' bottom (the 10 pt reach).
 - What you press is a 22 pt `glass-capsule-fill` capsule (branch, sync, changes, language, waiting, sessions, notices). What you only read is bare text (caret, line ending, encoding, version). See `StatusItem`.
+- 26 pt plus the 10 pt glass reach (`ChromeBudget.statusBar + glassReach`), pulled up by that reach, so the items centre between the window edge and the floating panels.
 - Props: `left`, `right` (lists of StatusItem props, with `text` for the label).
 - No rule above it. The Dev build tints the bar orange at 14% so it reads apart at a glance.
