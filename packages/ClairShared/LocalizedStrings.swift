@@ -203,6 +203,9 @@ extension LocalizedStrings {
     "ボードはまだ空です": "The board is empty", "コンシェルジュに頼むと、担当するエージェントと stage 付きの TODO がここに並びます。": "Ask the concierge, and its agents and staged TODOs line up here.",
     // #82: one card, one agent.
     "依頼を1行で…": "One-line request…", "依頼する Project": "Project for the request", "依頼する": "Request", "Inbox": "Inbox",
+    // Board card report (ADR-0042)
+    "内容": "Done", "成果物": "Output", "未了": "Left", "CI 通過": "CI passed", "CI 失敗": "CI failed", "CI 実行中": "CI running",
+    "CI なし": "No CI", "マージ済み": "Merged", "閉じた": "Closed", "%@ · %@": "%@ · %@",
     "判断待ち": "Waiting on a decision", "承認待ち": "Waiting for approval", "未完了": "Not done", "結果": "Result", "理由": "Reason",
     "要(%@ 問)": "Needed (%@)", "不要": "Not needed", "報告せずに止まった": "Stopped without reporting", "実行": "Run",
     "agent を起動": "Start the agent", "会話を再開": "Resume the conversation", "agent を起動できません": "Can't start the agent",

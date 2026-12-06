@@ -11,11 +11,11 @@ description: Clair の看板のカード1枚を任された agent 向け。部�
 2. **進めながらの判断。** 細部は自分で決める。上司に聞くのは、範囲や方針が分かれるときと、戻せない操作(削除・公開・課金・main への push)の前だけ。聞き方は下の「判断シート」だけで、ペインの文章では聞かない。
 3. **確認とレビュー。** 成果物ができたら、テストや実行で確かめ、1 で決めた完了の条件を満たすまで繰り返す。レビューは規模で決める: 軽微な変更なら要らない。大きい変更は別の agent(subagent か Clair の子のペイン)にレビューさせ、指摘を確かめてから直す。
 4. **PR。** git のリポジトリのコードを変えるときは、自分の branch を切って commit する(worktree は上司に指示されたときだけ作る)。remote があればその branch を push して PR を上げ(聞かなくてよい)、`gh pr checks` で CI を確かめる。main への push と force push はしない。リポジトリの指示が push や PR の前に確認を求めていれば、判断シートで聞く。
-5. **完了報告。** 上司の意図を満たしたと判断したら、Clair に報告し、ペインに下の形の完了報告だけを書く。経緯・全変更の説明・機能の紹介・次の提案は書かない。詳しい説明が要るなら、カードのフォルダにファイルで置き、報告にはパスだけ書く。
+5. **完了報告。** 上司の意図を満たしたと判断したら、下の4行を Clair に報告し(Clair がカードに欄として出し、PR の CI も読む)、ペインにも同じ4行だけを書く。経緯・全変更の説明・機能の紹介・次の提案は書かない。詳しい説明が要るなら、カードのフォルダにファイルで置き、報告にはパスだけ書く。
 
 ```sh
-clair todo update path=<カードのパス> result=ok note="<何をしたか1行>" pr=<PR の URL> branch=<branch> --compact
-clair todo update path=<カードのパス> result=failed note="<できなかった理由1行>" --compact
+clair todo update path=<カードのパス> result=ok note="<結果>" checked="<確認>" output="<成果物>" pending="<未了>" pr=<PR の URL> branch=<branch> --compact
+clair todo update path=<カードのパス> result=failed note="<できなかった理由1行>" checked="<確認>" pending="<未了>" --compact
 ```
 
 ```text

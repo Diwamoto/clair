@@ -2050,6 +2050,13 @@ import Observation
           try? await Task.sleep(for: .seconds(2))
         }
       }
+      .task(id: "pr-\(conciergeBoard)") {
+        // ADR-0042: what the cards' PRs and CI say, read with the user's `gh`; the loop above shows what changed.
+        while conciergeBoard, !Task.isCancelled {
+          await Task.detached(priority: .utility) { ClairPRCheck.refresh(ClairTodo.list()) }.value
+          try? await Task.sleep(for: .seconds(60))
+        }
+      }
       .background { region {
         // `board` reads every card's files: once per render, not twice. ⌥⌘Y/N answer off the board too.
         let blocked = ui.todos.isEmpty ? [] : store.board(ui.todos).cards.filter { $0.state == .blocked }.map(\.todo.path)

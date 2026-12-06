@@ -604,27 +604,46 @@
       }.buttonStyle(HoverWashStyle(radius: Radius.control))
     }
 
-    /// A finished card's three answers: done or not, why (`note`), and whether the owner has to decide something.
+    /// What Clair read of a PR's CI (`ClairPRStatus`): its label and colour.
+    private func ci(_ value: String?) -> (String, Color) {
+      switch value {
+      case "passing": (tr("CI 通過"), C.success)
+      case "failing": (tr("CI 失敗"), C.danger)
+      case "pending": (tr("CI 実行中"), C.attention)
+      case "merged": (tr("マージ済み"), C.textSecondary)
+      case "closed": (tr("閉じた"), C.textMuted)
+      default: (tr("CI なし"), C.textMuted)
+      }
+    }
+
+    /// A finished card's report (ADR-0042): done or not, the agent's 結果 line (`note`), how it checked, what it made, its PR
+    /// as Clair read it, what is left, and whether the owner has to decide something. Rows the agent left out are not shown.
     private func result(_ c: TodoBoardCard) -> some View {
       let ok = c.state == .done
       let why = c.note.flatMap { $0.isEmpty ? nil : $0 } ?? (c.state == .unreported ? tr("報告せずに止まった") : nil)
+      let t = c.todo
       return Grid(alignment: .topLeading, horizontalSpacing: 8, verticalSpacing: 3) {
-        GridRow {
-          Text(tr("結果")).foregroundStyle(C.textTertiary)
-          Text(ok ? tr("完了") : tr("未完了")).foregroundStyle(ok ? C.textSecondary : C.danger)
+        row(tr("結果"), ok ? tr("完了") : tr("未完了"), ok ? C.textSecondary : C.danger)
+        row(ok ? tr("内容") : tr("理由"), why ?? "—", why == nil ? C.textMuted : C.textSecondary)
+        if let v = t.checked { row(tr("確認"), v, C.textSecondary) }
+        if let v = t.output { row(tr("成果物"), v, C.textSecondary) }
+        if let pr = t.pr {
+          let (label, color) = ci(t.ci)
+          row("PR", tr("%@ · %@", pr.split(separator: "/").last.map { "#\($0)" } ?? pr, label), color)
         }
-        GridRow {
-          Text(tr("理由")).foregroundStyle(C.textTertiary)
-          Text(why ?? "—").foregroundStyle(why == nil ? C.textMuted : C.textSecondary).lineLimit(3).fixedSize(horizontal: false, vertical: true)
-        }
-        GridRow {
-          Text(tr("判断")).foregroundStyle(C.textTertiary)
-          Text(c.asking > 0 ? tr("要(%@ 問)", c.asking) : tr("不要")).foregroundStyle(c.asking > 0 ? C.attention : C.textMuted)
-        }
+        if let v = t.pending { row(tr("未了"), v, v == "なし" ? C.textMuted : C.attention) }
+        row(tr("判断"), c.asking > 0 ? tr("要(%@ 問)", c.asking) : tr("不要"), c.asking > 0 ? C.attention : C.textMuted)
       }
       .font(Typography.font(Typography.chrome)).frame(maxWidth: .infinity, alignment: .leading)
       .padding(.horizontal, 8).padding(.vertical, 6).modifier(Boxed(fill: W.soft, line: L.hairline, radius: Radius.control))
       .accessibilityElement(children: .combine)
+    }
+
+    private func row(_ label: String, _ value: String, _ color: Color) -> some View {
+      GridRow {
+        Text(label).foregroundStyle(C.textTertiary)
+        Text(value).foregroundStyle(color).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+      }
     }
 
     private func card(_ c: TodoBoardCard) -> some View {

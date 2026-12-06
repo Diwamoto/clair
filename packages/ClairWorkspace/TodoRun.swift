@@ -11,7 +11,7 @@ extension WorkbenchState {
       "あなたは Clair の看板のカード1枚の担当(部下)で、ユーザーは上司です。skill `\(ClairCardSkill.name)` に従い、着手前の確認から自己レビュー・PR まで自律的に最後まで進めてください。", "",
       "カード: \(t.path)", "成果物の置き場: \(dir)/", "", "# \(t.title)", body, "",
       "ユーザーに確認したいことは文章で聞かず `clair ask post card=\(t.path) questions='<JSON>' --compact` の判断シートで聞き、ターンを終えて回答を待ってください。",
-      "上司の意図を満たしたら `clair todo update path=\(t.path) result=ok|failed note=\"<1行>\" [pr=<URL>] --compact` で報告し、ペインには skill の 4 行の完了報告だけを書いてください。",
+      "上司の意図を満たしたら `clair todo update path=\(t.path) result=ok|failed note=\"<結果>\" checked=\"<確認>\" output=\"<成果物>\" pending=\"<未了>\" [pr=<URL>] --compact` で skill の 4 行の完了報告を出し、ペインにも同じ 4 行だけを書いてください。|failed note=\"<1行>\" [pr=<URL>] --compact` で報告し、ペインには skill の 4 行の完了報告だけを書いてください。",
     ].joined(separator: "\n")
   }
 
@@ -64,7 +64,7 @@ extension WorkbenchState {
     }
     withLayout(launchProject.name) { $0.launches[pane]?.card = path }
     t.agent = Self.terminalKey(launchProject.path, pane)
-    t.result = nil; t.note = nil; t.doneAt = nil; t.done = false
+    t.result = nil; t.note = nil; t.doneAt = nil; t.done = false; t.checked = nil; t.output = nil; t.pending = nil; t.ci = nil
     do { try t.save() } catch { throw CommandError(.preconditionFailed, error.localizedDescription) }
   }
 }

@@ -80,7 +80,7 @@ export interface ChatTurnProps { kind: "user" | "assistant" | "tools" | "thinkin
 export interface ChatComposerProps { text?: string; placeholder?: string; mode?: string; context?: string; model?: string; effort?: string; running?: boolean; style?: CSSProperties }
 export interface AgentRowProps { provider?: string; state?: "waiting" | "working" | "done" | "stopped" | "idle"; title: string; detail?: string; elapsed?: string; selected?: boolean }
 export interface BoardColumnProps { title: string; count?: number; width?: number; style?: CSSProperties; children?: ReactNode }
-export interface BoardCardProps { title: string; state?: "running" | "blocked" | "done" | "failed"; asking?: number; project?: string; agent?: boolean; screen?: string; note?: string; selected?: boolean }
+export interface BoardCardProps { title: string; state?: "running" | "blocked" | "done" | "failed"; asking?: number; project?: string; agent?: boolean; screen?: string; note?: string; checked?: string; output?: string; pending?: string; pr?: string; ci?: "passing" | "failing" | "pending" | "none" | "merged" | "closed"; selected?: boolean }
 export interface BoardChipProps { on?: boolean; dot?: string; count?: number; menu?: boolean; children?: ReactNode }
 export interface CommitRowProps { lanes?: number; lane?: number; passing?: number[]; merges?: number[]; parents?: number[]; first?: boolean; last?: boolean; head?: boolean;
   hash: string; refs?: string[]; subject: string; author: string; date: string; selected?: boolean }

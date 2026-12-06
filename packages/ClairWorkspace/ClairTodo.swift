@@ -24,6 +24,13 @@ public struct ClairTodo: Equatable, Sendable {
   public var doneAt: String?
   /// The agent's provider session id (Claude Code's), so its conversation resumes after the pane is gone.
   public var session: String?
+  /// ADR-0042: the rest of the agent's 4-line report (`note` is its 結果): how it checked, what it made, what is left.
+  public var checked: String?
+  public var output: String?
+  public var pending: String?
+  /// ADR-0042: what Clair last read of `pr` with `gh pr view`: passing / failing / pending / none / merged / closed.
+  /// Written by Clair only, never by an agent.
+  public var ci: String?
 
   public static let results = ["ok", "failed"]
   public static let noProject = "none"
@@ -60,6 +67,10 @@ public struct ClairTodo: Equatable, Sendable {
       case "note": t.note = value.isEmpty ? nil : value
       case "doneAt": t.doneAt = value.isEmpty ? nil : value
       case "session": t.session = value.isEmpty ? nil : value
+      case "checked": t.checked = value.isEmpty ? nil : value
+      case "output": t.output = value.isEmpty ? nil : value
+      case "pending": t.pending = value.isEmpty ? nil : value
+      case "ci": t.ci = value.isEmpty ? nil : value
       default: t.extra[key] = value
       }
     }
@@ -68,12 +79,12 @@ public struct ClairTodo: Equatable, Sendable {
 
   public func with(_ change: (inout ClairTodo) -> Void) -> ClairTodo { var c = self; change(&c); return c }
 
-  static let keys: Set<String> = ["title", "priority", "due", "done", "branch", "pr", "agent", "project", "result", "note", "doneAt", "session"]
+  static let keys: Set<String> = ["title", "priority", "due", "done", "branch", "pr", "agent", "project", "result", "note", "doneAt", "session", "checked", "output", "pending", "ci"]
 
   /// The workflow keys present, in file order.
   var workflow: [(String, String)] {
     [("branch", branch), ("pr", pr), ("agent", agent), ("project", project), ("result", result), ("note", note),
-     ("doneAt", doneAt), ("session", session)]
+     ("doneAt", doneAt), ("session", session), ("checked", checked), ("output", output), ("pending", pending), ("ci", ci)]
       .compactMap { k, v in v.map { (k, $0) } }
   }
 

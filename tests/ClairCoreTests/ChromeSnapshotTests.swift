@@ -72,7 +72,7 @@
       try fixture(home + "/.clair/todo", [
         "readme-en.md": "---\ntitle: README の英訳\npriority: 2\nproject: clair\n---\nREADME.md を英語にして docs/en に置く\n",
         "log-cleanup.md": "---\ntitle: ログ出力の整理\npriority: 2\nproject: api\n---\n",
-        "pricing.md": "---\ntitle: 料金比較\npriority: 2\nproject: docs-site\nresult: ok\nnote: 3 社の表を docs/pricing.md に追加\ndoneAt: 2026-12-05T09:00:00Z\n---\n",
+        "pricing.md": "---\ntitle: 料金比較\npriority: 2\nproject: docs-site\nresult: ok\nnote: 3 社の表を docs/pricing.md に追加\nchecked: 表の数字を各社の料金ページと照合\noutput: docs/pricing.md\npending: なし\npr: https://github.com/o/r/pull/318\nci: passing\ndoneAt: 2026-12-05T09:00:00Z\n---\n",
         "sbx.md": "---\ntitle: sbx の寿命設計\npriority: 2\nproject: clair\nresult: failed\nnote: sbx の CLI が手元に無く検証できない\ndoneAt: 2026-12-05T08:00:00Z\n---\n",
       ])
       let out = "/tmp/cmp/current"

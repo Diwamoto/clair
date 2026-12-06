@@ -852,6 +852,9 @@ C.BoardColumn = function BoardColumn(p) {
 // A card: the title (sidebar), its state dot and label · Project, the agent's last screen lines (9 pt mono in a wash-soft
 // box) or, when finished, 結果 / 理由 / 判断, then 判断する(N 問) or 実行. Waiting cards wear a 2 pt attention ring;
 // the selected card is surface-active with a line-ring edge.
+// What Clair read of the card's PR (`gh pr view`): the label and colour of its CI, or that it merged or closed.
+var CI = { passing: ["CI 通過", "var(--success)"], failing: ["CI 失敗", "var(--danger)"], pending: ["CI 実行中", "var(--attention)"],
+  none: ["CI なし", "var(--text-muted)"], merged: ["マージ済み", "var(--text-secondary)"], closed: ["閉じた", "var(--text-muted)"] };
 C.BoardCard = function BoardCard(p) {
   var lab = { running: ["実行中", "var(--success)"], blocked: [p.asking ? "判断待ち" : "承認待ち", "var(--attention)"], done: ["完了", "var(--text-muted)"], failed: ["未完了", "var(--danger)"] }[p.state];
   var finished = p.state === "done" || p.state === "failed";
@@ -862,10 +865,15 @@ C.BoardCard = function BoardCard(p) {
     h("div", { className: "chrome cl-row-gap", style: { gap: 6, color: "var(--text-tertiary)" } },
       lab ? [h("span", { key: 1, className: "cl-dot", style: { background: lab[1] } }), h("span", { key: 2, style: { color: lab[1] === "var(--text-muted)" ? "var(--text-tertiary)" : lab[1] } }, lab[0])] : null,
       p.project ? h("span", null, lab ? "· " + p.project : p.project) : null),
-    finished ? h("div", { className: "cl-board-result chrome" },
-      h("span", null, "結果"), h("span", { style: { color: p.state === "done" ? "var(--text-secondary)" : "var(--danger)" } }, p.state === "done" ? "完了" : "未完了"),
-      h("span", null, "理由"), h("span", { style: { color: p.note ? "var(--text-secondary)" : "var(--text-muted)" } }, p.note || "—"),
-      h("span", null, "判断"), h("span", { style: { color: p.asking ? "var(--attention)" : "var(--text-muted)" } }, p.asking ? "要(" + p.asking + " 問)" : "不要"))
+    finished ? h("div", { className: "cl-board-result chrome" }, [
+      ["結果", p.state === "done" ? "完了" : "未完了", p.state === "done" ? "var(--text-secondary)" : "var(--danger)"],
+      [p.state === "done" ? "内容" : "理由", p.note || "—", p.note ? "var(--text-secondary)" : "var(--text-muted)"],
+      p.checked ? ["確認", p.checked, "var(--text-secondary)"] : null,
+      p.output ? ["成果物", p.output, "var(--text-secondary)"] : null,
+      p.pr ? ["PR", p.pr + " · " + (CI[p.ci] || CI.none)[0], (CI[p.ci] || CI.none)[1]] : null,
+      p.pending != null ? ["未了", p.pending || "なし", p.pending ? "var(--attention)" : "var(--text-muted)"] : null,
+      ["判断", p.asking ? "要(" + p.asking + " 問)" : "不要", p.asking ? "var(--attention)" : "var(--text-muted)"]
+    ].filter(Boolean).map(function (r) { return [h("span", { key: r[0] }, r[0]), h("span", { key: r[0] + "v", style: { color: r[2] } }, r[1])]; }))
       : p.screen ? h("pre", { className: "cl-board-screen" }, p.screen) : null,
     p.asking && !finished ? h("span", { className: "cl-board-action chrome" }, "判断する(" + p.asking + " 問)") : null,
     !p.state ? h("span", { className: "cl-board-action chrome" }, "実行") : null);

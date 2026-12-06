@@ -1119,7 +1119,9 @@ extension CommandRegistry {
                  CommandParam("done", .bool, required: false), CommandParam("appendBody", .string, required: false),
                  CommandParam("branch", .string, required: false), CommandParam("pr", .string, required: false),
                  CommandParam("agent", .string, required: false), CommandParam("project", .string, required: false),
-                 CommandParam("result", .string, required: false), CommandParam("note", .string, required: false)],
+                 CommandParam("result", .string, required: false), CommandParam("note", .string, required: false),
+                 CommandParam("checked", .string, required: false), CommandParam("output", .string, required: false),
+                 CommandParam("pending", .string, required: false)],
         palette: false,
         preflight: { s, i throws(CommandError) in
           if let why = ClairTodo.invalid(priority: nil, due: nil, result: i["result"]?.string) { throw CommandError(.invalidInput, why) }
@@ -1147,6 +1149,10 @@ extension CommandRegistry {
           t.doneAt = v.map { _ in ISO8601DateFormatter().string(from: .now) }  // when a done card leaves the board
         }
         if let v = text("note") { t.note = v }
+        if let v = text("checked") { t.checked = v }
+        if let v = text("output") { t.output = v }
+        if let v = text("pending") { t.pending = v }
+        if text("pr") != nil { t.ci = nil }  // a new PR is read again
       }
       return try todoSave(t, appendBody: i["appendBody"]?.string)
     },
