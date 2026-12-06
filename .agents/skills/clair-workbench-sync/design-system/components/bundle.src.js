@@ -534,7 +534,7 @@ C.PermissionCard = function PermissionCard(p) {
       p.canAlways === false ? null : h("span", { className: "cl-tint-btn", style: { "--tint": "var(--text-tertiary)" } }, "このセッションでは常に許可")) : null);
 };
 
-// DecisionSheetView (ClairDecisionSheet.swift, ADR-0041): one question at a time. 420 wide, at most 640 tall, canvas ground at
+// DecisionSheetView (ClairDecisionSheet.swift, ADR-0041): one question at a time. 640 wide (narrower with the window), titlebar to status bar tall, canvas ground at
 // radius-card with a line-strong edge, floating bottom-right. Header: the dot (attention while a question is yours), the title,
 // 「残り N 問」, close, and the queue of questions as 20 pt chips. Body: the current question — a kicker, the prompt (title 600),
 // なぜいま / 変わること on surface-hover, the options (推奨 in success; the recommended one carries 推奨の理由), an option's real look,

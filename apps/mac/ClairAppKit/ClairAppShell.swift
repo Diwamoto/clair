@@ -1970,7 +1970,7 @@ import Observation
       .overlay(alignment: .bottomTrailing) {
         VStack(alignment: .trailing, spacing: 8) {
           // The sheet takes the corner while open; its notices stay unread in the notice panel (⇧⌘H).
-          if let card = st.decisionSheet { decisionSheetPanel(card) } else { noticeStackView }
+          if let card = st.decisionSheet { decisionSheetPanel(card).padding(.top, ChromeBudget.titlebar + 12) } else { noticeStackView }
           if let p = ui.approvalPreview {
             AgentApprovalPreview(title: p.title, project: p.project, screen: p.screen,
               dismiss: { withAnimation(reduceMotion ? nil : .easeOut(duration: Motion.overlayDuration)) { ui.approvalPreview = nil } })
@@ -3839,7 +3839,8 @@ import Observation
             .frame(maxWidth: .infinity).padding(16).background(C.canvas).onTapGesture(perform: close)
         }
       }
-      .frame(width: 420).frame(maxHeight: 640)
+      // Wide and as tall as the window allows, so the context behind a question can be read in full (owner, 2026-12-06).
+      .frame(maxWidth: 640, maxHeight: .infinity)
       .clipShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
       .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(L.strong))
       .shadow(color: .black.opacity(0.25), radius: 16, y: 6)

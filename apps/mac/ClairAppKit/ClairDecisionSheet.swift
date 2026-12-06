@@ -175,7 +175,7 @@
             .padding(8).accessibilityLabel(tr("実際の見た目"))
         } else if !isImage, let text = try? String(contentsOfFile: path, encoding: .utf8) {
           HTMLWebView(html: text, directory: URL(fileURLWithPath: DecisionSheet.folder(card: card), isDirectory: true))
-            .frame(height: 180).accessibilityLabel(tr("実際の見た目"))
+            .frame(height: 320).accessibilityLabel(tr("実際の見た目"))
         }
       }
       .background(C.panel, in: RoundedRectangle(cornerRadius: Radius.control))
@@ -205,7 +205,7 @@
         Text(tr("この問について agent に聞く(送ると列の最後に回ります)")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
       case .sendBack:
         Text(tr("突き返す理由(agent が問を書き直して出し直します)")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
-        // ponytail: two fixed rows sized for the 420pt panel; a flow layout if the presets grow.
+        // ponytail: two fixed rows sized for the 640pt panel; a flow layout if the presets grow.
         HStack(spacing: 6) { ForEach(Self.reasons, id: \.self, content: reasonChip) }
         reasonChip(Self.delegate)
       }
