@@ -38,4 +38,24 @@ import Testing
     let t = ClairTodo.parse(path: path, text: try String(contentsOfFile: path, encoding: .utf8))
     #expect(t.checked == "make test: 通過" && t.output == "commit 1" && t.pending == "なし" && t.ci == "passing" && t.extra.isEmpty)
   }
+
+  @Test func sweepsADoneCardsCleanWorktreeOnly() throws {
+    let dir = FileManager.default.temporaryDirectory.appending(path: "sweep-\(UUID().uuidString)").path
+    defer { try? FileManager.default.removeItem(atPath: dir) }
+    let repo = dir + "/r", wt = dir + "/w", card = dir + "/c.md"
+    try FileManager.default.createDirectory(atPath: repo, withIntermediateDirectories: true)
+    for args in [["init", "-q"], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "a"], ["worktree", "add", "-q", wt, "-b", "fix"]] {
+      #expect(WorkbenchGit.run(repo, args).ok)
+    }
+    let t = ClairTodo(path: card, title: "c").with { $0.worktree = wt; $0.ci = "merged" }
+    try t.save()
+    #expect(ClairPRStatus.sweep(t.with { $0.ci = "passing" }) == nil, "an open PR keeps its worktree")
+    try "x".write(toFile: wt + "/new", atomically: true, encoding: .utf8)
+    #expect(ClairPRStatus.sweep(t) == nil, "untracked work stays")
+    try FileManager.default.removeItem(atPath: wt + "/new")
+    #expect(ClairPRStatus.sweep(t) == wt)
+    #expect(!FileManager.default.fileExists(atPath: wt))
+    #expect(!WorkbenchGit.branchExists(repo, "fix"), "the merged branch goes with it")
+    #expect(ClairTodo.parse(path: card, text: try String(contentsOfFile: card, encoding: .utf8)).worktree == nil)
+  }
 }

@@ -31,6 +31,9 @@ public struct ClairTodo: Equatable, Sendable {
   /// ADR-0042: what Clair last read of `pr` with `gh pr view`: passing / failing / pending / none / merged / closed.
   /// Written by Clair only, never by an agent.
   public var ci: String?
+  /// ADR-0042: the worktree the card's agent works in, when it made one. Clair removes it once the PR merged or closed and
+  /// nothing is left in it (`ClairPRStatus.sweep`); skill `clair-sweep` handles the rest.
+  public var worktree: String?
 
   public static let results = ["ok", "failed"]
   public static let noProject = "none"
@@ -71,6 +74,7 @@ public struct ClairTodo: Equatable, Sendable {
       case "output": t.output = value.isEmpty ? nil : value
       case "pending": t.pending = value.isEmpty ? nil : value
       case "ci": t.ci = value.isEmpty ? nil : value
+      case "worktree": t.worktree = value.isEmpty ? nil : value
       default: t.extra[key] = value
       }
     }
@@ -79,12 +83,12 @@ public struct ClairTodo: Equatable, Sendable {
 
   public func with(_ change: (inout ClairTodo) -> Void) -> ClairTodo { var c = self; change(&c); return c }
 
-  static let keys: Set<String> = ["title", "priority", "due", "done", "branch", "pr", "agent", "project", "result", "note", "doneAt", "session", "checked", "output", "pending", "ci"]
+  static let keys: Set<String> = ["title", "priority", "due", "done", "branch", "pr", "agent", "project", "result", "note", "doneAt", "session", "checked", "output", "pending", "ci", "worktree"]
 
   /// The workflow keys present, in file order.
   var workflow: [(String, String)] {
     [("branch", branch), ("pr", pr), ("agent", agent), ("project", project), ("result", result), ("note", note),
-     ("doneAt", doneAt), ("session", session), ("checked", checked), ("output", output), ("pending", pending), ("ci", ci)]
+     ("doneAt", doneAt), ("session", session), ("checked", checked), ("output", output), ("pending", pending), ("ci", ci), ("worktree", worktree)]
       .compactMap { k, v in v.map { (k, $0) } }
   }
 

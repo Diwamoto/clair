@@ -2057,7 +2057,9 @@ import Observation
       .task(id: "pr-\(conciergeBoard)") {
         // ADR-0042: what the cards' PRs and CI say, read with the user's `gh`; the loop above shows what changed.
         while conciergeBoard, !Task.isCancelled {
-          await Task.detached(priority: .utility) { ClairPRCheck.refresh(ClairTodo.list()) }.value
+          let removed = await Task.detached(priority: .utility) { ClairPRCheck.refresh(ClairTodo.list()) }.value
+          // A swept worktree's Project points at nothing now; project.close refuses unsaved buffers and the last Project.
+          for path in removed { if let p = st.projects.first(where: { $0.path == path }) { store.run("project.close", ["name": .string(p.name)]) } }
           try? await Task.sleep(for: .seconds(60))
         }
       }

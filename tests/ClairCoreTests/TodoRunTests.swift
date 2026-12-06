@@ -125,4 +125,9 @@ import Testing
     let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appending(path: "../../.agents/skills/\(ClairCardSkill.name)/SKILL.md")
     #expect(ClairCardSkill.markdown == (try String(contentsOf: repo, encoding: .utf8)))
   }
+
+  @Test func sweepSkillMatchesTheRepoFile() throws {
+    let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appending(path: "../../.agents/skills/\(ClairSweepSkill.name)/SKILL.md")
+    #expect(ClairSweepSkill.markdown == (try String(contentsOf: repo, encoding: .utf8)))
+  }
 }

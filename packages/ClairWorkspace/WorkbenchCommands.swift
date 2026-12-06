@@ -1120,7 +1120,7 @@ extension CommandRegistry {
                  CommandParam("agent", .string, required: false), CommandParam("project", .string, required: false),
                  CommandParam("result", .string, required: false), CommandParam("note", .string, required: false),
                  CommandParam("checked", .string, required: false), CommandParam("output", .string, required: false),
-                 CommandParam("pending", .string, required: false)],
+                 CommandParam("pending", .string, required: false), CommandParam("worktree", .string, required: false)],
         palette: false,
         preflight: { s, i throws(CommandError) in
           if let why = ClairTodo.invalid(priority: nil, due: nil, result: i["result"]?.string) { throw CommandError(.invalidInput, why) }
@@ -1151,6 +1151,7 @@ extension CommandRegistry {
         if let v = text("checked") { t.checked = v }
         if let v = text("output") { t.output = v }
         if let v = text("pending") { t.pending = v }
+        if let v = text("worktree") { t.worktree = v }
         if text("pr") != nil { t.ci = nil }  // a new PR is read again
       }
       return try todoSave(t, appendBody: i["appendBody"]?.string)

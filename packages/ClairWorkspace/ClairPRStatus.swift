@@ -37,4 +37,22 @@ public enum ClairPRStatus {
     guard t.ci != ci else { return false }
     return (try? t.with { $0.ci = ci }.save()) != nil
   }
+
+  /// A card whose PR merged or closed gives up the worktree it recorded. `git worktree remove` without --force refuses
+  /// modified or untracked files, and `git branch -d` a branch merged nowhere, so nothing unpushed is lost; what git
+  /// refuses stays for skill `clair-sweep`. Returns the removed path, so the app can close a Project still open on it.
+  public static func sweep(_ t: ClairTodo) -> String? {
+    guard t.ci == "merged" || t.ci == "closed", let wt = t.worktree else { return nil }
+    let forget = {  // as the file is now: an agent may have written it since it was listed
+      if let text = try? String(contentsOfFile: t.path, encoding: .utf8) { _ = try? ClairTodo.parse(path: t.path, text: text).with { $0.worktree = nil }.save() }
+    }
+    guard FileManager.default.fileExists(atPath: wt) else { forget(); return nil }  // removed by hand
+    let common = WorkbenchGit.run(wt, ["rev-parse", "--path-format=absolute", "--git-common-dir"])
+    guard common.ok else { return nil }
+    let branch = WorkbenchGit.currentBranch(wt)
+    guard WorkbenchGit.run(wt, ["worktree", "remove", wt]).ok else { return nil }
+    if let branch { WorkbenchGit.run(common.out, ["branch", "-d", branch]) }
+    forget()
+    return wt
+  }
 }
