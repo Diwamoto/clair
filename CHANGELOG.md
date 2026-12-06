@@ -6,6 +6,31 @@ All notable changes to Clair are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.67.0] - 2026-12-06
+
+### Added
+- Settings open as a 330pt inspector over the live workbench (⌘,): a System Settings style section list, grouped rows, a search field, and the pane a row changes outlined while you point at it. Usage opens as an editor tab.
+- A pane frame can hold several panes behind a tab row (⌃⌘S to stack, ⌥⌘→ / ⌥⌘← to switch); drop a pane on another's centre to stack it.
+- The decision sheet answers one question at a time: ask the agent about it, or send it back with a reason. It opens wide and window-tall, with the explanation on the left and the question on the right, and questions can carry an HTML material. Chat panes can ask through it too.
+- Agents launched in a Clair terminal get Clair's rules automatically, and Clair ships to Claude Code as one plugin (`clair@clair`) with a short cheat sheet of common operations, replacing the old one-by-one installs.
+- Card agents work as subordinates: they confirm what they need up front, ask only through the decision sheet, and end with a 4-line report. A finished card shows the report with its PR and the PR's CI state.
+- Once a card's PR is merged or closed, Clair removes the card's worktree and branch; a bundled `clair-sweep` skill cleans up the rest.
+- A terminal Claude Code's panel row shows what it is doing: its first prompt as the title, the last tool call, and the turn's time.
+- Pick the file language from a searchable flat list in the status bar.
+- Selecting a commit shows its diff in a side view beside the commit graph.
+- The chat pane is named Clair Agent.
+
+### Changed
+- Pane headers show what runs there (the agent's icon, the chat's first request) with quieter controls.
+- An empty chat shows only the input, centred; what the chat is doing moves under the last reply.
+- Sidebar headings are brighter, and the Debug panel shows only what is relevant.
+- The usage chart draws one line per weekday across 24 hours.
+- The editor hides the vertical scroller while the minimap is shown.
+- The Markdown preview is drawn dark only.
+
+### Fixed
+- ⌘⇧T reopens closed previews, split editors, chat panes and Claude Code terminals (resuming their session).
+
 ## [0.66.0] - 2026-12-04
 
 ### Added
@@ -1136,7 +1161,8 @@ First public release of Clair, a native macOS workbench for coding with AI agent
 - **Mobile companion (preview)**: iOS app that pairs with the Mac to follow agent conversations, review diffs and attach to terminal sessions.
 - **Updates**: installed apps check for signed updates and install them on restart.
 
-[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.66.0...HEAD
+[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.67.0...HEAD
+[0.67.0]: https://github.com/Diwamoto/clair/compare/v0.66.0...v0.67.0
 [0.66.0]: https://github.com/Diwamoto/clair/compare/v0.65.2...v0.66.0
 [0.65.2]: https://github.com/Diwamoto/clair/compare/v0.65.1...v0.65.2
 [0.65.1]: https://github.com/Diwamoto/clair/compare/v0.65.0...v0.65.1
