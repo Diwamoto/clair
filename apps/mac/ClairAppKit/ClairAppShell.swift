@@ -6076,7 +6076,7 @@ import Observation
   }
 
   /// AppKit strip over a pane divider: resize cursor, and a drag that keeps going over the panes either side.
-  private struct SplitHandle: NSViewRepresentable {
+  struct SplitHandle: NSViewRepresentable {
     let horizontal: Bool
     let ratio: Double
     let total: CGFloat

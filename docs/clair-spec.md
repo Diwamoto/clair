@@ -633,7 +633,7 @@ adapter は追加層である([ADR-0002](decisions/0002-layered-agent-remote-con
 - Quick Open(⌘P。空欄では最近開いたファイルを新しい順に先頭へ並べる。スペース区切りの語をすべて含むパスに絞り、連続一致・ファイル名一致を上位にする。表示は 200 件まで)、全文検索・置換(入力欄が空のときは一致行を開いた検索語の履歴〔新しい順に 20 件〕を並べ、選ぶと再検索する。結果はファイル別リストとツリー表示〔フォルダ → ファイル → 一致行。フォルダとファイルは折りたためる〕を入力欄のチップで切り替え、選んだ表示を記憶する。↑↓ は画面に出ている一致行を順に移る)、file watcher、⌘K「Open Recent…」(Project ごとに保存する最近開いたファイルを新しい順に開き直す。Compare With… の候補順も同じ記録を使う)
 - diff、stage/unstage、変更の破棄(ボタンと右クリック。「変更」は working tree のみ、「ステージ済み」は HEAD へ戻す、未追跡は削除。確認必須・AI 不可)、commit、branch/worktree の作成・切替
 - 任意の 2 ファイルの比較(file menu で比較対象を選び別ファイルと比較、または ⌘K「Compare With…」でアクティブファイルと選んだファイルを比較。候補は Project ごとに保存する最近開いたファイル順が先頭。diff tab、Git 不要)
-- commit graph(branch/merge の履歴を graph で表示し、commit から diff へ移動)
+- commit graph(branch/merge の履歴を graph で表示する。commit を選ぶと graph は左に残り、右のサイドビューにその commit の全ファイルの diff を 1 本のスクロールで並べる。境界はドラッグで幅を変えられ、✕ で閉じる。2026-12-06 オーナー依頼)
 - managed worktree は repository 外の Clair 管理領域へ置く
 - branch review は base に対する全差分を、commit 済みと未 commit/untracked に
   分けて表示する

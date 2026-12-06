@@ -796,7 +796,6 @@ extension LocalizedStrings {
     "worktree を削除": "Delete Worktree",
     "Git リポジトリではありません。": "Not a Git repository.",
     "コミットがありません": "No commits",
-    "グラフに戻る": "Back to Graph",
 
     // Previews and tables
     "Markdown ファイルを開くとプレビューを表示します。": "Open a Markdown file to see its preview.",

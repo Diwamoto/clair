@@ -6,7 +6,8 @@
 
   private typealias C = DesignTokens.Color
 
-  /// V17: branch/merge history as a lane graph; the selected commit opens full-pane as a per-file diff.
+  /// V17: branch/merge history as a lane graph; the selected commit opens in a side view on the right, every file's diff
+  /// stacked in one scroll. The graph keeps its place on the left.
   /// Pages of `pageSize` commits load off the main actor as the list scrolls to its end.
   struct CommitGraphPane: View {
     let root: String
@@ -17,6 +18,7 @@
     @State private var files: [(path: String, model: DiffView.Model)] = []
     @State private var loadingFiles = false
     @AppStorage("clair.diffSplit") private var split = false
+    @AppStorage("clair.commitGraphWidth") private var graphWidth = 520.0
 
     nonisolated static let pageSize = 400
     private static let laneWidth: CGFloat = 12
@@ -28,7 +30,21 @@
         Text(tr("Git リポジトリではありません。")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
           .frame(maxWidth: .infinity, maxHeight: .infinity).background(C.canvas)
       } else {
-        Group { if let selected { detailView(selected) } else { list } }
+        GeometryReader { geo in
+          HStack(spacing: 0) {
+            if let selected {
+              // The diff side keeps at least 320 pt; the graph at least 240.
+              list.frame(width: max(240, min(graphWidth, geo.size.width - 320)))
+                .overlay(alignment: .trailing) {
+                  Rectangle().fill(DesignTokens.Line.hairline).frame(width: 1)
+                    .overlay { SplitHandle(horizontal: true, ratio: graphWidth, total: 1, onRatio: { graphWidth = min(max($0, 240), 1400) }).frame(width: 6) }
+                }
+              detailView(selected)
+            } else {
+              list
+            }
+          }
+        }
         .background(C.canvas)
         .task(id: root) {
           graph = CommitGraph(); exhausted = false; selected = nil; files = []
@@ -102,15 +118,17 @@
 
     private func detailView(_ id: String) -> some View {
       let subject = graph.rows.first { $0.commit.id == id }?.commit.subject ?? ""
-      // The commit's back button and subject stay fixed above the scrolling diffs.
+      // The commit's subject and close button stay fixed above the scrolling diffs.
       return VStack(alignment: .leading, spacing: 0) {
-        Button { selected = nil } label: {
-          Label(tr("グラフに戻る"), systemImage: "chevron.left")
-            .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: RowHeight.control, alignment: .leading)
+        HStack(alignment: .top) {
+          Text(subject).font(Typography.font(Typography.title)).foregroundStyle(C.textPrimary)
+            .lineLimit(3).help(subject).textSelection(.enabled)
+          Spacer(minLength: 8)
+          Button { selected = nil } label: { Image(systemName: "xmark") }
+            .accessibilityLabel(tr("閉じる")).help(tr("閉じる"))
+            .foregroundStyle(C.textSecondary).buttonStyle(.hoverWash)
         }
-        .buttonStyle(HoverWashStyle(radius: 0)).font(Typography.font(Typography.chrome)).foregroundStyle(C.textSecondary)
-        Text(subject).font(Typography.font(Typography.title)).foregroundStyle(C.textPrimary)
-          .lineLimit(3).help(subject).padding(.horizontal, 12).padding(.top, 4).padding(.bottom, 10)
+        .padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 10)
       ScrollView {
         LazyVStack(alignment: .leading, spacing: 0, pinnedViews: .sectionHeaders) {
           if loadingFiles {
