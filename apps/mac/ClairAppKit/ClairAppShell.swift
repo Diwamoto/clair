@@ -4388,7 +4388,7 @@ import Observation
         if let f = store.conciergeFile, f.project == st.project, f.path == st.active {
           if ui.conciergePreviews.contains(f) {
             MarkdownPreviewPane(buffers: store.buffers, root: store.activeRoot, path: f.path,
-              theme: st.choices["previewTheme"], fontSize: Double(st.choices["previewFontSize"] ?? "") ?? 13)
+              fontSize: Double(st.choices["previewFontSize"] ?? "") ?? 13)
               .overlay(alignment: .topTrailing) {
                 Button { ui.conciergePreviews.remove(f) } label: { Image(systemName: "pencil") }
                   .buttonStyle(.borderless).help(tr("エディタに戻る")).accessibilityLabel(tr("エディタに戻る")).padding(8)
@@ -4427,7 +4427,7 @@ import Observation
     private func activeEditor(onPreview: (() -> Void)? = nil) -> EditorPane {
       EditorPane(buffers: store.buffers, root: store.activeRoot, path: st.active,
         softWrap: st.toggles["softWrap"] == true, style: editorStyle,
-        previewTheme: st.choices["previewTheme"], previewFontSize: Double(st.choices["previewFontSize"] ?? "") ?? 13,
+        previewFontSize: Double(st.choices["previewFontSize"] ?? "") ?? 13,
         debugLine: store.debugSession?.frames.first(where: { $0.id == store.debugSession?.selectedFrame }).flatMap {
           $0.path == store.activeRoot.map { $0 + "/" + (st.active ?? "") } ? $0.line : nil
         },
@@ -4514,7 +4514,6 @@ import Observation
               switchRow(tr("ミニマップを表示"), "minimap", note: tr("エディタの右端にファイル全体の縮図を出します。クリックやドラッグでスクロールします。"))
             }
             SettingsCard(title: tr("Markdown プレビュー")) {
-              choiceRow(tr("テーマ"), "previewTheme")
               choiceRow(tr("文字サイズ"), "previewFontSize", note: tr("本文の大きさ。見出しやコードも同じ比率で変わります。"))
             }
             SettingsCard(title: tr("編集")) {
@@ -6224,7 +6223,7 @@ import Observation
             else if kind == .preview, let path = editor.previews[id] ?? editor.path, TableFile.separator(path) != nil { TablePane(buffers: editor.buffers, path: path, onEdit: editor.onEdit) }
             else if kind == .preview, let path = editor.previews[id] ?? editor.path, path.lowercased().hasSuffix(".html") || path.lowercased().hasSuffix(".htm") { HTMLPreviewPane(buffers: editor.buffers, root: editor.root, path: path, reload: editor.previewReloads[id] ?? 0, onFocus: { if id != focused { onFocus(id) } }) }
             else if kind == .preview { MarkdownPreviewPane(buffers: editor.buffers, root: editor.root, path: editor.previews[id] ?? editor.path,
-              theme: editor.previewTheme, fontSize: editor.previewFontSize) }
+              fontSize: editor.previewFontSize) }
             else if let diff, diff.pane == id { diff.view }
             else { editor.inPane(id, focused: id == focused, onFocus: { if id != focused { onFocus(id) } },
               // Split editors have no pane header; the leftmost one is anchored (`pane.close` replaces it).

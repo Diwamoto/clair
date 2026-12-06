@@ -14,12 +14,9 @@
     let buffers: EditorBuffers
     let root: String?
     let path: String?
-    /// Settings → エディタ → Markdown プレビュー: "ライト" / "ダーク" pin the scheme, anything else follows the app.
-    var theme: String? = nil
     /// Body text size; headings and code scale with it.
     var fontSize: Double = 13
 
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
       if let root, let path, MarkdownPreview.isMarkdown(path), case .ready(let m)? = buffers.peek(path) {
@@ -47,7 +44,7 @@
           if ["http", "https", "mailto"].contains(url.scheme?.lowercased() ?? "") { NSWorkspace.shared.open(url) }
           return .handled
         })
-        .environment(\.colorScheme, theme == "ライト" ? .light : theme == "ダーク" ? .dark : colorScheme)
+        .environment(\.colorScheme, .dark)  // dark only for now (owner, 2026-12-06)
       } else {
         Text(tr("Markdown ファイルを開くとプレビューを表示します。"))
           .font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)

@@ -302,7 +302,7 @@ macOS の `NSTextInputClient` は行ローカルの UTF-16 空間で答える(�
 品質 gate とは別に、日常作業に必要な editor 機能として次を持つ(2026-09-25 オーナー決定)。
 
 - Markdown の live preview(editor と並べて表示、編集に追従)。preview / 表の pane は開いたファイルに束縛され、editor が別ファイルに切り替わっても表示を保つ。別ファイルで開くと別 pane になり、同じファイルなら既存 pane に focus する。preview pane は terminal / グラフと同じくタイトルバーのタブとして並び(「プレビュー: <ファイル名>」)、元ファイルのタブを閉じても残る
-- Markdown preview のテーマ(アプリに合わせる / ライト / ダーク)と本文の文字サイズ(見出し・コードも同じ比率)は設定 › エディタで選べる
+- Markdown preview は app と同じく dark で描き、テーマの選択は持たない(2026-12-06 オーナー決定)。本文の文字サイズ(見出し・コードも同じ比率)は設定 › エディタで選べる
 - Markdown preview の ```` ```mermaid ```` fence は WebView / JS を使わず native に描画する(flowchart と sequenceDiagram。未対応の図はコードブロックのまま表示)
 - CSV / TSV の表エディタ(preview と同じボタン・⌘⇧V で開き、セル編集は buffer への 1 undo 単位の書き戻し。保存は通常の ⌘S)
 - HTML / HTM のプレビュー(preview と同じボタン・⌘⇧V で開き、未保存 buffer の内容と JavaScript の動作を表示)。相対パスの local file 参照(`<link>` / `<script>` / `fetch` / ES module)はプレビュー対象ファイルと同じフォルダ内のみ解決できる(Project の外のファイルも自身のフォルダ。`..` や symlink でそのフォルダの外へは出られない)。Clair が専用 scheme でそのフォルダのファイルだけを返す。プレビュー内でのページ遷移は許可しない。JavaScript とリモートリソースはネットワーク通信できる。WebView は非永続のデータストアを使う。明示的にクリックした http/https/mailto リンクは既定のアプリで開く。フォーカス中の HTML プレビュー(WebView 内のクリックでもフォーカスする)でウインドウの再起動のキー(既定 ⌘R)を押すと、ウインドウを再起動せずそのプレビューだけを再読み込みする(`preview.reload`。palette・CLI からも呼べ、AI 不可。editor で開いていないファイルはディスクから、同じフォルダのファイルも読み直す。2026-11-30 オーナー依頼)。WebView は editor の入力・描画経路に使用しない

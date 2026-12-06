@@ -71,7 +71,7 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
     "notifyEnabled": "通知を有効にする", "notifyOnBell": "入力待ち・通知要求で通知", "notifyOnExit": "終了で通知",
     "notifyWhenActive": "Clair が前面のときも通知", "notifySound": "通知のサウンド", "language": "言語",
     "autoEqualize": "ペインを均等に再配置", "focusExpand": "フォーカスしたペインを拡大", "focusExpandRatio": "拡大したペインの割合",
-    "previewTheme": "Markdown プレビューのテーマ", "board.doneDays": "Done に出す日数", "previewFontSize": "Markdown プレビューの文字サイズ",
+    "board.doneDays": "Done に出す日数", "previewFontSize": "Markdown プレビューの文字サイズ",
     "projectLayout": "新しい Project のレイアウト",
   ].merging(AgentProfile.all.map { (agentKey($0.id), "\($0.title) を使う") }) { a, _ in a }
     .merging(autoApproveCommands.map { (autoApproveKey($0.key), "承認なしで許可: \($0.value)") }) { a, _ in a }
@@ -92,7 +92,6 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
     "terminalCursorStyle": ["ブロック", "バー", "下線"],
     "language": ClairLanguage.allCases.map(\.rawValue),  // English is the default
     "focusExpandRatio": ["50", "60", "70", "80", "90"],
-    "previewTheme": ["アプリに合わせる", "ライト", "ダーク"],
     "board.doneDays": ["7", "14", "30", "3"],
     "previewFontSize": ["11", "12", "13", "14", "16", "18"],
     "projectLayout": ["おすすめ", "空"],  // a Project with no saved layout: editor | terminal, or the home screen alone
