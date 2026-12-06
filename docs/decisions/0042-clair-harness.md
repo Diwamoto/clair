@@ -39,7 +39,7 @@ Clair で動く agent を「世に出ている優秀なハーネスを噛ませ�
   - `PreToolUse`(`AskUserQuestion`): 端末での質問を拒否し、判断シートで聞くよう理由を返す。2026-12-06 に対話モードの Claude Code 2.1.336 で、
     拒否と理由が agent に届くことを確かめた。
 - **カードの無い agent。** `todo.attach title`(AI 可、承認なし、Clair のターミナルからだけ)が呼んだ pane にカードを作って付け、そのパスを返す
-  (既に付いていればそれを返す)。付けた pane はそのカードの agent として `ask.post` / `ask.reply` / 報告ができる。付け先は Clair の状態にだけ持つ。
+  (既に付いていればそれを返す)。付けた pane はそのカードの agent として `ask.post` / `ask.reply` / 報告ができる。付け先は workspace に保存する。
 - **ハーネスの中身。** オーナーがチェックリストで選んだものだけを、Clair の決まりに書き換えて入れる。
   - 上司とのやり取り: 聞くのは判断シートだけ。着手前に意図を掘る(Superpowers brainstorming の質問を判断シートに、モックを選択肢の実際の見た目に置き換え)。
     途中の返答は1〜2行、完了は4行(結果・確認・成果物・未了)。
@@ -71,4 +71,4 @@ Clair で動く agent を「世に出ている優秀なハーネスを噛ませ�
 - 4項目の完了報告は `todo.update` の `note` / `checked` / `output` / `pending` として受け取り、看板のカードに欄で出す。PR は Clair が `gh pr view` で読み、CI の状態をカードの `ci` に書く(ユーザーの `gh` が無い・未ログインなら読まない)。テストを Clair 自身が流すのは後続。
 - 「あとで」: worktree を作るときの掃除(作業場所を Clair が記録し、マージ・アーカイブで消す)、書いたコードを簡単にする見直し
   (ponytail で足りるかを見る)、振る舞いを hook のルールにする(hookify)。
-- `todo.attach` の付け先は再起動で消える。
+- `todo.attach` の付け先は workspace に保存し、pane を閉じると外す。

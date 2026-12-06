@@ -373,6 +373,7 @@ extension WorkbenchState {
       l.tree.close(t.pane); l.launches[t.pane] = nil
       if equalize { l.tree.equalize() }
     }
+    attachedCards[key] = nil
   }
 
   /// #75: sandboxes of every open pane, in every Project.
@@ -387,6 +388,7 @@ extension WorkbenchState {
       launches[id] = nil
     }
     chats = chats.filter { id, _ in tree.leaves.contains { $0.id == id && $0.kind == .chat } }
+    attachedCards = attachedCards.filter { key, _ in terminal(key) != nil }  // a later pane must not inherit a closed one's card
   }
 
   mutating func withLayout<R>(_ name: String, _ body: (inout ProjectLayout) -> R) -> R {

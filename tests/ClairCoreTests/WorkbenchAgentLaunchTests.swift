@@ -487,3 +487,20 @@ final class ClairHarnessTests: XCTestCase {
     XCTAssertFalse(s.cardAgent(dir.path + "#99", path: "/c.md"), "a pane that is gone owns nothing")
   }
 }
+
+extension ClairHarnessTests {
+  func testAttachedCardsSurviveARestartAndLeaveWithTheirPane() throws {
+    let dir = URL.temporaryDirectory.appending(path: "clair-attach-\(UUID().uuidString)").resolvingSymlinksInPath()
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    var s = WorkbenchState()
+    try CommandRegistry.workbench.execute("project.open", ["path": .string(dir.path)], state: &s).get()
+    s.tree = PaneTree()
+    let key = WorkbenchState.terminalKey(dir.path, 2)
+    s.attachedCards[key] = "/not/a/card.md"
+    let url = dir.appending(path: "ws.json")
+    try s.save(to: url)
+    XCTAssertEqual(WorkbenchState.restore(from: url, scanFiles: false)?.attachedCards, [:], "only cards that still exist come back")
+    s.closeTerminal(key)
+    XCTAssertNil(s.attachedCards[key])
+  }
+}

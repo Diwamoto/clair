@@ -258,8 +258,7 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
   public var decisionSheet: String?
   /// Bumped when an `ask.*` command changes a sheet on disk, so the open panel reads it again. Transient.
   public var decisionSheetVersion = 0
-  /// ADR-0042: terminal key → the card an agent without one attached with `todo.attach`.
-  // ponytail: transient, so the binding is lost on restart; persist it with the workspace if agents need it across restarts.
+  /// ADR-0042: terminal key → the card an agent without one attached with `todo.attach`. Saved with the workspace.
   public var attachedCards: [String: String] = [:]
   /// Transient UI navigation request. The sidebar selection itself belongs to the app shell.
   public var debugNavigationGeneration = 0
