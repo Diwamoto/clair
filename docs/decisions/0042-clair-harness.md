@@ -68,7 +68,7 @@ Clair で動く agent を「世に出ている優秀なハーネスを噛ませ�
   `clair harness` が無く、SessionStart はエラーの1行を出すだけになる。
 - ハーネスは Claude Code だけ。Codex・Gemini CLI・OpenCode は「あとで」。チャットのペインは `chat:<session>` を呼び出し元として
   判断シートを使い、チャット用の決まり(自律と完了報告の決まりを外したもの)を受け取る。
-- 4項目の完了報告は `todo.update` の `note` / `checked` / `output` / `pending` として受け取り、看板のカードに欄で出す。PR は Clair が `gh pr view` で読み、CI の状態をカードの `ci` に書く(ユーザーの `gh` が無い・未ログインなら読まない)。テストを Clair 自身が流すのは後続。
+- 4項目の完了報告は `todo.update` の `note` / `checked` / `output` / `pending` として受け取り、看板のカードに欄で出す。PR は Clair が `gh pr view` で読み、CI の状態をカードの `ci` に書く(ユーザーの `gh` が無い・未ログインなら読まない)。テストを Clair 自身が流す仕組みは作らない(2026-12-06 オーナー決定): PR のある仕事は CI が Clair 側の裏取りになり、PR の無い仕事は agent の「確認」に任せる。
 - worktree は必須にしない。作った agent がカードの `worktree` に記録し、Clair が PR のマージ・クローズを読んだら `git worktree remove` と
   `git branch -d`(どちらも force なし)で消して、その Project を閉じる。git が断ったもの(変更が残る、squash マージのブランチ)と
   カードの無い worktree は、同梱の skill `clair-sweep` が同じ条件で掃除し、迷うものは判断シートで聞く。commit・PR のコマンドは足さない。
