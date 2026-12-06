@@ -404,61 +404,92 @@ final class AgentReportTests: XCTestCase {
   }
 }
 
-final class ClairClaudeHooksTests: XCTestCase {
-  func testInstallAddsOurHooksBesideTheUsersAndUninstallRemovesOnlyOurs() throws {
-    let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    let url = ClairClaudeEditor.settings(home: home)
-    try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-    try Data(#"{"model":"opus","hooks":{"Stop":[{"hooks":[{"type":"command","command":"say done"}]}]}}"#.utf8).write(to: url)
-    XCTAssertFalse(ClairClaudeHooks.isInstalled(home: home))
-    try ClairClaudeHooks.install(home: home)
-    try ClairClaudeHooks.install(home: home)  // reinstall replaces, never duplicates
-    XCTAssertTrue(ClairClaudeHooks.isInstalled(home: home))
-    var json = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
-    var hooks = json["hooks"] as! [String: [[String: Any]]]
-    XCTAssertEqual(hooks["Stop"]?.count, 2)
+/// ADR-0043: MCP, skills and hooks reach Claude Code as one plugin; older one-by-one installs are taken back.
+final class ClairClaudePluginTests: XCTestCase {
+  private func home() -> URL { FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString) }
+  private func object(_ url: URL) throws -> [String: Any] { try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any] }
+
+  func testThePluginCarriesTheServerTheSkillsAndTheHooks() throws {
+    let home = home(), root = ClairClaudePlugin.dir(home: home)
+    try FileManager.default.createDirectory(at: root.appending(path: "clair/skills/gone"), withIntermediateDirectories: true)
+    try ClairClaudePlugin.write(home: home)
+    XCTAssertFalse(FileManager.default.fileExists(atPath: root.appending(path: "clair/skills/gone").path), "a skill no longer shipped goes")
+    let market = try object(root.appending(path: ".claude-plugin/marketplace.json"))
+    XCTAssertEqual((market["plugins"] as? [[String: Any]])?.first?["source"] as? String, "./clair")
+    XCTAssertEqual(try object(root.appending(path: "clair/.claude-plugin/plugin.json"))["name"] as? String, "clair")
+    let server = (try object(root.appending(path: "clair/.mcp.json"))["mcpServers"] as? [String: [String: Any]])?["clair"]
+    XCTAssertEqual(server?["args"] as? [String], ["mcp", "serve"])
+    let hooks = try object(root.appending(path: "clair/hooks/hooks.json"))["hooks"] as! [String: [[String: Any]]]
+    XCTAssertEqual(Set(hooks.keys), ["UserPromptSubmit", "PostToolUse", "Notification", "Stop", "SessionStart", "PreToolUse"])
     XCTAssertEqual(hooks["Notification"]?.first?["matcher"] as? String, "permission_prompt|elicitation_dialog")
-    XCTAssertTrue(((hooks["Stop"]?.last?["hooks"] as? [[String: Any]])?.first?["command"] as? String)?.contains("$CLAIR_TERMINAL_KEY") == true)
-    try ClairClaudeHooks.uninstall(home: home)
-    json = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
-    hooks = json["hooks"] as! [String: [[String: Any]]]
-    XCTAssertEqual(Array(hooks.keys), ["Stop"])
-    XCTAssertEqual((hooks["Stop"]?.first?["hooks"] as? [[String: Any]])?.first?["command"] as? String, "say done")
-    XCTAssertEqual(json["model"] as? String, "opus")
+    XCTAssertEqual(hooks["PreToolUse"]?.first?["matcher"] as? String, "AskUserQuestion")
+    let start = (hooks["SessionStart"]?.first?["hooks"] as? [[String: Any]])?.first?["command"] as? String
+    XCTAssertTrue(start?.contains("$CLAIR_TERMINAL_KEY") == true && start?.contains("clair harness") == true)
+    for s in ClairSkills.all {
+      XCTAssertEqual(try String(contentsOf: root.appending(path: "clair/skills/\(s.name)/SKILL.md"), encoding: .utf8), s.markdown)
+    }
   }
 
-  func testDoneHookPassesTheLastReplyAndOldInstallsNeedReinstall() throws {
+  func testInstallTakesBackWhatOlderClairsInstalledOneByOne() throws {
+    let home = home(), settings = ClairClaudeEditor.settings(home: home)
+    try FileManager.default.createDirectory(at: settings.deletingLastPathComponent(), withIntermediateDirectories: true)
+    let old = #"{"type":"command","command":"clair agent.report state=x"}"#
+    try Data(#"{"permissions":{"allow":["mcp__clair","Bash(ls:*)"]},"hooks":{"Stop":[{"hooks":[{"type":"command","command":"say done"}]},{"hooks":[\#(old)]}]}}"#.utf8).write(to: settings)
+    try Data(#"{"mcpServers":{"clair":{"type":"stdio","command":"clair","args":["mcp","serve"]}}}"#.utf8).write(to: home.appending(path: ".claude.json"))
+    let skills = home.appending(path: ".claude/skills")
+    for (name, text) in [(ClairCardSkill.name, ClairCardSkill.markdown), (ClairTodoSkill.name, "edited")] {
+      try FileManager.default.createDirectory(at: skills.appending(path: name), withIntermediateDirectories: true)
+      try text.write(to: skills.appending(path: "\(name)/SKILL.md"), atomically: true, encoding: .utf8)
+    }
+    var calls: [[String]] = []
+    try ClairClaudePlugin.install(home: home) { calls.append($0); return (true, "") }
+    XCTAssertEqual(calls, [["plugin", "marketplace", "add", ClairClaudePlugin.dir(home: home).path], ["plugin", "install", "clair@clair"],
+                           ["mcp", "remove", "clair", "-s", "user"]])
+    let json = try object(settings)
+    XCTAssertEqual((json["permissions"] as? [String: [String]])?["allow"], ["Bash(ls:*)", "mcp__plugin_clair_clair"])
+    let stop = (json["hooks"] as? [String: [[String: Any]]])?["Stop"]
+    XCTAssertEqual(stop?.count, 1, "the user's own hook stays, ours goes")
+    XCTAssertFalse(FileManager.default.fileExists(atPath: skills.appending(path: ClairCardSkill.name).path), "a copy as shipped goes")
+    XCTAssertEqual(try String(contentsOf: skills.appending(path: "\(ClairTodoSkill.name)/SKILL.md.bak"), encoding: .utf8), "edited")
+    XCTAssertFalse(FileManager.default.fileExists(atPath: skills.appending(path: "\(ClairTodoSkill.name)/SKILL.md").path))
+
+    XCTAssertThrowsError(try ClairClaudePlugin.install(home: home) { _ in (false, "no claude") }) {
+      XCTAssertEqual($0.localizedDescription, "no claude")
+    }
+  }
+
+  func testInstalledIsWhatClaudeCodeLists() throws {
+    let home = home(), url = home.appending(path: ".claude/plugins/installed_plugins.json")
+    XCTAssertFalse(ClairClaudePlugin.isInstalled(home: home))
+    try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Data(#"{"version":2,"plugins":{"clair@clair":[{"scope":"user"}]}}"#.utf8).write(to: url)
+    XCTAssertTrue(ClairClaudePlugin.isInstalled(home: home))
+  }
+
+  func testDoneHookPassesTheLastReply() {
     let done = ClairClaudeHooks.command("done")
     XCTAssertTrue(done.contains("last_assistant_message") && done.contains("message="))
     XCTAssertFalse(ClairClaudeHooks.command("working").contains("message="))
-    let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    let url = ClairClaudeEditor.settings(home: home)
-    try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-    let old = ["UserPromptSubmit", "PostToolUse", "Notification", "Stop"].map { #""\#($0)":[{"hooks":[{"type":"command","command":"clair agent.report state=x"}]}]"# }
-    try Data(#"{"hooks":{\#(old.joined(separator: ","))}}"#.utf8).write(to: url)
-    XCTAssertFalse(ClairClaudeHooks.isInstalled(home: home))
-    try ClairClaudeHooks.install(home: home)
-    XCTAssertTrue(ClairClaudeHooks.isInstalled(home: home))
   }
 }
 
 /// ADR-0042: the harness every agent in a Clair terminal starts with.
 final class ClairHarnessTests: XCTestCase {
-  func testHooksHandTheHarnessAndRedirectTerminalQuestions() throws {
-    let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-    try ClairClaudeHooks.install(home: home)
-    let json = try JSONSerialization.jsonObject(with: Data(contentsOf: ClairClaudeEditor.settings(home: home))) as! [String: Any]
-    let hooks = json["hooks"] as! [String: [[String: Any]]]
-    let start = (hooks["SessionStart"]?.first?["hooks"] as? [[String: Any]])?.first?["command"] as? String
-    XCTAssertTrue(start?.contains("$CLAIR_TERMINAL_KEY") == true && start?.contains("clair harness") == true)
-    XCTAssertEqual(hooks["PreToolUse"]?.first?["matcher"] as? String, "AskUserQuestion")
+  func testTerminalQuestionsGoToTheDecisionSheet() throws {
     // The deny reason is printed JSON Claude Code reads; it must stay valid.
     let ask = ClairClaudeHooks.askRedirect
     let printed = try XCTUnwrap(ask.range(of: "'{").map { String(ask[ask.index(after: $0.lowerBound)...]) }?.components(separatedBy: "}}'").first) + "}}"
     let out = try JSONSerialization.jsonObject(with: Data(printed.utf8)) as! [String: [String: String]]
     XCTAssertEqual(out["hookSpecificOutput"]?["permissionDecision"], "deny")
-    try ClairClaudeHooks.uninstall(home: home)
-    XCTAssertNil((try JSONSerialization.jsonObject(with: Data(contentsOf: ClairClaudeEditor.settings(home: home))) as! [String: Any])["hooks"])
+  }
+
+  func testTheMCPServerHandsTheCheatSheet() throws {
+    let reply = try XCTUnwrap(MCPServer.respond(to: #"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}"#) { _ in fatalError() })
+    let result = (try JSONSerialization.jsonObject(with: Data(reply.utf8)) as! [String: Any])["result"] as! [String: Any]
+    let text = try XCTUnwrap(result["instructions"] as? String)
+    XCTAssertTrue(text.contains("`file.open path=") && text.contains("`ask.post card=") && !text.contains("## "))
+    XCTAssertLessThan(text.count, 2048, "Claude Code cuts long server instructions")
+    XCTAssertTrue(ClairHarness.chatMarkdown.contains("## Clair の操作"))
   }
 
   func testContextAppendsTheOwnersRules() throws {

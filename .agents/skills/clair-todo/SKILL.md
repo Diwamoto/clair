@@ -18,7 +18,7 @@ done: false
 Free-form context: why, links, the project path, what was tried, next step.
 ```
 
-Use the commands (`clair todo.list` … or the `mcp__clair__todo_*` tools) rather than writing the files; they check the values and keep extra keys such as `kr:`. Edit a file by hand only when Clair is not running.
+Use the commands (`clair todo.list` … or Clair's MCP tools `todo_*`) rather than writing the files; they check the values and keep extra keys such as `kr:`. Edit a file by hand only when Clair is not running.
 
 ```sh
 clair todo.list done=false                     # JSON: path, title, priority, due, done, extra keys; priority → due order

@@ -27,7 +27,7 @@ final class ClairClaudeEditorTests: XCTestCase {
     let url = ClairClaudeEditor.settings(home: home)
     try ClairClaudeEditor.setAllowsClairTools(true, home: home)  // no file yet
     try ClairClaudeEditor.setAllowsClairTools(true, home: home)  // never duplicated
-    XCTAssertEqual(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: [String: [String]]], ["permissions": ["allow": ["mcp__clair"]]])
+    XCTAssertEqual(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: [String: [String]]], ["permissions": ["allow": ["mcp__plugin_clair_clair"]]])
     try ClairClaudeEditor.setAllowsClairTools(false, home: home)  // ours only: the empty keys go too
     XCTAssertEqual(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: String], [:])
 

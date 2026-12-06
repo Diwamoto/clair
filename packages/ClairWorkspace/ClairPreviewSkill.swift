@@ -27,7 +27,7 @@ Use the requested browser when the user explicitly asks for one, or when a runni
 """# + "\n"
 
   public static func targets(home: URL = .homeDirectory) -> [URL] {
-    [".claude/skills", ".agents/skills"].map { home.appending(path: $0).appending(path: name).appending(path: "SKILL.md") }
+    [".agents/skills"].map { home.appending(path: $0).appending(path: name).appending(path: "SKILL.md") }
   }
 
   public static func isInstalled(home: URL = .homeDirectory) -> Bool {
@@ -52,6 +52,28 @@ public enum ClairSkills {
   /// The skills that are one plain `SKILL.md`: the TODO skill, the card agent's skill and the cleanup skill (ADR-0042).
   static let plain: [(name: String, markdown: String)] = [(ClairTodoSkill.name, ClairTodoSkill.markdown), (ClairCardSkill.name, ClairCardSkill.markdown),
                                                          (ClairSweepSkill.name, ClairSweepSkill.markdown)]
+  /// Every skill Clair ships: what the Claude Code plugin carries (ADR-0043) and what `install` puts in `~/.agents/skills`.
+  static var all: [(name: String, markdown: String)] {
+    [(ClairAgentSkill.name, ClairAgentSkill.markdown), (ClairPreviewSkill.name, ClairPreviewSkill.markdown)] + plain
+  }
+
+  /// ADR-0043: Claude Code now gets the skills from the plugin, so the copies older Clairs put in `~/.claude/skills` would
+  /// show up twice. A copy as shipped goes; a differing one (older or edited) becomes SKILL.md.bak, which Claude Code skips.
+  static func retireClaudeCopies(home: URL) throws {
+    for s in all {
+      let url = home.appending(path: ".claude/skills").appending(path: s.name).appending(path: "SKILL.md")
+      guard let text = try? String(contentsOf: url, encoding: .utf8) else { continue }
+      if text == s.markdown {
+        try FileManager.default.removeItem(at: url)
+        let dir = url.deletingLastPathComponent()  // a SKILL.md.bak an earlier install kept stays
+        if (try? FileManager.default.contentsOfDirectory(atPath: dir.path))?.isEmpty == true { try? FileManager.default.removeItem(at: dir) }
+        continue
+      }
+      let backup = url.appendingPathExtension("bak")
+      try? FileManager.default.removeItem(at: backup)
+      try FileManager.default.moveItem(at: url, to: backup)
+    }
+  }
 
   public static func isInstalled(home: URL = .homeDirectory) -> Bool {
     ClairAgentSkill.isInstalled(home: home) && ClairPreviewSkill.isInstalled(home: home)
@@ -59,7 +81,7 @@ public enum ClairSkills {
   }
 
   static func targets(_ home: URL, _ name: String) -> [URL] {
-    [".claude/skills", ".agents/skills"].map { home.appending(path: $0).appending(path: name).appending(path: "SKILL.md") }
+    [".agents/skills"].map { home.appending(path: $0).appending(path: name).appending(path: "SKILL.md") }
   }
 
   static func todoTargets(_ home: URL) -> [URL] { targets(home, ClairTodoSkill.name) }

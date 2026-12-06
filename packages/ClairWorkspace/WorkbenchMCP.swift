@@ -97,6 +97,7 @@ public enum MCPServer {
       return reply(id, result: [
         "protocolVersion": protocolVersion, "capabilities": ["tools": [String: Any]()],
         "serverInfo": ["name": "clair", "version": "2"],
+        "instructions": ClairHarness.mcpInstructions,
       ])
     case "ping": return reply(id, result: [String: Any]())
     case "tools/list":

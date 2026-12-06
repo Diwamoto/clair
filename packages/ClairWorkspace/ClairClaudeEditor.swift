@@ -27,17 +27,21 @@ public enum ClairClaudeEditor {
     try write(json, home)
   }
 
-  /// Claude Code's own prompt for the `mcp__clair__*` tools. Clair's approval card (and its per-command
+  /// Claude Code's own prompt for Clair's MCP tools. Clair's approval card (and its per-command
   /// auto-approve switches) still gates every write-or-above call, so one `permissions.allow` rule for the server is enough.
-  public static let clairTools = "mcp__clair"
+  /// The server comes with the plugin (ADR-0043); `legacyClairTools` is the rule for the server users added by hand.
+  public static let clairTools = ClairClaudePlugin.tools
+  static let legacyClairTools = "mcp__clair"
 
-  public static func allowsClairTools(home: URL = .homeDirectory) -> Bool {
-    (((try? read(home))?["permissions"] as? [String: Any])?["allow"] as? [String])?.contains(clairTools) == true
+  public static func allowsClairTools(home: URL = .homeDirectory) -> Bool { allow(home).contains(clairTools) }
+  static func allowsLegacyClairTools(home: URL) -> Bool { allow(home).contains(legacyClairTools) }
+  private static func allow(_ home: URL) -> [String] {
+    (((try? read(home))?["permissions"] as? [String: Any])?["allow"] as? [String]) ?? []
   }
 
   public static func setAllowsClairTools(_ on: Bool, home: URL = .homeDirectory) throws {
     var json = try read(home), permissions = json["permissions"] as? [String: Any] ?? [:]
-    var allow = (permissions["allow"] as? [String] ?? []).filter { $0 != clairTools }
+    var allow = (permissions["allow"] as? [String] ?? []).filter { $0 != clairTools && $0 != legacyClairTools }
     if on { allow.append(clairTools) }
     permissions["allow"] = allow.isEmpty ? nil : allow
     json["permissions"] = permissions.isEmpty ? nil : permissions

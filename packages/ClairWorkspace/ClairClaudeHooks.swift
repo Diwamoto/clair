@@ -1,8 +1,8 @@
 import Foundation
 
 /// Claude Code's official hooks report an agent's state to Clair (`agent.report`): working on a prompt or
-/// after a tool ran, blocked on a permission or question dialog, done when a turn ends. Installed into
-/// `~/.claude/settings.json` next to the user's own hooks; outside a Clair terminal the command does nothing.
+/// after a tool ran, blocked on a permission or question dialog, done when a turn ends. Shipped in the Clair plugin
+/// (ADR-0043, `ClairClaudePlugin`); outside a Clair terminal the command does nothing.
 /// ADR-0042 adds Clair's harness: its rules at session start, and terminal questions redirected to the decision sheet.
 public enum ClairClaudeHooks {
   static let marker = "clair agent.report"
@@ -29,31 +29,23 @@ public enum ClairClaudeHooks {
     ("PreToolUse", "AskUserQuestion", askRedirect),
   ]
 
-  public static func isInstalled(home: URL = .homeDirectory) -> Bool {
-    guard let hooks = (try? ClairClaudeEditor.read(home))?["hooks"] as? [String: Any] else { return false }
-    // The exact command, so an install from an older Clair reads as not installed and the reinstall picks up the new one.
-    return events.allSatisfy { e in
-      ((hooks[e.event] as? [[String: Any]]) ?? []).contains { (($0["hooks"] as? [[String: Any]]) ?? []).contains { $0["command"] as? String == e.command } }
-    }
-  }
-
-  /// Replaces Clair's entries (so a reinstall picks up new ones) and keeps every other hook.
-  public static func install(home: URL = .homeDirectory) throws {
-    var json = try ClairClaudeEditor.read(home)
-    var hooks = removingOurs(json["hooks"] as? [String: Any] ?? [:])
+  /// The `hooks` object of the plugin's `hooks/hooks.json` (ADR-0043).
+  static var entries: [String: Any] {
+    var hooks: [String: [[String: Any]]] = [:]
     for e in events {
       var entry: [String: Any] = ["hooks": [["type": "command", "command": e.command]]]
       if let m = e.matcher { entry["matcher"] = m }
-      hooks[e.event] = ((hooks[e.event] as? [[String: Any]]) ?? []) + [entry]
+      hooks[e.event, default: []].append(entry)
     }
-    json["hooks"] = hooks
-    try ClairClaudeEditor.write(json, home)
+    return hooks
   }
 
+  /// ADR-0043: the hooks now ship in the plugin; this removes the ones older Clairs wrote into `~/.claude/settings.json`.
   public static func uninstall(home: URL = .homeDirectory) throws {
     var json = try ClairClaudeEditor.read(home)
     guard let hooks = json["hooks"] as? [String: Any] else { return }
     let kept = removingOurs(hooks)
+    guard !NSDictionary(dictionary: kept).isEqual(to: hooks) else { return }  // nothing of ours: leave the file as it is
     json["hooks"] = kept.isEmpty ? nil : kept
     try ClairClaudeEditor.write(json, home)
   }

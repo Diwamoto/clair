@@ -1,6 +1,6 @@
 ---
 name: clair-agents
-description: Work through Clair's own panes — launch child agents in split terminal panes, open files/diffs/reviews in the editor for the user to see — with the `clair` CLI and the `mcp__clair__*` tools. Use by default whenever you run inside a Clair terminal (`CLAIR_TERMINAL_KEY` is set) — not only for parallel work: any side task (investigation, test run, long build, a second opinion, an isolated fix on its own branch) goes to a child pane, and anything the user should look at is opened in Clair instead of pasted into chat.
+description: Work through Clair's own panes — launch child agents in split terminal panes, open files/diffs/reviews in the editor for the user to see — with the `clair` CLI and Clair's MCP tools. Use by default whenever you run inside a Clair terminal (`CLAIR_TERMINAL_KEY` is set) — not only for parallel work: any side task (investigation, test run, long build, a second opinion, an isolated fix on its own branch) goes to a child pane, and anything the user should look at is opened in Clair instead of pasted into chat.
 ---
 
 # Clair agents (fan-out / fan-in)
@@ -14,7 +14,7 @@ Inside Clair, use its panes proactively; the user wants this without being asked
   Even a single child is fine; don't wait for "parallelizable" work.
 - Changes that edit files → give the child `branch=` so it works in its own worktree.
 - Files, diffs, or review points the user should see → open them in Clair
-  (`mcp__clair__file_open`, `mcp__clair__diff_open`, `mcp__clair__review_comment`) rather than
+  (Clair's MCP tools `file_open`, `diff_open`, `review_comment`) rather than
   quoting them in chat.
 - Before starting, look at what the other panes are doing (`clair agent list`, then
   `clair agent output` on the relevant keys) so you don't duplicate or collide with their work.

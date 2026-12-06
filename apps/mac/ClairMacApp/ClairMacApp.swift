@@ -38,6 +38,8 @@ import SwiftUI
     Task.detached(priority: .utility) { ClairDaemonLauncher.ensureRunning() }
     // Past chats scan every provider file; warm the shared store so the Agents pane opens instantly.
     Task.detached(priority: .utility) { _ = await AgentHistoryStore.shared.load(.recent) }
+    // ADR-0043: Claude Code loads the plugin in place, so rewriting it delivers this version's MCP notes, skills and hooks.
+    Task.detached(priority: .utility) { if ClairClaudePlugin.isInstalled() { try? ClairClaudePlugin.write() } }
     // Handle ⌘W before either the system Close menu or the terminal view consumes it.
     NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
       let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])

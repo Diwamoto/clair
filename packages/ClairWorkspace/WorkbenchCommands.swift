@@ -1758,13 +1758,14 @@ extension CommandRegistry {
     },
     // The GUI performs these after success (they touch the file system outside any Project); state is unchanged here.
     cmd("cli.install", "clair コマンドをインストール", .write, ai: false) { _, _ in .ok },
-    cmd("skill.install", "Agent skill をインストール", .write, ai: false) { _, _ in .ok },
+    cmd("skill.install", "Agent skill をインストール(Codex など)", .write, ai: false) { _, _ in .ok },
     cmd("cli.uninstall", "clair コマンドをアンインストール", .write, ai: false) { _, _ in .ok },
-    cmd("skill.uninstall", "Agent skill をアンインストール", .write, ai: false) { _, _ in .ok },
+    cmd("skill.uninstall", "Agent skill をアンインストール(Codex など)", .write, ai: false) { _, _ in .ok },
     cmd("claudeEditor.install", "Claude Code の Ctrl+G で Clair を使う", .write, ai: false) { _, _ in .ok },
     cmd("claudeEditor.uninstall", "Claude Code の Ctrl+G で Clair を使わない", .write, ai: false) { _, _ in .ok },
-    cmd("claudeHooks.install", "Claude Code の状態を Clair に知らせる", .write, ai: false) { _, _ in .ok },
-    cmd("claudeHooks.uninstall", "Claude Code の状態を Clair に知らせない", .write, ai: false) { _, _ in .ok },
+    // ADR-0043: MCP, skills and hooks as one Claude Code plugin.
+    cmd("claudePlugin.install", "Claude Code に Clair の plugin を入れる", .write, ai: false) { _, _ in .ok },
+    cmd("claudePlugin.uninstall", "Claude Code から Clair の plugin を外す", .write, ai: false) { _, _ in .ok },
     cmd("settings.close", "設定を閉じる", .read) { s, _ in s.settingsOpen = false; return .ok },
     cmd("settings.set", "設定を変更", .write, ai: false,
         params: [CommandParam("key", .string, allowed: WorkbenchState.toggleKeys), CommandParam("value", .bool)]) { s, i in

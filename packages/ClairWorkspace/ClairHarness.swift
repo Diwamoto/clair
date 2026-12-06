@@ -17,7 +17,14 @@ public enum ClairHarness {
   }
 
   public static var chatMarkdown: String {
-    chatHead + "\n\n" + String(markdown[markdown.range(of: "## 道具と記録")!.lowerBound...])
+    chatHead + "\n\n" + String(markdown[markdown.range(of: "## Clair の操作")!.lowerBound...])
+  }
+
+  /// ADR-0043: what the MCP server tells every client at `initialize`, so an agent need not look Clair up: the harness's
+  /// cheat sheet of Clair's operations, which also reaches agents outside a Clair terminal.
+  public static var mcpInstructions: String {
+    let ops = markdown[markdown.range(of: "## Clair の操作\n\n")!.upperBound..<markdown.range(of: "## 道具と記録")!.lowerBound]
+    return "Clair(macOS のエディタ・ターミナル・看板のアプリ)を操作するツール。Clair が起動しているときだけ使える。\n\n" + ops.trimmingCharacters(in: .whitespacesAndNewlines)
   }
 
   static let chatHead = #"""
@@ -61,6 +68,17 @@ public enum ClairHarness {
 - 受けた指摘は鵜呑みにしない。コードで確かめてから直し、不要なら理由を付けて断る。
 - 報告の前にリポジトリのテストを流し、結果を「確認」に書く。PR を上げたら `gh pr checks` で CI を確かめてから報告する。
 - git: PR は聞かずに上げてよい。force push はしない。worktree は指示されたときだけ作り、作ったら `clair todo update path=<カード> worktree=<パス> --compact` で記録する(PR がマージ・クローズされると Clair が消す。溜まった worktree・ブランチの掃除は skill `clair-sweep`)。リポジトリの決まりが push や PR の前の確認を求めれば、判断シートで聞く。
+
+## Clair の操作
+
+Clair は MCP ツール(command 名の `.` を `_` にした名前。`file.open` → `file_open`)か CLI(`clair file open path=… --compact`、1行の JSON を返す)で操作する。よく使うものは下のとおりで、調べなくてよい。ほかは `clair help`。
+
+- 様子を見る: `state.snapshot`(Project・タブ・ペイン)、`agent.list`、`agent.output key=<key>`(ほかのペインの agent がしていること)
+- 上司に見せる: `file.open path=<絶対パス> [line=]`、`diff.open path= staged=false untracked=false`、`review.comment path= line= body=`、HTML は `tool.add path=`(skill `clair-preview`)
+- 任せる: `agent.launch profile=claude prompt="<頼むこと>" [branch=<新しいブランチ>]` で子のペイン、`agent.send key= text=` で追加の指示、終われば `agent.close key=`(skill `clair-agents`)
+- カード: `todo.list`、`todo.add title= [body=]`、カードの無い仕事に付けるのは `todo.attach title=`、報告は `todo.update path= result=ok|failed note= checked= output= pending= [pr= branch= worktree=]`
+- 上司に聞く: `ask.post card=<カード> questions='<JSON>'`(判断シート。書き方は skill `clair-card`)
+- 知らせる: `notice.post title= [body=]`
 
 ## 道具と記録
 

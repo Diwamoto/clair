@@ -2,11 +2,7 @@
 
 Clair が起動している間、`clair mcp serve` は stdio MCP server として動く。Clair の設定 › 連携で `clair` コマンドをインストールしてから、利用する Agent に登録する。
 
-Claude Code では次を一度実行する（[公式の stdio MCP 登録方法](https://code.claude.com/docs/en/mcp)）。
-
-```sh
-claude mcp add --scope user --transport stdio clair -- clair mcp serve
-```
+Claude Code には、設定 › 連携の「Claude Code に Clair の plugin を入れる」で、MCP server・skill・hooks をまとめた plugin `clair@clair` を入れる([ADR-0043](decisions/0043-claude-code-plugin.md))。Clair が起動のたびに plugin を書き直すので、Clair を更新しても入れ直しは要らない。以前に `claude mcp add` で登録した `clair` は、plugin を入れるときに外れる。
 
 Codex CLI では次を一度実行する。Codex app と CLI は同じ MCP 設定を使う（[OpenAI Docs](https://developers.openai.com/learn/docs-mcp)）。
 

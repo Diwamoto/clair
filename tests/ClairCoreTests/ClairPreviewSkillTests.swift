@@ -15,7 +15,7 @@ final class ClairPreviewSkillTests: XCTestCase {
     try ClairSkills.install(home: home)
     XCTAssertTrue(ClairSkills.isInstalled(home: home))
     try ClairSkills.uninstall(home: home)
-    XCTAssertFalse(FileManager.default.fileExists(atPath: home.appending(path: ".claude/skills/clair-preview").path))
+    XCTAssertFalse(FileManager.default.fileExists(atPath: home.appending(path: ".agents/skills/clair-preview").path))
   }
 
   func testBundleBacksUpEditedSkillAndUpdates() throws {

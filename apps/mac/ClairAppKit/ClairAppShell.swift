@@ -693,7 +693,7 @@ import Observation
           buffers.reveal(p, line: to.line, column: to.column)
         }
         if id.hasPrefix("debug.") { runDebugCommand(id, input) }
-        if ["cli.install", "skill.install", "cli.uninstall", "skill.uninstall", "claudeEditor.install", "claudeEditor.uninstall", "claudeHooks.install", "claudeHooks.uninstall"].contains(id) {
+        if ["cli.install", "skill.install", "cli.uninstall", "skill.uninstall", "claudeEditor.install", "claudeEditor.uninstall", "claudePlugin.install", "claudePlugin.uninstall"].contains(id) {
           Self.install(String(id.prefix { $0 != "." }), remove: id.hasSuffix("uninstall"))
         }
         if let view = state.active.flatMap(buffers.view) {
@@ -860,7 +860,7 @@ import Observation
     /// ⌘K install rows: the result is an alert because the palette has already closed (the settings rows show it inline).
     private static func install(_ kind: String, remove: Bool) {
       Task.detached {
-        let what = kind == "cli" ? tr("clair コマンド") : kind == "skill" ? "Agent skill" : kind == "claudeHooks" ? tr("Claude Code の状態通知") : tr("Ctrl+G の editor 設定")
+        let what = kind == "cli" ? tr("clair コマンド") : kind == "skill" ? "Agent skill" : kind == "claudePlugin" ? tr("Claude Code の plugin") : tr("Ctrl+G の editor 設定")
         let verb = remove ? tr("アンインストール") : tr("インストール")
         let message: String
         do {
@@ -869,8 +869,8 @@ import Observation
           case ("cli", true): try ClairDaemonLauncher.uninstallCommand()
           case ("skill", false): try ClairSkills.install()
           case ("skill", true): try ClairSkills.uninstall()
-          case ("claudeHooks", false): try ClairClaudeHooks.install()
-          case ("claudeHooks", true): try ClairClaudeHooks.uninstall()
+          case ("claudePlugin", false): try ClairClaudePlugin.install(claude: ClairLoginCommand.claude)
+          case ("claudePlugin", true): try ClairClaudePlugin.uninstall(claude: ClairLoginCommand.claude)
           case (_, false): try ClairClaudeEditor.install()
           case (_, true): try ClairClaudeEditor.uninstall()
           }
@@ -4636,11 +4636,31 @@ import Observation
             }
           }
         }
+        // ADR-0043: Claude Code gets the MCP server, the skills and the hooks as one plugin, rewritten at every launch.
         SettingsRow(
-          title: tr("Agent skill をインストール"),
+          title: tr("Claude Code に Clair の plugin を入れる"),
+          note: ui.integrationNotes["plugin"] ?? (ClairClaudePlugin.isInstalled()
+            ? tr("インストール済み(clair@clair)。MCP・skill・hooks は Clair の更新と一緒に届きます。")
+            : tr("Clair の MCP・skill・hooks(作業中・入力待ち・完了を Agents 一覧に示し、起動時に Clair のハーネスを渡す)を Claude Code の plugin として入れます。以前に入れた hooks・skill・MCP の登録は外します。"))
+        ) {
+          let installed = ClairClaudePlugin.isInstalled()
+          Button(installed ? tr("アンインストール") : tr("インストール")) {
+            ui.integrationNotes["plugin"] = tr("実行しています…")
+            Task.detached {
+              let note: String
+              do {
+                if installed { try ClairClaudePlugin.uninstall(claude: ClairLoginCommand.claude) } else { try ClairClaudePlugin.install(claude: ClairLoginCommand.claude) }
+                note = installed ? tr("アンインストールしました。") : tr("インストールしました。Claude Code を再起動すると有効になります。")
+              } catch { note = tr("インストールできません: %@", error.localizedDescription) }
+              await MainActor.run { ui.integrationNotes["plugin"] = note }
+            }
+          }
+        }
+        SettingsRow(
+          title: tr("Agent skill をインストール(Codex など)"),
           note: ui.integrationNotes["skill"] ?? (ClairSkills.isInstalled()
-            ? tr("インストール済み(~/.claude/skills, ~/.agents/skills)。")
-            : tr("clair-agents / clair-preview skill を ~/.claude/skills と ~/.agents/skills に置きます。"))
+            ? tr("インストール済み(~/.agents/skills)。")
+            : tr("Clair の skill を ~/.agents/skills に置きます。Claude Code は plugin から読みます。"))
         ) {
           Button(ClairSkills.isInstalled() ? tr("再インストール") : tr("インストール")) {
             do { try ClairSkills.install(); ui.integrationNotes["skill"] = tr("インストールしました。") } catch {
@@ -4660,20 +4680,6 @@ import Observation
               if installed { try ClairClaudeEditor.uninstall() } else { try ClairClaudeEditor.install() }
               ui.integrationNotes["editor"] = installed ? tr("アンインストールしました。") : tr("インストールしました。Claude Code を再起動すると有効になります。")
             } catch { ui.integrationNotes["editor"] = tr("インストールできません: %@", error.localizedDescription) }
-          }
-        }
-        SettingsRow(
-          title: tr("Claude Code の状態を Clair に知らせる"),
-          note: ui.integrationNotes["hooks"] ?? (ClairClaudeHooks.isInstalled()
-            ? tr("設定済み(~/.claude/settings.json の hooks)。作業中・入力待ち・完了を Agents 一覧に示し、Clair のハーネスを渡します。")
-            : tr("~/.claude/settings.json に hooks を追加し、作業中・入力待ち・完了を Agents 一覧に示し、Clair のハーネス(起動時の決まり、端末の質問を判断シートへ)を渡します。既存の hooks は残します。"))
-        ) {
-          let installed = ClairClaudeHooks.isInstalled()
-          Button(installed ? tr("アンインストール") : tr("インストール")) {
-            do {
-              if installed { try ClairClaudeHooks.uninstall() } else { try ClairClaudeHooks.install() }
-              ui.integrationNotes["hooks"] = installed ? tr("アンインストールしました。") : tr("インストールしました。Claude Code を再起動すると有効になります。")
-            } catch { ui.integrationNotes["hooks"] = tr("インストールできません: %@", error.localizedDescription) }
           }
         }
       }

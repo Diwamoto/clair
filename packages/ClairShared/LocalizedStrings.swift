@@ -56,13 +56,15 @@ extension LocalizedStrings {
     "閉じる (Esc)": "Close (Esc)", "結果なし": "No results", "入力待ち %@ 件": "%@ waiting for input",
     // Agent states (agent.report)
     "承認・回答待ち": "Waiting for approval", "完了（未確認）": "Done (unseen)", "待機中": "Idle",
-    "Claude Code の状態通知": "Claude Code status hooks",
-    "Claude Code の状態を Clair に知らせる": "Report Claude Code status to Clair",
-    "Claude Code の状態を Clair に知らせない": "Stop reporting Claude Code status to Clair",
-    "設定済み(~/.claude/settings.json の hooks)。作業中・入力待ち・完了を Agents 一覧に示し、Clair のハーネスを渡します。":
-      "Installed (hooks in ~/.claude/settings.json). The Agents list shows working, waiting, and done, and agents get Clair's harness.",
-    "~/.claude/settings.json に hooks を追加し、作業中・入力待ち・完了を Agents 一覧に示し、Clair のハーネス(起動時の決まり、端末の質問を判断シートへ)を渡します。既存の hooks は残します。":
-      "Adds hooks to ~/.claude/settings.json so the Agents list shows working, waiting, and done, and agents get Clair's harness (rules at start, terminal questions moved to the decision sheet). Your own hooks are kept.",
+    // ADR-0043: the Claude Code plugin
+    "Claude Code の plugin": "the Claude Code plugin",
+    "Claude Code に Clair の plugin を入れる": "Install Clair's Claude Code Plugin",
+    "Claude Code から Clair の plugin を外す": "Remove Clair's Claude Code Plugin",
+    "インストール済み(clair@clair)。MCP・skill・hooks は Clair の更新と一緒に届きます。":
+      "Installed (clair@clair). The MCP server, skills, and hooks update with Clair.",
+    "Clair の MCP・skill・hooks(作業中・入力待ち・完了を Agents 一覧に示し、起動時に Clair のハーネスを渡す)を Claude Code の plugin として入れます。以前に入れた hooks・skill・MCP の登録は外します。":
+      "Installs Clair's MCP server, skills, and hooks (the Agents list shows working, waiting, and done; agents get Clair's harness at start) as a Claude Code plugin. Removes the hooks, skills, and MCP server installed before.",
+    "実行しています…": "Running…",
     // Sections and settings
     "一般": "General", "AIプロバイダー": "AI Providers", "使用状況": "Usage", "エディタ": "Editor",
     "ターミナル": "Terminal", "モバイル": "Mobile", "アップデート": "Updates",
@@ -163,9 +165,9 @@ extension LocalizedStrings {
     "インストール": "Install",
     "アンインストール": "Uninstall",
     "インストールしました(%@)。": "Installed (%@).",
-    "Agent skill をインストール": "Install the agent skills",
-    "インストール済み(~/.claude/skills, ~/.agents/skills)。": "Installed (~/.claude/skills, ~/.agents/skills).",
-    "clair-agents / clair-preview skill を ~/.claude/skills と ~/.agents/skills に置きます。": "Puts the clair-agents / clair-preview skills in ~/.claude/skills and ~/.agents/skills.",
+    "Agent skill をインストール(Codex など)": "Install the agent skills (Codex and others)",
+    "インストール済み(~/.agents/skills)。": "Installed (~/.agents/skills).",
+    "Clair の skill を ~/.agents/skills に置きます。Claude Code は plugin から読みます。": "Puts Clair's skills in ~/.agents/skills. Claude Code reads them from the plugin.",
     "インストールしました。": "Installed.",
     "インストールできません: %@": "Could not install: %@",
     "バージョン": "Version",
@@ -229,7 +231,7 @@ extension LocalizedStrings {
     "診断（エラー・警告）を取得": "Get Diagnostics", "レビューコメントを取得": "Get Review Comments",
     "レビューコメントを追加": "Add Review Comment", "変更を提案": "Suggest Change",
     "前の位置に戻る": "Go Back", "次の位置に進む": "Go Forward", "フォルダを開閉": "Toggle Folder", "設定を開く": "Open Settings",
-    "clair コマンドをアンインストール": "Uninstall the clair Command", "Agent skill をアンインストール": "Uninstall the Agent Skills",
+    "clair コマンドをアンインストール": "Uninstall the clair Command", "Agent skill をアンインストール(Codex など)": "Uninstall the Agent Skills (Codex and Others)",
     "設定を変更": "Change Setting", "設定の選択肢を変更": "Change Setting Choice", "フォントを変更": "Change Font",
     "拡張子の言語を設定": "Set Languages by Extension", "言語サーバーを設定": "Set Language Server", "新しいターミナルを開く": "New Terminal", "サイドバーの表示切替": "Toggle Sidebar",
     "ウインドウを再起動": "Restart Window", "アプリを再起動": "Restart App", "前回のクラッシュを調査": "Investigate Last Crash",

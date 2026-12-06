@@ -74,3 +74,4 @@ Clair で動く agent を「世に出ている優秀なハーネスを噛ませ�
   カードの無い worktree は、同梱の skill `clair-sweep` が同じ条件で掃除し、迷うものは判断シートで聞く。commit・PR のコマンドは足さない。
 - 「あとで」: 書いたコードを簡単にする見直し(ponytail で足りるかを見る)、振る舞いを hook のルールにする(hookify)。
 - `todo.attach` の付け先は workspace に保存し、pane を閉じると外す。
+- 2026-12-06 追記: hooks と skill の渡し方は [ADR-0043](0043-claude-code-plugin.md) の Claude Code plugin に移った(入れ直しは要らない)。
