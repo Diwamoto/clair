@@ -35,6 +35,9 @@ public struct DecisionSheet: Codable, Equatable, Sendable {
     public var recommended: [String]?
     /// Why the recommended option.
     public var reason: String?
+    /// The question's own material — code, a screen, a diagram — as a file in the card's folder, shown large beside the
+    /// question (owner, 2026-12-06). Absolute after validation.
+    public var html: String?
     public var status: Status = .open
     /// The owner's consults and send-backs and the agent's replies, oldest first.
     public var thread: [Message] = []
@@ -44,7 +47,7 @@ public struct DecisionSheet: Codable, Equatable, Sendable {
     public var owed: Bool { status == .open || status == .replied }
 
     // `recommended` may come as one id or a list.
-    enum CodingKeys: String, CodingKey { case id, kind, prompt, context, impact, options, recommended, reason, status, thread }
+    enum CodingKeys: String, CodingKey { case id, kind, prompt, context, impact, options, recommended, reason, html, status, thread }
     public init(from d: Decoder) throws {
       let c = try d.container(keyedBy: CodingKeys.self)
       id = try c.decode(String.self, forKey: .id)
@@ -53,6 +56,7 @@ public struct DecisionSheet: Codable, Equatable, Sendable {
       context = try c.decodeIfPresent(String.self, forKey: .context)
       impact = try c.decodeIfPresent(String.self, forKey: .impact)
       reason = try c.decodeIfPresent(String.self, forKey: .reason)
+      html = try c.decodeIfPresent(String.self, forKey: .html)
       status = try c.decodeIfPresent(Status.self, forKey: .status) ?? .open
       thread = try c.decodeIfPresent([Message].self, forKey: .thread) ?? []
       options = try c.decodeIfPresent([Option].self, forKey: .options)
@@ -120,7 +124,7 @@ public struct DecisionSheet: Codable, Equatable, Sendable {
   public static func validate(_ json: String, card: String) throws(CommandError) -> DecisionSheet {
     let sheet: DecisionSheet
     do { sheet = try JSONDecoder().decode(Self.self, from: Data(json.utf8)) } catch {
-      throw CommandError(.invalidInput, #"questions must be JSON {"title":…,"questions":[{"id":…,"kind":"single|multi|text","prompt":…,"context":…,"options":[{"id":…,"label":…,"detail":…,"html":…}],"recommended":…}]}"#)
+      throw CommandError(.invalidInput, #"questions must be JSON {"title":…,"questions":[{"id":…,"kind":"single|multi|text","prompt":…,"context":…,"html":…,"options":[{"id":…,"label":…,"detail":…,"html":…}],"recommended":…}]}"#)
     }
     var s = sheet
     s.state = .pending; s.answers = [:]; s.comment = nil; s.notes = [:]; s.asker = nil
@@ -129,8 +133,19 @@ public struct DecisionSheet: Codable, Equatable, Sendable {
     guard Set(s.questions.map(\.id)).count == s.questions.count else { throw CommandError(.invalidInput, "question ids must be unique") }
     // Symlinks resolved: the preview gets read access to this folder, so it must not lead elsewhere.
     let dir = URL(fileURLWithPath: folder(card: card)).standardizedFileURL.path
+    func inFolder(_ html: String) throws(CommandError) -> String {
+      let abs = URL(fileURLWithPath: html.hasPrefix("/") ? html : dir + "/" + html).standardizedFileURL.path
+      let real = URL(fileURLWithPath: abs).resolvingSymlinksInPath().path
+      let realDir = URL(fileURLWithPath: dir).resolvingSymlinksInPath().path
+      let linked = (try? FileManager.default.destinationOfSymbolicLink(atPath: dir)) != nil
+      guard abs.hasPrefix(dir + "/"), !linked, real.hasPrefix(realDir + "/"), FileManager.default.fileExists(atPath: abs) else {
+        throw CommandError(.invalidInput, "\(html) is not a file in \(dir)")
+      }
+      return abs
+    }
     for (qi, q) in s.questions.enumerated() {
       guard !q.prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw CommandError(.invalidInput, "question \(q.id) has no prompt") }
+      if let html = q.html { s.questions[qi].html = try inFolder(html) }
       let options = q.options ?? []
       if q.kind == .text {
         guard options.isEmpty else { throw CommandError(.invalidInput, "text question \(q.id) takes no options") }
@@ -144,15 +159,7 @@ public struct DecisionSheet: Codable, Equatable, Sendable {
         throw CommandError(.invalidInput, "question \(q.id): recommended must name its option(s)")
       }
       for (oi, o) in options.enumerated() {
-        guard let html = o.html else { continue }
-        let abs = URL(fileURLWithPath: html.hasPrefix("/") ? html : dir + "/" + html).standardizedFileURL.path
-        let real = URL(fileURLWithPath: abs).resolvingSymlinksInPath().path
-        let realDir = URL(fileURLWithPath: dir).resolvingSymlinksInPath().path
-        let linked = (try? FileManager.default.destinationOfSymbolicLink(atPath: dir)) != nil
-        guard abs.hasPrefix(dir + "/"), !linked, real.hasPrefix(realDir + "/"), FileManager.default.fileExists(atPath: abs) else {
-          throw CommandError(.invalidInput, "\(html) is not a file in \(dir)")
-        }
-        s.questions[qi].options![oi].html = abs
+        if let html = o.html { s.questions[qi].options![oi].html = try inFolder(html) }
       }
     }
     return s

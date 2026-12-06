@@ -240,8 +240,12 @@
   color: var(--tint); background: color-mix(in srgb, var(--tint) 14%, transparent); }
 
 /* Decision sheet — ClairDecisionSheet.swift */
-.cl-decision { width: 640px; max-width: 100%; height: 100%; display: flex; flex-direction: column; background: var(--canvas); border-radius: var(--radius-card); overflow: hidden;
+.cl-decision { width: 400px; max-width: 100%; height: 100%; display: flex; background: var(--canvas); border-radius: var(--radius-card); overflow: hidden;
   box-shadow: inset 0 0 0 1px var(--line-strong), 0 6px 16px rgba(0,0,0,.25); font-family: var(--font-sans); }
+.cl-decision.has-explain { width: 1120px; }
+.cl-decision-explain { flex: 1; min-width: 0; padding: 16px; display: flex; flex-direction: column; gap: 14px; overflow: auto; background: var(--panel); box-shadow: inset -1px 0 0 var(--line-hairline-faint); }
+.cl-decision-main { width: 400px; flex-shrink: 0; display: flex; flex-direction: column; min-height: 0; }
+.cl-dq-section { display: flex; flex-direction: column; gap: 6px; }
 .cl-decision-head { padding: 14px 16px 10px; display: flex; flex-direction: column; gap: 8px; box-shadow: inset 0 -1px 0 var(--line-hairline-faint); }
 .cl-decision-body { padding: 16px; display: flex; flex-direction: column; gap: 10px; overflow: auto; flex: 1; min-height: 0; }
 .cl-decision-option { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border-radius: var(--radius-control); box-shadow: inset 0 0 0 1px var(--line-hairline-faint); }
@@ -252,7 +256,7 @@
 .cl-dq-queue { display: flex; gap: 6px; overflow: hidden; }
 .cl-dq-chip { flex-shrink: 0; max-width: 180px; height: 20px; padding: 0 8px; border-radius: 999px; display: inline-flex; align-items: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cl-dq-chip.is-now { box-shadow: inset 0 0 0 1px var(--line-ring); }
-.cl-dq-why { display: grid; grid-template-columns: max-content 1fr; gap: 4px 10px; padding: 8px 10px; border-radius: var(--radius-control); background: var(--surface-hover); }
+.cl-dq-why { display: grid; grid-template-columns: max-content 1fr; gap: 8px 12px; }
 .cl-dq-look { border-radius: var(--radius-control); background: var(--panel); box-shadow: inset 0 0 0 1px var(--line-strong); overflow: hidden; }
 .cl-dq-thread { display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: var(--radius-control); box-shadow: inset 0 0 0 1px var(--line-hairline-faint); }
 .cl-dq-msg { align-self: flex-start; max-width: 88%; padding: 6px 9px; border-radius: var(--radius-control); background: var(--surface-hover); display: flex; flex-direction: column; gap: 1px; }

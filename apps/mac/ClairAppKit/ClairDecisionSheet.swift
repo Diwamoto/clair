@@ -9,9 +9,10 @@
   private typealias L = DesignTokens.Line
 
   /// ADR-0041 (DecisionSheet / DecisionSheetStates artboards): an agent's questions about a card, one at a time, in a panel
-  /// floating in the window's bottom-right corner. The queue runs across the top; the current question shows what to
-  /// decide, why now, what it changes, and its options (with the real look when the question is about looks). The owner
-  /// decides it, asks about it (it goes to the end of the queue until the agent replies), or sends it back with a reason.
+  /// floating in the window's bottom-right corner. The explanation — why now, what it changes, why the recommendation, the
+  /// question's material and the picked option's real look — takes the wide left side; the question itself, its options
+  /// and the buttons stay in a narrow right column (owner, 2026-12-06). The owner decides it, asks about it (it goes to the
+  /// end of the queue until the agent replies), or sends it back with a reason.
   struct DecisionSheetView: View {
     enum Mode { case consult, sendBack }
     static let reasons = ["前提が違う", "選択肢が足りない", "何を決めたいか分からない"]
@@ -31,7 +32,24 @@
 
     private var current: DecisionSheet.Question? { sheet.state == .pending ? sheet.current : nil }
 
+    /// The right column: the question and what answers it.
+    static let mainWidth: CGFloat = 400
+
     var body: some View {
+      HStack(spacing: 0) {
+        if let q = current, hasExplanation(q) {
+          ScrollView {
+            explanation(q).padding(16).frame(maxWidth: .infinity, alignment: .leading).clairScroller()
+          }
+          .frame(maxWidth: .infinity).background(C.panel)
+          Rectangle().fill(L.hairlineFaint).frame(width: 1)
+        }
+        main.frame(width: Self.mainWidth)
+      }
+      .background(C.canvas)
+    }
+
+    private var main: some View {
       VStack(alignment: .leading, spacing: 0) {
         VStack(alignment: .leading, spacing: 8) {
           HStack(spacing: 8) {
@@ -56,7 +74,48 @@
           footer(q).padding(.horizontal, 16).frame(height: 52)
         }
       }
-      .background(C.canvas)
+    }
+
+    // MARK: the explanation
+
+    private func why(_ q: DecisionSheet.Question) -> [(String, String)] {
+      [(tr("なぜいま"), q.context), (tr("変わること"), q.impact), (tr("推奨の理由"), q.reason)]
+        .compactMap { k, v in v.flatMap { $0.isEmpty ? nil : (k, $0) } }
+    }
+
+    /// The picked options that carry a real look.
+    private func looks(_ q: DecisionSheet.Question) -> [DecisionSheet.Option] {
+      (q.options ?? []).filter { $0.html != nil && choice(q).contains($0.id) }
+    }
+
+    private func hasExplanation(_ q: DecisionSheet.Question) -> Bool {
+      !why(q).isEmpty || q.html != nil || q.options?.contains { $0.html != nil } == true
+    }
+
+    @ViewBuilder private func explanation(_ q: DecisionSheet.Question) -> some View {
+      VStack(alignment: .leading, spacing: 14) {
+        let why = why(q)
+        if !why.isEmpty {
+          Grid(alignment: .topLeading, horizontalSpacing: 12, verticalSpacing: 8) {
+            ForEach(why, id: \.0) { k, v in
+              GridRow {
+                Text(k).foregroundStyle(C.textMuted)
+                Text(v).foregroundStyle(C.textSecondary).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+              }
+            }
+          }
+          .font(Typography.font(Typography.sidebar))
+        }
+        if let path = q.html { section(tr("資料")) { look(path, height: 520) } }
+        ForEach(looks(q), id: \.id) { o in section(tr("「%@」の見た目", o.label)) { look(o.html!, height: 320) } }
+      }
+    }
+
+    private func section(_ title: String, @ViewBuilder _ content: () -> some View) -> some View {
+      VStack(alignment: .leading, spacing: 6) {
+        Text(title).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
+        content()
+      }
     }
 
     // MARK: queue
@@ -93,19 +152,6 @@
       if let k = kicker(q) { Text(k).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted) }
       Text(q.prompt).font(Typography.font(Typography.title)).fontWeight(.semibold).foregroundStyle(C.textPrimary)
         .fixedSize(horizontal: false, vertical: true)
-      let why = [(tr("なぜいま"), q.context), (tr("変わること"), q.impact)].compactMap { k, v in v.flatMap { $0.isEmpty ? nil : (k, $0) } }
-      if !why.isEmpty {
-        Grid(alignment: .topLeading, horizontalSpacing: 10, verticalSpacing: 4) {
-          ForEach(why, id: \.0) { k, v in
-            GridRow {
-              Text(k).foregroundStyle(C.textMuted)
-              Text(v).foregroundStyle(C.textSecondary).fixedSize(horizontal: false, vertical: true)
-            }
-          }
-        }
-        .font(Typography.font(Typography.chrome)).padding(.horizontal, 10).padding(.vertical, 8)
-        .frame(maxWidth: .infinity, alignment: .leading).background(C.surfaceHover, in: RoundedRectangle(cornerRadius: Radius.control))
-      }
       if q.kind == .text {
         field(tr("任意(空なら agent が決める)"), text: Binding(get: { texts[q.id] ?? "" }, set: { texts[q.id] = $0 }))
       } else {
@@ -147,10 +193,8 @@
                   .padding(.horizontal, 6).background(C.success.opacity(0.16), in: Capsule())
               }
             }
-            if let path = o.html { look(path) }
-            let lines = [o.detail, recommended ? q.reason.map { tr("推奨の理由: %@", $0) } : nil].compactMap { $0 }.filter { !$0.isEmpty }
-            if !lines.isEmpty {
-              Text(lines.joined(separator: "\n")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
+            if let d = o.detail, !d.isEmpty {
+              Text(d).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)
             }
           }
@@ -164,9 +208,9 @@
       .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
 
-    /// The option's real look: a screenshot at its own size (scaled down only to fit), or an HTML page in the HTML
-    /// preview pane's WebView.
-    @ViewBuilder private func look(_ path: String) -> some View {
+    /// A question's material or an option's real look: a screenshot at its own size (scaled down only to fit), or an HTML
+    /// page in the HTML preview pane's WebView.
+    @ViewBuilder private func look(_ path: String, height: CGFloat) -> some View {
       let isImage = ["png", "jpg", "jpeg", "gif", "webp"].contains((path as NSString).pathExtension.lowercased())
       Group {
         if isImage, let image = NSImage(contentsOfFile: path) {
@@ -175,7 +219,7 @@
             .padding(8).accessibilityLabel(tr("実際の見た目"))
         } else if !isImage, let text = try? String(contentsOfFile: path, encoding: .utf8) {
           HTMLWebView(html: text, directory: URL(fileURLWithPath: DecisionSheet.folder(card: card), isDirectory: true))
-            .frame(height: 320).accessibilityLabel(tr("実際の見た目"))
+            .frame(height: height).accessibilityLabel(tr("実際の見た目"))
         }
       }
       .background(C.panel, in: RoundedRectangle(cornerRadius: Radius.control))
@@ -205,7 +249,7 @@
         Text(tr("この問について agent に聞く(送ると列の最後に回ります)")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
       case .sendBack:
         Text(tr("突き返す理由(agent が問を書き直して出し直します)")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
-        // ponytail: two fixed rows sized for the 640pt panel; a flow layout if the presets grow.
+        // ponytail: two fixed rows sized for the 400pt question column; a flow layout if the presets grow.
         HStack(spacing: 6) { ForEach(Self.reasons, id: \.self, content: reasonChip) }
         reasonChip(Self.delegate)
       }

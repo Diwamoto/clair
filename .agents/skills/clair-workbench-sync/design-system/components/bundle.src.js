@@ -534,13 +534,15 @@ C.PermissionCard = function PermissionCard(p) {
       p.canAlways === false ? null : h("span", { className: "cl-tint-btn", style: { "--tint": "var(--text-tertiary)" } }, "このセッションでは常に許可")) : null);
 };
 
-// DecisionSheetView (ClairDecisionSheet.swift, ADR-0041): one question at a time. 640 wide (narrower with the window), titlebar to status bar tall, canvas ground at
-// radius-card with a line-strong edge, floating bottom-right. Header: the dot (attention while a question is yours), the title,
-// 「残り N 問」, close, and the queue of questions as 20 pt chips. Body: the current question — a kicker, the prompt (title 600),
-// なぜいま / 変わること on surface-hover, the options (推奨 in success; the recommended one carries 推奨の理由), an option's real look,
-// 補足, the consult thread, and the consult / send-back form. Footer (52): この問について聞く · 突き返す … これで決める.
+// DecisionSheetView (ClairDecisionSheet.swift, ADR-0041): one question at a time, up to 1120 wide (narrower with the window),
+// titlebar to status bar tall, canvas ground at radius-card with a line-strong edge, floating bottom-right. Split in two: the
+// wide left side on panel is the explanation — なぜいま / 変わること / 推奨の理由 in sidebar type, the question's material (資料,
+// HTML 520 tall) and the picked option's real look (320 tall); a question with none of these has no left side. The right
+// 400 column is the question: header (the dot, attention while a question is yours, the title, 「残り N 問」, close, the queue
+// as 20 pt chips), then a kicker, the prompt (title 600), the options (推奨 in success), 補足, the consult thread and the
+// consult / send-back form. Footer (52): この問について聞く · 突き返す … これで決める.
 // queue: [{prompt, status: open|waiting|replied|returned|answered|delegated, current}].
-// question: {prompt, kicker, context, impact, kind, reason, options:[{label, detail, recommended, picked, look}], thread:[{owner, text}]}.
+// question: {prompt, kicker, context, impact, kind, reason, material, options:[{label, detail, recommended, picked, look}], thread:[{owner, text}]}.
 // mode: consult | sendBack; reason: the picked send-back chip; draft. finished: answered | rewriting, with summary.
 var DQ_TAG = { answered: ["✓", "var(--success)"], delegated: ["任せた", "var(--success)"], returned: ["書き直し中", "var(--danger)"],
   waiting: ["相談中", "var(--attention)"], replied: ["返事あり", "var(--code-func)"] };
@@ -558,31 +560,37 @@ C.DecisionSheet = function DecisionSheet(p) {
   }
   function btn(t, fill) { return h("span", { key: t, className: cx("cl-dq-btn", fill ? "chrome-strong is-fill" : "chrome"), style: fill ? { background: fill } : null }, t); }
   function rchip(r) { return h("span", { key: r, className: cx("cl-dq-reason chrome", p.reason === r && "is-on") }, r); }
-  var body;
+  var body, explain = null;
   if (!q) {
     var rewriting = p.finished === "rewriting";
     body = [h("div", { key: 1, className: "title", style: { fontWeight: 600, color: "var(--text-primary)" } }, rewriting ? "agent が問を書き直しています" : "回答済み"),
       h("div", { key: 2, className: "chrome", style: { color: "var(--text-secondary)" } },
         rewriting ? "書き直した問が届くと、この窓の列に戻ります。答えた問は1問ずつ agent に届いています。" : p.summary)];
   } else {
-    var why = [["なぜいま", q.context], ["変わること", q.impact]].filter(function (r) { return r[1]; });
-    body = [q.kicker ? h("div", { key: "k", className: "chrome", style: { color: "var(--text-muted)" } }, q.kicker) : null,
-      h("div", { key: "p", className: "title", style: { fontWeight: 600, color: "var(--text-primary)" } }, q.prompt),
-      why.length ? h("div", { key: "w", className: "cl-dq-why chrome" }, why.map(function (r) {
+    var why = [["なぜいま", q.context], ["変わること", q.impact], ["推奨の理由", q.reason]].filter(function (r) { return r[1]; });
+    var looks = (q.options || []).filter(function (o) { return o.look && (o.picked != null ? o.picked : !!o.recommended); });
+    function section(t, k, child, ht) {
+      return h("div", { key: k, className: "cl-dq-section" }, h("div", { className: "chrome", style: { color: "var(--text-muted)" } }, t),
+        h("div", { className: "cl-dq-look", style: { minHeight: ht } }, child));
+    }
+    if (why.length || q.material || looks.length) explain = [
+      why.length ? h("div", { key: "w", className: "cl-dq-why sidebar" }, why.map(function (r) {
         return [h("span", { key: r[0], style: { color: "var(--text-muted)" } }, r[0]), h("span", { key: r[0] + "v", style: { color: "var(--text-secondary)" } }, r[1])];
       })) : null,
+      q.material ? section("資料", "m", q.material, 520) : null,
+      looks.map(function (o, j) { return section("「" + o.label + "」の見た目", "l" + j, o.look, 320); })];
+    body = [q.kicker ? h("div", { key: "k", className: "chrome", style: { color: "var(--text-muted)" } }, q.kicker) : null,
+      h("div", { key: "p", className: "title", style: { fontWeight: 600, color: "var(--text-primary)" } }, q.prompt),
       q.kind === "text" ? h("div", { key: "t", className: "cl-decision-field chrome" }, "任意(空なら agent が決める)") :
         (q.options || []).map(function (o, j) {
           var on = o.picked != null ? o.picked : !!o.recommended;
           var glyph = q.kind === "multi" ? (on ? "checkmark.square.fill" : "square") : (on ? "largecircle.fill.circle" : "circle");
-          var lines = [o.detail, o.recommended && q.reason ? "推奨の理由: " + q.reason : null].filter(Boolean);
           return h("div", { key: j, className: cx("cl-decision-option", on && "is-on") },
             h("span", { style: { color: on ? "var(--text-primary)" : "var(--text-muted)", paddingTop: 1 } }, h(C.Icon, { name: glyph, size: 12 })),
             h("div", { style: { flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 6 } },
               h("div", { className: "cl-row-gap", style: { gap: 6 } }, h("span", { className: "chrome", style: { color: "var(--text-primary)" } }, o.label),
                 o.recommended ? h("span", { className: "cl-recommend" }, "推奨") : null),
-              o.look ? h("div", { className: "cl-dq-look" }, o.look) : null,
-              lines.length ? h("div", { className: "chrome", style: { color: "var(--text-tertiary)", whiteSpace: "pre-line" } }, lines.join("\n")) : null));
+              o.detail ? h("div", { className: "chrome", style: { color: "var(--text-tertiary)" } }, o.detail) : null));
         }),
       q.kind === "text" ? null : h("div", { key: "n", className: "cl-decision-field chrome" }, "補足(任意)"),
       q.thread && q.thread.length ? h("div", { key: "th", className: "cl-dq-thread" }, q.thread.map(function (m, i) {
@@ -599,7 +607,9 @@ C.DecisionSheet = function DecisionSheet(p) {
   var foot = !q ? null : mode === "consult" ? [btn("やめる"), h("span", { key: "s", style: { flex: 1 } }), btn("送って次の問へ", "var(--text-primary)")]
     : mode === "sendBack" ? [btn("やめる"), h("span", { key: "s", style: { flex: 1 } }), btn("突き返して次の問へ", "var(--danger)")]
     : [btn("この問について聞く"), btn("突き返す"), h("span", { key: "s", style: { flex: 1 } }), btn("これで決める", "var(--text-primary)")];
-  return h("div", { className: "cl-decision", style: p.style },
+  return h("div", { className: cx("cl-decision", explain && "has-explain"), style: p.style },
+    explain ? h("div", { className: "cl-decision-explain" }, explain) : null,
+    h("div", { className: "cl-decision-main" },
     h("div", { className: "cl-decision-head" },
       h("div", { className: "cl-row-gap", style: { gap: 8 } }, h("span", { className: "cl-dot", style: { background: owed ? "var(--attention)" : "var(--text-muted)" } }),
         h("span", { className: "title cl-clamp2", style: { flex: 1, color: "var(--text-primary)" } }, p.title || "判断"),
@@ -607,7 +617,7 @@ C.DecisionSheet = function DecisionSheet(p) {
         h("span", { style: { color: "var(--text-tertiary)" } }, h(C.Icon, { name: "xmark", size: 11 }))),
       qs.length ? h("div", { className: "cl-dq-queue" }, qs.map(chip)) : null),
     h("div", { className: "cl-decision-body" }, body),
-    foot ? h("div", { className: "cl-decision-foot" }, foot) : null);
+    foot ? h("div", { className: "cl-decision-foot" }, foot) : null));
 };
 
 // FindPanel (ClairFindBar.swift): chrome-raised card at radius-card with a line-strong edge, 8 pt in from the pane's corner.

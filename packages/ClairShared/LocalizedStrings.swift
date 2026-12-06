@@ -14,7 +14,7 @@ extension LocalizedStrings {
     "任せた": "Delegated", "書き直し中": "Being rewritten", "相談中": "Asked", "返事あり": "Replied",
     "なぜいま": "Why now", "変わること": "What changes", "補足(任意)": "Note (optional)",
     "agent が返事を書いています": "The agent is replying", "書き直した問": "Rewritten question",
-    "相談して戻ってきた問": "Back after your question", "推奨の理由: %@": "Why recommended: %@", "実際の見た目": "Actual look",
+    "相談して戻ってきた問": "Back after your question", "推奨の理由": "Why recommended", "資料": "Material", "「%@」の見た目": "How “%@” looks", "実際の見た目": "Actual look",
     "あなた": "You", "この問について agent に聞く(送ると列の最後に回ります)": "Ask the agent about this question (it moves to the end of the queue)",
     "突き返す理由(agent が問を書き直して出し直します)": "Why send it back (the agent rewrites the question)",
     "前提が違う": "Wrong premise", "選択肢が足りない": "Options missing", "何を決めたいか分からない": "Unclear what to decide",

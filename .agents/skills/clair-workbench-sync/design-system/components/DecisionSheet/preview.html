@@ -9,6 +9,7 @@
   var queue=[{prompt:'スタックのタブ幅',status:'answered'},{prompt:'閉じる操作',current:true},{prompt:'スタックの並び順',status:'waiting'},{prompt:'既定の分割方向'}];
   var look=function(w){return h('div',{style:{padding:10,display:'flex',gap:6,background:'var(--canvas)'}},h(X.FileTab,{name:'PaneLayout.swift',selected:true,width:w}),h(X.FileTab,{name:'README.md',width:w}));};
   var q1={prompt:'スタックの見出しでタブをどう閉じるか',context:'⌘W がペインを閉じるのかタブを閉じるのか、いまは決まっていません。',impact:'見出しのタブに × を出すかどうかが変わります。',kind:'single',reason:'エディタのタブと同じ操作で迷わないため。',
+    material:h('pre',{className:'code',style:{margin:0,padding:12,color:'var(--text-secondary)'}},'// PaneStack.swift\nfunc close(_ tab: Tab) {\n  if tabs.count == 1 { closePane() } else { remove(tab) }\n}'),
     options:[{label:'タブにホバーで × を出す',detail:'エディタのタブと同じ',recommended:true,look:look('fixed')},{label:'× は出さず ⌘W だけ',look:look('icon')}]};
   var q2={prompt:'既定の分割方向',kicker:'相談して戻ってきた問',context:'⌘\\ の分割を右にするか下にするか。',kind:'single',options:[{label:'右',recommended:true},{label:'ウィンドウの長い辺に沿って'}],
     thread:[{owner:true,text:'長い辺に沿わせると何が困りますか？'},{text:'同じ操作で結果が変わるので、⌘\\ を続けて押したときに形が読めなくなります。'}]};

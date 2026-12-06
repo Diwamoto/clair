@@ -20,6 +20,7 @@ import Testing
     (#"{"questions":[{"id":"a","prompt":"p","options":[{"id":"x","label":"X"}],"recommended":"y"}]}"#, "recommended"),
     (#"{"questions":[{"id":"a","prompt":"p","options":[{"id":"x","label":"X","html":"../outside.html"}]}]}"#, "is not a file"),
     (#"{"questions":[{"id":"a","prompt":"p","options":[{"id":"x","label":"X","html":"missing.html"}]}]}"#, "is not a file"),
+    (#"{"questions":[{"id":"a","kind":"text","prompt":"p","html":"../outside.html"}]}"#, "is not a file"),
     ("not json", "must be JSON"),
   ])
   func rejects(json: String, why: String) throws {
@@ -45,10 +46,11 @@ import Testing
 
   @Test func acceptsAndAnswers() throws {
     let card = try Self.card()
-    let json = #"{"title":"T","questions":[{"id":"how","prompt":"この方式で進めます","options":[{"id":"a","label":"A","html":"a.html"},{"id":"b","label":"B"}],"recommended":"a"},{"id":"tags","kind":"multi","prompt":"どれ","options":[{"id":"x","label":"X"},{"id":"y","label":"Y"}],"recommended":["x","y"]},{"id":"note","kind":"text","prompt":"文言"}]}"#
+    let json = #"{"title":"T","questions":[{"id":"how","prompt":"この方式で進めます","options":[{"id":"a","label":"A","html":"a.html"},{"id":"b","label":"B"}],"recommended":"a"},{"id":"tags","kind":"multi","prompt":"どれ","options":[{"id":"x","label":"X"},{"id":"y","label":"Y"}],"recommended":["x","y"]},{"id":"note","kind":"text","prompt":"文言","html":"a.html"}]}"#
     var sheet = try DecisionSheet.validate(json, card: card)
     #expect(sheet.questions[0].options?[0].html?.hasSuffix("/c/a.html") == true && sheet.questions[0].options?[0].html?.hasPrefix("/") == true)
     #expect(sheet.questions[1].recommended == ["x", "y"])
+    #expect(sheet.questions[2].html?.hasSuffix("/c/a.html") == true && sheet.questions[2].html?.hasPrefix("/") == true)
     try sheet.save(card: card)
     #expect(DecisionSheet.pending(card: card))
 
