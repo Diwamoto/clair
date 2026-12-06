@@ -73,8 +73,9 @@
       return shells
     }
 
-    static func terminal(of pid: Int32, keys: [String]) -> String? {
-      terminal(of: pid, shells: shells(keys: keys), processes: snapshot())
+    /// `extra`: callers that are not daemon shells, by their own pid (ADR-0042: chat panes' `claude`).
+    static func terminal(of pid: Int32, keys: [String], extra: [String: Int32] = [:]) -> String? {
+      terminal(of: pid, shells: shells(keys: keys).merging(extra) { a, _ in a }, processes: snapshot())
     }
 
     static func terminal(of pid: Int32, shells: [String: Int32], processes: [ProcessInfo]) -> String? {

@@ -66,8 +66,8 @@ Clair で動く agent を「世に出ている優秀なハーネスを噛ませ�
 
 - hooks を入れ直すまで、既存の利用者にはハーネスが届かない(設定の「連携」は入れ直しが要ると示す)。古い `clair` コマンドでは
   `clair harness` が無く、SessionStart はエラーの1行を出すだけになる。
-- ハーネスは Claude Code だけ。Codex・Gemini CLI・OpenCode は「あとで」。チャットのペインは Clair のターミナルではないので、
-  判断シートを使わせるのは後続。
+- ハーネスは Claude Code だけ。Codex・Gemini CLI・OpenCode は「あとで」。チャットのペインは `chat:<session>` を呼び出し元として
+  判断シートを使い、チャット用の決まり(自律と完了報告の決まりを外したもの)を受け取る。
 - 4項目の完了報告は `todo.update` の `note` / `checked` / `output` / `pending` として受け取り、看板のカードに欄で出す。PR は Clair が `gh pr view` で読み、CI の状態をカードの `ci` に書く(ユーザーの `gh` が無い・未ログインなら読まない)。テストを Clair 自身が流すのは後続。
 - 「あとで」: worktree を作るときの掃除(作業場所を Clair が記録し、マージ・アーカイブで消す)、書いたコードを簡単にする見直し
   (ponytail で足りるかを見る)、振る舞いを hook のルールにする(hookify)。

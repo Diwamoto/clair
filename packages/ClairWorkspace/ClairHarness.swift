@@ -4,7 +4,10 @@ import Foundation
 /// (`ClairClaudeHooks`) runs `clair harness`, which prints `markdown` and the owner's rules in
 /// `~/.clair/rules/*.md`, so the rules ship with Clair's version and reach agents however they were started.
 public enum ClairHarness {
-  public static func context(home: URL = .homeDirectory) -> String {
+  /// `chat`: the variant for a chat pane (`CLAIR_TERMINAL_KEY=chat:…`): it asks through the sheet but keeps talking with
+  /// the owner, so the subordinate contract (work alone to the end, the 4-line report) is left out.
+  public static func context(home: URL = .homeDirectory, chat: Bool = false) -> String {
+    let markdown = chat ? chatMarkdown : self.markdown
     let dir = home.appending(path: ".clair/rules")
     let files = ((try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? [])
       .filter { $0.pathExtension == "md" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
@@ -12,6 +15,21 @@ public enum ClairHarness {
       .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
     return rules.isEmpty ? markdown : markdown + "\n\n## 上司が決めたルール(~/.clair/rules)\n\n" + rules.joined(separator: "\n\n")
   }
+
+  public static var chatMarkdown: String {
+    chatHead + "\n\n" + String(markdown[markdown.range(of: "## 道具と記録")!.lowerBound...])
+  }
+
+  static let chatHead = #"""
+# Clair のハーネス(チャット)
+
+あなたは Clair のチャットのペインで動く agent です。ユーザーと話しながら進めます。この決まりは Clair が起動のたびに渡します。リポジトリの AGENTS.md / CLAUDE.md と食い違えば、リポジトリの指示が優先です。
+
+## ユーザーに聞くとき
+
+- ユーザーに決めてほしいこと(案の選択・方針・見た目)は、文章で並べず判断シートで聞く。AskUserQuestion は使わない。先に `clair todo attach title="<話題の見出し>" --compact` でカードを付け、返る `path` で `clair ask post card=<path> questions='<JSON>' --compact` を出す。書き方は skill `clair-card` の「ユーザーに聞くとき」。答えはこのチャットに1問ずつ届く。
+- それ以外はふつうに会話する。返答は短く、結論から書く。
+"""#
 
   public static let markdown = #"""
 # Clair のハーネス

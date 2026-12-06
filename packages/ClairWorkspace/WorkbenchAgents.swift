@@ -355,6 +355,19 @@ extension WorkbenchState {
   /// Same key the GUI uses for the daemon shell behind a terminal pane (`ClairWorkbenchStore.terminalKey`).
   public static func terminalKey(_ root: String, _ pane: Int) -> String { "\(root)#\(pane)" }
 
+  /// ADR-0042: a chat pane's caller key (`chat:<session>`), which asks and reports through a card like a terminal agent.
+  public static func chatKey(_ session: String) -> String { "chat:\(session)" }
+
+  /// The open chat pane behind `chat:<session>`, in any Project.
+  public func chat(_ key: String) -> (project: String, pane: Int)? {
+    guard key.hasPrefix("chat:") else { return nil }
+    let session = String(key.dropFirst(5))
+    for p in projects {
+      if let pane = withLayoutCopy(p.name).chats.first(where: { $0.value == session })?.key { return (p.name, pane) }
+    }
+    return nil
+  }
+
   /// V16: the open Project and terminal pane behind `root#pane`, in any Project (not just the shown one).
   public func terminal(_ key: String) -> (project: String, pane: Int)? {
     guard let i = key.lastIndex(of: "#"), let pane = Int(key[key.index(after: i)...]),
@@ -388,7 +401,7 @@ extension WorkbenchState {
       launches[id] = nil
     }
     chats = chats.filter { id, _ in tree.leaves.contains { $0.id == id && $0.kind == .chat } }
-    attachedCards = attachedCards.filter { key, _ in terminal(key) != nil }  // a later pane must not inherit a closed one's card
+    attachedCards = attachedCards.filter { key, _ in terminal(key) != nil || chat(key) != nil }  // a later pane must not inherit a closed one's card
   }
 
   mutating func withLayout<R>(_ name: String, _ body: (inout ProjectLayout) -> R) -> R {

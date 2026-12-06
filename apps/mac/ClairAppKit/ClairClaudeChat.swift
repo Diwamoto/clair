@@ -77,6 +77,9 @@
       p.executableURL = URL(fileURLWithPath: "/bin/zsh")
       p.arguments = ["-l", "-i", "-c", "exec claude " + ClaudeChat.arguments(session: id, resume: resume, fork: fork, settings: settings).joined(separator: " ")]
       p.currentDirectoryURL = URL(fileURLWithPath: cwd)
+      // ADR-0042: the chat's caller key, so `clair` from this chat asks through the decision sheet and its hooks hand it
+      // the chat harness. Clair resolves the caller from this process's pid, not from the variable.
+      p.environment = ProcessInfo.processInfo.environment.merging(["CLAIR_TERMINAL_KEY": WorkbenchState.chatKey(id)]) { $1 }
       p.standardInput = stdin; p.standardOutput = stdout; p.standardError = stderr
       let buffer = Lines()
       stdout.fileHandleForReading.readabilityHandler = { [weak self] h in
@@ -140,6 +143,16 @@
     private func write(_ line: String) {
       guard alive, let input else { return }
       try? input.write(contentsOf: Data((line + "\n").utf8))
+    }
+
+    /// The running `claude`, for resolving which chat a `clair` call came from.
+    var pid: Int32? { alive ? process?.processIdentifier : nil }
+
+    /// ADR-0042: a decision sheet's answer line for this chat: sent now, or after the running turn ends.
+    func deliver(_ text: String) -> Bool {
+      guard alive else { return false }
+      if transcript.running { queued = ((queued.map { $0.text + "\n\n" } ?? "") + text, queued?.images ?? []) } else { send(text, images: []) }
+      return true
     }
 
     func send(_ text: String, images: [ClaudeChat.Image]) {
@@ -224,6 +237,9 @@
       guard let s = sessions.removeValue(forKey: id) else { then(); return }
       s.stop(then: then)
     }
+
+    /// Running chats by their caller key (`chat:<session>`) → pid.
+    var pids: [String: Int32] { Dictionary(uniqueKeysWithValues: sessions.compactMap { id, s in s.pid.map { (WorkbenchState.chatKey(id), $0) } }) }
 
     /// Some chat waits for a permission answer: the same 入力待ち the board shows for terminal agents.
     var waiting: Bool { sessions.values.contains { !$0.transcript.pending.isEmpty } }

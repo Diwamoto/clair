@@ -1095,12 +1095,12 @@ extension CommandRegistry {
     cmd("todo.attach", "カードを付ける", .additive,
         params: [CommandParam("title", .string), CommandParam("parent", .string, required: false)], palette: false,
         preflight: { s, i throws(CommandError) in
-          try require(i["parent"]?.string.flatMap { s.terminal($0) } != nil, "todo.attach works only from a Clair terminal")
+          try require(i["parent"]?.string.flatMap { s.terminal($0) ?? s.chat($0) } != nil, "todo.attach works only from a Clair terminal or chat")
           try require(!i["title"]!.string!.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, "title is empty")
           return .additive
         }) { s, i throws(CommandError) in
-      let key = i["parent"]!.string!, pane = s.terminal(key)!
-      let own = s.attachedCards[key] ?? s.withLayoutCopy(pane.project).launches[pane.pane]?.card
+      let key = i["parent"]!.string!, pane = (s.terminal(key) ?? s.chat(key))!
+      let own = s.attachedCards[key] ?? (s.terminal(key) == nil ? nil : s.withLayoutCopy(pane.project).launches[pane.pane]?.card)
       if let path = own, ClairTodo.isTodoFile(path), let text = try? String(contentsOfFile: path, encoding: .utf8) {
         return .text(todoJSON(ClairTodo.parse(path: path, text: text).json))
       }

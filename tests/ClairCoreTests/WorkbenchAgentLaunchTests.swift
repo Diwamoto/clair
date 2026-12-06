@@ -504,3 +504,29 @@ extension ClairHarnessTests {
     XCTAssertNil(s.attachedCards[key])
   }
 }
+
+extension ClairHarnessTests {
+  func testAChatPaneAsksThroughACardLikeATerminal() throws {
+    let dir = URL.temporaryDirectory.appending(path: "clair-chat-\(UUID().uuidString)").resolvingSymlinksInPath()
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    var s = WorkbenchState()
+    try CommandRegistry.workbench.execute("project.open", ["path": .string(dir.path)], state: &s).get()
+    s.tree = PaneTree()
+    s.chats[1] = "abc"  // pane 1 shows the chat
+    let key = WorkbenchState.chatKey("abc")
+    XCTAssertEqual(s.chat(key)?.pane, 1)
+    XCTAssertNil(s.chat(WorkbenchState.chatKey("gone")))
+    XCTAssertNil(CommandRegistry.workbench.preflight("todo.attach", ["title": .string("x"), "parent": .string(key)], s).failure)
+    XCTAssertNotNil(CommandRegistry.workbench.preflight("todo.attach", ["title": .string("x"), "parent": .string("chat:gone")], s).failure)
+    s.attachedCards[key] = "/c.md"
+    XCTAssertTrue(s.cardAgent(key, path: "/c.md"))
+    s.chats = [:]
+    XCTAssertFalse(s.cardAgent(key, path: "/c.md"), "a closed chat owns nothing")
+  }
+
+  func testTheChatHarnessKeepsTheSheetButNotTheSubordinateContract() {
+    let chat = ClairHarness.context(home: URL(fileURLWithPath: "/nonexistent"), chat: true)
+    XCTAssertTrue(chat.contains("clair ask post") && chat.contains("## 道具と記録") && chat.contains("## Clair を育てる"))
+    XCTAssertFalse(chat.contains("結果: <") || chat.contains("## 仕事の進め方"))
+  }
+}

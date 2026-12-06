@@ -18,8 +18,8 @@ extension WorkbenchState {
   /// `key` is a live pane `todo.run` started for the card at `path`. Older cards' agents carry the card only in
   /// their opening's fixed third line, never in a substring a card body could forge.
   func cardAgent(_ key: String, path: String) -> Bool {
+    if attachedCards[key] == path, terminal(key) != nil || chat(key) != nil { return true }  // ADR-0042: `todo.attach`
     guard let t = terminal(key) else { return false }
-    if attachedCards[key] == path { return true }  // ADR-0042: `todo.attach`
     guard let l = withLayoutCopy(t.project).launches[t.pane] else { return false }
     if l.card == path { return true }
     return l.opening?.split(separator: "\n", omittingEmptySubsequences: false).dropFirst(2).first == "カード: \(path)"

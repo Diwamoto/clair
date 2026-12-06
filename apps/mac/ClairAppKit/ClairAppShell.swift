@@ -439,17 +439,21 @@ import Observation
       }
       WorkbenchState.screenText = { ClairGhosttySurfaceView.screenText(inPane: $0) }
       WorkbenchState.screenInput = { ClairGhosttySurfaceView.send($1, toPane: $0) && ClairGhosttySurfaceView.pressReturn(inPane: $0) }
-      WorkbenchState.keyInput = { ClairGhosttySurfaceView.submit($1, key: $0) || ClairDaemonLauncher.submit($1, key: $0) }
+      WorkbenchState.keyInput = { key, text in
+        // ADR-0042: a chat asked through the decision sheet; its answers arrive as chat messages. Commands run on main.
+        if key.hasPrefix("chat:") { return MainActor.assumeIsolated { store.chats.sessions[String(key.dropFirst(5))]?.deliver(text) ?? false } }
+        return ClairGhosttySurfaceView.submit(text, key: key) || ClairDaemonLauncher.submit(text, key: key)
+      }
       let server = WorkbenchIPCServer(callerOf: { pid in
-        let keys = DispatchQueue.main.sync {
+        let (keys, chats) = DispatchQueue.main.sync {
           MainActor.assumeIsolated {
-            store.state.projects.flatMap { p in
+            (store.state.projects.flatMap { p in
               let tree = p.name == store.state.project ? store.state.tree : store.state.layouts[p.name]?.tree
               return (tree?.leaves ?? []).filter { $0.kind == .terminal }.map { ClairWorkbenchStore.terminalKey(root: p.path, pane: $0.id) }
-            }
+            }, store.chats.pids)
           }
         }
-        return ClairCLIProcessScanner.terminal(of: pid, keys: keys)
+        return ClairCLIProcessScanner.terminal(of: pid, keys: keys, extra: chats)
       }) { req in
         let req = req.callerAsParent()
         return MCPGate.handle(
