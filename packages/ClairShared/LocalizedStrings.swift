@@ -59,10 +59,10 @@ extension LocalizedStrings {
     "Claude Code の状態通知": "Claude Code status hooks",
     "Claude Code の状態を Clair に知らせる": "Report Claude Code status to Clair",
     "Claude Code の状態を Clair に知らせない": "Stop reporting Claude Code status to Clair",
-    "設定済み(~/.claude/settings.json の hooks)。作業中・入力待ち・完了を Agents 一覧に示します。":
-      "Installed (hooks in ~/.claude/settings.json). The Agents list shows working, waiting, and done.",
-    "~/.claude/settings.json に hooks を追加し、作業中・入力待ち・完了を Agents 一覧に示します。既存の hooks は残します。":
-      "Adds hooks to ~/.claude/settings.json so the Agents list shows working, waiting, and done. Your own hooks are kept.",
+    "設定済み(~/.claude/settings.json の hooks)。作業中・入力待ち・完了を Agents 一覧に示し、Clair のハーネスを渡します。":
+      "Installed (hooks in ~/.claude/settings.json). The Agents list shows working, waiting, and done, and agents get Clair's harness.",
+    "~/.claude/settings.json に hooks を追加し、作業中・入力待ち・完了を Agents 一覧に示し、Clair のハーネス(起動時の決まり、端末の質問を判断シートへ)を渡します。既存の hooks は残します。":
+      "Adds hooks to ~/.claude/settings.json so the Agents list shows working, waiting, and done, and agents get Clair's harness (rules at start, terminal questions moved to the decision sheet). Your own hooks are kept.",
     // Sections and settings
     "一般": "General", "AIプロバイダー": "AI Providers", "使用状況": "Usage", "エディタ": "Editor",
     "ターミナル": "Terminal", "モバイル": "Mobile", "アップデート": "Updates",

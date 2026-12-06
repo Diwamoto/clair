@@ -258,6 +258,9 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
   public var decisionSheet: String?
   /// Bumped when an `ask.*` command changes a sheet on disk, so the open panel reads it again. Transient.
   public var decisionSheetVersion = 0
+  /// ADR-0042: terminal key → the card an agent without one attached with `todo.attach`.
+  // ponytail: transient, so the binding is lost on restart; persist it with the workspace if agents need it across restarts.
+  public var attachedCards: [String: String] = [:]
   /// Transient UI navigation request. The sidebar selection itself belongs to the app shell.
   public var debugNavigationGeneration = 0
   /// Screen and sidebar-panel requests by name (`board` flips board ⇄ IDE; `explorer` `tools` `changes` `chats` show
@@ -1088,6 +1091,27 @@ extension CommandRegistry {
       var t = ClairTodo(path: ClairTodo.newPath(title: title), title: title, priority: i["priority"]?.int ?? 2, due: due)
       t.project = i["project"]?.string.flatMap { $0.isEmpty ? nil : $0 }
       return try todoSave(t, appendBody: i["body"]?.string)
+    },
+    // ADR-0042: an agent without a card (a child, a hand-started `claude`) gets one, so it can ask and report like a card's agent.
+    cmd("todo.attach", "カードを付ける", .additive,
+        params: [CommandParam("title", .string), CommandParam("parent", .string, required: false)], palette: false,
+        preflight: { s, i throws(CommandError) in
+          try require(i["parent"]?.string.flatMap { s.terminal($0) } != nil, "todo.attach works only from a Clair terminal")
+          try require(!i["title"]!.string!.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, "title is empty")
+          return .additive
+        }) { s, i throws(CommandError) in
+      let key = i["parent"]!.string!, pane = s.terminal(key)!
+      let own = s.attachedCards[key] ?? s.withLayoutCopy(pane.project).launches[pane.pane]?.card
+      if let path = own, ClairTodo.isTodoFile(path), let text = try? String(contentsOfFile: path, encoding: .utf8) {
+        return .text(todoJSON(ClairTodo.parse(path: path, text: text).json))
+      }
+      let title = i["title"]!.string!
+      var t = ClairTodo(path: ClairTodo.newPath(title: title), title: title, priority: 2, due: nil)
+      t.project = s.projects.first { $0.name == pane.project && $0.origin == nil }?.name
+      t.agent = key
+      let result = try todoSave(t, appendBody: nil)
+      s.attachedCards[key] = t.path
+      return result
     },
     cmd("todo.update", "TODO を更新", .write,
         params: [CommandParam("path", .string), CommandParam("title", .string, required: false),

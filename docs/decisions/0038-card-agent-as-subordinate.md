@@ -71,3 +71,7 @@ PR を上げられるなら上げてよい。
 ## References
 
 - [ADR-0032](0032-one-agent-per-card.md)、[ADR-0030](0030-decision-sheet.md)
+
+## 追記(2026-12-06)
+
+[ADR-0042](0042-clair-harness.md) で、進め方をすべての agent に渡すハーネスに移した。worktree は指示されたときだけ作り、完了前のレビューは規模で決め(軽微なら無し)、独立した作業は Clair の子のペインで並列に任せてよい。

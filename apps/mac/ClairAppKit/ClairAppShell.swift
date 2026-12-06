@@ -4651,8 +4651,8 @@ import Observation
         SettingsRow(
           title: tr("Claude Code の状態を Clair に知らせる"),
           note: ui.integrationNotes["hooks"] ?? (ClairClaudeHooks.isInstalled()
-            ? tr("設定済み(~/.claude/settings.json の hooks)。作業中・入力待ち・完了を Agents 一覧に示します。")
-            : tr("~/.claude/settings.json に hooks を追加し、作業中・入力待ち・完了を Agents 一覧に示します。既存の hooks は残します。"))
+            ? tr("設定済み(~/.claude/settings.json の hooks)。作業中・入力待ち・完了を Agents 一覧に示し、Clair のハーネスを渡します。")
+            : tr("~/.claude/settings.json に hooks を追加し、作業中・入力待ち・完了を Agents 一覧に示し、Clair のハーネス(起動時の決まり、端末の質問を判断シートへ)を渡します。既存の hooks は残します。"))
         ) {
           let installed = ClairClaudeHooks.isInstalled()
           Button(installed ? tr("アンインストール") : tr("インストール")) {

@@ -441,3 +441,49 @@ final class ClairClaudeHooksTests: XCTestCase {
     XCTAssertTrue(ClairClaudeHooks.isInstalled(home: home))
   }
 }
+
+/// ADR-0042: the harness every agent in a Clair terminal starts with.
+final class ClairHarnessTests: XCTestCase {
+  func testHooksHandTheHarnessAndRedirectTerminalQuestions() throws {
+    let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try ClairClaudeHooks.install(home: home)
+    let json = try JSONSerialization.jsonObject(with: Data(contentsOf: ClairClaudeEditor.settings(home: home))) as! [String: Any]
+    let hooks = json["hooks"] as! [String: [[String: Any]]]
+    let start = (hooks["SessionStart"]?.first?["hooks"] as? [[String: Any]])?.first?["command"] as? String
+    XCTAssertTrue(start?.contains("$CLAIR_TERMINAL_KEY") == true && start?.contains("clair harness") == true)
+    XCTAssertEqual(hooks["PreToolUse"]?.first?["matcher"] as? String, "AskUserQuestion")
+    // The deny reason is printed JSON Claude Code reads; it must stay valid.
+    let ask = ClairClaudeHooks.askRedirect
+    let printed = try XCTUnwrap(ask.range(of: "'{").map { String(ask[ask.index(after: $0.lowerBound)...]) }?.components(separatedBy: "}}'").first) + "}}"
+    let out = try JSONSerialization.jsonObject(with: Data(printed.utf8)) as! [String: [String: String]]
+    XCTAssertEqual(out["hookSpecificOutput"]?["permissionDecision"], "deny")
+    try ClairClaudeHooks.uninstall(home: home)
+    XCTAssertNil((try JSONSerialization.jsonObject(with: Data(contentsOf: ClairClaudeEditor.settings(home: home))) as! [String: Any])["hooks"])
+  }
+
+  func testContextAppendsTheOwnersRules() throws {
+    let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    XCTAssertEqual(ClairHarness.context(home: home), ClairHarness.markdown)
+    let rules = home.appending(path: ".clair/rules")
+    try FileManager.default.createDirectory(at: rules, withIntermediateDirectories: true)
+    try Data("b のルール".utf8).write(to: rules.appending(path: "b.md"))
+    try Data("a のルール\n".utf8).write(to: rules.appending(path: "a.md"))
+    try Data("無視".utf8).write(to: rules.appending(path: "c.txt"))
+    XCTAssertTrue(ClairHarness.context(home: home).hasSuffix("(~/.clair/rules)\n\na のルール\n\nb のルール"))
+  }
+
+  func testAttachNeedsAClairTerminalAndMakesItTheCardsAgent() throws {
+    let dir = URL.temporaryDirectory.appending(path: "clair-attach-\(UUID().uuidString)").resolvingSymlinksInPath()
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    var s = WorkbenchState()
+    try CommandRegistry.workbench.execute("project.open", ["path": .string(dir.path)], state: &s).get()
+    s.tree = PaneTree()
+    let key = WorkbenchState.terminalKey(dir.path, 2)
+    XCTAssertEqual(CommandRegistry.workbench.preflight("todo.attach", ["title": .string("x")], s).failure?.code, .preconditionFailed)
+    XCTAssertEqual(WorkbenchIPCRequest(command: "todo.attach", input: ["title": .string("x")], caller: key).callerAsParent().input["parent"], .string(key))
+    XCTAssertFalse(s.cardAgent(key, path: "/c.md"))
+    s.attachedCards[key] = "/c.md"
+    XCTAssertTrue(s.cardAgent(key, path: "/c.md") && !s.cardAgent(key, path: "/d.md"))
+    XCTAssertFalse(s.cardAgent(dir.path + "#99", path: "/c.md"), "a pane that is gone owns nothing")
+  }
+}
