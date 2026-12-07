@@ -562,6 +562,8 @@ adapter は追加層である([ADR-0002](decisions/0002-layered-agent-remote-con
   カードを作って(priority 2・期限なし)`todo.run` で agent を起動する。その Project の workspace には切り替えない。⌘Return は
   Inbox に置くだけで起動しない。Esc で欄を空にして離れる。Inbox のカードの「実行」が `todo.run` を呼ぶ。`project` の無いカードは
   Project を選ぶ一覧(「Project なし」が先頭、次に Project を新しい順)を出し、選んだ値を `todo.update` で記録して実行し直す。
+  カードと「その他のエージェント」の行は Project のタブグループの色(managed worktree は元の Project の色)を薄く塗り、枠もその色にする
+  (Project なし・開いていない Project は灰色のまま。2026-12-07 オーナー依頼)。
   カードはタイトル、状態(実行中 / 判断待ち / 承認待ち / 完了 / 未完了。Inbox は出さない)、Project を出し、実行中・判断待ちは担当 pane の
   画面の末尾 6 行(1 秒ごと、色なし、読み取り専用)、Inbox は本文の冒頭 4 行、完了・未完了は 結果(完了 / 未完了)・内容(未完了は理由。`note`。
   報告なしで止まったときは「報告せずに止まった」)・確認・成果物・PR(番号と `ci`: CI 通過 / CI 失敗 / CI 実行中 / CI なし / マージ済み / 閉じた)・未了・判断(判断シートが出ていれば「要(N 問)」)の表を出す(確認・成果物・PR・未了は値があるときだけ)。判断シートが出ていれば

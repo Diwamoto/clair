@@ -2138,6 +2138,16 @@ import Observation
       }
     }
 
+    /// Each Project's tab-group colour by name, for the board's cards (2026-12-07 owner request). A managed worktree
+    /// wears its origin's colour, as it sits inside the origin's group.
+    private var projectTints: [String: Color] {
+      var tints = Dictionary(tabGroups.map { ($0.0.name, DesignTokens.GroupColor.resolve($0.1) ?? DesignTokens.GroupColor.gray.color) }) { a, _ in a }
+      for p in st.projects where isNestedWorktree(p) {
+        if let o = st.projects.first(where: { $0.origin == nil && $0.path == p.origin }) { tints[p.name] = tints[o.name] }
+      }
+      return tints
+    }
+
     private var openFolderButton: some View {
       Button { store.run("project.choose") } label: { Image(systemName: "plus").font(Typography.font(Typography.sidebar)).foregroundStyle(C.chromeInk).frame(width: RowHeight.control, height: RowHeight.control) }
         .buttonStyle(.hoverWash).help(tr("フォルダを開く"))
@@ -4334,7 +4344,7 @@ import Observation
             let board = store.board(ui.todos)
             TodoBoardView(
               cards: board.cards, archived: board.archived, others: otherAgents(board.cards),
-              agent: boardAgent, projects: Array(st.projects.map(\.name).reversed()),
+              agent: boardAgent, projects: Array(st.projects.map(\.name).reversed()), tints: projectTints,
               run: { store.run($0, $1) }, confirm: { menus.ask($0) }, reload: { ui.todos = ClairTodo.list() },
               request: { title, project, start in
                 var t = ClairTodo(path: ClairTodo.newPath(title: title), title: title)

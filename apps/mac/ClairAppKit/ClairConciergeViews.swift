@@ -351,6 +351,8 @@
     let agent: (TodoBoardCard) -> BoardAgent?
     /// Project names, most recent first.
     let projects: [String]
+    /// Project name → its tab-group colour; a card wears its Project's hue the way the group's vessel does.
+    let tints: [String: Color]
     let run: (String, CommandInput) -> Result<CommandResult, CommandError>
     let confirm: (ClairDialog) -> Void
     let reload: () -> Void
@@ -675,7 +677,9 @@
         if c.state == .idle { action(tr("実行")) { runCard(c) }.accessibilityLabel(tr("agent を起動")) }
       }
       .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-      .modifier(Boxed(fill: on ? C.surfaceActive : C.canvas, line: on ? L.ring : L.strong))
+      .modifier(cardBox(project: c.project, on: on))
+      // The hue is a wash, so the card keeps its opaque ground under it.
+      .background(C.canvas, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
       .overlay {
         // A card waiting on the owner wears the same attention ring as a flashed card.
         if flash == c.todo.path || c.state == .blocked {
@@ -696,6 +700,16 @@
       }
       .accessibilityElement(children: .contain)
       .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+    }
+
+    /// A Project's hue over the card's own ground: between the tab-group vessel's inactive (7% / 24%) and active
+    /// (16% / 50%) strengths, since 7% left amber unreadable on a card; selected is the active vessel and brighter.
+    /// A card with no Project, or one not open, stays grey.
+    private func cardBox(project: String?, on: Bool) -> Boxed {
+      guard let tint = project.flatMap({ tints[$0] }) else {
+        return Boxed(fill: on ? C.surfaceActive : C.canvas, line: on ? L.ring : L.strong)
+      }
+      return Boxed(fill: tint.opacity(on ? 0.18 : 0.11), line: tint.opacity(on ? 0.7 : 0.4))
     }
 
     /// A click opens the card's conversation: its sheet when it asks, its live terminal, or — once its agent's pane is
@@ -730,7 +744,7 @@
                   Image(systemName: "arrow.up.right").font(Typography.font(Typography.sidebarMicro)).foregroundStyle(C.textMuted).frame(width: 22, height: 22)
                 }.buttonStyle(HoverWashStyle(radius: Radius.control)).padding(6)
                   .help(tr("ターミナルを開く")).accessibilityLabel(tr("ターミナルを開く"))
-              }.modifier(Boxed(fill: C.surfaceHover))
+              }.modifier(tints[a.session.project].map { Boxed(fill: $0.opacity(0.11), line: $0.opacity(0.4)) } ?? Boxed(fill: C.surfaceHover))
             }
             more(others.count, "others")
           }.padding(6)
