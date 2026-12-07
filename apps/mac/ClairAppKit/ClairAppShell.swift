@@ -3864,11 +3864,12 @@ import Observation
           }.id(card)
         } else {
           Text(tr("この判断シートは見つかりません")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
-            .frame(maxWidth: .infinity).padding(16).background(C.canvas).onTapGesture(perform: close)
+            .frame(width: DecisionSheetView.mainWidth).padding(16).background(C.canvas).onTapGesture(perform: close)
         }
       }
-      // As tall as the window allows; the explanation side takes the width the question column leaves (owner, 2026-12-06).
-      .frame(maxWidth: 1120, maxHeight: .infinity)
+      // As tall as the window allows; the width is the content's, so the border hugs a sheet with no explanation side
+      // (0 questions, or all answered) instead of the 1120pt cap (owner, 2026-12-07).
+      .frame(maxHeight: .infinity)
       .clipShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
       .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(L.strong))
       .shadow(color: .black.opacity(0.25), radius: 16, y: 6)

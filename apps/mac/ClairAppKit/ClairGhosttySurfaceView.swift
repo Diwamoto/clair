@@ -921,9 +921,15 @@ import Foundation
       return (try? surface.sendText("1")) != nil
     }
     /// Types `text` and presses Return on the kept surface of daemon session `key`: a line into an unshown concierge.
+    /// Return waits 200ms like `ClairDaemonLauncher.submit`: one pressed in the same breath as a long paste (the decision
+    /// sheet's send-back line) reached Claude Code while it was still taking the paste in, and it never submitted.
     @discardableResult static func submit(_ text: String, key: String) -> Bool {
       guard let surface = kept[key]?.ghosttySurface, (try? surface.sendText(text)) != nil else { return false }
-      return press(36, on: surface)
+      Task { @MainActor in
+        try? await Task.sleep(for: .milliseconds(200))
+        _ = press(36, on: kept[key]?.ghosttySurface)
+      }
+      return true
     }
     @discardableResult static func pressEscape(key: String) -> Bool { press(53, on: kept[key]?.ghosttySurface) }
 

@@ -34,6 +34,8 @@
 
     /// The right column: the question and what answers it.
     static let mainWidth: CGFloat = 400
+    /// The whole sheet at most; the explanation side takes the width the question column leaves (owner, 2026-12-06).
+    static let maxWidth: CGFloat = 1120
 
     var body: some View {
       HStack(spacing: 0) {
@@ -41,7 +43,7 @@
           ScrollView {
             explanation(q).padding(16).frame(maxWidth: .infinity, alignment: .leading).clairScroller()
           }
-          .frame(maxWidth: .infinity).background(C.panel)
+          .frame(maxWidth: Self.maxWidth - Self.mainWidth - 1).background(C.panel)
           Rectangle().fill(L.hairlineFaint).frame(width: 1)
         }
         main.frame(width: Self.mainWidth)
