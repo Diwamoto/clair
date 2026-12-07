@@ -209,20 +209,23 @@ extension WorkbenchState {
 
   /// Opens an absolute, normalized file path in its owning Project. The requested file opens immediately;
   /// the GUI fills the rest of a newly discovered Project in the background instead of blocking on a full walk.
-  mutating func openFile(_ file: String) {
+  /// `stack`: an agent or CLI open (`file.open` over IPC) stacks the file onto the current editor (`openStacked`).
+  mutating func openFile(_ file: String, stack: Bool = false) {
     // Ad-hoc (outside every open Project, Git repository or not): a tab at the end of the active Project, relative to its
     // root (`../..`), instead of turning the file's repository or folder into a Project — agents open files across many
     // repositories and each new Project crowded the tab bar (2026-11-17 owner request). Not added to the explorer.
     if owner(of: file) == nil,
       let root = projects.first(where: { $0.name == project })?.path
     {
-      openTab(WorkbenchFiles.relative(file, from: root)); return
+      let rel = WorkbenchFiles.relative(file, from: root)
+      if stack { openStacked(rel) } else { openTab(rel) }
+      return
     }
     let owner = owner(of: file) ?? WorkbenchProject.root(containing: file)
     openProject(owner, scanFiles: false)
     let rel = String(file.dropFirst(owner.path.count + 1))
     if !files.contains(where: { $0.path == rel }) { files.append(WorkbenchFile(path: rel, status: nil)) }  // outside the scan (skipped dir)
-    openTab(rel)
+    if stack { openStacked(rel) } else { openTab(rel) }
   }
 
   /// `clair open --wait`: whether any open Project still has a tab on `file` (absolute, normalized).
@@ -237,6 +240,29 @@ extension WorkbenchState {
   /// as its (transient) proposal.
   func keepsVirtualTab(_ path: String) -> Bool {
     untitled.contains(path) || (FileProposal.id(tab: path).map { fileProposals[$0] != nil } ?? FileBrowser.isVirtualTab(path))
+  }
+
+  /// An agent or CLI opening a file (2026-12-07 owner request): an editor already showing it shows it there; else, when the
+  /// current editor shows another file, the file gets its own editor stacked onto that one instead of replacing it.
+  /// Focus stays where it was unless it was on an editor (then the editor showing the file takes it).
+  mutating func openStacked(_ path: String) {
+    let editors = tree.leaves.filter { $0.kind == .editor }.map(\.id)
+    guard let current = editors.first(where: { editorFiles[$0] == nil }), let shown = active, shown != path, tabs.contains(shown),
+      activeDiff == nil, !panesClosed, !FileBrowser.isVirtualTab(shown)
+    else { return openTab(path) }
+    let keep = tree.leaves.first { $0.id == tree.focused }?.kind == .editor ? nil : tree.focused
+    let target: Int
+    if let pinned = editorFiles.first(where: { $0.value == path })?.key {
+      editorFiles[pinned] = nil
+      target = pinned
+    } else {
+      target = tree.split(current, .horizontal, kind: .editor)
+      tree.stackLeaf(target, onto: current)
+    }
+    editorFiles[current] = shown
+    tree.focus(target)  // selects it in its stack
+    if let keep { tree.focus(keep) }
+    openTab(path)
   }
 
   mutating func openTab(_ path: String) {

@@ -549,18 +549,61 @@ final class WorkbenchCommandTests: XCTestCase {
     try r.execute("pane.splitRight", state: &s).get()
     XCTAssertEqual(s.editorFiles[below], "c.swift")
     XCTAssertEqual(s.active, "c.swift")
-    // Closing a pinned file closes its split editor.
-    let right = s.tree.focused
+    // Closing a file closes every editor showing it (the ⌘D pair); the remaining one becomes current.
     try r.execute("tab.close", ["path": .string("c.swift")], state: &s).get()
-    XCTAssertEqual(s.tree.leaves.map(\.id), [left, right])
-    XCTAssertNil(s.editorFiles[right])
+    XCTAssertEqual(s.tree.leaves.map(\.id), [left])
+    XCTAssertEqual(s.editorFiles, [:])
+    XCTAssertEqual(s.active, "a.swift")
     // Edges: left of the leftmost editor stays a valid layout; a terminal is not a target.
     try r.execute("tab.split", ["path": .string("b.swift"), "target": .int(left), "edge": .string("left")], state: &s).get()
-    XCTAssertEqual(s.tree.leaves.count, 3)
+    XCTAssertEqual(s.tree.leaves.count, 2)
     XCTAssertTrue(s.tree.isValid)
     s.tree.split(left, .horizontal, kind: .terminal)
     let terminal = s.tree.leaves.first { $0.kind == .terminal }!.id
     XCTAssertEqual(r.execute("tab.split", ["path": .string("b.swift"), "target": .int(terminal), "edge": .string("left")], state: &s).failure?.code, .preconditionFailed)
+  }
+
+  /// Agents and the CLI (`file.open` with `stack`) stack a file onto the editor instead of replacing what it shows.
+  func testAgentOpenedFilesStackOntoTheEditor() throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString).standardizedFileURL
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    for f in ["a.swift", "b.swift", "c.swift"] { try Data().write(to: root.appending(path: f)) }
+    func open(_ f: String) throws { try r.execute("file.open", ["path": .string(root.appending(path: f).path), "stack": .bool(true)], state: &s).get() }
+    var s = WorkbenchState()
+    s.choices["projectLayout"] = "おすすめ"
+    s.openProject(WorkbenchProject(name: "p", path: root.path), scanFiles: false)
+    let editor = s.tree.leaves[0].id, terminal = s.tree.focused
+    try open("a.swift")  // the editor shows nothing yet: it just opens there
+    XCTAssertEqual(s.tree.leaves.map(\.kind), [.editor, .terminal])
+    try open("b.swift")
+    let b = try XCTUnwrap(s.tree.stack(of: editor)?.last)
+    XCTAssertEqual(s.tree.stack(of: editor), [editor, b])
+    XCTAssertEqual(s.editorFiles, [editor: "a.swift"])
+    XCTAssertEqual(s.active, "b.swift")
+    XCTAssertEqual(s.tree.focused, terminal, "the agent's terminal keeps focus")
+    XCTAssertEqual(s.tree.frame(of: b), .stack(selected: b, panes: [.leaf(id: editor, kind: .editor), .leaf(id: b, kind: .editor)]))
+    try open("c.swift")
+    XCTAssertEqual(s.tree.stack(of: editor)?.count, 3)
+    // A file an editor already shows comes forward there, not in a fourth editor.
+    try open("a.swift")
+    XCTAssertEqual(s.tree.stack(of: editor)?.count, 3)
+    XCTAssertEqual(s.active, "a.swift")
+    XCTAssertNil(s.editorFiles[editor])
+    XCTAssertEqual(Set(s.editorFiles.values), ["b.swift", "c.swift"])
+    XCTAssertEqual(s.tree.focused, terminal)
+    // Closing a tab closes its stacked editor; the user's own opens still replace what the editor shows.
+    try r.execute("tab.close", ["path": .string("b.swift")], state: &s).get()
+    XCTAssertEqual(s.tree.stack(of: editor)?.count, 2)
+    XCTAssertFalse(s.editorFiles.values.contains("b.swift"))
+    try r.execute("file.open", ["path": .string(root.appending(path: "b.swift").path)], state: &s).get()
+    XCTAssertEqual(s.tree.stack(of: editor)?.count, 2)
+    // A stacked editor dragged to its own frame's edge splits beside its mates.
+    let c = try XCTUnwrap(s.editorFiles.first { $0.value == "c.swift" }?.key)
+    try r.execute("pane.move", ["id": .int(c), "target": .int(editor), "edge": .string("bottom")], state: &s).get()
+    XCTAssertNil(s.tree.stack(of: c))
+    XCTAssertEqual(s.tree.leaves.map(\.id), [editor, c, terminal])
+    XCTAssertTrue(s.tree.isValid)
   }
 
   func testNewProjectOpensOnTheChosenLayout() throws {

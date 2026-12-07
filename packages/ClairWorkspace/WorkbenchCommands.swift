@@ -1355,8 +1355,11 @@ extension CommandRegistry {
       let idx = s.tabs.firstIndex(of: p)!
       s.tabs.remove(at: idx); s.dirty.remove(p); s.recordClosed(.file(p))
       s.tabOrder.removeAll { $0 == .file(p) }
-      // A split editor goes with its file; the main editor stays and shows `active`.
-      for (pane, file) in s.editorFiles where file == p && s.tree.mainEditor != pane { s.tree.close(pane) }
+      // Every editor showing the file goes with it (a split or stacked one, or the current one), so none falls back to
+      // showing a file another editor already shows; the last editor stays and shows `active`.
+      let editors = s.tree.leaves.filter { $0.kind == .editor }.map(\.id)
+      let showing = editors.filter { (s.editorFiles[$0] ?? s.active) == p }
+      for pane in showing.count == editors.count ? Array(showing.dropFirst()) : showing { s.tree.close(pane) }
       s.autoEqualize()
       if s.active == p { s.active = s.tabs.isEmpty ? nil : s.tabs[max(idx - 1, 0)] }
       if s.active == nil { s.dropEmptyEditors(lastFileClosed: true) }  // no home screen beside other panes, in either layout
@@ -1487,7 +1490,8 @@ extension CommandRegistry {
     },
     // MCP may navigate only within a Project already open in Clair. The user's CLI keeps its wider file-open behavior.
     cmd("file.open", "パスからファイルを開く", .additive,
-        params: [CommandParam("path", .string), CommandParam("line", .int, required: false), CommandParam("column", .int, required: false)],
+        params: [CommandParam("path", .string), CommandParam("line", .int, required: false), CommandParam("column", .int, required: false),
+                 CommandParam("stack", .bool, required: false)],  // set by the GUI for IPC callers (agents, CLI): `openStacked`
         palette: false,
         preflight: { _, i throws(CommandError) in
           let path = i["path"]!.string!
@@ -1496,7 +1500,7 @@ extension CommandRegistry {
           try require(i["column"]?.int.map { $0 >= 0 } ?? true, "column must be 0 or more")
           return .additive
         }) { s, i in
-      s.openFile(WorkbenchProject.normalizedFile(i["path"]!.string!)!)
+      s.openFile(WorkbenchProject.normalizedFile(i["path"]!.string!)!, stack: i["stack"]?.bool == true)
       return .ok
     },
     cmd("file.isOpen", "ファイルがタブで開いているか", .read, params: [CommandParam("path", .string)], palette: false) { s, i in

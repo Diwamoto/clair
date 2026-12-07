@@ -459,7 +459,9 @@ import Observation
         }
         return ClairCLIProcessScanner.terminal(of: pid, keys: keys, extra: chats)
       }) { req in
-        let req = req.callerAsParent()
+        var req = req.callerAsParent()
+        // Agents and the CLI open files stacked onto the current editor instead of replacing what it shows.
+        if req.command == "file.open" { req.input["stack"] = .bool(true) }
         return MCPGate.handle(
           req, registry: CommandRegistry.workbench,
           snapshot: {
@@ -6307,14 +6309,19 @@ import Observation
             else if let diff, diff.pane == id { diff.view }
             else { editor.inPane(id, focused: id == focused, onFocus: { if id != focused { onFocus(id) } }) }
             if kind == .terminal { TerminalFindBar(pane: id).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing) }
-            if let from = dragging, from != id {
-              PaneDropZones { edge in
-                run("pane.move", ["id": .int(from), "target": .int(id), "edge": .string(edge.rawValue)])
-                dragging = nil
-              } onCancel: { dragging = nil } onStack: {
-                run("pane.stack", ["id": .int(from), "target": .int(id)])
-                dragging = nil
-              }
+            // A tab dragged out of this pane's own stack splits it beside its stack mates (no stacking onto itself).
+            let mate = stack.flatMap { s in s.contains { $0.id == dragging } ? s.first { $0.id != dragging }?.id : nil }
+            if let from = dragging, from != id || mate != nil {
+              PaneDropZones(
+                onMove: { edge in
+                  run("pane.move", ["id": .int(from), "target": .int(mate ?? id), "edge": .string(edge.rawValue)])
+                  dragging = nil
+                },
+                onCancel: { dragging = nil },
+                onStack: mate != nil ? nil : {
+                  run("pane.stack", ["id": .int(from), "target": .int(id)])
+                  dragging = nil
+                })
             } else if kind == .editor, let tab = draggingTab {
               // Only editors: a tab dropped on a terminal still types its path there (ADR-0025).
               PaneDropZones { edge in
