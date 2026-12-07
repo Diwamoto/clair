@@ -6,6 +6,20 @@ All notable changes to Clair are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.72.0] - 2026-12-08
+
+### Added
+- When panes are wider than the window, a tab at the top-right edge opens a to-scale minimap of them; drag, click or scroll over it to move around. It replaces the pane area's horizontal scroller.
+- Clicking Clair behind an open decision sheet folds it into a pill in the bottom-right corner; clicking the pill opens it again with half-written answers intact.
+- A decision sheet can show its background (what the work is, where it stands and why it is asking) above each question.
+
+### Changed
+- Chat fills the pane: the agent's side keeps to the left edge and your messages to the right.
+- Chat replies use the primary text colour, and inline code is slightly smaller and coloured, in the Markdown preview too.
+
+### Fixed
+- Closing a pane or moving focus no longer switches a stack to a different tab.
+
 ## [0.71.0] - 2026-12-07
 
 ### Added
@@ -1215,7 +1229,8 @@ First public release of Clair, a native macOS workbench for coding with AI agent
 - **Mobile companion (preview)**: iOS app that pairs with the Mac to follow agent conversations, review diffs and attach to terminal sessions.
 - **Updates**: installed apps check for signed updates and install them on restart.
 
-[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.71.0...HEAD
+[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.72.0...HEAD
+[0.72.0]: https://github.com/Diwamoto/clair/compare/v0.71.0...v0.72.0
 [0.71.0]: https://github.com/Diwamoto/clair/compare/v0.70.0...v0.71.0
 [0.70.0]: https://github.com/Diwamoto/clair/compare/v0.69.0...v0.70.0
 [0.69.0]: https://github.com/Diwamoto/clair/compare/v0.68.1...v0.69.0
