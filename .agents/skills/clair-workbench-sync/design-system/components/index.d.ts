@@ -59,7 +59,7 @@ export interface PermissionCardProps { tool?: string; detail: string; verdict?: 
 export interface DecisionSheetProps { title?: string; style?: CSSProperties;
   queue?: { prompt: string; status?: "open" | "waiting" | "replied" | "returned" | "answered" | "delegated"; current?: boolean }[];
   question?: { prompt: string; kicker?: string; context?: string; impact?: string; kind?: "single" | "multi" | "text"; reason?: string;
-    options?: { label: string; detail?: string; recommended?: boolean; picked?: boolean; look?: ReactNode }[]; thread?: { owner?: boolean; text: string }[] };
+    options?: { label: string; detail?: string; recommended?: boolean; picked?: boolean; hovered?: boolean; look?: ReactNode }[]; thread?: { owner?: boolean; text: string }[] };
   mode?: "consult" | "sendBack"; reason?: string; draft?: string; finished?: "answered" | "rewriting"; summary?: string }
 export interface FindBarProps { query?: string; status?: string; caseSensitive?: boolean; regex?: boolean; options?: boolean; replace?: string; replaceOpen?: boolean }
 export interface EditorPopupProps { kind: "completion" | "hover" | "signature" | "actions" | "rename"; items?: { label: string; detail?: string; icon?: string }[]; selected?: number;

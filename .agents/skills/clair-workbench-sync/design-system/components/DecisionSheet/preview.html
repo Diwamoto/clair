@@ -11,6 +11,7 @@
   var q1={prompt:'スタックの見出しでタブをどう閉じるか',context:'⌘W がペインを閉じるのかタブを閉じるのか、いまは決まっていません。',impact:'見出しのタブに × を出すかどうかが変わります。',kind:'single',reason:'エディタのタブと同じ操作で迷わないため。',
     material:h('pre',{className:'code',style:{margin:0,padding:12,color:'var(--text-secondary)'}},'// PaneStack.swift\nfunc close(_ tab: Tab) {\n  if tabs.count == 1 { closePane() } else { remove(tab) }\n}'),
     options:[{label:'タブにホバーで × を出す',detail:'エディタのタブと同じ',recommended:true,look:look('fixed')},{label:'× は出さず ⌘W だけ',look:look('icon')}]};
+  var q1peek=Object.assign({},q1,{options:[q1.options[0],Object.assign({hovered:true},q1.options[1])]});
   var q2={prompt:'既定の分割方向',kicker:'相談して戻ってきた問',context:'⌘\\ の分割を右にするか下にするか。',kind:'single',options:[{label:'右',recommended:true},{label:'ウィンドウの長い辺に沿って'}],
     thread:[{owner:true,text:'長い辺に沿わせると何が困りますか？'},{text:'同じ操作で結果が変わるので、⌘\\ を続けて押したときに形が読めなくなります。'}]};
   var q3={prompt:'スタックの並び順',context:'開いた順か、名前順か。',kind:'single',options:[{label:'開いた順',recommended:true},{label:'名前順'}]};
@@ -18,6 +19,7 @@
     h(X.DecisionSheet,{key:1,title:'pane-split の判断',queue:queue,question:q1}),
     h(X.DecisionSheet,{key:2,title:'pane-split の判断',queue:[{prompt:'閉じる操作',status:'answered'},{prompt:'既定の分割方向',status:'replied',current:true}],question:q2,mode:'consult',draft:'右なら縦長の画面でも同じですか？'}),
     h(X.DecisionSheet,{key:3,title:'pane-split の判断',queue:[{prompt:'スタックの並び順',current:true}],question:q3,mode:'sendBack',reason:'選択肢が足りない',draft:'最近使った順も選べるようにしてください'}),
+    h(X.DecisionSheet,{key:5,title:'pane-split の判断 — 2つ目の選択肢にホバー(下見)',queue:queue,question:q1peek}),
     h(X.DecisionSheet,{key:4,title:'pane-split の判断',queue:[{prompt:'閉じる操作',status:'answered'},{prompt:'既定の分割方向',status:'delegated'},{prompt:'スタックの並び順',status:'returned'}],finished:'rewriting'})]));
 </script>
 </body>

@@ -551,8 +551,10 @@ C.PermissionCard = function PermissionCard(p) {
 // 400 column is the question: header (the dot, attention while a question is yours, the title, 「残り N 問」, close, the queue
 // as 20 pt chips), then a kicker, the prompt (title 600), the options (推奨 in success), 補足, the consult thread and the
 // consult / send-back form. Footer (52), right under the question rather than at the panel bottom: この問について聞く · 突き返す … これで決める.
+// Pointer (owner, 2026-12-07): options, buttons, reason chips and the queue chips still in the queue take the hover wash; a queue
+// chip opens its question. A hovered option with a look shows that look on the wide side instead of the picked one's (下見).
 // queue: [{prompt, status: open|waiting|replied|returned|answered|delegated, current}].
-// question: {prompt, kicker, context, impact, kind, reason, material, options:[{label, detail, recommended, picked, look}], thread:[{owner, text}]}.
+// question: {prompt, kicker, context, impact, kind, reason, material, options:[{label, detail, recommended, picked, hovered, look}], thread:[{owner, text}]}.
 // mode: consult | sendBack (the answer controls are shaded and unpicked — asking is not answering); reason: the picked send-back chip; draft. finished: answered | rewriting, with summary.
 var DQ_TAG = { answered: ["✓", "var(--success)"], delegated: ["任せた", "var(--success)"], returned: ["書き直し中", "var(--danger)"],
   waiting: ["相談中", "var(--attention)"], replied: ["返事あり", "var(--code-func)"] };
@@ -564,9 +566,10 @@ C.DecisionSheet = function DecisionSheet(p) {
   function chip(x, i) {
     var t = DQ_TAG[x.status], tint = t && t[1];
     var label = x.status === "answered" ? "✓ " + x.prompt : t ? x.prompt + " · " + t[0] : x.prompt;
-    return h("span", { key: i, className: cx("cl-dq-chip sidebar-micro", x.current && "is-now"),
+    var open = x.status !== "answered" && x.status !== "delegated" && x.status !== "returned";
+    return h("span", { key: i, className: cx("cl-dq-chip sidebar-micro", x.current && "is-now", open && "is-link"),
       style: { color: x.current ? "var(--text-primary)" : tint || "var(--text-tertiary)",
-        background: tint ? "color-mix(in srgb, " + tint + " 16%, transparent)" : "var(--surface-hover)" } }, label);
+        backgroundColor: tint ? "color-mix(in srgb, " + tint + " 16%, transparent)" : "var(--surface-hover)" } }, label);
   }
   function btn(t, fill) { return h("span", { key: t, className: cx("cl-dq-btn", fill ? "chrome-strong is-fill" : "chrome"), style: fill ? { background: fill } : null }, t); }
   function rchip(r) { return h("span", { key: r, className: cx("cl-dq-reason chrome", p.reason === r && "is-on") }, r); }
@@ -587,7 +590,8 @@ C.DecisionSheet = function DecisionSheet(p) {
           rec && picks.length ? h("span", { className: "cl-recommend" }, "推奨: " + picks.join("、")) : null),
         h("div", { className: "sidebar", style: { color: "var(--text-primary)", lineHeight: 1.55 } }, text));
     }
-    var looks = (q.options || []).filter(function (o) { return o.look && (o.picked != null ? o.picked : !!o.recommended); });
+    var peek = mode ? null : (q.options || []).filter(function (o) { return o.hovered && o.look; })[0];
+    var looks = peek ? [peek] : (q.options || []).filter(function (o) { return o.look && (o.picked != null ? o.picked : !!o.recommended); });
     function section(t, k, child, ht) {
       return h("div", { key: k, className: "cl-dq-section" }, h("div", { className: "chrome", style: { color: "var(--text-muted)" } }, t),
         h("div", { className: "cl-dq-look", style: { minHeight: ht } }, child));
@@ -603,7 +607,7 @@ C.DecisionSheet = function DecisionSheet(p) {
         (q.options || []).map(function (o, j) {
           var on = !mode && (o.picked != null ? o.picked : !!o.recommended);
           var glyph = q.kind === "multi" ? (on ? "checkmark.square.fill" : "square") : (on ? "largecircle.fill.circle" : "circle");
-          return h("div", { key: j, className: cx("cl-decision-option", on && "is-on", mode && "is-shaded") },
+          return h("div", { key: j, className: cx("cl-decision-option", on && "is-on", o.hovered && !mode && "is-hover", mode && "is-shaded") },
             h("span", { style: { color: on ? "var(--text-primary)" : "var(--text-muted)", paddingTop: 1 } }, h(C.Icon, { name: glyph, size: 12 })),
             h("div", { style: { flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 6 } },
               h("div", { className: "cl-row-gap", style: { gap: 6 } }, h("span", { className: "chrome", style: { color: "var(--text-primary)" } }, o.label),
