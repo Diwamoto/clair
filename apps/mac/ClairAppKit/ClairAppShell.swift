@@ -1853,6 +1853,8 @@ import Observation
       var todos: [ClairTodo] = []
       /// Cards whose decision sheet waits on the owner, with the questions owed (the status bar's 判断する button).
       var asking: [(card: String, title: String, prompts: [String])] = []
+      /// The open decision sheet sits as a pill in the corner until clicked; a click on Clair behind it folds it again.
+      var sheetFolded = false
     }
     @State private var ui = UI()
     private var bind: Bindable<UI> { Bindable(ui) }
@@ -1972,6 +1974,14 @@ import Observation
       }
       .animation(reduceMotion ? nil : .easeOut(duration: Motion.overlayDuration), value: st.noticesOpen)
       // Agent notices, approval cards and the update toast share the bottom-right corner (owner, 2026-11-06).
+      // A click anywhere behind the open sheet folds it into its pill, like settings closes (owner, 2026-12-07).
+      .overlay {
+        if st.decisionSheet != nil, !ui.sheetFolded, st.palette == nil {
+          Color.black.opacity(0.001).contentShape(Rectangle()).accessibilityHidden(true)
+            .onTapGesture { withAnimation(reduceMotion ? nil : .easeOut(duration: Motion.overlayDuration)) { ui.sheetFolded = true } }
+        }
+      }
+      .onChange(of: st.decisionSheet) { ui.sheetFolded = false }
       .overlay(alignment: .bottomTrailing) {
         VStack(alignment: .trailing, spacing: 8) {
           // The sheet takes the corner while open; its notices stay unread in the notice panel (⇧⌘H).
@@ -3847,7 +3857,8 @@ import Observation
       let _ = st.decisionSheetVersion
       Group {
         if let sheet = DecisionSheet.load(card: card) {
-          DecisionSheetView(sheet: sheet, card: card, close: close) { id, input in
+          DecisionSheetView(sheet: sheet, card: card, close: close, folded: ui.sheetFolded,
+            unfold: { withAnimation(reduceMotion ? nil : .easeOut(duration: Motion.overlayDuration)) { ui.sheetFolded = false } }) { id, input in
             var input = input; input["card"] = .string(card)
             // The panel's buttons are the owner's own answer, consult or send-back.
             let r = store.run(id, input, confirmed: true)
@@ -3861,7 +3872,7 @@ import Observation
       }
       // As tall as the window allows; the width is the content's, so the border hugs a sheet with no explanation side
       // (0 questions, or all answered) instead of the 1120pt cap (owner, 2026-12-07).
-      .frame(maxHeight: .infinity)
+      .frame(maxHeight: ui.sheetFolded ? nil : .infinity)
       .clipShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
       .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(L.strong))
       .shadow(color: .black.opacity(0.25), radius: 16, y: 6)
@@ -5356,7 +5367,7 @@ import Observation
           // Reopens a closed decision sheet from anywhere; with several, each click goes to the next card's.
           Button {
             let next = ui.asking.first { $0.card != st.decisionSheet } ?? ui.asking[0]
-            store.run("ask.open", ["card": .string(next.card)])
+            store.run("ask.open", ["card": .string(next.card)]); ui.sheetFolded = false
           } label: {
             HStack(spacing: 4) {
               Image(systemName: "questionmark.bubble").font(Typography.font(Typography.chrome))

@@ -21,6 +21,9 @@
     let sheet: DecisionSheet
     let card: String
     let close: () -> Void
+    /// Folded, the sheet is a pill in the corner; its drafts stay in this view's state (owner, 2026-12-07).
+    var folded = false
+    var unfold: () -> Void = {}
     /// Runs an `ask.*` command for this card (the host adds `card`).
     let run: (String, CommandInput) -> Void
     @State private var picked: [String: Set<String>] = [:]
@@ -51,7 +54,25 @@
     /// The whole sheet at most; the explanation side takes the width the question column leaves (owner, 2026-12-06).
     static let maxWidth: CGFloat = 1120
 
+    private var left: Int { sheet.questions.filter(Self.inQueue).count }
+
     var body: some View {
+      if folded { pill } else { full }
+    }
+
+    private var pill: some View {
+      Button(action: unfold) {
+        HStack(spacing: 8) {
+          Circle().fill(sheet.owed > 0 ? C.attention : C.textMuted).frame(width: 6, height: 6)
+          Text(sheet.title ?? tr("判断")).font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textPrimary).lineLimit(1).frame(maxWidth: 240, alignment: .leading).fixedSize(horizontal: true, vertical: false)
+          Text(tr("残り %@ 問", left)).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
+          Image(systemName: "chevron.up").font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
+        }
+        .padding(.horizontal, 14).frame(height: 36).background(C.canvas).contentShape(Rectangle())
+      }.buttonStyle(.plain).accessibilityHint(tr("判断シートを開く"))
+    }
+
+    private var full: some View {
       HStack(spacing: 0) {
         if let q = current, hasExplanation(q) {
           ScrollView {
@@ -72,7 +93,7 @@
             Circle().fill(sheet.owed > 0 ? C.attention : C.textMuted).frame(width: 6, height: 6)
             Text(sheet.title ?? tr("判断")).font(Typography.font(Typography.title)).foregroundStyle(C.textPrimary).lineLimit(2)
             Spacer(minLength: 0)
-            Text(tr("残り %@ 問", sheet.questions.filter { !$0.settled && $0.status != .returned }.count))
+            Text(tr("残り %@ 問", left))
               .font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
             Button(action: close) { Image(systemName: "xmark").foregroundStyle(C.textTertiary).frame(width: 22, height: 22) }
               .buttonStyle(HoverWashStyle(radius: Radius.control)).keyboardShortcut(mode == nil ? .cancelAction : nil).accessibilityLabel(tr("閉じる"))
