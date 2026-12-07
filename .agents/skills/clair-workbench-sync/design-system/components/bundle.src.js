@@ -349,6 +349,7 @@ C.SettingsCard = function SettingsCard(p) {
     h("div", { className: "cl-settings-box" }, p.children));
 };
 // A row: title (sidebar, text-primary) and note (chrome, text-muted) on the left, one control on the right; 36 min, a glass-guide rule on top.
+// A control that would leave the label under 150 pt (a three-option segmented) wraps under the label (Swift: ViewThatFits).
 C.SettingsRow = function SettingsRow(p) {
   return h("div", { className: "cl-settings-row" },
     h("div", { className: "cl-settings-text" }, h("div", { className: "sidebar", style: { color: "var(--text-primary)" } }, p.title),
@@ -365,7 +366,7 @@ C.SettingsSectionIcon = function SettingsSectionIcon(p) {
     background: g[1] ? "var(--group-" + g[1] + ")" : "var(--surface-active)", color: light ? "var(--panel-deep)" : "#fff" } },
     h(C.Icon, { name: g[0], size: size * 0.5, weight: 2.2 }));
 };
-// The settings inspector (ADR-0040): a 330 pt palette sheet floating right, 20 pt in, from under the titlebar to above the status bar.
+// The settings inspector (ADR-0040): a 400 pt palette sheet floating right, 20 pt in, from under the titlebar to above the status bar.
 // Header 44 (‹ and the section's icon inside a section, the title, ✕), the 30 pt pill search well, then the section list
 // (groups of 44 pt rows in glass-card-fill boxes) or the section's cards (children).
 var SETTINGS_GROUPS = [["一般", "エディタ", "ターミナル"], ["AIプロバイダー", "通知", "モバイル"], ["使用状況", "アップデート"]];
@@ -386,6 +387,15 @@ C.SettingsInspector = function SettingsInspector(p) {
           h("span", { style: { color: "var(--text-muted)" } }, h(C.Icon, { name: "chevron.right", size: 11, weight: 2.4 })));
       }));
     })));
+};
+// SettingsModeBadge (ADR-0040 追記): while settings is open, a glass capsule at the top centre of the workbench — a blue gear that
+// turns half a turn once, 設定中, the live-preview hint and 「Esc で閉じる」. Drops in from the top; not pressable.
+C.SettingsModeBadge = function SettingsModeBadge(p) {
+  return h("div", { className: "cl-glass cl-glass-sheet cl-mode-badge", role: "status", style: p.style },
+    h("span", { className: "cl-mode-badge-gear" }, h(C.Icon, { name: "gearshape", size: 13, weight: 2.2 })),
+    h("span", { className: "chrome-strong", style: { color: "var(--text-primary)" } }, "設定中"),
+    h("span", { className: "chrome", style: { color: "var(--text-muted)" } }, "変更はすぐ作業画面に反映されます"),
+    h("span", { className: "chrome cl-mode-badge-key" }, "Esc で閉じる"));
 };
 C.SettingsField = function SettingsField(p) { return h("span", { className: "cl-settings-field sidebar" }, p.children); };
 

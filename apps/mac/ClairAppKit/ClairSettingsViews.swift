@@ -31,18 +31,51 @@
     @ViewBuilder var control: Control
     @Environment(\.settingsInspectHover) private var hover
     var body: some View {
-      HStack(spacing: 10) {
-        VStack(alignment: .leading, spacing: 1) {
-          Text(title).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textPrimary).fixedSize(horizontal: false, vertical: true)
-          if let note { Text(note).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted).fixedSize(horizontal: false, vertical: true) }
+      let label = VStack(alignment: .leading, spacing: 1) {
+        Text(title).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textPrimary).fixedSize(horizontal: false, vertical: true)
+        if let note { Text(note).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted).fixedSize(horizontal: false, vertical: true) }
+      }
+      // A control too wide to leave the label 150 pt (a three-option segmented) goes under the label; side by side it
+      // squeezed the label to one character per line and the row ran off the card.
+      ViewThatFits(in: .horizontal) {
+        HStack(spacing: 10) {
+          label.frame(minWidth: 150, idealWidth: 150, maxWidth: .infinity, alignment: .leading)
+          control
         }
-        Spacer(minLength: 0)
-        control
+        VStack(alignment: .leading, spacing: 6) {
+          label.frame(maxWidth: .infinity, alignment: .leading)
+          control
+        }
       }
       .frame(minHeight: 36).padding(.vertical, 4)
       .overlay(alignment: .top) { Rectangle().fill(DesignTokens.Glass.guide).frame(height: 1) }
       .contentShape(Rectangle())
       .onHover { inside in if let inspect { hover(inside ? inspect : nil) } }
+    }
+  }
+
+  /// Over the workbench while settings is open, so it reads as a mode and not as a stray panel: a glass capsule that
+  /// drops in from the top with its gear turning once (reduce motion: still).
+  struct SettingsModeBadge: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var turned = false
+    var body: some View {
+      HStack(spacing: 8) {
+        Image(systemName: "gearshape.fill").font(.system(size: 13, weight: .semibold)).foregroundStyle(DesignTokens.GroupColor.blue.color)
+          .rotationEffect(.degrees(turned ? 180 : 0))
+        Text(tr("設定中")).font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textPrimary)
+        Text(tr("変更はすぐ作業画面に反映されます")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
+        Text(tr("Esc で閉じる")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
+          .padding(.horizontal, 6).frame(height: 18).background(DesignTokens.Glass.capsuleFill, in: Capsule())
+      }
+      .lineLimit(1)
+      .padding(.horizontal, 14).frame(height: 34)
+      .background(DesignTokens.Glass.sheetFill, in: Capsule())
+      .background(.ultraThinMaterial, in: Capsule())
+      .overlay(Capsule().strokeBorder(DesignTokens.Glass.edge))
+      .overlayShadow()
+      .allowsHitTesting(false)
+      .onAppear { if !reduceMotion { withAnimation(.easeInOut(duration: 0.6).delay(Motion.overlayDuration)) { turned = true } } }
     }
   }
 

@@ -197,6 +197,7 @@ extension LocalizedStrings {
     "GitHub の CHANGELOG.md をブラウザで開きます。": "Opens CHANGELOG.md on GitHub in your browser.", "ブラウザで開く": "Open in Browser",
     "設定を検索": "Search settings",
     "一致する設定はありません": "No matching settings",
+    "設定中": "In Settings", "変更はすぐ作業画面に反映されます": "Changes apply to the workspace right away", "Esc で閉じる": "Esc to close",
     "設定": "Settings",
 
     // Commands (registry titles)

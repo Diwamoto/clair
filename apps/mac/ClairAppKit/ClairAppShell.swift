@@ -1951,6 +1951,12 @@ import Observation
               .background(ResignWorkbenchFocus())
               .transition(.move(edge: .trailing).combined(with: .opacity))
               // A ZStack child being removed loses its place on top, so closing played behind the workbench (unseen).
+            SettingsModeBadge()
+              .frame(maxWidth: .infinity)
+              .padding(.top, (verticalTabs ? DesignTokens.Glass.inset : ChromeBudget.titlebar + 4) + 10)
+              .padding(.trailing, Self.settingsInspectorWidth + 20)
+              .transition(.move(edge: .top).combined(with: .opacity))
+              .zIndex(1)
               .zIndex(1)
           }
         }
@@ -2690,6 +2696,9 @@ import Observation
     private static let settingsGroups = [["一般", "エディタ", "ターミナル"], ["AIプロバイダー", "通知", "モバイル"], ["使用状況", "アップデート"]]
 
     /// ⌘, opens this on the section list; a section's rows replace it, ‹ goes back. The search is the palette's
+    /// 400, not ADR-0040's 330: the notes ran four lines deep and a three-option segmented did not fit (owner, 2026-12-07).
+    private static let settingsInspectorWidth: CGFloat = 400
+
     /// settings index (spec §9), so a result row does what the palette row does.
     private var settingsInspector: some View {
       let section = st.section
@@ -2752,7 +2761,7 @@ import Observation
         .animation(reduceMotion ? nil : .easeOut(duration: Motion.screenDuration), value: section)
         .environment(\.settingsInspectHover) { ui.settingsInspect = $0 }
       }
-      .frame(width: 330)
+      .frame(width: Self.settingsInspectorWidth)
       .sheetSurface(palette: true)
       .overlayShadow()
       .padding(.top, verticalTabs ? DesignTokens.Glass.inset : ChromeBudget.titlebar + 4)
@@ -4834,7 +4843,7 @@ import Observation
       let options = WorkbenchState.choiceOptions[key] ?? []
       let choose = { (v: String) in _ = store.run("settings.choose", ["key": .string(key), "value": .string(v)]) }
       return SettingsRow(title: title, note: note, inspect: Self.inspect(key)) {
-        // The inspector is 330 wide: more than three options do not fit a segmented row, so they become a menu.
+        // The inspector is 400 wide: more than three options do not fit a segmented row, so they become a menu.
         if options.count > 3 {
           Menu { ForEach(options, id: \.self) { o in Button(tr(o)) { choose(o) } } } label: {
             Text(tr(st.choices[key] ?? "")).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textSecondary)
