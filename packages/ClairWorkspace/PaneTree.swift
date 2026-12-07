@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// Pane layout model for the Mac AppShell (checklist §3.1). Pure value type so
@@ -82,6 +83,18 @@ public struct PaneTree: Sendable, Equatable, Codable {
     case .leaf, .stack: return 1
     case .split(.horizontal, _, let a, let b): return columns(a) + columns(b)
     case .split(.vertical, _, let a, let b): return max(columns(a), columns(b))
+    }
+  }
+
+  /// Each shown pane (a stack's selected one) as its share of `r`, gaps ignored: what the pane area's minimap draws.
+  public static func frames(_ n: Node, in r: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1)) -> [(id: Int, kind: PaneKind, frame: CGRect)] {
+    switch n {
+    case .leaf(let id, let kind): return [(id, kind, r)]
+    case .stack(let selected, let panes): return leaves(.stack(selected: selected, panes: panes)).filter { $0.id == selected }.map { ($0.id, $0.kind, r) }
+    case .split(let axis, let ratio, let a, let b):
+      let (ra, rb) = axis == .horizontal
+        ? r.divided(atDistance: r.width * ratio, from: .minXEdge) : r.divided(atDistance: r.height * ratio, from: .minYEdge)
+      return frames(a, in: ra) + frames(b, in: rb)
     }
   }
 

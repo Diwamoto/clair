@@ -433,3 +433,16 @@
 :is(.cl-pane-body, .cl-quicklook-body) :is(.cl-code, .cl-terminal, .cl-diff, .cl-home) { flex: 1; min-height: 0; }
 
 @media (prefers-reduced-motion: reduce) { .cl-glass *, .cl-btn, .cl-tab, .cl-row, .cl-seg-item, .cl-switch, .cl-switch-knob, .cl-chevron { transition: none !important; } .cl-menu, .cl-dialog, .cl-palette, .cl-toast, .cl-notice-card, .cl-popover, .cl-decision, .cl-quicklook, .cl-approval, .cl-agent-dot, .cl-mode-badge, .cl-mode-badge-gear { animation: none !important; } }
+
+/* Pane minimap — the pane area's sideways navigator (ClairAppShell main, PaneMinimap) */
+.cl-pminimap { display: inline-flex; justify-content: flex-end; }
+.cl-pminimap-peek { border-radius: 999px 0 0 999px; padding: 0; animation: cl-peek var(--duration-screen) cubic-bezier(.2,0,0,1); }
+.cl-pminimap-tab { display: flex; align-items: center; justify-content: center; width: 30px; height: var(--row-control); color: var(--text-secondary); cursor: default; }
+.cl-pminimap-sheet { width: 240px; box-sizing: border-box; padding: 10px; animation: cl-peek var(--duration-screen) cubic-bezier(.2,0,0,1); }
+.cl-pminimap-map { position: relative; }
+.cl-pminimap-pane { position: absolute; box-sizing: border-box; border: 2px solid transparent; background-clip: padding-box; border-radius: 6px;
+  background-color: var(--canvas); box-shadow: inset 0 0 0 1px var(--glass-edge); display: flex; align-items: center; justify-content: center; color: var(--text-muted); }
+.cl-pminimap-pane.is-focused { box-shadow: inset 0 0 0 1px var(--glass-rim); color: var(--text-secondary); }
+.cl-pminimap-view { position: absolute; top: -3px; bottom: -3px; border-radius: 8px; background: var(--wash-selected); box-shadow: inset 0 0 0 1.5px var(--text-secondary); }
+@keyframes cl-peek { from { transform: translateX(100%); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .cl-pminimap-peek, .cl-pminimap-sheet { animation: none !important; } }

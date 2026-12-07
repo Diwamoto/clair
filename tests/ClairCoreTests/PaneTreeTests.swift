@@ -20,6 +20,18 @@ final class PaneTreeTests: XCTestCase {
     XCTAssertEqual(PaneTree.columns(PaneTree(single: .editor).root), 1)
   }
 
+  func testFramesFollowRatios() {
+    let f = PaneTree.frames(PaneTree().root)  // editor 0.62 | (terminal 0.55 / terminal)
+    XCTAssertEqual(f.map(\.id), [1, 2, 3])
+    XCTAssertEqual(f[0].frame, CGRect(x: 0, y: 0, width: 0.62, height: 1))
+    XCTAssertEqual(f[1].frame.minX, 0.62, accuracy: 1e-9)
+    XCTAssertEqual(f[1].frame.height, 0.55, accuracy: 1e-9)
+    XCTAssertEqual(f[2].frame.minY, 0.55, accuracy: 1e-9)
+    let stacked = PaneTree.frames(.stack(selected: 5, panes: [.leaf(id: 4, kind: .terminal), .leaf(id: 5, kind: .chat)]))
+    XCTAssertEqual(stacked.map(\.id), [5])  // only the shown tab
+    XCTAssertEqual(stacked.first?.kind, .chat)
+  }
+
   func testSplitCopiesKindAndFocusesNew() {
     var t = PaneTree()
     t.splitFocused(.vertical)

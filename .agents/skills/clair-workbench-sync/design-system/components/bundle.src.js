@@ -976,3 +976,24 @@ C.Home = function Home(p) {
         h("span", { style: { width: 60, color: "var(--text-tertiary)" } }, r[1]));
     })));
 };
+
+// PaneMinimap: when the pane area is wider than the window (panes held at 280 pt), the bottom scroller is hidden and this
+// takes its place. A pointer at the window's top-right edge slides a glass tab in from the right ("peek"); a click opens the
+// map ("open"): every pane drawn to scale as a canvas tile, the visible part framed. Drag the frame, or swipe / wheel over
+// the map, to scroll the area; once scrolling stops it slides back out to the right.
+// panes: [{x, y, w, h, icon, focused}] as fractions of the whole pane area; view: {x, w} likewise.
+C.PaneMinimap = function PaneMinimap(p) {
+  var open = p.state === "open", ratio = p.ratio || 0.6, view = p.view || { x: 0, w: 0.5 };
+  var tab = h("span", { className: "cl-pminimap-tab", "aria-label": "ペインの全体を見る", role: "button" },
+    h(C.Icon, { name: "rectangle.split.3x1", size: 13 }));
+  if (!open) return h("div", { className: "cl-pminimap", style: p.style }, h(C.GlassPanel, { variant: "sheet", className: "cl-pminimap-peek" }, tab));
+  return h("div", { className: "cl-pminimap", style: p.style },
+    h(C.GlassPanel, { variant: "sheet", className: "cl-pminimap-sheet" },
+      h("div", { className: "cl-pminimap-map", style: { height: Math.round(220 * ratio) } },
+        (p.panes || []).map(function (q, i) {
+          return h("div", { key: i, className: cx("cl-pminimap-pane", q.focused && "is-focused"),
+            style: { left: q.x * 100 + "%", top: q.y * 100 + "%", width: q.w * 100 + "%", height: q.h * 100 + "%" } },
+            q.icon ? h(C.Icon, { name: q.icon, size: 11 }) : null);
+        }),
+        h("div", { className: "cl-pminimap-view", style: { left: view.x * 100 + "%", width: view.w * 100 + "%" } }))));
+};

@@ -1,0 +1,13 @@
+<!-- @dsCard group="Overlays" height=200 -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>PaneMinimap</title><style>html,body,#root{height:100%;margin:0}</style></head>
+<body>
+<div id="root" class="cl-stage "></div>
+<script>
+  var X = window.Clair, h = React.createElement;
+  var panes = [{x:0,y:0,w:.25,h:1,icon:'doc.text'},{x:.25,y:0,w:.25,h:.6,icon:'terminal',focused:true},{x:.25,y:.6,w:.25,h:.4,icon:'terminal'},{x:.5,y:0,w:.25,h:1,icon:'bubble.left.and.bubble.right'},{x:.75,y:0,w:.25,h:1,icon:'terminal'}];
+  ReactDOM.createRoot(document.getElementById('root')).render(h(React.Fragment, null, [h(X.PaneMinimap,{key:1,state:'peek'}),h(X.PaneMinimap,{key:2,state:'open',panes:panes,view:{x:.2,w:.6},ratio:.62})]));
+</script>
+</body>
+</html>

@@ -1857,6 +1857,7 @@ import Observation
       var sheetFolded = false
     }
     @State private var ui = UI()
+    @State private var paneScroll = PaneAreaScroll()
     private var bind: Bindable<UI> { Bindable(ui) }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -4298,8 +4299,7 @@ import Observation
         // Too narrow for every pane side by side: the panes keep a usable width and the area scrolls sideways (owner,
         // 2026-12-04). Squeezed below that, a pane drew as an empty card. Always a ScrollView, so the panes' identity
         // (terminal surfaces) does not change when the window crosses the threshold.
-        // ponytail: a terminal keeps its own wheel events, so over one only the scroller (or a pane header) scrolls
-        // the area; forward horizontal swipes from the surface if that is not enough.
+        // The scroller is hidden: a sideways swipe scrolls it, and PaneMinimap (top-right edge) shows where you are.
         GeometryReader { g in
           let cols = CGFloat(PaneTree.columns(node))
           ScrollView(.horizontal) {
@@ -4325,8 +4325,11 @@ import Observation
               if !Task.isCancelled { ui.draggingTab = nil; ui.draggingPane = nil }
             }
             .frame(width: max(g.size.width, cols * Self.minPaneWidth + (cols - 1) * DesignTokens.Glass.inset), height: g.size.height)
+            .background(PaneAreaScrollProbe(scroll: paneScroll))
           }
           .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+          .scrollIndicators(.never)
+          .overlay(alignment: .topTrailing) { PaneMinimap(scroll: paneScroll, node: node, focused: st.tree.focused) }
         }
         }
       }
