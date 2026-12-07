@@ -668,7 +668,7 @@ import Observation
           state.notices.markRead(project: state.project, pane: pane)
         }
         if id == "agent.report" { agentReported(input) }
-        // Opening a capped ignored folder (`data/` over 1000 files) lists it on a rescan.
+        // Opening an ignored folder (`data/`), unread until then, lists it on a rescan.
         if id == "explorer.toggle", case .string(let p)? = input["path"], state.expanded.contains(p), let root = activeRoot,
           WorkbenchFiles.cappedFolders(root: root, folders: state.projects.first { $0.path == root }?.folders ?? []).contains(p)
         { refreshProjectFiles() }

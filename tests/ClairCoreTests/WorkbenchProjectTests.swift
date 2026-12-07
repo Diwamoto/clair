@@ -190,24 +190,24 @@ final class WorkbenchProjectTests: XCTestCase {
     XCTAssertTrue(paths.contains("top.txt"))
   }
 
-  /// Gitignored files are listed with status `!`; an ignored folder over the cap (a build cache) is left out whole.
+  /// Gitignored files are listed with status `!`; an ignored folder is left out whole until it is opened.
   func testScanMarksGitIgnoredFiles() throws {
-    let big = (0...WorkbenchFiles.ignoredFolderCap).map { "huge/f\($0)" }
-    let a = try folder("gi", [".gitignore", "cache/big.bin", "src/main.swift", "src/.env"] + big)
-    try Data("cache/\n.env\nhuge/\n".utf8).write(to: URL(fileURLWithPath: a + "/.gitignore"))
+    let big = (0..<3).map { "huge/f\($0)" }
+    let a = try folder("gi", [".gitignore", "big.bin", "src/main.swift", "src/.env"] + big)
+    try Data("big.bin\n.env\nhuge/\n".utf8).write(to: URL(fileURLWithPath: a + "/.gitignore"))
     let p = Process()
     p.executableURL = URL(fileURLWithPath: "/usr/bin/git"); p.arguments = ["-C", a, "init", "-q"]
     try p.run(); p.waitUntilExit()
     let files = WorkbenchFiles.scan(a)
-    XCTAssertEqual(files.map(\.path), ["cache/big.bin", "src/.env", "src/main.swift", ".gitignore"])
-    XCTAssertEqual(files.map(\.status), ["!", "!", "U", "U"])
+    XCTAssertEqual(files.map(\.path), ["src/.env", "src/main.swift", ".gitignore", "big.bin"])
+    XCTAssertEqual(files.map(\.status), ["!", "U", "U", "!"])
     // The capped folder's events cannot change the tree, so the watcher drops them; a listed ignored file's still count.
     XCTAssertEqual(WorkbenchFiles.cappedIgnored(a), ["huge/"])
     let w = try XCTUnwrap(FileWatcher(root: a) { _ in })
     let real = URL(fileURLWithPath: a).resolvingSymlinksInPath().path
     let resolved = realpath(a, nil).map { p in defer { free(p) }; return String(cString: p) } ?? real
     XCTAssertNil(w.relative(resolved + "/huge/f1"))
-    XCTAssertEqual(w.relative(resolved + "/cache/big.bin"), "cache/big.bin")
+    XCTAssertEqual(w.relative(resolved + "/big.bin"), "big.bin")
     XCTAssertEqual(w.relative(resolved + "/huge"), "huge", "the folder itself going away still rescans")
     XCTAssertEqual(WorkbenchFiles.cappedFolders(root: a, folders: []), ["huge"])
     // Opened in the explorer: listed whole on the next scan, and no longer capped.
