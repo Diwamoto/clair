@@ -291,17 +291,21 @@ import Observation
         if let root = state.projects.first(where: { $0.name == s.project })?.path { claudePanes[Self.terminalKey(root: root, pane: s.pane)] = s.id }
       }
       let reported = state.agentSessions.compactMap(\.sessionID)
-      let (subs, live, looks) = await Task.detached(priority: .utility) {
+      let (subs, live, looks, byKey) = await Task.detached(priority: .utility) {
         var live: [String: ClairCLIProcessScanner.ClaudeLive] = [:]
-        for (key, found) in ClairCLIProcessScanner.claudeSessions(keys: Array(claudePanes.keys)) { if let pane = claudePanes[key] { live[pane] = found } }
+        let byKey = ClairCLIProcessScanner.claudeSessions(keys: Array(claudePanes.keys))
+        for (key, found) in byKey { if let pane = claudePanes[key] { live[pane] = found } }
         let sessions = Set(reported + live.values.map(\.session))
         let subs = sessions.reduce(into: [String: [ClaudeSubagent]]()) { all, id in
           let list = ClaudeSubagents.list(session: id)
           if !list.isEmpty { all[id] = list }
         }
         let looks = Dictionary(uniqueKeysWithValues: live.values.map { ($0.session, AgentHistoryReader.claudeGlance(session: $0.session)) })
-        return (subs, live, looks)
+        return (subs, live, looks, byKey)
       }.value
+      // A Claude Code typed by hand has no launch to save: keep its session so a Mac restart resumes it.
+      let hand = byKey.filter { candidates[$0.key] != nil }.mapValues(\.session)
+      if hand != state.handSessions { state.handSessions = hand; persistState() }
       if subs != subagents { subagents = subs }
       if looks != glances { glances = looks }
       if live != claudeSessions { claudeSessions = live }
