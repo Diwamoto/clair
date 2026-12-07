@@ -1859,6 +1859,8 @@ import Observation
       /// The blocked card ⌥⌘Y is about to answer, with its screen as read when the key was first pressed.
       var approvalPreview: (path: String, title: String, project: String, screen: String)?
       var todos: [ClairTodo] = []
+      /// Cards whose decision sheet waits on the owner, with the questions owed (the status bar's 判断する button).
+      var asking: [(card: String, owed: Int)] = []
     }
     @State private var ui = UI()
     private var bind: Bindable<UI> { Bindable(ui) }
@@ -5344,6 +5346,18 @@ import Observation
             }.foregroundStyle(C.attention).footerItem(capsule: true)
           }.buttonStyle(.hoverWash).help(tr("次のあなた待ちへ (⌥⇥)"))
         }
+        if !ui.asking.isEmpty {
+          // Reopens a closed decision sheet from anywhere; with several, each click goes to the next card's.
+          Button {
+            let next = ui.asking.first { $0.card != st.decisionSheet } ?? ui.asking[0]
+            store.run("ask.open", ["card": .string(next.card)])
+          } label: {
+            HStack(spacing: 4) {
+              Image(systemName: "questionmark.bubble").font(Typography.font(Typography.chrome))
+              Text(tr("判断する(%@ 問)", ui.asking.reduce(0) { $0 + $1.owed }))
+            }.foregroundStyle(C.attention).footerItem(capsule: true)
+          }.buttonStyle(.hoverWash).help(tr("判断シートを開く"))
+        }
         Button { ui.sidebarMode = "terminal" } label: {
           Text(tr("%@ セッション", agents.count)).footerItem(capsule: true)
         }.buttonStyle(.hoverWash)
@@ -5359,6 +5373,14 @@ import Observation
       .padding(.top, -ChromeBudget.glassReach)
       // Here, not on `body`: its modifier chain is at the type-checker's limit. The status bar is always mounted.
       .onChange(of: store.gitRevision) { reloadChanges() }
+      // Every ask.* bumps the version, so a new, answered or replied sheet shows here at once.
+      .task(id: st.decisionSheetVersion) {
+        ui.asking = await Task.detached(priority: .utility) {
+          ClairTodo.list().compactMap { t in
+            DecisionSheet.load(card: t.path).flatMap { $0.state == .pending && $0.owed > 0 ? (t.path, $0.owed) : nil }
+          }
+        }.value
+      }
       .onChange(of: st.languageServers, initial: true) { _, v in EditorLanguageID.serverOverrides = v }
       // Off the main actor, every 5 min while the toggle is on; turning it off cancels the loop.
       .task(id: quotaAgents) {
