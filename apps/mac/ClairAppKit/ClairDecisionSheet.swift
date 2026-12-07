@@ -29,6 +29,10 @@
     @State private var mode: Mode?
     @State private var draft = ""
     @State private var reason: String?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// The design system's motion (README, States and motion): `ms` long, or nothing with reduced motion.
+    private func ease(_ ms: TimeInterval) -> Animation? { reduceMotion ? nil : .easeOut(duration: ms) }
 
     private var current: DecisionSheet.Question? { sheet.state == .pending ? sheet.current : nil }
 
@@ -60,8 +64,8 @@
             Spacer(minLength: 0)
             Text(tr("残り %@ 問", sheet.questions.filter { !$0.settled && $0.status != .returned }.count))
               .font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
-            Button(action: close) { Image(systemName: "xmark").foregroundStyle(C.textTertiary) }
-              .buttonStyle(.plain).keyboardShortcut(mode == nil ? .cancelAction : nil).accessibilityLabel(tr("閉じる"))
+            Button(action: close) { Image(systemName: "xmark").foregroundStyle(C.textTertiary).frame(width: 22, height: 22) }
+              .buttonStyle(HoverWashStyle(radius: Radius.control)).keyboardShortcut(mode == nil ? .cancelAction : nil).accessibilityLabel(tr("閉じる"))
           }
           queue
         }.padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 10)
@@ -77,12 +81,16 @@
         }
         Spacer(minLength: 0)
       }
+      // The next question crosses in on the screen budget; the consult / send-back form opens on the overlay one.
+      .animation(ease(Motion.screenDuration), value: current?.id)
+      .animation(ease(Motion.overlayDuration), value: mode)
     }
 
     private var content: some View {
       VStack(alignment: .leading, spacing: 10) {
         if let q = current { question(q) } else { finished }
       }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
+        .id(current?.id).transition(.opacity)
     }
 
     // MARK: the explanation
@@ -179,6 +187,7 @@
         .padding(.horizontal, 8).frame(height: 20)
         .background((tint ?? C.surfaceHover).opacity(tint == nil ? 1 : 0.16), in: Capsule())
         .overlay(Capsule().strokeBorder(now ? L.ring : .clear))
+        .help(q.prompt)
     }
 
     // MARK: the current question
@@ -220,11 +229,12 @@
       return Button {
         var set = choice(q)
         if q.kind == .multi { if on { set.remove(o.id) } else { set.insert(o.id) } } else { set = [o.id] }
-        picked[q.id] = set
+        withAnimation(ease(Motion.overlayDuration)) { picked[q.id] = set }
       } label: {
         HStack(alignment: .top, spacing: 8) {
           Image(systemName: q.kind == .multi ? (on ? "checkmark.square.fill" : "square") : (on ? "largecircle.fill.circle" : "circle"))
             .font(Typography.font(Typography.chrome)).foregroundStyle(on ? C.textPrimary : C.textMuted).padding(.top, 1)
+            .contentTransition(.symbolEffect(.replace))
           VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
               Text(o.label).font(Typography.font(Typography.chrome)).foregroundStyle(C.textPrimary).fixedSize(horizontal: false, vertical: true)
@@ -244,8 +254,9 @@
         .background(on ? C.surfaceActive : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
         .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(on ? L.ring : L.hairlineFaint))
       }
-      .buttonStyle(.plain)
+      .buttonStyle(HoverWashStyle(radius: Radius.control))
       .keyboardShortcut(i < 9 ? KeyboardShortcut(KeyEquivalent(Character(String(i + 1))), modifiers: [.option, .command]) : nil)
+      .help(i < 9 ? "⌥⌘\(i + 1)" : "")
       .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
 
@@ -298,13 +309,13 @@
     }
 
     private func reasonChip(_ r: String) -> some View {
-      Button { reason = reason == r ? nil : r } label: {
+      Button { withAnimation(ease(Motion.overlayDuration)) { reason = reason == r ? nil : r } } label: {
         Text(tr(r)).font(Typography.font(Typography.chrome)).lineLimit(1).fixedSize()
           .foregroundStyle(reason == r ? C.canvas : C.textSecondary)
           .padding(.horizontal, 10).frame(height: 24)
           .background(reason == r ? C.textPrimary : .clear, in: Capsule())
           .overlay(Capsule().strokeBorder(reason == r ? .clear : L.stronger))
-      }.buttonStyle(.plain).accessibilityAddTraits(reason == r ? [.isButton, .isSelected] : .isButton)
+      }.buttonStyle(HoverWashStyle(radius: 12)).accessibilityAddTraits(reason == r ? [.isButton, .isSelected] : .isButton)
     }
 
     // MARK: footer
@@ -316,7 +327,7 @@
           button(tr("この問について聞く")) { mode = .consult }.keyboardShortcut("a", modifiers: [.option, .command]).help("⌥⌘A")
           button(tr("突き返す")) { mode = .sendBack }.keyboardShortcut("r", modifiers: [.option, .command]).help("⌥⌘R")
           Spacer(minLength: 0)
-          button(tr("これで決める"), fill: C.textPrimary) { decide(q) }.keyboardShortcut(.return, modifiers: .command)
+          button(tr("これで決める"), fill: C.textPrimary) { decide(q) }.keyboardShortcut(.return, modifiers: .command).help("⌘Return")
         case .consult?:
           button(tr("やめる")) { reset() }.keyboardShortcut(.cancelAction)
           Spacer(minLength: 0)
@@ -365,7 +376,8 @@
           .padding(.horizontal, 12).frame(height: RowHeight.default)
           .background(fill ?? .clear, in: RoundedRectangle(cornerRadius: Radius.control))
           .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(fill == nil ? L.stronger : .clear))
-      }.buttonStyle(.plain)
+          .modifier(DimWhenDisabled())
+      }.buttonStyle(HoverWashStyle(radius: Radius.control))
     }
 
     private func field(_ placeholder: String, text: Binding<String>) -> some View {
@@ -374,5 +386,11 @@
         .padding(.horizontal, 10).padding(.vertical, 8)
         .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(L.strong))
     }
+  }
+
+  /// A button that can't be pressed yet (送って次の問へ with nothing written) reads as such: 40%, like the shaded options.
+  private struct DimWhenDisabled: ViewModifier {
+    @Environment(\.isEnabled) private var enabled
+    func body(content: Content) -> some View { content.opacity(enabled ? 1 : 0.4) }
   }
 #endif
