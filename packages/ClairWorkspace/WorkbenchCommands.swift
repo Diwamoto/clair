@@ -123,6 +123,15 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
   public var usedAgents: [AgentProfile] { AgentProfile.all.filter { toggles[WorkbenchState.agentKey($0.id)] != false } }
 
   mutating func autoEqualize() { if toggles["autoEqualize"] == true { tree.equalize() } }
+  /// A new HTML preview pane: stacked onto the Project's open preview pane when it has one (2026-12-07 owner request),
+  /// else split to the right of `target`. Returns its id; the caller binds `previews` and focus.
+  mutating func addHTMLPreviewPane(beside target: Int) -> Int {
+    let open = tree.leaves.first { $0.kind == .preview }?.id
+    let id = tree.split(target, .horizontal, kind: .preview)
+    if let open { tree.stackLeaf(id, onto: open) }
+    if tree.stack(of: id) == nil { autoEqualize() }
+    return id
+  }
   /// Every editor showing `active` keeps it from now on: a new editor pane is about to become the current one.
   mutating func pinEditors() {
     guard let active else { return }
@@ -719,8 +728,7 @@ extension CommandRegistry {
       s.tree = PaneTree(single: .preview); s.editorFiles = [:]; s.previews = [:]; s.chats = [:]; s.fontZoom = [:]; s.panesClosed = false
     } else {
       if s.tree.maximized != nil { s.tree.toggleMaximize() }
-      s.tree.focus(s.tree.split(s.tree.focused, .horizontal, kind: .preview))
-      s.autoEqualize()
+      s.tree.focus(s.addHTMLPreviewPane(beside: s.tree.focused))
     }
     s.previews[s.tree.focused] = path
     return .pane(s.tree.focused)
@@ -1527,8 +1535,7 @@ extension CommandRegistry {
         s.tree.focus(preview.id)
         return .pane(preview.id)
       }
-      let id = s.tree.split(editor.id, .horizontal, kind: .preview)
-      s.autoEqualize()
+      let id = s.addHTMLPreviewPane(beside: editor.id)
       s.previews[id] = active
       s.tree.focus(id)
       return .pane(id)
@@ -1914,8 +1921,13 @@ extension CommandRegistry {
         return .pane(preview.id)
       }
       guard let editor = s.tree.leaves.first(where: { $0.kind == .editor }) else { return .ok }
-      let id = s.tree.split(editor.id, .horizontal, kind: .preview)
-      s.autoEqualize()
+      let id: Int
+      if HTMLTools.isHTML(path) {
+        id = s.addHTMLPreviewPane(beside: editor.id)
+      } else {
+        id = s.tree.split(editor.id, .horizontal, kind: .preview)
+        s.autoEqualize()
+      }
       s.previews[id] = path
       return .pane(id)
     },

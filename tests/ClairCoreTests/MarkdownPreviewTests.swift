@@ -131,4 +131,21 @@ final class MarkdownPreviewTests: XCTestCase {
     defer { try? FileManager.default.removeItem(at: target); try? FileManager.default.removeItem(at: link) }
     XCTAssertEqual(registry.execute("file.preview", ["path": .string(link.path)], state: &state).failure?.code, .preconditionFailed)
   }
+
+  func testSecondHTMLPreviewStacksOntoTheOpenPreview() throws {
+    let dir = URL.temporaryDirectory.appending(path: "clair-preview-\(UUID().uuidString)").resolvingSymlinksInPath()
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    for name in ["a.html", "b.html"] { try "<p>\(name)</p>".write(to: dir.appending(path: name), atomically: true, encoding: .utf8) }
+    let registry = CommandRegistry.workbench
+    var state = WorkbenchState()
+    _ = try registry.execute("project.open", ["path": .string(dir.path)], state: &state).get()
+    _ = try registry.execute("file.preview", ["path": .string(dir.appending(path: "a.html").path)], state: &state).get()
+    let first = state.tree.focused
+    _ = try registry.execute("file.preview", ["path": .string(dir.appending(path: "b.html").path)], state: &state).get()
+    let second = state.tree.focused
+    XCTAssertNotEqual(first, second)
+    XCTAssertEqual(state.tree.stack(of: second), [first, second])
+    XCTAssertEqual(state.previews[second], "b.html")
+  }
 }
