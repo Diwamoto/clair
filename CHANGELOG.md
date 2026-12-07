@@ -6,6 +6,22 @@ All notable changes to Clair are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.71.0] - 2026-12-07
+
+### Added
+- In the decision sheet, clicking the chip of a question still in the queue opens it, and hovering an option with a look previews that look on the wide side.
+
+### Changed
+- Every file you open (explorer, Quick Open, go to definition, agents, the CLI) gets its own editor pane stacked onto the current editor instead of replacing what that editor shows. A file tab in the titlebar focuses its editor, dragging it moves the pane, and closing the pane closes the tab (asking first about unsaved edits).
+- A stacked pane's tab can be dropped on its own frame's edges to leave the stack and split that way.
+- The decision sheet answers the pointer like the rest of the chrome: options, buttons and chips highlight on hover and sink on press, chips show their full prompt and options their ⌥⌘N key on hover, and picking an option or opening a form eases in (off with reduced motion).
+- Gitignored folders show in the explorer as dimmed folders and are read only when you open them, so rescans no longer read their contents.
+
+### Fixed
+- Editor tabs for files outside the Project or in skipped folders no longer disappear after a restart.
+- The decision sheet's border hugs its content when only the question column shows.
+- Sending a question back from the decision sheet now submits even when the message is long.
+
 ## [0.70.0] - 2026-12-07
 
 ### Changed
@@ -1199,7 +1215,8 @@ First public release of Clair, a native macOS workbench for coding with AI agent
 - **Mobile companion (preview)**: iOS app that pairs with the Mac to follow agent conversations, review diffs and attach to terminal sessions.
 - **Updates**: installed apps check for signed updates and install them on restart.
 
-[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.70.0...HEAD
+[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.71.0...HEAD
+[0.71.0]: https://github.com/Diwamoto/clair/compare/v0.70.0...v0.71.0
 [0.70.0]: https://github.com/Diwamoto/clair/compare/v0.69.0...v0.70.0
 [0.69.0]: https://github.com/Diwamoto/clair/compare/v0.68.1...v0.69.0
 [0.68.1]: https://github.com/Diwamoto/clair/compare/v0.68.0...v0.68.1
