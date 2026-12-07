@@ -59,21 +59,28 @@
             Text(tr("残り %@ 問", sheet.questions.filter { !$0.settled && $0.status != .returned }.count))
               .font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
             Button(action: close) { Image(systemName: "xmark").foregroundStyle(C.textTertiary) }
-              .buttonStyle(.plain).keyboardShortcut(.cancelAction).accessibilityLabel(tr("閉じる"))
+              .buttonStyle(.plain).keyboardShortcut(mode == nil ? .cancelAction : nil).accessibilityLabel(tr("閉じる"))
           }
           queue
         }.padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 10)
         Rectangle().fill(L.hairlineFaint).frame(height: 1)
-        ScrollView {
-          VStack(alignment: .leading, spacing: 10) {
-            if let q = current { question(q) } else { finished }
-          }.padding(16).frame(maxWidth: .infinity, alignment: .leading).clairScroller()
+        // The buttons sit right under the question; only a question taller than the panel scrolls.
+        ViewThatFits(in: .vertical) {
+          content
+          ScrollView { content.clairScroller() }
         }
         if let q = current {
           Rectangle().fill(L.hairlineFaint).frame(height: 1)
           footer(q).padding(.horizontal, 16).frame(height: 52)
         }
+        Spacer(minLength: 0)
       }
+    }
+
+    private var content: some View {
+      VStack(alignment: .leading, spacing: 10) {
+        if let q = current { question(q) } else { finished }
+      }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
     }
 
     // MARK: the explanation
@@ -152,12 +159,16 @@
       if let k = kicker(q) { Text(k).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted) }
       Text(q.prompt).font(Typography.font(Typography.title)).fontWeight(.semibold).foregroundStyle(C.textPrimary)
         .fixedSize(horizontal: false, vertical: true)
-      if q.kind == .text {
-        field(tr("任意(空なら agent が決める)"), text: Binding(get: { texts[q.id] ?? "" }, set: { texts[q.id] = $0 }))
-      } else {
-        ForEach(q.options ?? [], id: \.id) { o in option(q, o) }
-        field(tr("補足(任意)"), text: Binding(get: { notes[q.id] ?? "" }, set: { notes[q.id] = $0 }))
+      // Asking about or sending back the question is not an answer: the answer controls are shaded and can't be picked.
+      Group {
+        if q.kind == .text {
+          field(tr("任意(空なら agent が決める)"), text: Binding(get: { texts[q.id] ?? "" }, set: { texts[q.id] = $0 }))
+        } else {
+          ForEach(Array((q.options ?? []).enumerated()), id: \.element.id) { i, o in option(q, o, i) }
+          field(tr("補足(任意)"), text: Binding(get: { notes[q.id] ?? "" }, set: { notes[q.id] = $0 }))
+        }
       }
+      .disabled(mode != nil).opacity(mode != nil ? 0.4 : 1)
       if !q.thread.isEmpty { thread(q) }
       if let mode { form(mode) }
     }
@@ -174,8 +185,9 @@
 
     private func choice(_ q: DecisionSheet.Question) -> Set<String> { picked[q.id] ?? Set(q.recommended ?? []) }
 
-    private func option(_ q: DecisionSheet.Question, _ o: DecisionSheet.Option) -> some View {
-      let on = choice(q).contains(o.id)
+    /// ⌥⌘1–9 picks the nth option.
+    private func option(_ q: DecisionSheet.Question, _ o: DecisionSheet.Option, _ i: Int) -> some View {
+      let on = mode == nil && choice(q).contains(o.id)
       let recommended = q.recommended?.contains(o.id) == true
       return Button {
         var set = choice(q)
@@ -205,6 +217,7 @@
         .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(on ? L.ring : L.hairlineFaint))
       }
       .buttonStyle(.plain)
+      .keyboardShortcut(i < 9 ? KeyboardShortcut(KeyEquivalent(Character(String(i + 1))), modifiers: [.option, .command]) : nil)
       .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
 
@@ -272,18 +285,18 @@
       HStack(spacing: 8) {
         switch mode {
         case nil:
-          button(tr("この問について聞く")) { mode = .consult }
-          button(tr("突き返す")) { mode = .sendBack }
+          button(tr("この問について聞く")) { mode = .consult }.keyboardShortcut("a", modifiers: [.option, .command]).help("⌥⌘A")
+          button(tr("突き返す")) { mode = .sendBack }.keyboardShortcut("r", modifiers: [.option, .command]).help("⌥⌘R")
           Spacer(minLength: 0)
           button(tr("これで決める"), fill: C.textPrimary) { decide(q) }.keyboardShortcut(.return, modifiers: .command)
         case .consult?:
-          button(tr("やめる")) { reset() }
+          button(tr("やめる")) { reset() }.keyboardShortcut(.cancelAction)
           Spacer(minLength: 0)
           button(tr("送って次の問へ"), fill: C.textPrimary) {
             run("ask.consult", ["question": .string(q.id), "text": .string(draft)]); reset()
           }.keyboardShortcut(.return, modifiers: .command).disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         case .sendBack?:
-          button(tr("やめる")) { reset() }
+          button(tr("やめる")) { reset() }.keyboardShortcut(.cancelAction)
           Spacer(minLength: 0)
           button(tr("突き返して次の問へ"), fill: C.danger) {
             let note = draft.trimmingCharacters(in: .whitespacesAndNewlines)
