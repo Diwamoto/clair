@@ -665,11 +665,46 @@ extension CommandRegistry {
     return (p, nil)
   }
 
-  /// An HTML preview or tool asked for from a Clair terminal (`parent`, set by the GUI from the caller) opens in that
-  /// terminal's Project, not whichever one is shown; a file another open Project owns still goes to its owner.
-  private static func toCallerProject(_ s: inout WorkbenchState, _ i: CommandInput) {
-    guard let parent = i["parent"]?.string, let p = try? s.launchHome(parent).project, p.name != s.project else { return }
-    s.switchProject(to: p, scanFiles: false)
+  /// The one Project an HTML preview or tool opens in — it never crosses into another (2026-12-07 owner request): the
+  /// calling Clair terminal's or chat's (`parent`, set by the GUI from the caller), else `project=`. A GUI click (no
+  /// `parent`, no `project`) uses the shown one; an IPC call from outside Clair (`parent` "", `callerAsParent`) must name it.
+  static func previewHome(_ s: WorkbenchState, _ i: CommandInput) throws(CommandError) -> WorkbenchProject {
+    let name = i["project"]?.string
+    if let parent = i["parent"]?.string, !parent.isEmpty {
+      guard let t = s.terminal(parent) ?? s.chat(parent), let p = s.projects.first(where: { $0.name == t.project }) else {
+        throw CommandError(.preconditionFailed, "calling terminal \(parent) is not open in Clair")
+      }
+      if let name, name != p.name { throw CommandError(.preconditionFailed, "an agent previews only in its own project") }
+      return p
+    }
+    if let name {
+      guard let p = s.projects.first(where: { $0.name == name }) else { throw CommandError(.preconditionFailed, "no project \(name)") }
+      return p
+    }
+    if i["parent"] != nil { throw CommandError(.preconditionFailed, tr("Clair の terminal / chat から呼ぶか、project=<名前> を指定してください")) }
+    guard let p = s.projects.first(where: { $0.name == s.project }) else { throw CommandError(.preconditionFailed, "no active project") }
+    return p
+  }
+
+  /// Runs an HTML preview's / tool's open in `previewHome`. An agent's (any `parent`) runs as if that Project were shown
+  /// but leaves the shown Project, the focused pane and the active tab as they were, and returns no pane for the GUI to
+  /// focus: an agent's open must not take focus from what the user is doing (2026-12-07 owner request).
+  private static func inPreviewHome(_ s: inout WorkbenchState, _ i: CommandInput,
+                                    _ open: (inout WorkbenchState) -> CommandResult) throws(CommandError) -> CommandResult {
+    let p = try previewHome(s, i)
+    guard i["parent"] != nil else {
+      if p.name != s.project { s.switchProject(to: p, scanFiles: false) }
+      return open(&s)
+    }
+    var t = s
+    if p.name != s.project { t.layout = s.layouts[p.name] ?? ProjectLayout(); t.project = p.name }
+    let before = t.layout
+    _ = open(&t)
+    var l = t.layout
+    l.tree.focus(before.tree.focused); l.active = before.active
+    s.withLayout(p.name) { $0 = l }
+    s.previewReloads = t.previewReloads
+    return .ok
   }
 
   /// An HTML tool's pane (a `.preview` leaf on its absolute path): focus the one already showing it, else split
@@ -1466,24 +1501,26 @@ extension CommandRegistry {
     // Terminal agents may request this with `clair preview`; the CLI gate asks before executing HTML/JS.
     // `.write` so an agent's call waits on a card (the page runs JavaScript) unless the owner auto-approves it (ADR-0027).
     cmd("file.preview", "HTML をプレビュー", .write,
-        params: [CommandParam("path", .string), CommandParam("parent", .string, required: false)], palette: false,
-        preflight: { _, i throws(CommandError) in
+        params: [CommandParam("path", .string), CommandParam("project", .string, required: false), CommandParam("parent", .string, required: false)], palette: false,
+        preflight: { s, i throws(CommandError) in
           let path = i["path"]!.string!
           guard let file = WorkbenchProject.normalizedFile(path) else { throw CommandError(.preconditionFailed, "not a file \(path)") }
           try require(file.lowercased().hasSuffix(".html") || file.lowercased().hasSuffix(".htm"), tr("HTML ファイルを指定してください"))
+          _ = try previewHome(s, i)
           return .write
-        }) { s, i in
+        }) { s, i throws(CommandError) in
       let path = WorkbenchProject.normalizedFile(i["path"]!.string!)!
-      toCallerProject(&s, i)
-      // Already previewing this file: only reload it — no tab open, no focus or layout change.
-      let root = s.projects.first(where: { $0.name == s.project })?.path ?? ""
-      if let open = s.tree.leaves.first(where: {
-        $0.kind == .preview && s.previews[$0.id].map { URL(fileURLWithPath: $0, relativeTo: URL(fileURLWithPath: root, isDirectory: true)).standardizedFileURL.path } == path
-      }) {
-        s.previewReloads[open.id, default: 0] += 1
-        return .ok
+      return try inPreviewHome(&s, i) { s in
+        // Already previewing this file: only reload it — no tab open, no focus or layout change.
+        let root = s.projects.first(where: { $0.name == s.project })?.path ?? ""
+        if let open = s.tree.leaves.first(where: {
+          $0.kind == .preview && s.previews[$0.id].map { URL(fileURLWithPath: $0, relativeTo: URL(fileURLWithPath: root, isDirectory: true)).standardizedFileURL.path } == path
+        }) {
+          s.previewReloads[open.id, default: 0] += 1
+          return .ok
       }
-      s.openFile(path)
+      // A tab of this Project even when another open Project owns the file (`../…`): never switch to its owner.
+      s.openTab(WorkbenchFiles.relative(path, from: root))
       guard let active = s.active, let editor = s.tree.leaves.first(where: { $0.kind == .editor }) else { return .ok }
       if let preview = s.tree.leaves.first(where: { $0.kind == .preview && s.previews[$0.id] == active }) {
         if s.tree.maximized != nil { s.tree.toggleMaximize() }
@@ -1495,6 +1532,7 @@ extension CommandRegistry {
       s.previews[id] = active
       s.tree.focus(id)
       return .pane(id)
+      }
     },
     // ADR-0033: HTML tools — 標準 (shipped) + マイツール (`~/.clair/tools`), each opened as a pane showing only its page.
     cmd("tool.list", "HTML ツール一覧", .read, palette: false) { _, _ in
@@ -1502,11 +1540,13 @@ extension CommandRegistry {
     },
     // `.write` like `file.preview`: an agent's call waits on a card unless the owner auto-approves it.
     cmd("tool.add", "HTML ツールを追加", .write,
-        params: [CommandParam("path", .string), CommandParam("open", .bool, required: false), CommandParam("parent", .string, required: false)], palette: false,
-        preflight: { _, i throws(CommandError) in
+        params: [CommandParam("path", .string), CommandParam("open", .bool, required: false), CommandParam("project", .string, required: false),
+                 CommandParam("parent", .string, required: false)], palette: false,
+        preflight: { s, i throws(CommandError) in
           let path = i["path"]!.string!
           try require(HTMLTools.isHTML(path), tr("HTML ファイルを指定してください"))
           try require(WorkbenchProject.normalizedFile(path) != nil, "not a file \(path)")
+          if i["open"]?.bool != false { _ = try previewHome(s, i) }
           return .write
         }) { s, i throws(CommandError) in
       let copy: String
@@ -1514,19 +1554,21 @@ extension CommandRegistry {
         throw CommandError(.preconditionFailed, error.localizedDescription)
       }
       if i["open"]?.bool == false { return .text(copy) }
-      toCallerProject(&s, i)
-      return openToolPane(&s, copy)
+      return try inPreviewHome(&s, i) { openToolPane(&$0, copy) }
     },
     cmd("tool.gallery", "HTML ツールの一覧を開く", .read, ai: false) { s, _ in
       s.openTab(HTMLTools.galleryTab)
       return .ok
     },
-    cmd("tool.open", "HTML ツールを開く", .write, params: [CommandParam("name", .string), CommandParam("parent", .string, required: false)], palette: false,
-        preflight: { _, i throws(CommandError) in
-          try require(HTMLTools.find(i["name"]!.string!) != nil, "no HTML tool \(i["name"]!.string!)"); return .write
-        }) { s, i in
-      toCallerProject(&s, i)
-      return openToolPane(&s, HTMLTools.find(i["name"]!.string!)!.path)
+    cmd("tool.open", "HTML ツールを開く", .write,
+        params: [CommandParam("name", .string), CommandParam("project", .string, required: false), CommandParam("parent", .string, required: false)], palette: false,
+        preflight: { s, i throws(CommandError) in
+          try require(HTMLTools.find(i["name"]!.string!) != nil, "no HTML tool \(i["name"]!.string!)")
+          _ = try previewHome(s, i)
+          return .write
+        }) { s, i throws(CommandError) in
+      let path = HTMLTools.find(i["name"]!.string!)!.path
+      return try inPreviewHome(&s, i) { openToolPane(&$0, path) }
     },
     // ADR-0025: the file browser — Finder's column view as an editor tab (`finder:<folder>`), any folder on disk.
     cmd("finder.open", "ファイルブラウザを開く", .read, ai: false, params: [CommandParam("path", .string, required: false)],

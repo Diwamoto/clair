@@ -263,6 +263,7 @@ extension LocalizedStrings {
     "%@ は既にこの Project に含まれています": "%@ is already in this Project",
     "未保存の変更があります": "There are unsaved changes",
     "HTML ファイルを指定してください": "Specify an HTML file",
+    "Clair の terminal / chat から呼ぶか、project=<名前> を指定してください": "Call this from a Clair terminal or chat, or give project=<name>",
     "戻る位置がありません": "Nowhere to go back to",
     "進む位置がありません": "Nowhere to go forward to",
     "%@ に %@ は選べません": "%1$@ cannot be %2$@",

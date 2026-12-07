@@ -353,10 +353,13 @@ public enum WorkbenchCLI {
     var args = args
     guard var first = args.first else { return nil }
     if first == "preview" {
-      guard args.count == 2, !args[1].isEmpty else { return nil }
+      // `clair preview <path> [project=<name>]`: outside a Clair terminal / chat the Project must be named.
+      guard args.count == 2 || (args.count == 3 && args[2].hasPrefix("project=")), !args[1].isEmpty else { return nil }
       let path = args[1]
       let absolute = path.hasPrefix("/") ? path : URL(fileURLWithPath: path, relativeTo: URL(fileURLWithPath: FileManager.default.currentDirectoryPath)).path
-      return WorkbenchIPCRequest(command: "file.preview", input: ["path": .string(absolute)], caller: caller)
+      var input: CommandInput = ["path": .string(absolute)]
+      if args.count == 3 { input["project"] = .string(String(args[2].dropFirst("project=".count))) }
+      return WorkbenchIPCRequest(command: "file.preview", input: input, caller: caller)
     }
     // `clair reveal <path>`: show a file in Clair's file browser (relative to the caller's cwd).
     if first == "reveal" {
@@ -398,7 +401,7 @@ public enum WorkbenchCLI {
     "history.list project",
   ]
 
-  static let usage = "clair open [--wait] <path[:line[:col]]>... | clair preview <html-path> | clair reveal <path> | clair <group> <command> [key=value ...] | clair help [group]"
+  static let usage = "clair open [--wait] <path[:line[:col]]>... | clair preview <html-path> [project=<name>] | clair reveal <path> | clair <group> <command> [key=value ...] | clair help [group]"
 
   /// Help placeholders that say which id a string argument takes (#68).
   static let helpValues = [

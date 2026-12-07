@@ -108,11 +108,14 @@ final class MarkdownPreviewTests: XCTestCase {
   }
 
   func testFilePreviewOpensHTMLAndFocusesOneBoundPane() throws {
-    let file = URL.temporaryDirectory.appending(path: "clair-preview-\(UUID().uuidString).html")
+    let dir = URL.temporaryDirectory.appending(path: "clair-preview-\(UUID().uuidString)").resolvingSymlinksInPath()
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    let file = dir.appending(path: "artifact.html")
     try "<h1>Artifact</h1>".write(to: file, atomically: true, encoding: .utf8)
-    defer { try? FileManager.default.removeItem(at: file) }
+    defer { try? FileManager.default.removeItem(at: dir) }
     let registry = CommandRegistry.workbench
     var state = WorkbenchState()
+    _ = try registry.execute("project.open", ["path": .string(dir.path)], state: &state).get()
     let input: CommandInput = ["path": .string(file.path)]
     _ = try registry.execute("file.preview", input, state: &state).get()
     XCTAssertEqual(state.tree.leaves.filter { $0.kind == .preview }.count, 1)

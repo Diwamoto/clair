@@ -253,6 +253,7 @@ final class WorkbenchIPCTests: XCTestCase {
     XCTAssertEqual(preview.input, ["path": .string(cwd + "/artifact.html")])
     XCTAssertNil(WorkbenchCLI.parse(["preview"]))
     XCTAssertNil(WorkbenchCLI.parse(["preview", "a.html", "b.html"]))
+    XCTAssertEqual(WorkbenchCLI.parse(["preview", "/a.html", "project=clair"])?.input, ["path": .string("/a.html"), "project": .string("clair")])
   }
 
   func testBlockedCallDoesNotHoldUpNextCall() throws {

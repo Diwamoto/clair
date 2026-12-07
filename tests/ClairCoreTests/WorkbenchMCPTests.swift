@@ -32,10 +32,13 @@ final class WorkbenchMCPTests: XCTestCase {
 
   // V16: a CLI call from inside a Clair terminal is gated like MCP, but non-AI commands ask instead of refusing.
   func testTerminalCallerIsGatedAndNonAICommandsNeedApproval() {
+    // An HTML preview opens in one Project (`previewHome`): give it a shown one.
+    var shown = WorkbenchState()
+    shown.projects = [WorkbenchProject(name: "p", path: "/p")]; shown.project = "p"
     func call(_ id: String, _ input: CommandInput, approve: Bool) -> (Result<CommandResult, CommandError>, Int, Int) {
       var asked = 0, ran = 0
       let r = MCPGate.handle(
-        WorkbenchIPCRequest(command: id, input: input, caller: "/p#2"), registry: reg, snapshot: { WorkbenchState() },
+        WorkbenchIPCRequest(command: id, input: input, caller: "/p#2"), registry: reg, snapshot: { id == "file.preview" ? shown : WorkbenchState() },
         approve: { _, _, _ in asked += 1; return approve }, run: { _, _ in ran += 1; return .success(.ok) })
       return (r, asked, ran)
     }
@@ -60,13 +63,13 @@ final class WorkbenchMCPTests: XCTestCase {
     XCTAssertEqual(preview.1, 1); XCTAssertEqual(preview.2, 0)
     XCTAssertEqual(call("file.preview", ["path": .string(html.path)], approve: true).2, 1)
     // MCP offers it too, behind the same card (ADR-0027).
-    let mcpPreview = gate("file.preview", ["path": .string(html.path)])
+    let mcpPreview = gate("file.preview", ["path": .string(html.path)], state: shown)
     XCTAssertEqual(mcpPreview.asked, 1); XCTAssertEqual(mcpPreview.ran, 0)
-    XCTAssertEqual(gate("file.preview", ["path": .string(html.path)], approve: true).ran, 1)
+    XCTAssertEqual(gate("file.preview", ["path": .string(html.path)], state: shown, approve: true).ran, 1)
     var plainCLIAsked = 0
     let plainCLI = MCPGate.handle(
       WorkbenchIPCRequest(command: "file.preview", input: ["path": .string(html.path)]), registry: reg,
-      snapshot: { WorkbenchState() }, approve: { _, _, _ in plainCLIAsked += 1; return false },
+      snapshot: { shown }, approve: { _, _, _ in plainCLIAsked += 1; return false },
       run: { _, _ in XCTFail("preview ran without approval"); return .success(.ok) })
     XCTAssertEqual(plainCLIAsked, 1)
     XCTAssertEqual(plainCLI.failure?.code, .denied)

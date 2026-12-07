@@ -678,11 +678,8 @@ import Observation
         }
         if id == "notice.post", let n = state.notices.items.first, n.kind == .posted, !n.read { announce(n, true) }
         if id == "notice.toggle", state.noticesOpen { noticeStack = [] }
-        // `clair open` / Finder usually come while another app is in front: bring the file into view.
-        if id == "file.open" || id == "file.preview" || id == "tool.add" || id == "tool.open" {
-          NSApp?.activate(ignoringOtherApps: true)
-          if let w = NSApp?.windows.first(where: { $0.isMiniaturized && $0.title != "Pair a device" }) { w.deminiaturize(nil) }
-        }
+        // No activate on file.open / file.preview / tool.*: an agent's open must not pull Clair in front of what the user
+        // is doing (2026-12-07 owner request). Finder / Dock opens are brought forward by macOS itself.
         if id == "file.open", conciergeShown, let p = state.active, let root = activeRoot {
           let f = ConciergeFile(project: state.project, root: root, path: p)
           if !conciergeFiles.contains(f) { conciergeFiles.append(f) }

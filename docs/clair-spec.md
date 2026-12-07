@@ -674,7 +674,7 @@ adapter は追加層である([ADR-0002](decisions/0002-layered-agent-remote-con
   閉じられるまで終了しない(`$VISUAL` / git の editor 用。Claude Code の Ctrl+G など)。
   設定の「連携」と palette から `~/.claude/settings.json` の `env.VISUAL` に設定・解除できる。
   他の値が入っていれば上書きせず、読めない settings.json は書き換えない
-- Clair の terminal からの `clair open` は承認なしで実行し、Clair を前面に出す。MCP の `file.open` は既に開いている Project 内の file だけを開け、Project を新規作成できない
+- Clair の terminal からの `clair open` は承認なしで実行する(Clair を前面には出さない。2026-12-07)。MCP の `file.open` は既に開いている Project 内の file だけを開け、Project を新規作成できない
 - MCP の `editor.context` は現在の editor file と選択範囲の位置、明示的に選択された text(最大 16 KiB)を返す。選択内容は workspace に保存しない
 - agent 向けの IDE context(すべて AI 可、承認なし)。対象 file は開いている Project 内の既存 file に限り(絶対 path か active Project からの相対 path、`..` 不可)、それ以外は拒否する
   - `editor.diagnostics [path]`(read): language server が開いている文書(Clair の editor で開いた file)の診断を、1 始まりの行・0 始まりの UTF-16 桁・severity・message で返す。active Project の文書だけで、編集後は表示中と同じ rebase 済みの位置を返す
@@ -685,7 +685,7 @@ adapter は追加層である([ADR-0002](decisions/0002-layered-agent-remote-con
   - `finder.selection`(read): アクティブなブラウザタブのフォルダと選択中の絶対パス。ブラウザタブがアクティブでなければ拒否する
   - `finder.reveal path`(additive、`clair reveal <path>`): そのファイルを選んだ状態でファイルブラウザに表示する。内容は返さない
   - `finder.propose folder ops`(additive): フォルダ内の `mkdir` / `move` / `rename` / `trash` の提案。パスはフォルダの中に限り、順に実行して元が存在し先が空いていることを検証する。提案だけではディスクは変わらず「整理の提案」タブが開く。ユーザーが操作ごとに選んで適用(ゴミ箱は未チェックで始まり、含むと破壊的)か却下し、agent は `finder.proposal id` か `clair finder.wait id=…` で結果を読む。適用・却下は AI 不可。提案は再起動で消える
-- `clair preview <html-path>` は HTML file を開き、JavaScript 対応の preview pane を表示して Clair を前面に出す。Clair の terminal からの呼び出し(`clair preview` / `clair tool add` / `clair tool open`)は、表示中の Project ではなくその terminal の Project に切り替えてから開く(どの Project にも属さない artifact もその Project に開く。別の open Project が持つ file はその Project へ。2026-11-30 オーナー依頼)。その file の preview pane が既にあれば、file も開き直さず focus も動かさずその pane を reload するだけ。`file.preview`(write、AI 可)は CLI・MCP とも実行前に GUI 承認を求める(設定で外せる。ADR-0027 追記)。`clair-preview` Agent skill は生成した HTML artifact を `clair tool add path=…` で HTML ツールとして見せる方法(と `clair preview`)を Claude / Codex / OpenCode に案内する
+- `clair preview <html-path>` は HTML file を開き、JavaScript 対応の preview pane を表示する。preview と HTML ツール(`clair preview` / `clair tool add` / `clair tool open`)は必ず 1 つの Project に開き、越境しない: 呼び出し元の Clair terminal / chat の Project(別の open Project が持つ file でもその Project のタブ `../…` として開く)、なければ `project=<名前>`。Clair の terminal / chat の外からの呼び出しで `project=` が無ければ拒否する(GUI での操作は表示中の Project)。agent からの呼び出しは表示中の Project を切り替えず、focus 中の pane とアクティブなタブも動かさず、Clair を前面に出さない(`file.open` も前面化しない。2026-12-07 オーナー依頼)。その file の preview pane が既にあれば、file も開き直さず focus も動かさずその pane を reload するだけ。`file.preview`(write、AI 可)は CLI・MCP とも実行前に GUI 承認を求める(設定で外せる。ADR-0027 追記)。`clair-preview` Agent skill は生成した HTML artifact を `clair tool add path=…` で HTML ツールとして見せる方法(と `clair preview`)を Claude / Codex / OpenCode に案内する
 - Clair.app は text file とフォルダの document type を宣言し、macOS の「このアプリケーションで
   開く」/既定アプリに設定できる。Finder・Dock アイコンへのドロップから開いた file は `clair open` と同じ経路を通り、
   フォルダは Project として開く(`project.open`)。Finder などからフォルダ / file を Project タブ列(横・縦)へ

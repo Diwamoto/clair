@@ -76,6 +76,8 @@ extension WorkbenchIPCRequest {
     var r = self
     let takesParent = registry.commands.first { $0.id == command }?.params.contains { $0.name == "parent" } == true
     r.input["parent"] = takesParent ? caller.map(CommandArg.string) : nil
+    // An HTML preview / tool from outside any Clair terminal or chat: "" so it must name `project=` (`previewHome`).
+    if ["file.preview", "tool.add", "tool.open"].contains(command), caller == nil { r.input["parent"] = .string("") }
     return r
   }
 }
