@@ -6,6 +6,18 @@ All notable changes to Clair are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.68.0] - 2026-12-07
+
+### Added
+- Board cards and the other-agents rows take their Project's tab-group colour, so cards read by Project at a glance; cards with no open Project stay grey.
+
+### Changed
+- The settings inspector is wider (400pt) so long notes wrap less, and a 設定中 badge shows at the top of the workbench while settings are open.
+
+### Fixed
+- A Claude Code you started by hand in a Clair terminal now resumes its conversation after a Mac restart instead of coming back as a bare shell.
+- A settings row with a three-option control no longer squeezes its label to one character per line or hides the rows below it.
+
 ## [0.67.0] - 2026-12-06
 
 ### Added
@@ -1161,7 +1173,8 @@ First public release of Clair, a native macOS workbench for coding with AI agent
 - **Mobile companion (preview)**: iOS app that pairs with the Mac to follow agent conversations, review diffs and attach to terminal sessions.
 - **Updates**: installed apps check for signed updates and install them on restart.
 
-[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.67.0...HEAD
+[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.68.0...HEAD
+[0.68.0]: https://github.com/Diwamoto/clair/compare/v0.67.0...v0.68.0
 [0.67.0]: https://github.com/Diwamoto/clair/compare/v0.66.0...v0.67.0
 [0.66.0]: https://github.com/Diwamoto/clair/compare/v0.65.2...v0.66.0
 [0.65.2]: https://github.com/Diwamoto/clair/compare/v0.65.1...v0.65.2
