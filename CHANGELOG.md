@@ -6,6 +6,11 @@ All notable changes to Clair are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.70.0] - 2026-12-07
+
+### Changed
+- Editor panes carry the same pane header as other panes (file name, drag grip, close button), so they can be moved, stacked, swapped and closed like any pane; the editor no longer has to stay at the left edge.
+
 ## [0.69.0] - 2026-12-07
 
 ### Added
@@ -1194,7 +1199,8 @@ First public release of Clair, a native macOS workbench for coding with AI agent
 - **Mobile companion (preview)**: iOS app that pairs with the Mac to follow agent conversations, review diffs and attach to terminal sessions.
 - **Updates**: installed apps check for signed updates and install them on restart.
 
-[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.69.0...HEAD
+[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.70.0...HEAD
+[0.70.0]: https://github.com/Diwamoto/clair/compare/v0.69.0...v0.70.0
 [0.69.0]: https://github.com/Diwamoto/clair/compare/v0.68.1...v0.69.0
 [0.68.1]: https://github.com/Diwamoto/clair/compare/v0.68.0...v0.68.1
 [0.68.0]: https://github.com/Diwamoto/clair/compare/v0.67.0...v0.68.0
