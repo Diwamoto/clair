@@ -1860,7 +1860,7 @@ import Observation
       var approvalPreview: (path: String, title: String, project: String, screen: String)?
       var todos: [ClairTodo] = []
       /// Cards whose decision sheet waits on the owner, with the questions owed (the status bar's 判断する button).
-      var asking: [(card: String, owed: Int)] = []
+      var asking: [(card: String, title: String, prompts: [String])] = []
     }
     @State private var ui = UI()
     private var bind: Bindable<UI> { Bindable(ui) }
@@ -5233,6 +5233,19 @@ import Observation
       Text(tr("クリックでセッション一覧")).foregroundStyle(C.textMuted)
     }
 
+    /// Which questions wait on you, per card; a row opens that card's sheet.
+    @ViewBuilder private var askingHover: some View {
+      ForEach(ui.asking, id: \.card) { a in
+        Button { ui.footerHover = nil; store.run("ask.open", ["card": .string(a.card)]) } label: {
+          VStack(alignment: .leading, spacing: 2) {
+            Text(a.title).foregroundStyle(C.textPrimary).lineLimit(1)
+            ForEach(Array(a.prompts.enumerated()), id: \.offset) { _, p in Text("・" + p).foregroundStyle(C.textTertiary).lineLimit(1) }
+          }.frame(maxWidth: 320, alignment: .leading).contentShape(Rectangle())
+        }.buttonStyle(.hoverWash)
+      }
+      Text(tr("クリックで判断シートを開く")).foregroundStyle(C.textMuted)
+    }
+
     @ViewBuilder private var versionHover: some View {
       let c = store.updateConfig
       Text("\(c.channel.displayName) \(c.currentVersion)").font(Typography.font(Typography.title)).foregroundStyle(C.textPrimary)
@@ -5354,9 +5367,10 @@ import Observation
           } label: {
             HStack(spacing: 4) {
               Image(systemName: "questionmark.bubble").font(Typography.font(Typography.chrome))
-              Text(tr("判断する(%@ 問)", ui.asking.reduce(0) { $0 + $1.owed }))
+              Text(tr("判断する(%@ 問)", ui.asking.reduce(0) { $0 + $1.prompts.count }))
             }.foregroundStyle(C.attention).footerItem(capsule: true)
-          }.buttonStyle(.hoverWash).help(tr("判断シートを開く"))
+          }.buttonStyle(.hoverWash).accessibilityHint(tr("判断シートを開く"))
+          .footerPopover("asking", bind.footerHover) { askingHover }
         }
         Button { ui.sidebarMode = "terminal" } label: {
           Text(tr("%@ セッション", agents.count)).footerItem(capsule: true)
@@ -5377,7 +5391,10 @@ import Observation
       .task(id: st.decisionSheetVersion) {
         ui.asking = await Task.detached(priority: .utility) {
           ClairTodo.list().compactMap { t in
-            DecisionSheet.load(card: t.path).flatMap { $0.state == .pending && $0.owed > 0 ? (t.path, $0.owed) : nil }
+            DecisionSheet.load(card: t.path).flatMap { s in
+              let prompts = s.questions.filter(\.owed).map(\.prompt)
+              return s.state == .pending && !prompts.isEmpty ? (t.path, s.title ?? t.title, prompts) : nil
+            }
           }
         }.value
       }
