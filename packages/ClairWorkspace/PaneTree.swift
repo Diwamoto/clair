@@ -117,20 +117,21 @@ public struct PaneTree: Sendable, Equatable, Codable {
   }
 
   /// V16: closes `id` wherever it is; focus moves only if it was on `id`. The last pane cannot be closed.
+  /// Never routed through focus: that would pick `id`'s tab in its stack first.
   public mutating func close(_ id: Int) {
-    let saved = focused
-    focused = id
-    closeFocused()
-    if saved != id, leaves.contains(where: { $0.id == saved }) { focused = saved }
+    guard id != focused else { return closeFocused() }
+    guard leaves.count > 1, leaves.contains(where: { $0.id == id }) else { return }
+    root = Self.remove(root, id) ?? root
+    if maximized == id { maximized = nil }
   }
 
-  /// Closes the focused pane; the last pane cannot be closed.
+  /// Closes the focused pane; the last pane cannot be closed. Focus stays in its stack, else goes to the pane shown
+  /// before it — never to a hidden tab, which would switch another stack (2026-12-07 owner report).
   public mutating func closeFocused() {
-    let all = leaves
-    guard all.count > 1, let i = all.firstIndex(where: { $0.id == focused }) else { return }
-    let target = focused
+    let target = focused, mates = stack(of: target), shown = Self.shown(root)
+    guard leaves.count > 1, let i = shown.firstIndex(where: { $0 == target || mates?.contains($0) == true }) else { return }
     root = Self.remove(root, target) ?? root
-    focused = all[i == 0 ? 1 : i - 1].id
+    focused = mates.flatMap { m in Self.shown(root).first(where: m.contains) } ?? shown[i == 0 ? 1 : i - 1]
     if maximized == target { maximized = nil }
   }
 
@@ -219,20 +220,29 @@ public struct PaneTree: Sendable, Equatable, Codable {
     return ax == axis ? span(a, axis) + span(b, axis) : max(span(a, axis), span(b, axis))
   }
 
-  /// Cycles focus through leaves in appearance order (`⌃⌘→`).
+  /// Cycles focus through the shown panes in appearance order; a stack counts once, by its selected tab (⌥⌘→ goes inside).
   public mutating func focusNext() {
-    let all = leaves
-    guard let i = all.firstIndex(where: { $0.id == focused }) else { return }
-    focused = all[(i + 1) % all.count].id
+    let all = Self.shown(root)
+    guard let i = all.firstIndex(of: focused) else { return }
+    focused = all[(i + 1) % all.count]
     if maximized != nil { maximized = focused }
   }
 
-  /// Cycles focus through leaves in reverse appearance order (`⌃⌘←`).
+  /// `focusNext` in reverse.
   public mutating func focusPrevious() {
-    let all = leaves
-    guard let i = all.firstIndex(where: { $0.id == focused }) else { return }
-    focused = all[(i + all.count - 1) % all.count].id
+    let all = Self.shown(root)
+    guard let i = all.firstIndex(of: focused) else { return }
+    focused = all[(i + all.count - 1) % all.count]
     if maximized != nil { maximized = focused }
+  }
+
+  /// The panes on screen in appearance order: every leaf, and one selected tab per stack.
+  private static func shown(_ n: Node) -> [Int] {
+    switch n {
+    case .leaf(let id, _): [id]
+    case .split(_, _, let a, let b): shown(a) + shown(b)
+    case .stack(let selected, _): [selected]
+    }
   }
 
   public mutating func focus(_ id: Int) {

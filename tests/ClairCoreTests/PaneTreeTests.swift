@@ -220,6 +220,28 @@ final class PaneTreeTests: XCTestCase {
     XCTAssertEqual(t.leaves.first?.kind, .editor)
   }
 
+  /// Closing or moving focus across other panes never switches a stack's tab (2026-12-07 owner report: it jumped to the last).
+  func testOtherPanesLeaveStackSelectionAlone() {
+    var t = PaneTree()  // editor 1 | (terminal 2 / terminal 3)
+    t.stackLeaf(3, onto: 1)  // [1, 3] | 2
+    t.focus(1)
+    let other = t.split(2, .horizontal)  // [1, 3] | 2 | other
+    t.focus(2); t.closeFocused()  // the pane after the stack
+    XCTAssertEqual(t.stack(of: 1), [1, 3])
+    XCTAssertEqual(t.focused, 1)  // the stack's shown tab, not its last
+    t.focusNext(); XCTAssertEqual(t.focused, other)  // the hidden tab 3 is skipped
+    t.focusPrevious(); XCTAssertEqual(t.focused, 1)
+    let hidden = t.split(other, .vertical)
+    t.stackLeaf(hidden, onto: other); t.focus(other)  // [1, 3] | [other, hidden]
+    t.focus(1)
+    t.close(hidden)  // closing a hidden tab elsewhere keeps both stacks' tabs
+    guard case .split(_, _, .stack(1, _), .leaf(other, _)) = t.root else { return XCTFail("\(t.root)") }
+    // Closing the focused tab stays in its stack.
+    t.closeFocused()
+    XCTAssertEqual(t.focused, 3)
+    XCTAssertTrue(t.isValid)
+  }
+
   func testStackedEditorReplacementKeepsSelection() {
     var t = PaneTree()
     t.stackLeaf(2, onto: 1)
