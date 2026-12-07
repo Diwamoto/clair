@@ -992,7 +992,7 @@ import Observation
       if id == "pane.close", state.panesClosed || (state.active == nil && state.tree.leaves.map(\.kind) == [.editor]) {
         NSApp.terminate(nil); return
       }
-      if id == "pane.close", state.tree.leaves.first?.id != state.tree.focused,
+      if id == "pane.close", state.tree.mainEditor != state.tree.focused,
         state.tree.leaves.first(where: { $0.id == state.tree.focused })?.kind == .editor {
         _ = run("pane.close"); return  // a split editor: ⌘W closes the split, not the shared tab
       }
@@ -5930,7 +5930,7 @@ import Observation
 
   /// Header for terminal/agent/chat/preview panes (canvas `PaneHeader`): what runs there (icon + title), a drag grip
   /// that fades in on hover (drop another pane's grip here to swap what the two show) and a close button shown on hover
-  /// or focus. Editor panes keep their breadcrumb instead (checklist §3.1, 2026-09-20 amendment).
+  /// or focus. An editor pane's header names its file; the breadcrumb sits below it (2026-12-07 owner request).
   private struct PaneHeaderView: View {
     let id: Int
     let label: String
@@ -6215,8 +6215,6 @@ import Observation
     @Binding var dragging: Int?
     /// File tab being dragged from the titlebar; editor panes show edge drop zones meanwhile.
     @Binding var draggingTab: String?
-    /// Only first children all the way down: the anchored editor slot (`PaneTree.replaceFocusedEditor`).
-    var leftmost = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var shown = false
 
@@ -6232,11 +6230,11 @@ import Observation
     @ViewBuilder
     private func parts(_ axis: PaneTree.Axis, _ total: CGFloat, _ a: PaneTree.Node, _ b: PaneTree.Node, ratio: Double) -> some View {
       let h = axis == .horizontal
-      PaneView(node: a, focused: focused, launches: launches, project: project, onFocus: onFocus, onFacts: onFacts, onTitle: onTitle, title: title, provider: provider, onRatio: onRatio, editor: editor, diff: diff, chat: chat, run: run, dragging: $dragging, draggingTab: $draggingTab, leftmost: leftmost)
+      PaneView(node: a, focused: focused, launches: launches, project: project, onFocus: onFocus, onFacts: onFacts, onTitle: onTitle, title: title, provider: provider, onRatio: onRatio, editor: editor, diff: diff, chat: chat, run: run, dragging: $dragging, draggingTab: $draggingTab)
         .frame(width: h ? total * ratio : nil, height: h ? nil : total * ratio)
       // The wallpaper shows between pane cards.
       Color.clear.frame(width: h ? DesignTokens.Glass.inset : nil, height: h ? nil : DesignTokens.Glass.inset)
-      PaneView(node: b, focused: focused, launches: launches, project: project, onFocus: onFocus, onFacts: onFacts, onTitle: onTitle, title: title, provider: provider, onRatio: onRatio, editor: editor, diff: diff, chat: chat, run: run, dragging: $dragging, draggingTab: $draggingTab, leftmost: false)
+      PaneView(node: b, focused: focused, launches: launches, project: project, onFocus: onFocus, onFacts: onFacts, onTitle: onTitle, title: title, provider: provider, onRatio: onRatio, editor: editor, diff: diff, chat: chat, run: run, dragging: $dragging, draggingTab: $draggingTab)
     }
 
     /// What a pane's header or stack tab shows: a title and the identity icon (agent brand, SF Symbol, or file icon).
@@ -6270,8 +6268,10 @@ import Observation
     /// One pane card. A stacked pane's header is the stack's tab row (only the selected pane is drawn).
     @ViewBuilder
     private func card(_ id: Int, _ kind: PaneKind, stack: [(id: Int, kind: PaneKind)]?) -> some View {
-      // Only the first pane all the way down is the anchored editor slot; in a stack, only its first tab.
-      let leftmost = self.leftmost && (stack?.first?.id ?? id) == id
+      // An editor showing a file gets the pane header (file name; its breadcrumb sits below). The home screen, a diff
+      // (DiffView has its own header) and virtual tabs (browser, history, proposal) keep their own chrome.
+      let file = (editor.editorFiles[id] ?? editor.path).flatMap { FileBrowser.isVirtualTab($0) ? nil : $0 }
+      let header = kind == .editor ? file != nil && diff?.pane != id : kind != .graph
         VStack(spacing: 0) {
           if let stack {
             PaneStackHeader(
@@ -6280,7 +6280,7 @@ import Observation
               onSwap: { run("pane.swap", ["idA": .int($0), "idB": .int($1)]) },
               onDragStart: { dragging = $0 }, onDragEnd: { dragging = nil },
               onClose: close)
-          } else if kind != .editor && kind != .graph {
+          } else if header {
             let tab = identity(id, kind)
             PaneHeaderView(
               id: id, label: tab.label, provider: tab.provider, symbol: tab.symbol, path: tab.path,
@@ -6304,9 +6304,7 @@ import Observation
             else if kind == .preview { MarkdownPreviewPane(buffers: editor.buffers, root: editor.root, path: editor.previews[id] ?? editor.path,
               fontSize: editor.previewFontSize) }
             else if let diff, diff.pane == id { diff.view }
-            else { editor.inPane(id, focused: id == focused, onFocus: { if id != focused { onFocus(id) } },
-              // Split editors have no pane header; the leftmost one is anchored (`pane.close` replaces it).
-              onClose: leftmost ? nil : { run("pane.focus", ["id": .int(id)]); run("pane.close", [:]) }) }
+            else { editor.inPane(id, focused: id == focused, onFocus: { if id != focused { onFocus(id) } }) }
             if kind == .terminal { TerminalFindBar(pane: id).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing) }
             if let from = dragging, from != id {
               PaneDropZones { edge in

@@ -135,14 +135,17 @@ public struct PaneTree: Sendable, Equatable, Codable {
   }
 
   /// With no file open every editor is the same empty pane (split editors keep files only while tabs are open):
-  /// keep only the leftmost one.
+  /// keep only the main one.
   public mutating func closeExtraEditors() {
     for extra in leaves.filter({ $0.kind == .editor }).dropFirst() { close(extra.id) }
   }
 
-  /// Closing the anchored editor replaces its pane, keeping the left edge available for files.
+  /// The editor that shows `active` when no other claims it: the first editor in leaf order. Tab closes never close it.
+  public var mainEditor: Int? { leaves.first { $0.kind == .editor }?.id }
+
+  /// Closing the main editor when it is the only pane replaces it, keeping an editor for files.
   public mutating func replaceFocusedEditor() {
-    guard leaves.first?.id == focused, leaves.first?.kind == .editor else { return }
+    guard mainEditor == focused else { return }
     let old = focused
     let replacement = nextID
     nextID += 1
@@ -151,8 +154,9 @@ public struct PaneTree: Sendable, Equatable, Codable {
     if maximized == old { maximized = replacement }
   }
 
+  /// An editor opens on the left edge; once open it moves and stacks like any pane (2026-12-07 owner request).
   public mutating func ensureEditorAtLeft() {
-    guard leaves.first?.kind != .editor else { return }
+    guard mainEditor == nil else { return }
     let editor = nextID
     nextID += 1
     root = .split(axis: .horizontal, ratio: 0.62, first: .leaf(id: editor, kind: .editor), second: root)
@@ -163,7 +167,7 @@ public struct PaneTree: Sendable, Equatable, Codable {
   /// False for a decoded tree that could crash or mislead the UI (restore degrades to the default layout).
   public var isValid: Bool {
     let ids = leaves.map(\.id)
-    return Self.anchored(leaves) && Self.stacksValid(root) && Set(ids).count == ids.count && ids.contains(focused) && (maximized.map(ids.contains) ?? true)
+    return Self.stacksValid(root) && Set(ids).count == ids.count && ids.contains(focused) && (maximized.map(ids.contains) ?? true)
       && nextID > (ids.max() ?? 0)
   }
 
@@ -244,9 +248,7 @@ public struct PaneTree: Sendable, Equatable, Codable {
     let all = leaves
     guard let kindA = all.first(where: { $0.id == idA })?.kind, let kindB = all.first(where: { $0.id == idB })?.kind
     else { return }
-    let swapped = Self.mapLeaves(root) { id, _ in id == idA ? (idA, kindB) : id == idB ? (idB, kindA) : nil }
-    guard Self.anchored(Self.leaves(swapped)) else { return }
-    root = swapped
+    root = Self.mapLeaves(root) { id, _ in id == idA ? (idA, kindB) : id == idB ? (idB, kindA) : nil }
   }
 
   public enum Edge: String, Sendable, CaseIterable {
@@ -262,20 +264,12 @@ public struct PaneTree: Sendable, Equatable, Codable {
       leaves.contains(where: { $0.id == target }), let pruned = Self.remove(root, id)
     else { return }
     let moved = Node.leaf(id: id, kind: kind)
-    let candidate = Self.map(pruned) { n in
+    root = Self.map(pruned) { n in
       guard Self.isFrame(n, of: target) else { return nil }
       return .split(axis: edge.axis, ratio: 0.5, first: edge.before ? moved : n, second: edge.before ? n : moved)
     }
-    guard Self.anchored(Self.leaves(candidate)) else { return }
-    root = candidate
     focused = id
     maximized = nil
-  }
-
-  /// An editor, when present, is leftmost; none at all is a closed empty editor (`pane.close`),
-  /// and then terminals move freely.
-  private static func anchored(_ leaves: [(id: Int, kind: PaneKind)]) -> Bool {
-    leaves.first?.kind == .editor || !leaves.contains { $0.kind == .editor }
   }
 
   private static func clamp(_ r: Double) -> Double { min(max(r, ratioRange.lowerBound), ratioRange.upperBound) }
@@ -335,20 +329,18 @@ public struct PaneTree: Sendable, Equatable, Codable {
       let pruned = Self.remove(root, id)
     else { return }
     let moved = Node.leaf(id: id, kind: kind)
-    let candidate = Self.map(pruned) { n in
+    root = Self.map(pruned) { n in
       switch n {
       case .leaf(target, _): return .stack(selected: id, panes: [n, moved])
       case .stack(_, let panes) where Self.contains(n, target): return .stack(selected: id, panes: panes + [moved])
       default: return nil
       }
     }
-    guard Self.anchored(Self.leaves(candidate)) else { return }
-    root = candidate
     focused = id
     maximized = nil
   }
 
-  /// ⌃⌘S: a stacked pane leaves its stack to the right (the first tab to the left, so an anchored editor stays leftmost);
+  /// ⌃⌘S: a stacked pane leaves its stack to the right (the first tab to the left);
   /// a lone pane joins the pane before it (the first pane takes in the one after it instead).
   public mutating func toggleStack() {
     let id = focused

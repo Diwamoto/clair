@@ -501,17 +501,25 @@ final class WorkbenchCommandTests: XCTestCase {
     XCTAssertEqual(s, WorkbenchState(), "failed commands must not mutate state")
   }
 
-  func testClosingEditorReplacesItAndKeepsItLeftmost() throws {
+  func testClosingEditorBesideOtherPanesClosesItAndATabBringsItBackOnTheLeft() throws {
     var s = WorkbenchState()
     s.tree = PaneTree()  // editor | agent / terminal: the layout these tests place into, not the single-editor default
-    let old = s.tree.focused
+    let file = try XCTUnwrap(s.active)
     try r.execute("pane.close", state: &s).get()
-    XCTAssertFalse(s.panesClosed)
+    XCTAssertEqual(s.tree.leaves.map(\.kind), [.terminal, .terminal])
+    XCTAssertEqual(s.tabs, [file], "the file stays open as a tab")
+    try r.execute("tab.activate", ["path": .string(file)], state: &s).get()
     XCTAssertEqual(s.tree.leaves.map(\.kind), [.editor, .terminal, .terminal])
-    XCTAssertNotEqual(s.tree.focused, old)
     XCTAssertEqual(s.tree.leaves.first?.id, s.tree.focused)
-    XCTAssertEqual(r.execute("pane.move", ["id": .int(3), "target": .int(s.tree.focused), "edge": .string("left")], state: &s).failure?.code, .preconditionFailed)
-    XCTAssertEqual(r.execute("pane.swap", ["idA": .int(s.tree.focused), "idB": .int(2)], state: &s).failure?.code, .preconditionFailed)
+    // Once open, the editor moves and swaps like any pane.
+    try r.execute("pane.move", ["id": .int(3), "target": .int(s.tree.focused), "edge": .string("left")], state: &s).get()
+    XCTAssertEqual(s.tree.leaves.map(\.kind), [.terminal, .editor, .terminal])
+    // The only pane is replaced, not closed.
+    var single = WorkbenchState()
+    let old = single.tree.focused
+    try r.execute("pane.close", state: &single).get()
+    XCTAssertEqual(single.tree.leaves.map(\.kind), [.editor])
+    XCTAssertNotEqual(single.tree.focused, old)
   }
 
   func testSplitEditorsKeepTheirOwnFiles() throws {
@@ -633,7 +641,7 @@ final class WorkbenchCommandTests: XCTestCase {
     XCTAssertEqual(r.preflight("tab.close", [:], s).success, .destructive)
 
     XCTAssertEqual(r.execute("pane.close", state: &s), .success(.ok))
-    XCTAssertEqual(s.tree.leaves.count, 3)
+    XCTAssertEqual(s.tree.leaves.count, 2)
     XCTAssertTrue(s.dirty.contains(s.active!))
 
     s.tree.focus(2)  // closing a non-editor pane keeps the buffer → stays write

@@ -492,8 +492,6 @@
     var onDefinition: (() -> Void)? = nil
     /// Opens the Markdown preview pane; the corner button shows only while this editor is focused on a `.md` file.
     var onPreview: (() -> Void)? = nil
-    /// Closes this split editor pane; nil for the anchored leftmost editor.
-    var onClose: (() -> Void)? = nil
     let onEdit: (String) -> Void
     let onCaret: (String, TextSelectionSet, TextSnapshot) -> Void
     /// Preview pane id → the file it shows (`WorkbenchState.previews`).
@@ -584,7 +582,7 @@
       }
     }
 
-    func inPane(_ id: Int, focused: Bool, onFocus: @escaping () -> Void, onClose: (() -> Void)? = nil) -> EditorPane {
+    func inPane(_ id: Int, focused: Bool, onFocus: @escaping () -> Void) -> EditorPane {
       var pane = self
       if let file = editorFiles[id], file != path {
         // The debugger marks belong to the active file.
@@ -593,7 +591,6 @@
       if let size = paneFontSizes[id] { pane.style.size = size }
       pane.focused = focused
       pane.onFocus = onFocus
-      pane.onClose = onClose
       return pane
     }
 
@@ -629,11 +626,6 @@
           Button(action: onPreview) { Image(systemName: "tablecells").font(Typography.font(Typography.chrome)) }
             .buttonStyle(.borderless).foregroundStyle(C.textSecondary)
             .help(tr("表で編集 (⌘⇧V)")).accessibilityLabel(tr("表エディタを開く"))
-        }
-        if let onClose {
-          Button(action: onClose) { Image(systemName: "xmark").font(Typography.font(Typography.chrome)) }
-            .buttonStyle(.borderless).foregroundStyle(C.textSecondary)
-            .help(tr("分割を閉じる (⌘W)")).accessibilityLabel(tr("分割を閉じる"))
         }
       }.padding(.horizontal, 12).frame(height: 24).background(C.canvas)
     }

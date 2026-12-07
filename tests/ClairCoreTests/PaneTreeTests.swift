@@ -29,8 +29,6 @@ final class PaneTreeTests: XCTestCase {
 
   func testMoveLeafSplitsTargetOnEdge() {
     var t = PaneTree()
-    t.moveLeaf(3, to: 1, .left)  // cannot displace the anchored editor
-    XCTAssertEqual(t.leaves.map(\.kind), [.editor, .terminal, .terminal])
     t.moveLeaf(3, to: 1, .right)
     XCTAssertEqual(t.root, .split(axis: .horizontal, ratio: 0.62,
       first: .split(axis: .horizontal, ratio: 0.5, first: .leaf(id: 1, kind: .editor), second: .leaf(id: 3, kind: .terminal)),
@@ -136,12 +134,12 @@ final class PaneTreeTests: XCTestCase {
     var t = PaneTree()
     t.focus(2)
     t.swapLeaves(1, 3)
-    XCTAssertEqual(t.leaves.map(\.kind), [.editor, .terminal, .terminal])
+    XCTAssertEqual(t.leaves.map(\.kind), [.terminal, .terminal, .editor])
     XCTAssertEqual(t.focused, 2)  // ids/focus stay put; only what they show moves
     guard case .split(_, let ratio, let left, let right) = t.root, case .split(_, _, _, let b) = right
     else { return XCTFail() }
     XCTAssertEqual(ratio, 0.62)
-    guard case .leaf(1, .editor) = left, case .leaf(3, .terminal) = b else { return XCTFail() }
+    guard case .leaf(1, .terminal) = left, case .leaf(3, .editor) = b else { return XCTFail() }
   }
 
   func testSwapLeavesIgnoresSelfOrUnknownID() {
@@ -201,10 +199,25 @@ final class PaneTreeTests: XCTestCase {
     t.toggleStack()
     XCTAssertEqual(t.stack(of: 1), [1, 2])
     XCTAssertEqual(t.leaves.first?.kind, .editor)
-    // The anchored editor cannot be stacked away from the left edge.
-    var u = PaneTree()
-    u.stackLeaf(1, onto: 2)
-    XCTAssertEqual(u, PaneTree())
+  }
+
+  /// An editor opens on the left edge, then moves, stacks and swaps like any pane (2026-12-07 owner request).
+  func testEditorMovesLikeAnyPaneButOpensOnTheLeft() {
+    var t = PaneTree()
+    t.moveLeaf(1, to: 3, .right)
+    XCTAssertEqual(t.leaves.map(\.kind), [.terminal, .terminal, .editor])
+    XCTAssertEqual(t.mainEditor, 1)
+    XCTAssertTrue(t.isValid)
+    t.ensureEditorAtLeft()  // an editor exists: nothing is added
+    XCTAssertEqual(t.leaves.count, 3)
+    t.stackLeaf(1, onto: 2)
+    XCTAssertEqual(t.stack(of: 1), [2, 1])
+    t.swapLeaves(1, 3)
+    XCTAssertEqual(t.leaves.map(\.kind), [.terminal, .terminal, .editor])
+    t.close(3)
+    XCTAssertNil(t.mainEditor)
+    t.ensureEditorAtLeft()
+    XCTAssertEqual(t.leaves.first?.kind, .editor)
   }
 
   func testStackedEditorReplacementKeepsSelection() {

@@ -276,8 +276,10 @@ extension WorkbenchState {
     case .file(let path):
       // A split editor already showing the file takes focus (`syncEditorFiles` makes it current); otherwise the current editor shows it.
       if let pinned = editorFiles.first(where: { $0.value == path })?.key { tree.focus(pinned); activeDiff = nil; return }
+      guard tabs.contains(path) else { return }
+      tree.ensureEditorAtLeft()  // the editor pane may have been closed while its tabs stayed open
       let editors = tree.leaves.filter { $0.kind == .editor }
-      guard tabs.contains(path), let editor = editors.first(where: { editorFiles[$0.id] == nil }) ?? editors.first else { return }
+      guard let editor = editors.first(where: { editorFiles[$0.id] == nil }) ?? editors.first else { return }
       if active != path { editorContext = nil }
       active = path
       activeDiff = nil

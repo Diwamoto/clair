@@ -820,7 +820,7 @@ extension CommandRegistry {
           try require(i["edge"]?.string.flatMap(PaneTree.Edge.init(rawValue:)) != nil, "edge must be left/right/top/bottom")
           var moved = s.tree
           moved.moveLeaf(a!, to: b!, PaneTree.Edge(rawValue: i["edge"]!.string!)!)
-          try require(moved != s.tree, "the leftmost pane must remain an editor")
+          try require(moved != s.tree, "the pane is already there")
           return .write
         }) { s, i in
       s.tree.moveLeaf(i["id"]!.int!, to: i["target"]!.int!, PaneTree.Edge(rawValue: i["edge"]!.string!)!)
@@ -840,7 +840,7 @@ extension CommandRegistry {
           }
           var stacked = s.tree
           if let a, let b { stacked.stackLeaf(a, onto: b) } else { stacked.toggleStack() }
-          try require(stacked != s.tree, a == nil ? "nothing to stack" : "already stacked there, or the leftmost pane must remain an editor")
+          try require(stacked != s.tree, a == nil ? "nothing to stack" : "already stacked there")
           return .write
         }) { s, i in
       if let a = i["id"]?.int, let b = i["target"]?.int { s.tree.stackLeaf(a, onto: b) } else { s.tree.toggleStack() }
@@ -857,10 +857,6 @@ extension CommandRegistry {
           try require(a != b, "cannot swap a pane with itself")
           try require(s.tree.leaves.contains { $0.id == a }, "no pane \(a!)")
           try require(s.tree.leaves.contains { $0.id == b }, "no pane \(b!)")
-          var swapped = s.tree
-          swapped.swapLeaves(a!, b!)
-          try require(swapped != s.tree || s.tree.leaves.first { $0.id == a }?.kind == s.tree.leaves.first { $0.id == b }?.kind,
-            "the leftmost pane must remain an editor")
           return .write
         }) { s, i in
       let a = i["idA"]!.int!, b = i["idB"]!.int!
@@ -870,7 +866,7 @@ extension CommandRegistry {
       (s.fontZoom[a], s.fontZoom[b]) = (s.fontZoom[b], s.fontZoom[a])
       return .ok
     },
-    // The leftmost editor is replaced on close; open buffers remain available.
+    // The main editor as the only pane is replaced on close; open buffers remain available.
     // With no file open, an editor never sits beside other panes (`dropEmptyEditors`); closing the last pane leaves the home screen.
     cmd("pane.close", "ペインを閉じる", .write, shortcut: "⌘W",
         preflight: { s, _ throws(CommandError) in
@@ -887,13 +883,13 @@ extension CommandRegistry {
       case .terminal: s.recordClosed(.terminal(focused), agent: s.resumableAgent(focused))
       case .graph: s.recordClosed(.graph(focused))
       case .preview: if let file = s.previews[focused] { s.recordClosed(.preview(focused), file: file) }
-      // A split editor (the leftmost is replaced, not closed); its file stays open as a tab.
-      case .editor where s.tree.leaves.first?.id != focused:
+      // An editor's file stays open as a tab (the only pane is replaced, below, not closed).
+      case .editor where s.tree.leaves.count > 1:
         if let file = s.editorFiles[focused] ?? s.active { s.recordClosed(.file(file), file: file) }
       case .chat: if let chat = s.chats[focused] { s.recordClosed(.chat(focused), file: chat) }
       default: break
       }
-      if s.tree.leaves.first?.id == s.tree.focused, s.tree.leaves.first?.kind == .editor, s.active != nil || s.tree.leaves.count == 1 {
+      if s.tree.mainEditor == s.tree.focused, s.tree.leaves.count == 1 {
         s.tree.replaceFocusedEditor()
         return .ok
       }
@@ -1359,8 +1355,8 @@ extension CommandRegistry {
       let idx = s.tabs.firstIndex(of: p)!
       s.tabs.remove(at: idx); s.dirty.remove(p); s.recordClosed(.file(p))
       s.tabOrder.removeAll { $0 == .file(p) }
-      // A split editor goes with its file; the leftmost stays (the left edge is an editor) and shows `active`.
-      for (pane, file) in s.editorFiles where file == p && s.tree.leaves.first?.id != pane { s.tree.close(pane) }
+      // A split editor goes with its file; the main editor stays and shows `active`.
+      for (pane, file) in s.editorFiles where file == p && s.tree.mainEditor != pane { s.tree.close(pane) }
       s.autoEqualize()
       if s.active == p { s.active = s.tabs.isEmpty ? nil : s.tabs[max(idx - 1, 0)] }
       if s.active == nil { s.dropEmptyEditors(lastFileClosed: true) }  // no home screen beside other panes, in either layout
