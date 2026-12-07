@@ -30,7 +30,7 @@ final class AgentPaneLogTests: XCTestCase {
     guard case .pane(let pane) = try r.execute("agent.launch", ["profile": .string("codex")], confirmed: true, state: &s).get() else { return XCTFail() }
     let key = WorkbenchState.terminalKey(s.projects[0].path, pane)
     var owned: Set<String> = []
-    let t0 = Date()
+    let t0 = Date().addingTimeInterval(5)  // after AgentPaneLog.processStart, so a second rollover can't make the run look stale
     AgentPaneLog.record(live: s.liveAgentRecords(now: t0), owned: &owned, now: t0)
     s.paneTitles[NotificationLog.paneKey(s.project, pane)] = "◐ fix login"
     AgentPaneLog.record(live: s.liveAgentRecords(now: t0 + 2), owned: &owned, now: t0 + 2)
