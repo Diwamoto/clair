@@ -29,12 +29,22 @@
     @State private var mode: Mode?
     @State private var draft = ""
     @State private var reason: String?
+    /// The queue chip the owner clicked; the panel falls back to the head of the queue once that question leaves it.
+    @State private var focus: String?
+    /// "<question>/<option>" under the pointer: its look stands in for the picked one's on the wide side (下見).
+    @State private var peek: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// The design system's motion (README, States and motion): `ms` long, or nothing with reduced motion.
     private func ease(_ ms: TimeInterval) -> Animation? { reduceMotion ? nil : .easeOut(duration: ms) }
 
-    private var current: DecisionSheet.Question? { sheet.state == .pending ? sheet.current : nil }
+    private var current: DecisionSheet.Question? {
+      guard sheet.state == .pending else { return nil }
+      return sheet.questions.first { $0.id == focus && Self.inQueue($0) } ?? sheet.current
+    }
+
+    /// Still to be taken in turn: not settled and not away being rewritten.
+    private static func inQueue(_ q: DecisionSheet.Question) -> Bool { !q.settled && q.status != .returned }
 
     /// The right column: the question and what answers it.
     static let mainWidth: CGFloat = 400
@@ -100,9 +110,11 @@
         .compactMap { k, v in v.flatMap { $0.isEmpty ? nil : (k, $0) } }
     }
 
-    /// The picked options that carry a real look.
+    /// The hovered option's look while it has one, else the picked options that carry a real look.
     private func looks(_ q: DecisionSheet.Question) -> [DecisionSheet.Option] {
-      (q.options ?? []).filter { $0.html != nil && choice(q).contains($0.id) }
+      let options = (q.options ?? []).filter { $0.html != nil }
+      if mode == nil, let hovered = options.first(where: { peek == q.id + "/" + $0.id }) { return [hovered] }
+      return options.filter { choice(q).contains($0.id) }
     }
 
     private func hasExplanation(_ q: DecisionSheet.Question) -> Bool {
@@ -182,12 +194,20 @@
       case .open: (nil, nil)
       }
       let label = q.status == .answered ? "✓ " + q.prompt : [q.prompt, tag].compactMap { $0 }.joined(separator: " · ")
-      return Text(label).font(Typography.font(Typography.sidebarMicro)).lineLimit(1).frame(maxWidth: 180)
+      let text = Text(label).font(Typography.font(Typography.sidebarMicro)).lineLimit(1).frame(maxWidth: 180)
         .foregroundStyle(now ? C.textPrimary : tint ?? C.textTertiary)
         .padding(.horizontal, 8).frame(height: 20)
         .background((tint ?? C.surfaceHover).opacity(tint == nil ? 1 : 0.16), in: Capsule())
         .overlay(Capsule().strokeBorder(now ? L.ring : .clear))
         .help(q.prompt)
+      // A question still in the queue opens on click (owner, 2026-12-07); answered and sent-back ones are only a record.
+      return Group {
+        if Self.inQueue(q) {
+          Button { reset(); focus = q.id } label: { text }.buttonStyle(HoverWashStyle(radius: 10))
+        } else {
+          text
+        }
+      }
     }
 
     // MARK: the current question
@@ -201,7 +221,13 @@
         if q.kind == .text {
           field(tr("任意(空なら agent が決める)"), text: Binding(get: { texts[q.id] ?? "" }, set: { texts[q.id] = $0 }))
         } else {
-          ForEach(Array((q.options ?? []).enumerated()), id: \.element.id) { i, o in option(q, o, i) }
+          VStack(alignment: .leading, spacing: 10) {
+            ForEach(Array((q.options ?? []).enumerated()), id: \.element.id) { i, o in
+              option(q, o, i).onHover { if $0 { peek = q.id + "/" + o.id } }
+            }
+          }
+          // Cleared only on leaving the whole list, so crossing the gap between two options doesn't flash the picked look.
+          .onHover { if !$0 { peek = nil } }
           field(tr("補足(任意)"), text: Binding(get: { notes[q.id] ?? "" }, set: { notes[q.id] = $0 }))
         }
       }
