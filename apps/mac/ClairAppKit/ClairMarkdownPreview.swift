@@ -58,22 +58,24 @@
     let root: String
     let path: String
     let scale: Double
+    /// Body text colour: the preview's quieter `textSecondary`; chat replies read in `textPrimary` (canvas `ChatTurn`).
+    var ink: Color = C.textSecondary
 
     var body: some View {
       switch block {
       case .heading(let level, let text):
-        inline(text).font(.system(size: [26, 21, 17, 15, 13, 12][level - 1] * scale, weight: .semibold))
+        inline(text, size: [26, 21, 17, 15, 13, 12][level - 1]).font(.system(size: [26, 21, 17, 15, 13, 12][level - 1] * scale, weight: .semibold))
           .foregroundStyle(C.textPrimary).padding(.top, level <= 2 ? 8 : 4)
         if level <= 2 { Rectangle().fill(C.divider).frame(height: 1) }
       case .paragraph(let text):
-        inline(text).font(.system(size: 13 * scale)).foregroundStyle(C.textSecondary)
+        inline(text).font(.system(size: 13 * scale)).foregroundStyle(ink)
       case .listItem(let marker, let depth, let text, let checked):
         HStack(alignment: .firstTextBaseline, spacing: 6) {
           if let checked { Image(systemName: checked ? "checkmark.square" : "square").foregroundStyle(C.textTertiary) }
           else { Text(marker).foregroundStyle(C.textTertiary) }
           inline(text)
         }
-        .font(.system(size: 13 * scale)).foregroundStyle(C.textSecondary).padding(.leading, CGFloat(depth) * 18 * scale)
+        .font(.system(size: 13 * scale)).foregroundStyle(ink).padding(.leading, CGFloat(depth) * 18 * scale)
       case .code(let language, let text) where language.lowercased() == "mermaid" && MermaidDiagram.parse(text) != nil:
         MermaidView(diagram: MermaidDiagram.parse(text)!)
       case .code(_, let text):
@@ -87,13 +89,13 @@
           .padding(.leading, 12).overlay(alignment: .leading) { Rectangle().fill(C.divider).frame(width: 3) }
       case .table(let header, let rows):
         Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
-          GridRow { ForEach(Array(header.enumerated()), id: \.offset) { inline($1).fontWeight(.semibold) } }
+          GridRow { ForEach(Array(header.enumerated()), id: \.offset) { inline($1, size: 12).fontWeight(.semibold) } }
           Divider()
           ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-            GridRow { ForEach(Array(row.enumerated()), id: \.offset) { inline($1) } }
+            GridRow { ForEach(Array(row.enumerated()), id: \.offset) { inline($1, size: 12) } }
           }
         }
-        .font(.system(size: 12 * scale)).foregroundStyle(C.textSecondary)
+        .font(.system(size: 12 * scale)).foregroundStyle(ink)
       case .image(let alt, let source):
         if let url = MarkdownPreview.localImage(source, root: root, file: path) {
           AsyncImage(url: url) { image in image.resizable().scaledToFit().frame(maxWidth: 640, alignment: .leading) }
@@ -108,9 +110,15 @@
       }
     }
 
-    private func inline(_ s: String) -> Text {
-      let a = (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
+    /// `size` is the block's unscaled text size. SF Mono at the text's size reads larger than SF Pro and Hiragino
+    /// beside it, so inline code takes 0.9 of it, in the code colour.
+    private func inline(_ s: String, size: Double = 13) -> Text {
+      var a = (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
         ?? AttributedString(s)
+      for run in a.runs where run.inlinePresentationIntent?.contains(.code) == true {
+        a[run.range].font = .system(size: size * 0.9 * scale, design: .monospaced)
+        a[run.range].foregroundColor = C.code
+      }
       return Text(a)
     }
   }

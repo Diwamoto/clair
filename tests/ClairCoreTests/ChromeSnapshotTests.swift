@@ -155,7 +155,7 @@
       }
     }
 
-    /// ADR-0036: the chat pane alone, wide and narrow, mid-turn (canvas `ChatWorking` / `ChatComposer`): /tmp/cmp/chat-*.png.
+    /// ADR-0036: the chat pane alone, wide (it fills the pane), narrow, mid-turn (canvas `ChatWorking` / `ChatComposer`): /tmp/cmp/chat-*.png.
     func testChatSnapshot() throws {
       try XCTSkipUnless(ProcessInfo.processInfo.environment["CLAIR_SNAPSHOT"] != nil, "opt-in: set CLAIR_SNAPSHOT=1")
       try FileManager.default.createDirectory(atPath: "/tmp/cmp", withIntermediateDirectories: true)
@@ -177,7 +177,7 @@
       fresh.draft = "この画面だと入力欄が下に潜る。直して"; fresh.newBranch = "chat/composer-overlap"
       let clair = WorkbenchProject(name: "clair", path: "/Users/me/Projects/clair")
       let placing = ChatPlace(projects: [clair], current: clair, base: clair, worktrees: [], isRepo: true, move: { _ in }, sendInWorktree: { _ in }, chooseFolder: {})
-      for (name, width, session, place) in [("chat-wide", 900.0, s, nil), ("chat-narrow", 420.0, s, nil), ("chat-new", 900.0, fresh, placing)] {
+      for (name, width, session, place) in [("chat-wide", 900.0, s, nil), ("chat-xwide", 1400.0, s, nil), ("chat-narrow", 420.0, s, nil), ("chat-new", 900.0, fresh, placing)] {
         let view = ClaudeChatView(tabID: "snap", session: session, fontSize: 15, place: "clair · fix/ime-return", placing: place, onStart: {}, onOpenInTerminal: {})
           .frame(width: width, height: 760).environment(\.colorScheme, .dark)
         let host = NSHostingView(rootView: view)

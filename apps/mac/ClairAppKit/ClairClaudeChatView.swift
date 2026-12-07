@@ -55,7 +55,7 @@
               Text(tr("何をしますか？")).font(.system(size: fontSize + 7, weight: .semibold)).foregroundStyle(C.textPrimary).padding(.bottom, 12)
             } else {
               ChatTranscriptView(transcript: session.transcript, fontSize: fontSize, answer: { session.answer($0, $1) },
-                status: status(session), since: session.turnStarted)
+                status: status(session), since: session.turnStarted, inset: narrow ? 24 : 44)
             }
             composer(session, narrow: narrow)
             if empty { Spacer(minLength: 0); Spacer(minLength: 0) }  // a little above the middle
@@ -136,7 +136,6 @@
         composerBox(s, narrow: narrow)
       }
       .padding(.horizontal, narrow ? 12 : 24).padding(.bottom, 16).padding(.top, 4)
-      .frame(maxWidth: 680 + 48).frame(maxWidth: .infinity)
     }
 
     /// 「終わったら送る」: the message waiting for the running turn; ✕ puts it back in the input box.
@@ -627,6 +626,8 @@
     let answer: (ClaudeChat.Permission, ClaudeChat.Answer) -> Void
     var status: (label: String, tint: Color)? = nil
     var since: Date? = nil
+    /// The column's side margin; the wide pane keeps the text 20 pt inside the input box's edge.
+    var inset: CGFloat = 24
 
     var body: some View {
       ScrollViewReader { proxy in
@@ -644,8 +645,7 @@
             if let status { statusLine(status) }
             Color.clear.frame(height: 1).id("end")
           }
-          .padding(.horizontal, 24).padding(.top, 8).padding(.bottom, 24)
-          .frame(maxWidth: 688).frame(maxWidth: .infinity)
+          .padding(.horizontal, inset).padding(.top, 8).padding(.bottom, 24)
         }.clairScroller()
           .onChange(of: transcript) { proxy.scrollTo("end", anchor: .bottom) }
           .onAppear { proxy.scrollTo("end", anchor: .bottom) }

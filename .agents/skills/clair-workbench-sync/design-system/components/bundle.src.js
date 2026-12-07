@@ -816,7 +816,7 @@ C.Terminal = function Terminal(p) {
   }));
 };
 
-// Chat transcript (ClairClaudeChatView.swift ChatTranscriptView): 14 pt (editor size + 2) on chat-ground, at most 688 wide.
+// Chat transcript (ClairClaudeChatView.swift ChatTranscriptView): 14 pt (editor size + 2) on chat-ground, as wide as the pane.
 // kind: user (chat-bubble, radius 20, right) | assistant (bubble-less Markdown) | tools (a chat-card group, radius 16) |
 // thinking (folded) | status (a chat-island capsule) | working (the ✳ line while a turn runs).
 C.ChatTurn = function ChatTurn(p) {
