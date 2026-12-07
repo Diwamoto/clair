@@ -161,6 +161,21 @@ import Testing
       await daemon.stop()
     }
 
+    @Test func t09ReattachRestoresTheWindowTitleOnce() async throws {
+      let daemon = try LocalDaemon(command: "printf '\\033]2;fixing tests\\007READY'; while :; do sleep 0.05; done")
+      let first = try daemon.attach(key: "pane-1")
+      #expect(try daemon.read(first, until: "READY"))
+      // Re-attach starts past the title; the app restart must still show it in the pane header.
+      let second = try daemon.attach(key: "pane-1")
+      var got = Data()
+      _ = try second.pump(waitMilliseconds: 0) { got.append($0) }
+      #expect(got == Data("\u{1B}]2;fixing tests\u{07}".utf8))
+      var again = Data()
+      _ = try second.pump(waitMilliseconds: 0) { again.append($0) }
+      #expect(!again.contains(Data("fixing tests".utf8)))
+      await daemon.stop()
+    }
+
     @Test func t09MacAndPairedMobileShareOnePTYAndInputArrivesInOrder() async throws {
       try await withDaemon { daemon in
         let mac = try daemon.attach(key: "pane-1")

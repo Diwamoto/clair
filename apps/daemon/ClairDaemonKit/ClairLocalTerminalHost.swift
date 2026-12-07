@@ -58,6 +58,8 @@
       let owner: ClairTerminalResizeOwner
       let cwd: String
       let command: String?
+      /// A re-attach starts at the live end, past the title the old surface showed: its first read there gets it.
+      var titleAt: UInt64? = nil
     }
     private let boundary: ClairTerminalBoundary
     private let lock = NSLock()
@@ -130,6 +132,7 @@
           existing.command == command
         {
           let attachment = opened(existing, fromCurrentOutput: true)
+          if case .opened(_, _, let start) = attachment { byKey[key]?.titleAt = start }
           try? existing.process.resizeAndRedraw(size)
           // Old VT bytes were drawn at a different width. Replaying them into a new
           // surface corrupts wrapped prompts; the resize above repaints live content.
@@ -194,6 +197,9 @@
     {
       guard let entry = entry(id: id) else { return .rejected }
       let journal = entry.process.terminalJournal
+      if let offset, takeTitle(id: id, at: offset), let title = journal.titleSequence {
+        return .output(bytes: title, epoch: journal.snapshot().epoch.value, nextOffset: offset, isClosed: false)
+      }
       let deadline = Date().addingTimeInterval(
         Double(min(max(wait, 0), Self.maximumWaitMilliseconds)) / 1_000)
       // ponytail: 5 ms poll instead of a condition variable; add one if idle CPU shows up.
@@ -232,6 +238,17 @@
           scope: entry.scope, generation: Self.generation, bytes: bytes)) == .queued
       else { return .rejected }
       return .accepted
+    }
+
+    /// One-shot: true only for the first read at the offset a re-attach handed out.
+    private func takeTitle(id: String, at offset: UInt64) -> Bool {
+      lock.withLock {
+        guard let key = byKey.first(where: { $0.value.sessionID.rawValue == id })?.key,
+          byKey[key]?.titleAt == offset
+        else { return false }
+        byKey[key]?.titleAt = nil
+        return true
+      }
     }
 
     private func entry(id: String) -> Entry? {
