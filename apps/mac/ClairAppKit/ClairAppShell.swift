@@ -5925,7 +5925,7 @@ import Observation
         }.buttonStyle(HoverWashStyle(radius: 10)).foregroundStyle(C.textMuted)
           .help(tr("パネルを閉じる")).accessibilityLabel(tr("パネルを閉じる")).opacity((isHovered || focused) ? 1 : 0)
       }
-      .padding(.leading, 12).padding(.trailing, 6).frame(height: 30).frame(maxWidth: .infinity)
+      .padding(.leading, 12).padding(.trailing, 6).frame(height: 34).frame(maxWidth: .infinity)
       .overlay(alignment: .top) {
         Capsule().fill(L.strong).frame(width: 28, height: 3).padding(.top, 5).opacity(isHovered ? 1 : 0).accessibilityHidden(true)
       }
@@ -5946,7 +5946,7 @@ import Observation
     }
   }
 
-  /// A stack's header (canvas「ペインの重ね」): one 22pt capsule tab per stacked pane in the 30pt header row. The selected tab is
+  /// A stack's header (canvas「ペインの重ね」): one 26pt capsule tab per stacked pane in the 34pt header row. The selected tab is
   /// filled (Wash.selected while the frame is focused, Wash.medium otherwise); close shows on the selected or hovered tab.
   /// Each tab is its pane's drag handle; a pane dropped on the row swaps with the selected one, like a single pane's header.
   struct PaneStackHeader: View {
@@ -5975,7 +5975,7 @@ import Observation
         ForEach(tabs, id: \.id) { tab($0) }
         Spacer(minLength: 0)
       }
-      .padding(.horizontal, 6).frame(height: 30).frame(maxWidth: .infinity).clipped()
+      .padding(.horizontal, 6).frame(height: 34).frame(maxWidth: .infinity).clipped()
       .background(C.canvas)
       .overlay(Rectangle().fill(isDropTarget ? L.ring : L.hairlineFaint).frame(height: 1), alignment: .bottom)
       .animation(reduceMotion ? nil : .easeOut(duration: Motion.overlayDuration), value: hovered)
@@ -6007,7 +6007,7 @@ import Observation
           .opacity(on || hovered == t.id ? 1 : 0)
       }
       .padding(.leading, 8).padding(.trailing, 3)
-      .frame(minWidth: 72, maxWidth: 180).frame(height: 22)
+      .frame(minWidth: 72, maxWidth: 180).frame(height: 26)
       .background(on ? (focused ? W.selected : W.medium) : hovered == t.id ? W.soft : .clear, in: Capsule())
       .contentShape(Capsule())
       .onHover { hovered = $0 ? t.id : hovered == t.id ? nil : hovered }
