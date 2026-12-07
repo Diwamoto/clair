@@ -546,7 +546,7 @@ C.PermissionCard = function PermissionCard(p) {
 
 // DecisionSheetView (ClairDecisionSheet.swift, ADR-0041): one question at a time, up to 1120 wide (narrower with the window),
 // titlebar to status bar tall, canvas ground at radius-card with a line-strong edge, floating bottom-right. Split in two: the
-// wide left side on panel is the explanation — なぜいま / 変わること / 推奨の理由 in sidebar type, the question's material (資料,
+// wide left side on panel is the explanation — なぜいま / 変わること / 推奨の理由 as cards, the question's material (資料,
 // HTML 520 tall) and the picked option's real look (320 tall); a question with none of these has no left side. The right
 // 400 column is the question: header (the dot, attention while a question is yours, the title, 「残り N 問」, close, the queue
 // as 20 pt chips), then a kicker, the prompt (title 600), the options (推奨 in success), 補足, the consult thread and the
@@ -578,15 +578,23 @@ C.DecisionSheet = function DecisionSheet(p) {
         rewriting ? "書き直した問が届くと、この窓の列に戻ります。答えた問は1問ずつ agent に届いています。" : p.summary)];
   } else {
     var why = [["なぜいま", q.context], ["変わること", q.impact], ["推奨の理由", q.reason]].filter(function (r) { return r[1]; });
+    // The wide side reads as cards: なぜいま and 変わること side by side (stacked under 480), 推奨の理由 across under them.
+    var pair = [["なぜいま", q.context, "clock"], ["変わること", q.impact, "arrow.triangle.branch"]].filter(function (r) { return r[1]; });
+    var picks = (q.options || []).filter(function (o) { return o.recommended; }).map(function (o) { return o.label; });
+    function card(icon, t, text, rec) {
+      return h("div", { key: t, className: cx("cl-dq-card", rec && "is-rec") },
+        h("div", { className: "cl-row-gap sidebar-strong", style: { gap: 6 } }, h(C.Icon, { name: icon, size: 13 }), t,
+          rec && picks.length ? h("span", { className: "cl-recommend" }, "推奨: " + picks.join("、")) : null),
+        h("div", { className: "sidebar", style: { color: "var(--text-primary)", lineHeight: 1.55 } }, text));
+    }
     var looks = (q.options || []).filter(function (o) { return o.look && (o.picked != null ? o.picked : !!o.recommended); });
     function section(t, k, child, ht) {
       return h("div", { key: k, className: "cl-dq-section" }, h("div", { className: "chrome", style: { color: "var(--text-muted)" } }, t),
         h("div", { className: "cl-dq-look", style: { minHeight: ht } }, child));
     }
     if (why.length || q.material || looks.length) explain = [
-      why.length ? h("div", { key: "w", className: "cl-dq-why sidebar" }, why.map(function (r) {
-        return [h("span", { key: r[0], style: { color: "var(--text-muted)" } }, r[0]), h("span", { key: r[0] + "v", style: { color: "var(--text-secondary)" } }, r[1])];
-      })) : null,
+      pair.length ? h("div", { key: "w", className: "cl-dq-pair" }, pair.map(function (r) { return card(r[2], r[0], r[1]); })) : null,
+      q.reason ? card("checkmark.seal", "推奨の理由", q.reason, true) : null,
       q.material ? section("資料", "m", q.material, 520) : null,
       looks.map(function (o, j) { return section("「" + o.label + "」の見た目", "l" + j, o.look, 320); })];
     body = [q.kicker ? h("div", { key: "k", className: "chrome", style: { color: "var(--text-muted)" } }, q.kicker) : null,

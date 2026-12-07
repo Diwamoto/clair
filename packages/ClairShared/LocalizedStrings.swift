@@ -25,7 +25,7 @@ extension LocalizedStrings {
     "書き直した問が届くと、この窓の列に戻ります。答えた問は1問ずつ agent に届いています。": "Rewritten questions come back to this queue. Each answer has already gone to the agent.",
     "推奨": "Recommended",
     "判断する(%@ 問)": "Decide (%@ questions)",
-    "判断シートを開く": "Open the decision sheet", "クリックで判断シートを開く": "Click to open the decision sheet",
+    "判断シートを開く": "Open the decision sheet", "クリックで判断シートを開く": "Click to open the decision sheet", "推奨: %@": "Recommended: %@",
     // Concierge (ADR-0020)
     "ツールを %@ 回実行": "Ran %@ tools", "圧縮 (/compact)": "Compact (/compact)", "新しい会話": "New conversation", "会話を閉じる": "Close conversation", "会話の一覧": "All conversations", "履歴": "History",
     "エフォート": "Effort", "コンシェルジュのエフォートを切り替え": "Switch the concierge's effort",

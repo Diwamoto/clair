@@ -100,22 +100,48 @@
     }
 
     @ViewBuilder private func explanation(_ q: DecisionSheet.Question) -> some View {
-      VStack(alignment: .leading, spacing: 14) {
-        let why = why(q)
-        if !why.isEmpty {
-          Grid(alignment: .topLeading, horizontalSpacing: 12, verticalSpacing: 8) {
-            ForEach(why, id: \.0) { k, v in
-              GridRow {
-                Text(k).foregroundStyle(C.textMuted)
-                Text(v).foregroundStyle(C.textSecondary).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
-              }
-            }
+      VStack(alignment: .leading, spacing: 16) {
+        // The wide side reads as cards (owner, 2026-12-07): なぜいま and 変わること side by side while there is room,
+        // 推奨の理由 across the width under them with the option it recommends.
+        let pair = [
+          q.context.flatMap { $0.isEmpty ? nil : reasonCard("clock", tr("なぜいま"), $0) },
+          q.impact.flatMap { $0.isEmpty ? nil : reasonCard("arrow.triangle.branch", tr("変わること"), $0) },
+        ].compactMap { $0 }
+        if !pair.isEmpty {
+          ViewThatFits(in: .horizontal) {
+            HStack(alignment: .top, spacing: 12) { ForEach(pair.indices, id: \.self) { pair[$0] } }
+              .fixedSize(horizontal: false, vertical: true).frame(minWidth: 480, idealWidth: 480, maxWidth: .infinity)
+            VStack(spacing: 12) { ForEach(pair.indices, id: \.self) { pair[$0] } }
           }
-          .font(Typography.font(Typography.sidebar))
+        }
+        if let r = q.reason, !r.isEmpty {
+          let picks = (q.options ?? []).filter { q.recommended?.contains($0.id) == true }.map(\.label)
+          reasonCard("checkmark.seal", tr("推奨の理由"), r, tint: C.success,
+                     badge: picks.isEmpty ? nil : tr("推奨: %@", picks.joined(separator: "、")))
         }
         if let path = q.html { section(tr("資料")) { look(path, height: 520) } }
         ForEach(looks(q), id: \.id) { o in section(tr("「%@」の見た目", o.label)) { look(o.html!, height: 320) } }
       }
+    }
+
+    private func reasonCard(_ icon: String, _ title: String, _ text: String, tint: Color? = nil, badge: String? = nil) -> AnyView {
+      AnyView(
+        VStack(alignment: .leading, spacing: 8) {
+          HStack(spacing: 6) {
+            Image(systemName: icon).font(Typography.font(Typography.sidebar))
+            Text(title).font(Typography.font(Typography.sidebarStrong))
+            if let badge {
+              Text(badge).font(Typography.font(Typography.sidebarMicro)).foregroundStyle(C.success).lineLimit(1)
+                .padding(.horizontal, 6).background(C.success.opacity(0.16), in: Capsule())
+            }
+          }.foregroundStyle(tint ?? C.textSecondary)
+          Text(text).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textPrimary).lineSpacing(4)
+            .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+        }
+        .padding(14).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(tint.map { $0.opacity(0.08) } ?? C.canvas, in: RoundedRectangle(cornerRadius: Radius.card))
+        .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(tint.map { $0.opacity(0.35) } ?? L.hairlineFaint))
+      )
     }
 
     private func section(_ title: String, @ViewBuilder _ content: () -> some View) -> some View {
