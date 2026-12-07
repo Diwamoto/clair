@@ -498,7 +498,12 @@ extension WorkbenchState {
   /// After the daemon lost its shells (Mac restart, Clair quit), an agent pane reopens the conversation its
   /// agent last reported instead of a fresh one. `live(key)` says a shell still runs for `root#pane`: those
   /// keep their command, since a changed command replaces the live shell. Delegated runs keep their own commands.
-  public mutating func resumeReportedAgents(live: (String) -> Bool) {
+  /// A Claude Code typed by hand (`handSessions`) becomes the pane's launch, run where its conversation ran (`cwd`).
+  public mutating func resumeReportedAgents(
+    live: (String) -> Bool, cwd: (String) -> String? = { AgentHistoryReader.claudeCwd(session: $0) }
+  ) {
+    var hand = handSessions
+    defer { handSessions = hand }
     for p in projects {
       withLayout(p.name) { layout in
         for (pane, l) in layout.launches {
@@ -506,6 +511,14 @@ extension WorkbenchState {
             AgentProfile.named(l.profile)?.resume != nil, !live(Self.terminalKey(p.path, pane))
           else { continue }
           layout.launches[pane]?.resume = session
+        }
+        for leaf in layout.tree.leaves where leaf.kind == .terminal && layout.launches[leaf.id] == nil {
+          let key = Self.terminalKey(p.path, leaf.id)
+          guard let session = hand[key], !live(key) else { continue }
+          var isDir: ObjCBool = false
+          let dir = cwd(session).flatMap { FileManager.default.fileExists(atPath: $0, isDirectory: &isDir) && isDir.boolValue ? $0 : nil }
+          layout.launches[leaf.id] = AgentLaunch(profile: "claude", cwd: dir ?? p.path, resume: session)
+          hand[key] = nil  // now a launch: its reports keep the session from here on
         }
       }
     }

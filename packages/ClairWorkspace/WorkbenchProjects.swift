@@ -601,6 +601,7 @@ private struct WorkspaceSnapshot: Codable {
   var favorites: [String]?
   /// ADR-0042: `todo.attach`'s terminal key → card, so an agent keeps its card across a GUI restart (the daemon keeps its shell).
   var attachedCards: [String: String]?
+  var handSessions: [String: String]?
 }
 
 extension WorkbenchState {
@@ -608,7 +609,7 @@ extension WorkbenchState {
     var s = self
     if !s.project.isEmpty { s.layouts[s.project] = s.layout }
     s.layouts = s.layouts.mapValues { var l = $0; l.launches = l.launches.filter(\.value.persists); return l }
-    let data = try JSONEncoder().encode(WorkspaceSnapshot(projects: s.projects, project: s.project, layouts: s.layouts, toggles: s.toggles, choices: s.choices, shortcuts: s.shortcuts, fileAssociations: s.fileAssociations, languageOverrides: s.languageOverrides, languageServers: s.languageServers, fonts: s.fonts, favorites: s.favorites, attachedCards: s.attachedCards))
+    let data = try JSONEncoder().encode(WorkspaceSnapshot(projects: s.projects, project: s.project, layouts: s.layouts, toggles: s.toggles, choices: s.choices, shortcuts: s.shortcuts, fileAssociations: s.fileAssociations, languageOverrides: s.languageOverrides, languageServers: s.languageServers, fonts: s.fonts, favorites: s.favorites, attachedCards: s.attachedCards, handSessions: s.handSessions))
     try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
     try data.write(to: url, options: .atomic)
   }
@@ -627,6 +628,7 @@ extension WorkbenchState {
     // A pin whose item is gone stays (dimmed in the column) until the user removes it, like Finder's.
     s.favorites = (snap.favorites ?? []).filter { $0.hasPrefix("/") }
     s.attachedCards = (snap.attachedCards ?? [:]).filter { ClairTodo.isTodoFile($0.value) }
+    s.handSessions = (snap.handSessions ?? [:]).filter { AgentProfile.isSessionID($0.value) }
     for (k, v) in snap.fonts ?? [:] where s.fonts[k] != nil && WorkbenchState.isValidFontFamily(v) { s.fonts[k] = v }
     s.projects = snap.projects.filter { WorkbenchProject.normalized($0.path) != nil }.map {
       var p = $0; p.folders = p.folders?.filter { WorkbenchProject.normalized($0) != nil }; return p

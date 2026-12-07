@@ -260,6 +260,9 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
   public var decisionSheetVersion = 0
   /// ADR-0042: terminal key → the card an agent without one attached with `todo.attach`. Saved with the workspace.
   public var attachedCards: [String: String] = [:]
+  /// Terminal key → the session of a Claude Code typed by hand in that shell (no launch), from the detection tick.
+  /// Saved with the workspace so a Mac restart reopens it (`resumeReportedAgents`); a stopped agent drops out.
+  public var handSessions: [String: String] = [:]
   /// Transient UI navigation request. The sidebar selection itself belongs to the app shell.
   public var debugNavigationGeneration = 0
   /// Screen and sidebar-panel requests by name (`board` flips board ⇄ IDE; `explorer` `tools` `changes` `chats` show

@@ -398,6 +398,26 @@ final class AgentReportTests: XCTestCase {
     XCTAssertEqual(s.launches[b]?.command, "claude")
   }
 
+  // A Claude Code typed by hand has no launch: after a Mac restart its saved session reopens where it ran.
+  func testHandStartedClaudeResumesAfterRestart() throws {
+    let (base, root) = try WorkbenchAgentLaunchTests().opened()
+    var s = base
+    let terminals = s.tree.leaves.filter { $0.kind == .terminal }.map(\.id)
+    guard terminals.count >= 2 else { return XCTFail("needs two terminal panes") }
+    let (a, b) = (terminals[0], terminals[1])
+    let id = "8f0c2c1e-aa11-4b3c-9d2e-123456789abc"
+    s.handSessions = [WorkbenchState.terminalKey(root, a): id, WorkbenchState.terminalKey(root, b): id]
+    let file = URL.temporaryDirectory.appending(path: "clair-hand-\(UUID().uuidString).json")
+    try s.save(to: file)
+    var restored = try XCTUnwrap(WorkbenchState.restore(from: file, scanFiles: false))
+    XCTAssertEqual(restored.handSessions, s.handSessions)
+    restored.resumeReportedAgents(live: { $0 == WorkbenchState.terminalKey(root, b) }, cwd: { _ in root })
+    XCTAssertEqual(restored.launches[a]?.command, "claude --resume \(id)")
+    XCTAssertEqual(restored.launches[a]?.cwd, root)
+    XCTAssertNil(restored.launches[b])  // its shell still runs the agent: leave it alone
+    XCTAssertEqual(restored.handSessions, [WorkbenchState.terminalKey(root, b): id])
+  }
+
   func testCallerBecomesTheReportingTerminal() {
     let req = WorkbenchIPCRequest(command: "agent.report", input: ["state": .string("done"), "parent": .string("/x#9")], caller: "/p#2")
     XCTAssertEqual(req.callerAsParent().input["parent"], .string("/p#2"))
