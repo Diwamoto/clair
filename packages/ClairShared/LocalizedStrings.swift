@@ -12,7 +12,7 @@ extension LocalizedStrings {
     "任意(空なら agent が決める)": "Optional (left empty, the agent decides)",
     // Decision sheet, one question at a time (ADR-0041)
     "任せた": "Delegated", "書き直し中": "Being rewritten", "相談中": "Asked", "返事あり": "Replied",
-    "なぜいま": "Why now", "変わること": "What changes", "補足(任意)": "Note (optional)",
+    "そもそも": "Background", "なぜいま": "Why now", "変わること": "What changes", "補足(任意)": "Note (optional)",
     "agent が返事を書いています": "The agent is replying", "書き直した問": "Rewritten question",
     "相談して戻ってきた問": "Back after your question", "推奨の理由": "Why recommended", "資料": "Material", "「%@」の見た目": "How “%@” looks", "実際の見た目": "Actual look",
     "あなた": "You", "この問について agent に聞く(送ると列の最後に回ります)": "Ask the agent about this question (it moves to the end of the queue)",

@@ -117,12 +117,16 @@
       return options.filter { choice(q).contains($0.id) }
     }
 
+    private var background: String? { sheet.background.flatMap { $0.isEmpty ? nil : $0 } }
+
     private func hasExplanation(_ q: DecisionSheet.Question) -> Bool {
-      !why(q).isEmpty || q.html != nil || q.options?.contains { $0.html != nil } == true
+      background != nil || !why(q).isEmpty || q.html != nil || q.options?.contains { $0.html != nil } == true
     }
 
     @ViewBuilder private func explanation(_ q: DecisionSheet.Question) -> some View {
       VStack(alignment: .leading, spacing: 16) {
+        // そもそも何の仕事で、なぜこのシートか — above every question, so it reads after hours away (owner, 2026-12-07).
+        if let b = background { reasonCard("doc.text", tr("そもそも"), b) }
         // The wide side reads as cards (owner, 2026-12-07): なぜいま and 変わること side by side while there is room,
         // 推奨の理由 across the width under them with the option it recommends.
         let pair = [

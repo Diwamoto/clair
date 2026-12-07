@@ -29,6 +29,12 @@ import Testing
     catch { #expect(error.message.contains(why), "\(json): \(error.message)") }
   }
 
+  @Test func backgroundIsKept() throws {
+    let card = try Self.card()
+    try DecisionSheet.validate(#"{"background":"そもそも","questions":[{"id":"q","kind":"text","prompt":"?"}]}"#, card: card).save(card: card)
+    #expect(DecisionSheet.load(card: card)?.background == "そもそも")
+  }
+
   @Test func openShowsThePanelAndAnsweringClosesIt() throws {
     let card = try Self.card(), r = CommandRegistry.workbench
     try DecisionSheet.validate(#"{"questions":[{"id":"q","kind":"text","prompt":"?"}]}"#, card: card).save(card: card)

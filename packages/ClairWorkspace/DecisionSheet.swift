@@ -68,6 +68,9 @@ public struct DecisionSheet: Codable, Equatable, Sendable {
   public enum State: String, Codable, Sendable { case pending, answered }
 
   public var title: String?
+  /// そもそも: what the work is, where it stands, and why this sheet is out — so a question still reads after hours away
+  /// (owner, 2026-12-07). Shown above every question's explanation.
+  public var background: String?
   public var questions: [Question]
   /// The terminal key of the agent that asked; the answers are typed into it.
   public var asker: String?
@@ -78,10 +81,11 @@ public struct DecisionSheet: Codable, Equatable, Sendable {
   /// Question id → the owner's free-text note beside a choice.
   public var notes: [String: String] = [:]
 
-  enum CodingKeys: String, CodingKey { case title, questions, asker, state, answers, comment, notes }
+  enum CodingKeys: String, CodingKey { case title, background, questions, asker, state, answers, comment, notes }
   public init(from d: Decoder) throws {
     let c = try d.container(keyedBy: CodingKeys.self)
     title = try c.decodeIfPresent(String.self, forKey: .title)
+    background = try c.decodeIfPresent(String.self, forKey: .background)
     questions = try c.decode([Question].self, forKey: .questions)
     asker = try c.decodeIfPresent(String.self, forKey: .asker)
     state = try c.decodeIfPresent(State.self, forKey: .state) ?? .pending
@@ -124,7 +128,7 @@ public struct DecisionSheet: Codable, Equatable, Sendable {
   public static func validate(_ json: String, card: String) throws(CommandError) -> DecisionSheet {
     let sheet: DecisionSheet
     do { sheet = try JSONDecoder().decode(Self.self, from: Data(json.utf8)) } catch {
-      throw CommandError(.invalidInput, #"questions must be JSON {"title":…,"questions":[{"id":…,"kind":"single|multi|text","prompt":…,"context":…,"html":…,"options":[{"id":…,"label":…,"detail":…,"html":…}],"recommended":…}]}"#)
+      throw CommandError(.invalidInput, #"questions must be JSON {"title":…,"background":…,"questions":[{"id":…,"kind":"single|multi|text","prompt":…,"context":…,"html":…,"options":[{"id":…,"label":…,"detail":…,"html":…}],"recommended":…}]}"#)
     }
     var s = sheet
     s.state = .pending; s.answers = [:]; s.comment = nil; s.notes = [:]; s.asker = nil
