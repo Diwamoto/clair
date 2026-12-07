@@ -628,6 +628,9 @@
     var since: Date? = nil
     /// The column's side margin; the wide pane keeps the text 20 pt inside the input box's edge.
     var inset: CGFloat = 24
+    /// The column fills the pane, but each side keeps to its edge at a reading width: the agent's work on the
+    /// left, your messages on the right (owner, 2026-12-07).
+    static let sideWidth: CGFloat = 720
 
     var body: some View {
       ScrollViewReader { proxy in
@@ -638,6 +641,7 @@
               if case .tool = run[0].kind {
                 ToolGroup(tools: run.compactMap { if case .tool(let t) = $0.kind { t } else { nil } }, fontSize: fontSize,
                   live: transcript.running && index == runs.count - 1)
+                  .frame(maxWidth: Self.sideWidth, alignment: .leading)
               } else {
                 row(run[0], previous: index > 0 ? runs[index - 1].last : nil)
               }
@@ -681,14 +685,15 @@
               .padding(.horizontal, 16).padding(.vertical, 10)
               .background(ChatTone.bubble, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
           }
-        }.frame(maxWidth: .infinity, alignment: .trailing).padding(.leading, 80).padding(.top, previous == nil ? 0 : 12)
+        }.frame(maxWidth: Self.sideWidth, alignment: .trailing).frame(maxWidth: .infinity, alignment: .trailing).padding(.leading, 80).padding(.top, previous == nil ? 0 : 12)
       case .text(let text, _):
         VStack(alignment: .leading, spacing: 10) {
           ForEach(Array(MarkdownPreview.parse(text).enumerated()), id: \.offset) { _, b in ChatBlock(block: b.block, size: fontSize) }
-        }.textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(.top, startsRun(previous) ? 12 : 0)
-      case .thinking(let text): Folded(title: tr("途中経過 %@ 件", 1), text: text, fontSize: fontSize)
+        }.textSelection(.enabled).frame(maxWidth: Self.sideWidth, alignment: .leading).padding(.top, startsRun(previous) ? 12 : 0)
+      case .thinking(let text): Folded(title: tr("途中経過 %@ 件", 1), text: text, fontSize: fontSize).frame(maxWidth: Self.sideWidth, alignment: .leading)
       case .tool(let tool): ToolRow(tool: tool, fontSize: fontSize)  // only through `ToolGroup` (`runs`)
-      case .permission(let p, let decision): PermissionCard(permission: p, decision: decision, fontSize: fontSize) { answer(p, $0) }
+      case .permission(let p, let decision):
+        PermissionCard(permission: p, decision: decision, fontSize: fontSize) { answer(p, $0) }.frame(maxWidth: Self.sideWidth, alignment: .leading)
       case .notice(let text, let isError):
         Text(text).font(.system(size: fontSize - 2)).foregroundStyle(isError ? C.danger : C.textTertiary)
           .padding(.horizontal, 10).padding(.vertical, 4).background(ChatTone.island, in: Capsule())
