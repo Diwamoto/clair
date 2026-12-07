@@ -209,23 +209,20 @@ extension WorkbenchState {
 
   /// Opens an absolute, normalized file path in its owning Project. The requested file opens immediately;
   /// the GUI fills the rest of a newly discovered Project in the background instead of blocking on a full walk.
-  /// `stack`: an agent or CLI open (`file.open` over IPC) stacks the file onto the current editor (`openStacked`).
-  mutating func openFile(_ file: String, stack: Bool = false) {
+  mutating func openFile(_ file: String) {
     // Ad-hoc (outside every open Project, Git repository or not): a tab at the end of the active Project, relative to its
     // root (`../..`), instead of turning the file's repository or folder into a Project — agents open files across many
     // repositories and each new Project crowded the tab bar (2026-11-17 owner request). Not added to the explorer.
     if owner(of: file) == nil,
       let root = projects.first(where: { $0.name == project })?.path
     {
-      let rel = WorkbenchFiles.relative(file, from: root)
-      if stack { openStacked(rel) } else { openTab(rel) }
-      return
+      openTab(WorkbenchFiles.relative(file, from: root)); return
     }
     let owner = owner(of: file) ?? WorkbenchProject.root(containing: file)
     openProject(owner, scanFiles: false)
     let rel = String(file.dropFirst(owner.path.count + 1))
     if !files.contains(where: { $0.path == rel }) { files.append(WorkbenchFile(path: rel, status: nil)) }  // outside the scan (skipped dir)
-    if stack { openStacked(rel) } else { openTab(rel) }
+    openTab(rel)
   }
 
   /// `clair open --wait`: whether any open Project still has a tab on `file` (absolute, normalized).
@@ -238,18 +235,26 @@ extension WorkbenchState {
 
   /// A browser or history tab is not a Project file, so a rescan of the tree keeps it; a proposal tab lives only as long
   /// as its (transient) proposal.
+  /// A tab survives a rescan or restart while its file is on disk, even when the scan does not list it: an agent's file
+  /// outside the Project (`../`), or one in a skipped or capped folder. Only a vanished file closes its tab.
+  func keepsTab(_ path: String, scanned: Set<String>) -> Bool {
+    if scanned.contains(path) || keepsVirtualTab(path) { return true }
+    guard let root = projects.first(where: { $0.name == project })?.path else { return false }
+    return FileManager.default.fileExists(atPath: URL(fileURLWithPath: path, relativeTo: URL(fileURLWithPath: root, isDirectory: true)).standardizedFileURL.path)
+  }
+
   func keepsVirtualTab(_ path: String) -> Bool {
     untitled.contains(path) || (FileProposal.id(tab: path).map { fileProposals[$0] != nil } ?? FileBrowser.isVirtualTab(path))
   }
 
-  /// An agent or CLI opening a file (2026-12-07 owner request): an editor already showing it shows it there; else, when the
-  /// current editor shows another file, the file gets its own editor stacked onto that one instead of replacing it.
-  /// Focus stays where it was unless it was on an editor (then the editor showing the file takes it).
-  mutating func openStacked(_ path: String) {
+  /// One open file is one editor pane, like a terminal or preview (2026-12-07 owner request). An editor already showing
+  /// the file brings it forward; else, when the current editor shows another file, the file gets its own editor stacked
+  /// onto that one; with no editor it opens on the left edge. Focus stays where it was unless it was on an editor.
+  mutating func openTab(_ path: String) {
     let editors = tree.leaves.filter { $0.kind == .editor }.map(\.id)
     guard let current = editors.first(where: { editorFiles[$0] == nil }), let shown = active, shown != path, tabs.contains(shown),
-      activeDiff == nil, !panesClosed, !FileBrowser.isVirtualTab(shown)
-    else { return openTab(path) }
+      !panesClosed
+    else { return showInCurrentEditor(path) }
     let keep = tree.leaves.first { $0.id == tree.focused }?.kind == .editor ? nil : tree.focused
     let target: Int
     if let pinned = editorFiles.first(where: { $0.value == path })?.key {
@@ -261,16 +266,24 @@ extension WorkbenchState {
     }
     editorFiles[current] = shown
     tree.focus(target)  // selects it in its stack
-    if let keep { tree.focus(keep) }
-    openTab(path)
+    // A pane stacked with the new editor would hide it again.
+    if let keep, tree.stack(of: target)?.contains(keep) != true { tree.focus(keep) }
+    showInCurrentEditor(path)
   }
 
-  mutating func openTab(_ path: String) {
+  /// The current editor (or a new one on the left edge) shows `path`.
+  private mutating func showInCurrentEditor(_ path: String) {
     if active != path { editorContext = nil }
     panesClosed = false
     tree.ensureEditorAtLeft()
     if !tabs.contains(path) { tabs.append(path) }
     active = path; activeDiff = nil; settingsOpen = false; palette = nil
+  }
+
+  /// The editor pane showing `path`: one that keeps it, or the current one when it is active.
+  func editorPane(showing path: String) -> Int? {
+    let editors = tree.leaves.filter { $0.kind == .editor }.map(\.id)
+    return editors.first { editorFiles[$0] == path } ?? (active == path ? editors.first { editorFiles[$0] == nil } : nil)
   }
 
   /// Titlebar order and selection are shared by shortcuts and native chrome.
@@ -300,16 +313,11 @@ extension WorkbenchState {
   mutating func selectTab(_ tab: WorkbenchTab) {
     switch tab {
     case .file(let path):
-      // A split editor already showing the file takes focus (`syncEditorFiles` makes it current); otherwise the current editor shows it.
-      if let pinned = editorFiles.first(where: { $0.value == path })?.key { tree.focus(pinned); activeDiff = nil; return }
+      // Like a terminal tab: focus the file's own editor (`syncEditorFiles` makes it current), opening one if it has none.
       guard tabs.contains(path) else { return }
-      tree.ensureEditorAtLeft()  // the editor pane may have been closed while its tabs stayed open
-      let editors = tree.leaves.filter { $0.kind == .editor }
-      guard let editor = editors.first(where: { editorFiles[$0.id] == nil }) ?? editors.first else { return }
-      if active != path { editorContext = nil }
-      active = path
-      activeDiff = nil
-      tree.focus(editor.id)
+      if let pane = editorPane(showing: path) { tree.focus(pane); activeDiff = nil; return }
+      openTab(path)
+      if let pane = editorPane(showing: path) { tree.focus(pane) }
     case .terminal(let id):
       guard tree.leaves.contains(where: { $0.id == id && $0.kind == .terminal }) else { return }
       tree.focus(id)
@@ -406,7 +414,7 @@ extension WorkbenchState {
     // paths still exist. Cached and synchronous trees can be reconciled immediately.
     if cached != nil || scanFiles {
       let paths = Set(files.map(\.path))
-      l.tabs = l.tabs.filter { paths.contains($0) || keepsVirtualTab($0) }
+      l.tabs = l.tabs.filter { keepsTab($0, scanned: paths) }
       l.dirty.formIntersection(l.tabs)
       if l.active.map(l.tabs.contains) != true { l.active = l.tabs.last }
     }
@@ -427,7 +435,7 @@ extension WorkbenchState {
 }
 
 public enum WorkbenchFiles {
-  /// Not `target`: plenty of projects keep real files there; a big gitignored Rust `target/` is left out by `ignoredFolderCap`.
+  /// Not `target`: plenty of projects keep real files there; a gitignored Rust `target/` is not read until opened (`ignoredFiles`).
   static let skipped: Set<String> = [".git", "node_modules", ".build", "DerivedData", ".DS_Store"]
   /// `folder` relative to `root` (both normalized absolute), e.g. `../docs`.
   static func relative(_ folder: String, from root: String) -> String {
@@ -500,9 +508,9 @@ public enum WorkbenchFiles {
   }
 
   /// Gitignored files (status `!`): the explorer shows them dimmed, search and quick open leave them out.
-  /// An ignored folder over `ignoredFolderCap` files (a build cache) is left out whole and shown as an empty dimmed
-  /// folder, unless it is in `open` (expanded in the explorer, root-relative, no trailing `/`): then it is listed whole.
-  static let ignoredFolderCap = 1000
+  /// An ignored folder is not read (shown as an empty dimmed folder, as Zed does) unless it is in `open` (expanded in
+  /// the explorer, root-relative, no trailing `/`): then it is listed whole.
+  // ponytail: an opened ignored folder is read whole, not a level at a time; a 70k-file cache left open slows every rescan.
   static func ignoredFiles(_ base: URL, open: Set<String> = [], capped: inout [String]) -> Set<String> {
     let r = WorkbenchGit.run(base.path, ["ls-files", "-o", "-i", "--exclude-standard", "--directory", "-z"])
     guard r.ok else { return [] }
@@ -514,25 +522,22 @@ public enum WorkbenchFiles {
         if v?.isRegularFile == true, v?.isSymbolicLink != true { out.insert(raw) }
         continue
       }
+      guard open.contains(String(raw.dropLast())) else { capped.append(raw); continue }
       // URL enumerator with prefetched keys: `fileAttributes` reads every file's xattrs and dominated scans.
       let keys: Set<URLResourceKey> = [.isRegularFileKey, .isSymbolicLinkKey]
       guard let e = FileManager.default.enumerator(at: url, includingPropertiesForKeys: Array(keys)) else { continue }
       let prefix = (realpath(url.path, nil).map { p in defer { free(p) }; return String(cString: p) } ?? url.path).count + 1  // enumerator yields realpaths
-      var inner: [String] = []
-      let whole = open.contains(String(raw.dropLast()))
       for case let u as URL in e {
         if skipped.contains(u.lastPathComponent) { e.skipDescendants(); continue }
         let v = try? u.resourceValues(forKeys: keys)
         guard v?.isRegularFile == true, v?.isSymbolicLink != true else { continue }
-        inner.append(raw + String(u.path.dropFirst(prefix)))
-        if !whole, inner.count > ignoredFolderCap { break }
+        out.insert(raw + String(u.path.dropFirst(prefix)))
       }
-      if whole || inner.count <= ignoredFolderCap { out.formUnion(inner) } else { capped.append(raw) }
     }
     return out
   }
 
-  /// Ignored folders the last scan of each root left out whole (over `ignoredFolderCap`), root-relative with a trailing
+  /// Ignored folders the last scan of each root left out whole (not opened), root-relative with a trailing
   /// `/`. Nothing inside them can change a scan, so `FileWatcher` drops their events: an agent's build writing `dist/`
   /// or a worktree under the root rescanned the Project (3 git spawns) every second.
   private static let cappedLock = NSLock()

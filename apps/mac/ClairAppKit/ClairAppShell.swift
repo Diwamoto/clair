@@ -459,9 +459,7 @@ import Observation
         }
         return ClairCLIProcessScanner.terminal(of: pid, keys: keys, extra: chats)
       }) { req in
-        var req = req.callerAsParent()
-        // Agents and the CLI open files stacked onto the current editor instead of replacing what it shows.
-        if req.command == "file.open" { req.input["stack"] = .bool(true) }
+        let req = req.callerAsParent()
         return MCPGate.handle(
           req, registry: CommandRegistry.workbench,
           snapshot: {
@@ -993,14 +991,6 @@ import Observation
       if id == "pane.close", state.tree.focused == state.diffPane { _ = run("pane.close"); return }
       if id == "pane.close", state.panesClosed || (state.active == nil && state.tree.leaves.map(\.kind) == [.editor]) {
         NSApp.terminate(nil); return
-      }
-      if id == "pane.close", state.tree.mainEditor != state.tree.focused,
-        state.tree.leaves.first(where: { $0.id == state.tree.focused })?.kind == .editor {
-        _ = run("pane.close"); return  // a split editor: ⌘W closes the split, not the shared tab
-      }
-      if id == "pane.close", state.tree.leaves.first(where: { $0.id == state.tree.focused })?.kind == .editor {
-        _ = run(state.active != nil ? "tab.close" : "pane.close")
-        return
       }
       // ⌘⇧T is the person's own action, like a restored chat pane's start button: a reopened chat resumes right away.
       // Not in `run`: an agent's `tab.reopenClosed` must not start a `claude` process without the agent.chat approval.

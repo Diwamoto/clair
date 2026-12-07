@@ -166,7 +166,7 @@ final class WorkbenchCommandTests: XCTestCase {
     _ = try r.execute("file.new", state: &s).get()
     XCTAssertEqual(s.active, "src/Untitled-2")  // Untitled-1 is taken on disk
     XCTAssertEqual(s.untitled, ["src/Untitled-2"])
-    XCTAssertEqual(s.tree.focused, 1)
+    XCTAssertEqual(s.tree.focused, s.tree.stack(of: 1)?.last, "its own editor, stacked onto a.swift's")
     XCTAssertEqual(s.selectedTitlebarTab, .file("src/Untitled-2"))
     _ = try r.execute("file.new", state: &s).get()
     XCTAssertEqual(s.active, "src/Untitled-3")
@@ -260,13 +260,14 @@ final class WorkbenchCommandTests: XCTestCase {
     XCTAssertEqual(r.commands.first { $0.id == "tab.previous" }?.shortcut, "⌃⌘←")
     _ = try r.execute("tab.next", state: &state).get()
     XCTAssertEqual(state.active, "second.swift")
-    XCTAssertEqual(state.tree.focused, 1)
+    let second = try XCTUnwrap(state.editorPane(showing: "second.swift"))  // its own editor, opened on the way
+    XCTAssertEqual(state.tree.focused, second)
     XCTAssertEqual(state.selectedTitlebarTab, .file("second.swift"))
     _ = try r.execute("tab.next", state: &state).get()
     XCTAssertEqual(state.tree.focused, 2)
     XCTAssertEqual(state.selectedTitlebarTab, .terminal(2))
     _ = try r.execute("pane.focus", ["id": .int(1)], state: &state).get()
-    XCTAssertEqual(state.selectedTitlebarTab, .file("second.swift"))
+    XCTAssertEqual(state.selectedTitlebarTab, .file("first.swift"))
     _ = try r.execute("pane.focus", ["id": .int(2)], state: &state).get()
     XCTAssertEqual(state.selectedTitlebarTab, .terminal(2))
     _ = try r.execute("tab.activate", ["path": .string("first.swift")], state: &state).get()
@@ -277,9 +278,10 @@ final class WorkbenchCommandTests: XCTestCase {
     XCTAssertEqual(state.tree.focused, 2)
     _ = try r.execute("tab.previous", state: &state).get()
     XCTAssertEqual(state.active, "second.swift")
-    XCTAssertEqual(state.tree.focused, 1)
+    XCTAssertEqual(state.tree.focused, second)
     _ = try r.execute("tab.previous", state: &state).get()
     XCTAssertEqual(state.active, "first.swift")
+    XCTAssertEqual(state.tree.focused, 1)
     _ = try r.execute("tab.previous", state: &state).get()
     XCTAssertEqual(state.tree.focused, 3)
     _ = try r.execute("tab.next", state: &state).get()
@@ -501,75 +503,83 @@ final class WorkbenchCommandTests: XCTestCase {
     XCTAssertEqual(s, WorkbenchState(), "failed commands must not mutate state")
   }
 
-  func testClosingEditorBesideOtherPanesClosesItAndATabBringsItBackOnTheLeft() throws {
+  func testClosingAnEditorClosesItsTabAndOpeningBringsItBackOnTheLeft() throws {
     var s = WorkbenchState()
     s.tree = PaneTree()  // editor | agent / terminal: the layout these tests place into, not the single-editor default
     let file = try XCTUnwrap(s.active)
+    // Like a terminal pane and its tab: the editor goes with its file tab.
     try r.execute("pane.close", state: &s).get()
     XCTAssertEqual(s.tree.leaves.map(\.kind), [.terminal, .terminal])
-    XCTAssertEqual(s.tabs, [file], "the file stays open as a tab")
-    try r.execute("tab.activate", ["path": .string(file)], state: &s).get()
+    XCTAssertEqual(s.tabs, [])
+    s.openTab(file)
     XCTAssertEqual(s.tree.leaves.map(\.kind), [.editor, .terminal, .terminal])
     XCTAssertEqual(s.tree.leaves.first?.id, s.tree.focused)
     // Once open, the editor moves and swaps like any pane.
     try r.execute("pane.move", ["id": .int(3), "target": .int(s.tree.focused), "edge": .string("left")], state: &s).get()
     XCTAssertEqual(s.tree.leaves.map(\.kind), [.terminal, .editor, .terminal])
-    // The only pane is replaced, not closed.
+    // The only pane closes its file and stays as the home screen.
     var single = WorkbenchState()
-    let old = single.tree.focused
     try r.execute("pane.close", state: &single).get()
     XCTAssertEqual(single.tree.leaves.map(\.kind), [.editor])
-    XCTAssertNotEqual(single.tree.focused, old)
+    XCTAssertNil(single.active)
   }
 
-  func testSplitEditorsKeepTheirOwnFiles() throws {
+  func testEachFileHasItsOwnEditorPane() throws {
     var s = WorkbenchState()
-    s.tabs = ["a.swift", "b.swift", "c.swift"]; s.active = "a.swift"
+    s.tabs = ["a.swift", "b.swift", "c.swift"]; s.active = "a.swift"  // only a.swift has a pane yet
     let left = s.tree.focused
-    // Dropping a tab on the left editor's bottom edge opens it below, focused; the left editor keeps a.swift.
+    // Dropping a pane-less tab on the left editor's bottom edge opens it below, focused; the left editor keeps a.swift.
     guard case .pane(let below) = try r.execute("tab.split", ["path": .string("b.swift"), "target": .int(left), "edge": .string("bottom")], state: &s).get()
     else { return XCTFail("no pane") }
     XCTAssertEqual(s.tree.leaves.map(\.id), [left, below])
     XCTAssertEqual(s.tree.focused, below)
     XCTAssertEqual(s.active, "b.swift")
     XCTAssertEqual(s.editorFiles, [left: "a.swift"])
-    // A tab click shows in the focused editor; the other keeps its file.
+    // A tab with no pane opens its own editor, stacked onto the focused one; the others keep their files.
     try r.execute("tab.activate", ["path": .string("c.swift")], state: &s).get()
-    XCTAssertEqual(s.tree.focused, below)
-    XCTAssertEqual(s.editorFiles, [left: "a.swift"])
-    // Focusing the other editor makes it current: the tab bar follows it and the first keeps c.swift.
+    let c = try XCTUnwrap(s.tree.stack(of: below)?.last)
+    XCTAssertEqual(s.tree.stack(of: below), [below, c])
+    XCTAssertEqual(s.tree.focused, c)
+    XCTAssertEqual(s.editorFiles, [left: "a.swift", below: "b.swift"])
+    // Focusing another editor makes it current: the tab bar follows it.
     try r.execute("pane.focus", ["id": .int(left)], state: &s).get()
     XCTAssertEqual(s.active, "a.swift")
-    XCTAssertEqual(s.editorFiles, [below: "c.swift"])
-    // Activating a file another editor shows focuses that editor instead of loading it twice.
+    XCTAssertEqual(s.editorFiles, [below: "b.swift", c: "c.swift"])
+    // A tab click focuses the file's own editor, like a terminal tab.
     try r.execute("tab.activate", ["path": .string("c.swift")], state: &s).get()
-    XCTAssertEqual(s.tree.focused, below)
-    XCTAssertEqual(s.editorFiles, [left: "a.swift"])
-    // ⌘D on an editor: the original keeps its file.
+    XCTAssertEqual(s.tree.focused, c)
+    XCTAssertEqual(s.editorFiles, [left: "a.swift", below: "b.swift"])
+    // Dragging its titlebar tab moves that pane (out of its stack here), not a copy.
+    try r.execute("tab.split", ["path": .string("c.swift"), "target": .int(left), "edge": .string("right")], state: &s).get()
+    XCTAssertEqual(s.tree.leaves.map(\.id), [left, c, below])
+    XCTAssertNil(s.tree.stack(of: below))
+    // Dropped on its own pane it stays; ⌘D makes a copy, and closing the copy keeps the tab.
+    try r.execute("tab.split", ["path": .string("c.swift"), "target": .int(c), "edge": .string("left")], state: &s).get()
+    XCTAssertEqual(s.tree.leaves.map(\.id), [left, c, below])
     try r.execute("pane.splitRight", state: &s).get()
-    XCTAssertEqual(s.editorFiles[below], "c.swift")
+    XCTAssertEqual(s.editorFiles[c], "c.swift")
     XCTAssertEqual(s.active, "c.swift")
-    // Closing a file closes every editor showing it (the ⌘D pair); the remaining one becomes current.
+    XCTAssertEqual(s.tree.leaves.count, 4)
+    try r.execute("pane.close", state: &s).get()
+    XCTAssertEqual(s.tree.leaves.map(\.id), [left, c, below])
+    XCTAssertTrue(s.tabs.contains("c.swift"))
+    // Closing the tab closes its editor; the next one shows.
     try r.execute("tab.close", ["path": .string("c.swift")], state: &s).get()
-    XCTAssertEqual(s.tree.leaves.map(\.id), [left])
-    XCTAssertEqual(s.editorFiles, [:])
-    XCTAssertEqual(s.active, "a.swift")
-    // Edges: left of the leftmost editor stays a valid layout; a terminal is not a target.
-    try r.execute("tab.split", ["path": .string("b.swift"), "target": .int(left), "edge": .string("left")], state: &s).get()
-    XCTAssertEqual(s.tree.leaves.count, 2)
+    XCTAssertEqual(s.tree.leaves.map(\.id), [left, below])
     XCTAssertTrue(s.tree.isValid)
+    // A terminal is not a target.
     s.tree.split(left, .horizontal, kind: .terminal)
     let terminal = s.tree.leaves.first { $0.kind == .terminal }!.id
     XCTAssertEqual(r.execute("tab.split", ["path": .string("b.swift"), "target": .int(terminal), "edge": .string("left")], state: &s).failure?.code, .preconditionFailed)
   }
 
-  /// Agents and the CLI (`file.open` with `stack`) stack a file onto the editor instead of replacing what it shows.
-  func testAgentOpenedFilesStackOntoTheEditor() throws {
+  /// Any open (agents, the CLI, the explorer) stacks a file onto the editor instead of replacing what it shows.
+  func testOpenedFilesStackOntoTheEditor() throws {
     let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString).standardizedFileURL
     try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: root) }
     for f in ["a.swift", "b.swift", "c.swift"] { try Data().write(to: root.appending(path: f)) }
-    func open(_ f: String) throws { try r.execute("file.open", ["path": .string(root.appending(path: f).path), "stack": .bool(true)], state: &s).get() }
+    func open(_ f: String) throws { try r.execute("file.open", ["path": .string(root.appending(path: f).path)], state: &s).get() }
     var s = WorkbenchState()
     s.choices["projectLayout"] = "おすすめ"
     s.openProject(WorkbenchProject(name: "p", path: root.path), scanFiles: false)
@@ -592,17 +602,22 @@ final class WorkbenchCommandTests: XCTestCase {
     XCTAssertNil(s.editorFiles[editor])
     XCTAssertEqual(Set(s.editorFiles.values), ["b.swift", "c.swift"])
     XCTAssertEqual(s.tree.focused, terminal)
-    // Closing a tab closes its stacked editor; the user's own opens still replace what the editor shows.
+    // Closing a tab closes its stacked editor; opening it again stacks it again.
     try r.execute("tab.close", ["path": .string("b.swift")], state: &s).get()
     XCTAssertEqual(s.tree.stack(of: editor)?.count, 2)
     XCTAssertFalse(s.editorFiles.values.contains("b.swift"))
-    try r.execute("file.open", ["path": .string(root.appending(path: "b.swift").path)], state: &s).get()
-    XCTAssertEqual(s.tree.stack(of: editor)?.count, 2)
+    try open("b.swift")
+    XCTAssertEqual(s.tree.stack(of: editor)?.count, 3)
+    // A tab whose file is on disk but outside the scan survives the first scan after a restart.
+    s.files = []; s.filesCache = [:]
+    s.applyDiskChange([], files: [])
+    XCTAssertEqual(Set(s.tabs), ["a.swift", "b.swift", "c.swift"])
     // A stacked editor dragged to its own frame's edge splits beside its mates.
     let c = try XCTUnwrap(s.editorFiles.first { $0.value == "c.swift" }?.key)
     try r.execute("pane.move", ["id": .int(c), "target": .int(editor), "edge": .string("bottom")], state: &s).get()
     XCTAssertNil(s.tree.stack(of: c))
-    XCTAssertEqual(s.tree.leaves.map(\.id), [editor, c, terminal])
+    XCTAssertEqual(s.tree.stack(of: editor)?.count, 2)
+    XCTAssertEqual(s.tree.leaves.map(\.id).suffix(2), [c, terminal])
     XCTAssertTrue(s.tree.isValid)
   }
 
@@ -680,12 +695,12 @@ final class WorkbenchCommandTests: XCTestCase {
     s.tree = PaneTree()  // editor | agent / terminal: the layout these tests place into, not the single-editor default
     XCTAssertEqual(r.preflight("pane.close", [:], s).success, .write)
     s.dirty.insert(s.active!)
-    XCTAssertEqual(r.preflight("pane.close", [:], s).success, .write)
+    // Closing the editor closes its file, so unsaved edits ask first, like the tab's ×.
+    XCTAssertEqual(r.preflight("pane.close", [:], s).success, .destructive)
     XCTAssertEqual(r.preflight("tab.close", [:], s).success, .destructive)
-
-    XCTAssertEqual(r.execute("pane.close", state: &s), .success(.ok))
-    XCTAssertEqual(s.tree.leaves.count, 2)
-    XCTAssertTrue(s.dirty.contains(s.active!))
+    XCTAssertEqual(r.execute("pane.close", state: &s).failure?.code, .confirmationRequired)
+    XCTAssertEqual(s.tree.leaves.count, 3)
+    XCTAssertFalse(s.dirty.isEmpty)
 
     s.tree.focus(2)  // closing a non-editor pane keeps the buffer → stays write
     XCTAssertEqual(r.preflight("pane.close", [:], s).success, .write)

@@ -208,7 +208,7 @@ extension WorkbenchState {
       files = scanned
       filesCache[project] = scanned
       let existing = Set(scanned.map(\.path))
-      tabs = tabs.filter { existing.contains($0) || keepsVirtualTab($0) }
+      tabs = tabs.filter { keepsTab($0, scanned: existing) }
       dirty.formIntersection(tabs)
       if active.map(tabs.contains) != true { active = tabs.last }
       return

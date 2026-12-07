@@ -137,6 +137,27 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
     guard let active else { return }
     for e in tree.leaves where e.kind == .editor && editorFiles[e.id] == nil { editorFiles[e.id] = active }
   }
+  /// Closes file tab `p` with every editor pane showing it (its pane, like a terminal's); the last editor stays and
+  /// shows the next tab, or the home screen.
+  mutating func closeFileTab(_ p: String) {
+    let idx = tabs.firstIndex(of: p)!
+    tabs.remove(at: idx); dirty.remove(p); recordClosed(.file(p))
+    tabOrder.removeAll { $0 == .file(p) }
+    let editors = tree.leaves.filter { $0.kind == .editor }.map(\.id)
+    let showing = editors.filter { (editorFiles[$0] ?? active) == p }
+    for pane in showing.count == editors.count ? Array(showing.dropFirst()) : showing { tree.close(pane) }
+    autoEqualize()
+    if active == p { active = tabs.isEmpty ? nil : tabs[max(idx - 1, 0)] }
+    if active == nil { dropEmptyEditors(lastFileClosed: true) }  // no home screen beside other panes, in either layout
+    untitled.remove(p)  // a closed ⌘N buffer is discarded
+  }
+  /// The file tab an editor pane closes with: its file, unless another editor shows it too (a ⌘D copy just closes).
+  func fileClosing(withPane id: Int) -> String? {
+    guard tree.leaves.contains(where: { $0.id == id && $0.kind == .editor }), let file = editorFiles[id] ?? active, tabs.contains(file),
+      !tree.leaves.contains(where: { $0.id != id && $0.kind == .editor && (editorFiles[$0.id] ?? active) == file })
+    else { return nil }
+    return file
+  }
   /// ⌘D / ⌘⇧D: a split editor starts on the same file and becomes current; the original keeps that file.
   mutating func splitFocused(_ axis: PaneTree.Axis) {
     if tree.leaves.first(where: { $0.id == tree.focused })?.kind == .editor { pinEditors() }
@@ -186,6 +207,8 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
   /// Drops pins of closed panes and closed tabs, and makes a focused pinned editor the current one: every other
   /// editor that showed `active` keeps that file, and the focused one's file becomes `active`.
   public mutating func syncEditorFiles() {
+    // An editor whose file tab went away (closed, deleted, renamed) goes with it rather than showing another tab twice.
+    for (id, file) in editorFiles where !tabs.contains(file) && tree.leaves.filter({ $0.kind == .editor }).count > 1 { tree.close(id) }
     let editors = tree.leaves.filter { $0.kind == .editor }.map(\.id)
     editorFiles = editorFiles.filter { editors.contains($0.key) && tabs.contains($0.value) }
     // The focused pinned editor, or the leftmost one when every editor is pinned (the current one was closed).
@@ -776,7 +799,14 @@ extension CommandRegistry {
           try require(i["edge"]?.string.flatMap(PaneTree.Edge.init(rawValue:)) != nil, "edge must be left/right/top/bottom")
           return .additive
         }) { s, i in
-      let path = i["path"]!.string!, edge = PaneTree.Edge(rawValue: i["edge"]!.string!)!
+      let path = i["path"]!.string!, edge = PaneTree.Edge(rawValue: i["edge"]!.string!)!, target = i["target"]!.int!
+      // The file's own editor moves there, like a dragged pane (beside its stack mates when dropped on its own frame).
+      if let pane = s.editorPane(showing: path) {
+        if let to = pane != target ? target : s.tree.stack(of: pane)?.first(where: { $0 != pane }) { s.tree.moveLeaf(pane, to: to, edge) }
+        s.tree.focus(pane)
+        s.autoEqualize()
+        return .pane(pane)
+      }
       s.pinEditors()
       let pane = s.tree.split(i["target"]!.int!, edge.axis, kind: .editor, before: edge.before)
       s.tree.focus(pane)
@@ -871,7 +901,7 @@ extension CommandRegistry {
     cmd("pane.close", "ペインを閉じる", .write, shortcut: "⌘W",
         preflight: { s, _ throws(CommandError) in
           try require(!s.panesClosed, "no pane to close")
-          return .write
+          return s.fileClosing(withPane: s.tree.focused).map(s.dirty.contains) == true ? .destructive : .write
         }) { s, _ in
       // The editor showing a diff closes that diff tab, like a file tab; closing any other pane leaves the diff open.
       if let target = s.activeDiff, s.tree.focused == s.diffPane {
@@ -879,11 +909,12 @@ extension CommandRegistry {
         return .ok
       }
       let focused = s.tree.focused
+      // An editor closes with its file tab, like a terminal pane with its tab.
+      if let file = s.fileClosing(withPane: focused) { s.closeFileTab(file); return .ok }
       switch s.tree.leaves.first(where: { $0.id == focused })?.kind {
       case .terminal: s.recordClosed(.terminal(focused), agent: s.resumableAgent(focused))
       case .graph: s.recordClosed(.graph(focused))
       case .preview: if let file = s.previews[focused] { s.recordClosed(.preview(focused), file: file) }
-      // An editor's file stays open as a tab (the only pane is replaced, below, not closed).
       case .editor where s.tree.leaves.count > 1:
         if let file = s.editorFiles[focused] ?? s.active { s.recordClosed(.file(file), file: file) }
       case .chat: if let chat = s.chats[focused] { s.recordClosed(.chat(focused), file: chat) }
@@ -1351,19 +1382,7 @@ extension CommandRegistry {
           try require(p.map(s.tabs.contains) ?? false, "no tab to close")
           return s.dirty.contains(p!) ? .destructive : .write
         }) { s, i in
-      let p = i["path"]?.string ?? s.active!
-      let idx = s.tabs.firstIndex(of: p)!
-      s.tabs.remove(at: idx); s.dirty.remove(p); s.recordClosed(.file(p))
-      s.tabOrder.removeAll { $0 == .file(p) }
-      // Every editor showing the file goes with it (a split or stacked one, or the current one), so none falls back to
-      // showing a file another editor already shows; the last editor stays and shows `active`.
-      let editors = s.tree.leaves.filter { $0.kind == .editor }.map(\.id)
-      let showing = editors.filter { (s.editorFiles[$0] ?? s.active) == p }
-      for pane in showing.count == editors.count ? Array(showing.dropFirst()) : showing { s.tree.close(pane) }
-      s.autoEqualize()
-      if s.active == p { s.active = s.tabs.isEmpty ? nil : s.tabs[max(idx - 1, 0)] }
-      if s.active == nil { s.dropEmptyEditors(lastFileClosed: true) }  // no home screen beside other panes, in either layout
-      s.untitled.remove(p)  // a closed ⌘N buffer is discarded
+      s.closeFileTab(i["path"]?.string ?? s.active!)
       return .ok
     },
     cmd("file.save", "保存", .write, shortcut: "⌘S",
@@ -1490,8 +1509,7 @@ extension CommandRegistry {
     },
     // MCP may navigate only within a Project already open in Clair. The user's CLI keeps its wider file-open behavior.
     cmd("file.open", "パスからファイルを開く", .additive,
-        params: [CommandParam("path", .string), CommandParam("line", .int, required: false), CommandParam("column", .int, required: false),
-                 CommandParam("stack", .bool, required: false)],  // set by the GUI for IPC callers (agents, CLI): `openStacked`
+        params: [CommandParam("path", .string), CommandParam("line", .int, required: false), CommandParam("column", .int, required: false)],
         palette: false,
         preflight: { _, i throws(CommandError) in
           let path = i["path"]!.string!
@@ -1500,7 +1518,7 @@ extension CommandRegistry {
           try require(i["column"]?.int.map { $0 >= 0 } ?? true, "column must be 0 or more")
           return .additive
         }) { s, i in
-      s.openFile(WorkbenchProject.normalizedFile(i["path"]!.string!)!, stack: i["stack"]?.bool == true)
+      s.openFile(WorkbenchProject.normalizedFile(i["path"]!.string!)!)
       return .ok
     },
     cmd("file.isOpen", "ファイルがタブで開いているか", .read, params: [CommandParam("path", .string)], palette: false) { s, i in
