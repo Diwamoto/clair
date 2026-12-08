@@ -197,6 +197,13 @@ final class ClaudeChatTests: XCTestCase {
     XCTAssertEqual(ClaudeChat.withMentions("x", []), "x")
   }
 
+  func testLongMessagesFold() {
+    XCTAssertNil(ClaudeChat.folded("short\ntext"))
+    XCTAssertNil(ClaudeChat.folded((1...10).map(String.init).joined(separator: "\n")))
+    XCTAssertEqual(ClaudeChat.folded((1...11).map(String.init).joined(separator: "\n")), (1...10).map(String.init).joined(separator: "\n") + "…")
+    XCTAssertEqual(ClaudeChat.folded(String(repeating: "あ", count: 1001)), String(repeating: "あ", count: 1000) + "…")
+  }
+
   func testBranchSuggestion() {
     XCTAssertEqual(ClaudeChat.branchSuggestion("Fix the IME Return key, please now"), "chat/fix-the-ime-return")
     let at = Date(timeIntervalSince1970: 0)

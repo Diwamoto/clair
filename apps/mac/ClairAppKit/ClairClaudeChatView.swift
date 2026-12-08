@@ -672,18 +672,7 @@
     @ViewBuilder private func row(_ item: ClaudeChat.Transcript.Item, previous: ClaudeChat.Transcript.Item?) -> some View {
       switch item.kind {
       case .user(let text, let images):
-        // Like an IDE agent panel (owner, 2026-12-08): your message is a full-width card in the same flow, not a bubble.
-        VStack(alignment: .leading, spacing: 4) {
-          if images > 0 {
-            Label(tr("画像 %@ 枚", images), systemImage: "photo").font(.system(size: fontSize - 3)).foregroundStyle(C.textMuted)
-          }
-          if !text.isEmpty {
-            Text(inline(text)).font(.system(size: fontSize)).lineSpacing(3).foregroundStyle(C.textPrimary).textSelection(.enabled)
-          }
-        }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.vertical, 8)  // text on the input text's line
-          .background(ChatTone.card, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
-          .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(ChatTone.line))
-          .padding(.top, previous == nil ? 0 : 12)
+        UserCard(text: text, images: images, fontSize: fontSize).padding(.top, previous == nil ? 0 : 12)
       case .text(let text, _):
         VStack(alignment: .leading, spacing: 10) {
           ForEach(Array(MarkdownPreview.parse(text).enumerated()), id: \.offset) { _, b in ChatBlock(block: b.block, size: fontSize) }
@@ -705,6 +694,37 @@
       if case .user = previous.kind { return true }
       if case .notice = previous.kind { return true }
       return false
+    }
+  }
+
+  /// Your message. Like an IDE agent panel (owner, 2026-12-08): a full-width card in the same flow, not a bubble. A long
+  /// one shows its head with 「続きを表示」, as Claude Code does and as the history chat's `Turn` does.
+  private struct UserCard: View {
+    let text: String
+    let images: Int
+    let fontSize: CGFloat
+    @State private var expanded = false
+
+    var body: some View {
+      let head = ClaudeChat.folded(text)
+      VStack(alignment: .leading, spacing: 4) {
+        if images > 0 {
+          Label(tr("画像 %@ 枚", images), systemImage: "photo").font(.system(size: fontSize - 3)).foregroundStyle(C.textMuted)
+        }
+        if !text.isEmpty {
+          Text(inline(expanded ? text : head ?? text)).font(.system(size: fontSize)).lineSpacing(3).foregroundStyle(C.textPrimary).textSelection(.enabled)
+        }
+        if head != nil {
+          Button { expanded.toggle() } label: {
+            HStack(spacing: 4) {
+              Image(systemName: "chevron.down").font(.system(size: fontSize - 6, weight: .semibold)).rotationEffect(.degrees(expanded ? 180 : 0))
+              Text(expanded ? tr("折りたたむ") : tr("続きを表示"))
+            }.contentShape(Rectangle())
+          }.buttonStyle(.plain).font(.system(size: fontSize - 3)).foregroundStyle(C.textTertiary).padding(.top, 2)
+        }
+      }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.vertical, 8)  // text on the input text's line
+        .background(ChatTone.card, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(ChatTone.line))
     }
   }
 

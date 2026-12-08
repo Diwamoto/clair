@@ -98,6 +98,14 @@ public enum ClaudeChat {
             other > 0 ? tr("ほか %@ つ", other) : nil].compactMap { $0 }.joined(separator: tr("、"))
   }
 
+  /// A long message's folded head (Claude Code folds long prompts too): its first `lines` lines, at most `chars`
+  /// characters, ending in 「…」; nil when it fits and needs no fold.
+  public static func folded(_ text: String, lines: Int = 10, chars: Int = 1000) -> String? {
+    let all = text.split(separator: "\n", omittingEmptySubsequences: false)
+    guard all.count > lines || text.count > chars else { return nil }
+    return String(all.prefix(lines).joined(separator: "\n").prefix(chars)).trimmingCharacters(in: .whitespacesAndNewlines) + "…"
+  }
+
   /// Files and folders ride along as `@<absolute path>` (quoted when the path has a space), so Claude Code reads them
   /// itself; Clair never reads or sends their content.
   public static func withMentions(_ text: String, _ paths: [String]) -> String {
