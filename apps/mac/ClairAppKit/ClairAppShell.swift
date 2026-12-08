@@ -3463,11 +3463,11 @@ import Observation
         if store.scanning && st.files.isEmpty {
           SidebarNote(tr("読み込み中…"))
         } else {
-          // Project root: heading type, branch glyph, no chevron — it reads as a
-          // section label, not one more row in the same list as its children.
+          // Project root: row size, semibold, primary ink (like an added folder's section row), no chevron —
+          // not the 10pt panel heading, which read too small for a name (owner, 2026-12-08).
           // Folds the whole tree (GUI-local); click-to-collapse is unchanged.
           treeRow(depth: 0, selected: false, action: { ui.rootFolded.toggle() }) {
-            Text(st.project).font(SidebarStyle.heading).tracking(SidebarStyle.headingTracking).foregroundStyle(SidebarStyle.headingInk)
+            Text(st.project).font(Typography.font(Typography.sidebarStrong)).foregroundStyle(C.textPrimary).lineLimit(1)
             Spacer(minLength: 0)
             if let added = currentProject?.folders?.count, added > 0 {
               Text(tr("%@ フォルダ", "\(added + 1)")).font(Typography.font(Typography.sidebarMicro)).foregroundStyle(C.textTertiary)

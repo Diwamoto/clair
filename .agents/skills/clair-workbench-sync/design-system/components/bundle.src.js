@@ -287,7 +287,7 @@ C.SidebarRow = function SidebarRow(p) {
       p.chevron != null ? h(Chevron, { open: p.chevron }) : p.leaf ? h("span", { className: "cl-chevron" }) : null,
       p.icon ? h("span", { className: "cl-row-icon", style: { color: p.iconInk || "var(--text-tertiary)" } },
         p.file ? h(C.FileIcon, { path: p.file, folder: p.folder, open: p.chevron, size: 11, ink: p.iconInk || "var(--text-tertiary)" }) : h(C.Icon, { name: p.icon, size: 14 })) : null,
-      h("span", { className: "cl-row-label", style: { color: p.ink || "var(--text-secondary)", fontWeight: p.selected && p.strong ? 600 : 400 } }, p.label),
+      h("span", { className: "cl-row-label", style: { color: p.ink || "var(--text-secondary)", fontWeight: p.strong ? 600 : 400 } }, p.label),
       p.detail ? h("span", { className: "cl-row-detail" }, p.detail) : null,
       p.trailing ? h("span", { className: "cl-row-trailing" }, p.trailing) : null));
 };
