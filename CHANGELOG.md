@@ -6,6 +6,14 @@ All notable changes to Clair are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.73.0] - 2026-12-08
+
+### Changed
+- Chat reads like an IDE agent panel: one full-width column with your messages as bordered cards, tool calls as plain lines, and the transcript and input at 13 pt.
+
+### Fixed
+- The explorer's project root name is drawn at the normal row size again instead of as a tiny section heading.
+
 ## [0.72.0] - 2026-12-08
 
 ### Added
@@ -1229,7 +1237,8 @@ First public release of Clair, a native macOS workbench for coding with AI agent
 - **Mobile companion (preview)**: iOS app that pairs with the Mac to follow agent conversations, review diffs and attach to terminal sessions.
 - **Updates**: installed apps check for signed updates and install them on restart.
 
-[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.72.0...HEAD
+[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.73.0...HEAD
+[0.73.0]: https://github.com/Diwamoto/clair/compare/v0.72.0...v0.73.0
 [0.72.0]: https://github.com/Diwamoto/clair/compare/v0.71.0...v0.72.0
 [0.71.0]: https://github.com/Diwamoto/clair/compare/v0.70.0...v0.71.0
 [0.70.0]: https://github.com/Diwamoto/clair/compare/v0.69.0...v0.70.0
