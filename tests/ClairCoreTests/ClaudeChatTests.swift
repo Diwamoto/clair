@@ -204,6 +204,15 @@ final class ClaudeChatTests: XCTestCase {
     XCTAssertEqual(ClaudeChat.folded(String(repeating: "あ", count: 1001)), String(repeating: "あ", count: 1000) + "…")
   }
 
+  func testLongPasteBecomesATokenAndComesBackOnSend() throws {
+    XCTAssertNil(ClaudeChat.pasteToken("one line", number: 1))
+    let paste = (1...42).map(String.init).joined(separator: "\n")
+    let token = try XCTUnwrap(ClaudeChat.pasteToken(paste, number: 1))
+    XCTAssertEqual(token, tr("[貼り付けたテキスト #%@ +%@ 行]", 1, 42))
+    XCTAssertEqual(ClaudeChat.expandingPastes("look: \(token) ok", [token: paste]), "look: \(paste) ok")
+    XCTAssertEqual(ClaudeChat.expandingPastes("token deleted", [token: paste]), "token deleted")
+  }
+
   func testBranchSuggestion() {
     XCTAssertEqual(ClaudeChat.branchSuggestion("Fix the IME Return key, please now"), "chat/fix-the-ime-return")
     let at = Date(timeIntervalSince1970: 0)

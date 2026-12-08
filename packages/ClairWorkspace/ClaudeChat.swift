@@ -106,6 +106,18 @@ public enum ClaudeChat {
     return String(all.prefix(lines).joined(separator: "\n").prefix(chars)).trimmingCharacters(in: .whitespacesAndNewlines) + "…"
   }
 
+  /// Claude Code's paste fold: a long paste sits in the input box as one token (「[貼り付けたテキスト #1 +42 行]」) and
+  /// becomes the pasted text again when sent. nil for a paste short enough to stay as it is.
+  public static func pasteToken(_ text: String, number: Int) -> String? {
+    guard folded(text) != nil else { return nil }
+    return tr("[貼り付けたテキスト #%@ +%@ 行]", number, text.split(separator: "\n", omittingEmptySubsequences: false).count)
+  }
+
+  /// The input box's text with each paste token still in it replaced by its paste.
+  public static func expandingPastes(_ text: String, _ pastes: [String: String]) -> String {
+    pastes.reduce(text) { $0.replacingOccurrences(of: $1.key, with: $1.value) }
+  }
+
   /// Files and folders ride along as `@<absolute path>` (quoted when the path has a space), so Claude Code reads them
   /// itself; Clair never reads or sends their content.
   public static func withMentions(_ text: String, _ paths: [String]) -> String {

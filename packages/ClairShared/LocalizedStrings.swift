@@ -619,6 +619,7 @@ extension LocalizedStrings {
     "許可": "Allow",
     "エラーで終了しました": "Ended with an error",
     "画像 %@ 枚": "%@ image(s)",
+    "[貼り付けたテキスト #%@ +%@ 行]": "[Pasted text #%@ +%@ lines]",
     "Clair Agent を開く": "Open Clair Agent",
     "チャットで開く": "Open as Chat",
     "ターミナルで開く": "Open in Terminal",

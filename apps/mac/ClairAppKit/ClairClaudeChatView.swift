@@ -174,11 +174,17 @@
           // As in the CLI: Ctrl+C stops a running turn, otherwise clears the input; Esc stops a running turn.
           onSubmit: { submit(s) },
           onInterrupt: {
-            if s.transcript.running { s.interrupt() } else { s.draft = ""; s.images = []; s.files = [] }
+            if s.transcript.running { s.interrupt() } else { s.draft = ""; s.images = []; s.files = []; s.pastes = [:] }
             return true
           },
           onEscape: { guard s.transcript.running else { return false }; s.interrupt(); return true },
-          onImage: { s.images.append($0) }, onFiles: { attach($0) }, onCycleMode: { s.setMode(s.settings.mode.next) }
+          onImage: { s.images.append($0) }, onFiles: { attach($0) },
+          onText: { text in
+            guard let token = ClaudeChat.pasteToken(text, number: s.pastes.count + 1) else { return nil }
+            s.pastes[token] = text
+            return token
+          },
+          onCycleMode: { s.setMode(s.settings.mode.next) }
         ).frame(height: min(max(inputHeight, 22), 180))
         HStack(spacing: narrow ? 4 : 6) {
           Button(action: choose) {
@@ -879,6 +885,8 @@
     let onImage: (ClaudeChat.Image) -> Void
     /// Files copied in Finder (⌘V): mentioned by path, or attached when they are images.
     let onFiles: ([URL]) -> Void
+    /// Pasted text: the token to insert instead when it is long (Claude Code's 「[Pasted text #1 +42 lines]」), else nil.
+    let onText: (String) -> String?
     /// ⇧⇥: the next permission mode, as in Claude Code's own TUI.
     let onCycleMode: () -> Void
 
@@ -910,7 +918,7 @@
     func updateNSView(_ scroll: NSScrollView, context: Context) {
       context.coordinator.parent = self
       guard let tv = scroll.documentView as? ComposerTextView else { return }
-      tv.onSubmit = onSubmit; tv.onInterrupt = onInterrupt; tv.onEscape = onEscape; tv.onImage = onImage; tv.onFiles = onFiles; tv.onCycleMode = onCycleMode
+      tv.onSubmit = onSubmit; tv.onInterrupt = onInterrupt; tv.onEscape = onEscape; tv.onImage = onImage; tv.onFiles = onFiles; tv.onText = onText; tv.onCycleMode = onCycleMode
       tv.placeholder = placeholder
       tv.font = .systemFont(ofSize: fontSize)
       tv.textColor = NSColor(C.textPrimary); tv.insertionPointColor = NSColor(C.textPrimary)
@@ -929,6 +937,7 @@
     var onEscape: () -> Bool = { false }
     var onImage: (ClaudeChat.Image) -> Void = { _ in }
     var onFiles: ([URL]) -> Void = { _ in }
+    var onText: (String) -> String? = { _ in nil }
     var onCycleMode: () -> Void = {}
     var placeholder = ""
 
@@ -961,7 +970,9 @@
 
     override func paste(_ sender: Any?) {
       let files = ChatImage.files(.general)
-      if !files.isEmpty { onFiles(files) } else if let image = ChatImage.from(.general) { onImage(image) } else { super.paste(sender) }
+      if !files.isEmpty { onFiles(files) } else if let image = ChatImage.from(.general) { onImage(image) }
+      else if let text = NSPasteboard.general.string(forType: .string), let token = onText(text) { insertText(token, replacementRange: selectedRange()) }
+      else { super.paste(sender) }
     }
 
     override func draw(_ dirtyRect: NSRect) {

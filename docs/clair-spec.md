@@ -510,7 +510,7 @@ adapter は追加層である([ADR-0002](decisions/0002-layered-agent-remote-con
     (Claude Code は過去の会話の effort を返さない)。細いペイン(440pt 以下)ではモデル名を短くし ⇧⇥ の表示を消す。
   - 添付: 画像は ⌘V・ドラッグ・＋ でサムネイル付きで添付し(PNG / JPEG / GIF / WebP、TIFF は PNG に変換)、送信時に base64 の
     image content block になる。ファイルとフォルダ(Finder のコピーの ⌘V かドラッグ)は中身を送らず `@<絶対パス>` として本文に
-    添える。エディタで選択中の行があれば「選択中 L–M」を添付の候補に出し(✕ で外す)、`@<絶対パス>#Lm-n` として添える。文字の貼り付けは通常どおり。
+    添える。10 行か 1000 字を超える文字の貼り付けは入力欄に「[貼り付けたテキスト #1 +42 行]」の 1 語として置き、送るときに中身へ戻す(Claude Code と同じ。2026-12-08 オーナー依頼)。エディタで選択中の行があれば「選択中 L–M」を添付の候補に出し(✕ で外す)、`@<絶対パス>#Lm-n` として添える。短い文字の貼り付けは通常どおり。
   - 権限確認(`can_use_tool`)は発言の流れの中のカードに tool 名・入力(command / path / 編集は短い diff)と
     「許可」「拒否」を出し、その button だけが `control_response`(allow は入力をそのまま返す、deny は message 付き)を返す。
     提案があれば「このセッションでは常に許可」で、提案のうち `addRules` / `addDirectories` を destination

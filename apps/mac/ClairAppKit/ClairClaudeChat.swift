@@ -23,6 +23,8 @@
     var draft = ""
     var images: [ClaudeChat.Image] = []
     var files: [String] = []
+    /// Long pastes folded into a token in the draft (token → pasted text), expanded on send.
+    var pastes: [String: String] = [:]
     /// The editor selection last sent or set aside (`path#Lm-n`), so the same one is not offered again.
     var usedSelection: String?
     /// ADR-0036 「終わったら送る」: what was sent while a turn ran, sent as the next turn once it ends. Stopping the
@@ -165,13 +167,13 @@
 
     /// Sends the input box (text, `@` mentions, images) and clears it; during a turn it waits for the turn to end.
     func sendDraft() {
-      let text = ClaudeChat.withMentions(draft.trimmingCharacters(in: .whitespacesAndNewlines), files)
+      let text = ClaudeChat.withMentions(ClaudeChat.expandingPastes(draft, pastes).trimmingCharacters(in: .whitespacesAndNewlines), files)
       if transcript.running {
         queued = ((queued.map { $0.text + "\n\n" } ?? "") + text, (queued?.images ?? []) + images)
       } else {
         send(text, images: images)
       }
-      draft = ""; images = []; files = []
+      draft = ""; images = []; files = []; pastes = [:]
     }
 
     /// The queued message goes back into the input box, ahead of anything typed since (nothing is lost).
