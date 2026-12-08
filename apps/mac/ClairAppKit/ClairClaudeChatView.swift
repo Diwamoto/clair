@@ -23,7 +23,7 @@
     }
   }
 
-  /// ADR-0035 / ADR-0036: a Claude Code conversation in its own pane. One reading column (user bubbles on the right,
+  /// ADR-0035 / ADR-0036: a Claude Code conversation in its own pane. One reading column as wide as the pane (your messages as cards,
   /// bubble-less Markdown replies, folded tool calls, and what it is doing under the last reply) under a top line with where it runs, over an input box whose row always shows the
   /// mode, the context, and the model and effort. The terminal stays canonical: 「ターミナルで開く」 hands it over.
   struct ClaudeChatView: View {
@@ -52,10 +52,10 @@
             let empty = session.transcript.items.isEmpty
             if empty {
               Spacer(minLength: 0)
-              Text(tr("何をしますか？")).font(.system(size: fontSize + 7, weight: .semibold)).foregroundStyle(C.textPrimary).padding(.bottom, 12)
+              Text(tr("何をしますか？")).font(.system(size: fontSize + 4, weight: .semibold)).foregroundStyle(C.textPrimary).padding(.bottom, 12)
             } else {
               ChatTranscriptView(transcript: session.transcript, fontSize: fontSize, answer: { session.answer($0, $1) },
-                status: status(session), since: session.turnStarted, inset: narrow ? 24 : 44)
+                status: status(session), since: session.turnStarted, inset: narrow ? 12 : 24)
             }
             composer(session, narrow: narrow)
             if empty { Spacer(minLength: 0); Spacer(minLength: 0) }  // a little above the middle
@@ -170,7 +170,7 @@
         ChatComposer(
           text: Bindable(s).draft, height: $inputHeight,
           placeholder: s.transcript.running ? tr("作業中でも追加で頼めます") : s.transcript.items.isEmpty ? tr("何を進めますか？") : tr("Clair Agent に頼む"),
-          fontSize: fontSize + 1,
+          fontSize: fontSize,
           // As in the CLI: Ctrl+C stops a running turn, otherwise clears the input; Esc stops a running turn.
           onSubmit: { submit(s) },
           onInterrupt: {
@@ -204,8 +204,8 @@
         }.frame(height: 32)
       }
       .padding(.leading, 14).padding(.trailing, 10).padding(.top, 12).padding(.bottom, 8)
-      .background(ChatTone.well, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-      .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(ChatTone.line, lineWidth: 1))
+      .background(ChatTone.well, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+      .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(ChatTone.line, lineWidth: 1))
       .shadow(color: .black.opacity(0.35), radius: 15, y: 10)
     }
 
@@ -626,11 +626,8 @@
     let answer: (ClaudeChat.Permission, ClaudeChat.Answer) -> Void
     var status: (label: String, tint: Color)? = nil
     var since: Date? = nil
-    /// The column's side margin; the wide pane keeps the text 20 pt inside the input box's edge.
-    var inset: CGFloat = 24
-    /// The column fills the pane, but each side keeps to its edge at a reading width: the agent's work on the
-    /// left, your messages on the right (owner, 2026-12-07).
-    static let sideWidth: CGFloat = 720
+    /// The column's side margin, the input box's own, so cards and the box share their edges.
+    var inset: CGFloat = 12
 
     var body: some View {
       ScrollViewReader { proxy in
@@ -641,7 +638,6 @@
               if case .tool = run[0].kind {
                 ToolGroup(tools: run.compactMap { if case .tool(let t) = $0.kind { t } else { nil } }, fontSize: fontSize,
                   live: transcript.running && index == runs.count - 1)
-                  .frame(maxWidth: Self.sideWidth, alignment: .leading)
               } else {
                 row(run[0], previous: index > 0 ? runs[index - 1].last : nil)
               }
@@ -676,24 +672,26 @@
     @ViewBuilder private func row(_ item: ClaudeChat.Transcript.Item, previous: ClaudeChat.Transcript.Item?) -> some View {
       switch item.kind {
       case .user(let text, let images):
-        VStack(alignment: .trailing, spacing: 4) {
+        // Like an IDE agent panel (owner, 2026-12-08): your message is a full-width card in the same flow, not a bubble.
+        VStack(alignment: .leading, spacing: 4) {
           if images > 0 {
             Label(tr("画像 %@ 枚", images), systemImage: "photo").font(.system(size: fontSize - 3)).foregroundStyle(C.textMuted)
           }
           if !text.isEmpty {
             Text(inline(text)).font(.system(size: fontSize)).lineSpacing(3).foregroundStyle(C.textPrimary).textSelection(.enabled)
-              .padding(.horizontal, 16).padding(.vertical, 10)
-              .background(ChatTone.bubble, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
           }
-        }.frame(maxWidth: Self.sideWidth, alignment: .trailing).frame(maxWidth: .infinity, alignment: .trailing).padding(.leading, 80).padding(.top, previous == nil ? 0 : 12)
+        }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.vertical, 8)  // text on the input text's line
+          .background(ChatTone.card, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+          .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(ChatTone.line))
+          .padding(.top, previous == nil ? 0 : 12)
       case .text(let text, _):
         VStack(alignment: .leading, spacing: 10) {
           ForEach(Array(MarkdownPreview.parse(text).enumerated()), id: \.offset) { _, b in ChatBlock(block: b.block, size: fontSize) }
-        }.textSelection(.enabled).frame(maxWidth: Self.sideWidth, alignment: .leading).padding(.top, startsRun(previous) ? 12 : 0)
-      case .thinking(let text): Folded(title: tr("途中経過 %@ 件", 1), text: text, fontSize: fontSize).frame(maxWidth: Self.sideWidth, alignment: .leading)
+        }.textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(.top, startsRun(previous) ? 12 : 0)
+      case .thinking(let text): Folded(title: tr("途中経過 %@ 件", 1), text: text, fontSize: fontSize)
       case .tool(let tool): ToolRow(tool: tool, fontSize: fontSize)  // only through `ToolGroup` (`runs`)
       case .permission(let p, let decision):
-        PermissionCard(permission: p, decision: decision, fontSize: fontSize) { answer(p, $0) }.frame(maxWidth: Self.sideWidth, alignment: .leading)
+        PermissionCard(permission: p, decision: decision, fontSize: fontSize) { answer(p, $0) }
       case .notice(let text, let isError):
         Text(text).font(.system(size: fontSize - 2)).foregroundStyle(isError ? C.danger : C.textTertiary)
           .padding(.horizontal, 10).padding(.vertical, 4).background(ChatTone.island, in: Capsule())
@@ -710,7 +708,7 @@
     }
   }
 
-  /// Consecutive tool calls as one card: 「2 つ読み、1 つ書き換え」 folded, the rows open. Open while the turn is on it.
+  /// Consecutive tool calls as one line: 「2 つ読み、1 つ書き換え」 folded, the rows open. Open while the turn is on it.
   private struct ToolGroup: View {
     let tools: [ClaudeChat.Transcript.ToolUse]
     let fontSize: CGFloat
@@ -732,9 +730,7 @@
           }.font(.system(size: fontSize - 2)).contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityValue(open ? tr("折りたたむ") : tr("続きを表示"))
         if open { ForEach(tools, id: \.useID) { ToolRow(tool: $0, fontSize: fontSize) } }
-      }.padding(.horizontal, 14).padding(.vertical, 10)
-        .background(ChatTone.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(ChatTone.line))
+      }.padding(.vertical, 2)  // a plain line in the flow, no card (owner, 2026-12-08)
     }
   }
 

@@ -178,7 +178,7 @@
       let clair = WorkbenchProject(name: "clair", path: "/Users/me/Projects/clair")
       let placing = ChatPlace(projects: [clair], current: clair, base: clair, worktrees: [], isRepo: true, move: { _ in }, sendInWorktree: { _ in }, chooseFolder: {})
       for (name, width, session, place) in [("chat-wide", 900.0, s, nil), ("chat-xwide", 1400.0, s, nil), ("chat-narrow", 420.0, s, nil), ("chat-new", 900.0, fresh, placing)] {
-        let view = ClaudeChatView(tabID: "snap", session: session, fontSize: 15, place: "clair · fix/ime-return", placing: place, onStart: {}, onOpenInTerminal: {})
+        let view = ClaudeChatView(tabID: "snap", session: session, fontSize: 13, place: "clair · fix/ime-return", placing: place, onStart: {}, onOpenInTerminal: {})
           .frame(width: width, height: 760).environment(\.colorScheme, .dark)
         let host = NSHostingView(rootView: view)
         let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: 760), styleMask: [.titled], backing: .buffered, defer: false)

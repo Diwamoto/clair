@@ -3186,7 +3186,7 @@ import Observation
     private func chatPane(_ pane: Int) -> AnyView {
       guard let chat = st.chats[pane] else { return AnyView(C.canvas) }
       return AnyView(ClaudeChatView(
-        tabID: chat, session: store.chats.sessions[chat], fontSize: editorStyle.size + 2,
+        tabID: chat, session: store.chats.sessions[chat], fontSize: editorStyle.size + 1,
         place: chatLocation(chat),
         placing: chatPlace(pane, chat), selection: st.editorContext,
         onStart: {
@@ -4456,7 +4456,7 @@ import Observation
     /// A history chat tab in the editor; a restored tab finds its chat before showing it.
     @ViewBuilder private func historyTab(_ id: String) -> some View {
       if let chat = ui.historyTabs[id] {
-        AgentChatView(history: chat, fontSize: editorStyle.size + 2,
+        AgentChatView(history: chat, fontSize: editorStyle.size + 1,
           onResume: st.projects.first(where: { $0.path == chat.project }).map { p in { resume(chat, in: p.name) } },
           onResumeChat: chat.provider == .claude ? st.projects.first(where: { $0.path == chat.project }).map { p in { resumeChat(chat, in: p.name) } } : nil)
           .id(chat.id)

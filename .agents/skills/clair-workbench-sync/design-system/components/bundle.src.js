@@ -816,8 +816,9 @@ C.Terminal = function Terminal(p) {
   }));
 };
 
-// Chat transcript (ClairClaudeChatView.swift ChatTranscriptView): 14 pt (editor size + 2) on chat-ground, as wide as the pane.
-// kind: user (chat-bubble, radius 20, right) | assistant (bubble-less Markdown) | tools (a chat-card group, radius 16) |
+// Chat transcript (ClairClaudeChatView.swift ChatTranscriptView): 13 pt (editor size + 1) on chat-ground, as wide as the pane,
+// everything left-aligned like an IDE agent panel. kind: user (a chat-card at radius-card with a chat-line edge) |
+// assistant (bubble-less Markdown) | tools (one plain line, no card) |
 // thinking (folded) | status (a chat-island capsule) | working (the ✳ line while a turn runs).
 C.ChatTurn = function ChatTurn(p) {
   var k = p.kind || "assistant";
@@ -839,7 +840,7 @@ C.ChatTurn = function ChatTurn(p) {
   return h("div", { className: "cl-chat-assistant" }, (p.paragraphs || [p.text]).map(function (t, i) { return h("p", { key: i }, t); }));
 };
 
-// The chat composer: a chat-well at radius 20 with a chat-line edge. The input (15 pt), then + (attach), the mode,
+// The chat composer: a chat-well at radius 12 with a chat-line edge. The input (13 pt, the chat type), then + (attach), the mode,
 // context, model and the send circle (chat-ink, or a stop square while a turn runs).
 C.ChatComposer = function ChatComposer(p) {
   return h("div", { className: "cl-composer", style: p.style },
