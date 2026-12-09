@@ -3188,7 +3188,7 @@ import Observation
     private func chatPane(_ pane: Int) -> AnyView {
       guard let chat = st.chats[pane] else { return AnyView(C.canvas) }
       return AnyView(ClaudeChatView(
-        tabID: chat, session: store.chats.sessions[chat], fontSize: editorStyle.size + 1,
+        tabID: chat, session: store.chats.sessions[chat], fontSize: editorStyle(pane: pane).size + 1,  // ⌘= / ⌘- per pane
         place: chatLocation(chat),
         placing: chatPlace(pane, chat), selection: st.editorContext,
         onStart: {
