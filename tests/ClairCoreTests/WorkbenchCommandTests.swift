@@ -485,6 +485,13 @@ final class WorkbenchCommandTests: XCTestCase {
       case .split(.vertical, _, _, .leaf(let focused, .terminal)) = lower
     else { return XCTFail("right and down splits must keep their directions") }
     XCTAssertEqual(state.tree.focused, focused)
+
+    XCTAssertEqual(r.commands.first { $0.id == "pane.splitStacked" }?.shortcut, "⌃⌘D")
+    _ = try r.execute("pane.splitStacked", state: &state).get()
+    _ = try r.execute("pane.splitStacked", state: &state).get()
+    XCTAssertEqual(state.tree.leaves.count, 6)
+    XCTAssertEqual(state.tree.stack(of: state.tree.focused), [focused, state.tree.focused - 1, state.tree.focused],
+                   "⌃⌘D opens a new pane as a tab of the focused pane's stack")
   }
 
   func testSchemaValidation() {

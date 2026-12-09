@@ -159,9 +159,12 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
     return file
   }
   /// ⌘D / ⌘⇧D: a split editor starts on the same file and becomes current; the original keeps that file.
-  mutating func splitFocused(_ axis: PaneTree.Axis) {
+  /// ⌃⌘D (`stacked`): the new pane joins the focused pane's frame as a tab instead.
+  mutating func splitFocused(_ axis: PaneTree.Axis, stacked: Bool = false) {
     if tree.leaves.first(where: { $0.id == tree.focused })?.kind == .editor { pinEditors() }
+    let from = tree.focused
     tree.splitFocused(axis, kind: active == nil ? .terminal : nil)
+    if stacked { tree.stackLeaf(tree.focused, onto: from) }
     autoEqualize()
   }
   /// ⌘F belongs to the focused pane: a terminal, or an editor showing a file (not a chat, browser or proposal tab, or the home screen).
@@ -803,6 +806,9 @@ extension CommandRegistry {
     },
     cmd("pane.splitDown", "ペインを下に分割", .additive, shortcut: "⌘⇧D") { s, _ in
       s.splitFocused(.vertical); return .pane(s.tree.focused)
+    },
+    cmd("pane.splitStacked", "ペインを重ねて開く", .additive, shortcut: "⌃⌘D") { s, _ in
+      s.splitFocused(.horizontal, stacked: true); return .pane(s.tree.focused)
     },
     // Dropping a titlebar file tab on an editor's edge opens it there in a new editor pane; the other editors keep their files.
     cmd("tab.split", "タブを分割して開く", .additive,

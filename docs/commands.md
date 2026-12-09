@@ -18,6 +18,7 @@ Clair の操作はすべて Command Registry (ADR-0007) のコマンドです。
 |---|---|---|---|---|---|---|---|---|
 | `pane splitRight` | `pane.splitRight` | Pane: Split Right | ペインを右に分割 | ⌘D | additive | ✓ | ✓ |  |
 | `pane splitDown` | `pane.splitDown` | Pane: Split Down | ペインを下に分割 | ⌘⇧D | additive | ✓ | ✓ |  |
+| `pane splitStacked` | `pane.splitStacked` | Pane: Split Stacked | ペインを重ねて開く | ⌃⌘D | additive | ✓ | ✓ |  |
 | `pane focusNext` | `pane.focusNext` | Pane: Focus Next | ペインのフォーカスを右へ |  | read | ✓ | ✓ |  |
 | `pane focusPrevious` | `pane.focusPrevious` | Pane: Focus Previous | ペインのフォーカスを左へ |  | read | ✓ | ✓ |  |
 | `pane focus` | `pane.focus` | Pane: Focus | ペインにフォーカス |  | read | ✓ |  | `id`: int |
