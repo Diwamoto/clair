@@ -5538,6 +5538,10 @@ import Observation
                   if p == .files || p == .compare || p == .recent {
                     Text(it.title).font(Typography.font(Typography.chrome)).lineLimit(1).truncationMode(.head).foregroundStyle(C.textMuted)
                   }
+                  // The English handle a Japanese UI can still type (the canvas's muted `hint` slot).
+                  if p == .commands {
+                    Text(it.slug).font(Typography.font(Typography.chrome)).lineLimit(1).truncationMode(.head).foregroundStyle(C.textMuted)
+                  }
                   if p == .symbols || p == .references || p == .branches || p == .languages {
                     Text(it.hint).font(Typography.font(Typography.chrome)).lineLimit(1).truncationMode(.head).foregroundStyle(C.textMuted)
                   } else { HStack(spacing: 2) {

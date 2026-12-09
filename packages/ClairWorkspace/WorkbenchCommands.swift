@@ -492,14 +492,20 @@ public struct PaletteItem: Sendable, Equatable {
   public let input: CommandInput
   /// Secondary label shown after the title (the Japanese title when `title` is the English command name).
   public let detail: String
+  /// English handle the ⌘K row shows and matches in either UI language: the command id, plus its argument
+  /// for a row that fixes one (`settings.set softWrap`, `agent.launch claude`).
+  public let slug: String
 
-  public init(title: String, hint: String, id: String, input: CommandInput, detail: String = "") {
-    self.title = title; self.hint = hint; self.id = id; self.input = input; self.detail = detail
+  public init(title: String, hint: String, id: String, input: CommandInput, detail: String = "", slug: String? = nil) {
+    self.title = title; self.hint = hint; self.id = id; self.input = input; self.detail = detail; self.slug = slug ?? id
   }
 
-  /// Every whitespace-separated query token appears in the title or the detail (case-insensitive).
+  /// `words` as one lowercase slug token in English: `セッション中は許可` → `allow-for-session`.
+  static func slugToken(_ words: String) -> String { trEnglish(words).lowercased().replacingOccurrences(of: " ", with: "-") }
+
+  /// Every whitespace-separated query token appears in the title, the detail or the slug (case-insensitive).
   public func matches(_ query: String) -> Bool {
-    let hay = (title + " " + detail).lowercased()
+    let hay = (title + " " + detail + " " + slug).lowercased()
     return query.lowercased().split(whereSeparator: \.isWhitespace).allSatisfy { hay.contains($0) }
   }
 }
@@ -572,7 +578,7 @@ public struct CommandRegistry: Sendable {
     }
     if let l = state.agentLaunch(in: state.project, pane: state.tree.focused), l.profile == "claude", let session = l.session ?? l.resume {
       // The terminal may still be running on it: branch the conversation rather than write it from two processes.
-      items.append(PaletteItem(title: tr("チャットで開く"), hint: "", id: "agent.chat", input: ["fork": .string(session)]))
+      items.append(PaletteItem(title: tr("チャットで開く"), hint: "", id: "agent.chat", input: ["fork": .string(session)], slug: "agent.chat fork"))
     }
     return items
   }
@@ -584,7 +590,9 @@ public struct CommandRegistry: Sendable {
       return commands.filter { $0.inPalette && (state.isRepo || !($0.id.hasPrefix("git.") || $0.id.hasPrefix("worktree."))) }
         .map { PaletteItem(title: $0.englishName, hint: state.shortcut(for: $0) ?? "", id: $0.id, input: [:], detail: tr($0.title)) }
         .filter { $0.matches(q) }
-        + state.usedAgents.map { PaletteItem(title: tr("%@ を起動", $0.title), hint: "", id: "agent.launch", input: ["profile": .string($0.id)]) }
+        + state.usedAgents.map {
+          PaletteItem(title: tr("%@ を起動", $0.title), hint: "", id: "agent.launch", input: ["profile": .string($0.id)], slug: "agent.launch \($0.id)")
+        }
           .filter { $0.matches(q) }
         + chatItems(state).filter { $0.matches(q) }
         + settingItems(state).filter { $0.matches(q) }
@@ -628,14 +636,17 @@ public struct CommandRegistry: Sendable {
     return WorkbenchState.toggleKeys.map { k in
       let on = state.toggles[k] == true
       let agent = AgentProfile.all.first { WorkbenchState.agentKey($0.id) == k }
-      return PaletteItem(title: tr("設定: %@を%@にする", agent.map { tr("%@ を使う", $0.title) } ?? tr(t[k] ?? k), on ? tr("オフ") : tr("オン")), hint: "", id: "settings.set", input: ["key": .string(k), "value": .bool(!on)])
+      return PaletteItem(title: tr("設定: %@を%@にする", agent.map { tr("%@ を使う", $0.title) } ?? tr(t[k] ?? k), on ? tr("オフ") : tr("オン")), hint: "", id: "settings.set", input: ["key": .string(k), "value": .bool(!on)],
+                         slug: "settings.set \(k) \(on ? "off" : "on")")
     }
       + WorkbenchState.choiceOptions.keys.sorted().flatMap { k in
         WorkbenchState.choiceOptions[k]!.filter { $0 != state.choices[k] }.map {
-          PaletteItem(title: tr("設定: %@を %@ にする", tr(t[k] ?? k), tr($0)), hint: "", id: "settings.choose", input: ["key": .string(k), "value": .string($0)])
+          PaletteItem(title: tr("設定: %@を %@ にする", tr(t[k] ?? k), tr($0)), hint: "", id: "settings.choose", input: ["key": .string(k), "value": .string($0)],
+                      slug: "settings.choose \(k) \(PaletteItem.slugToken($0))")
         }
       }
-      + WorkbenchState.sections.map { PaletteItem(title: tr("設定を開く: %@", tr($0)), hint: "", id: "settings.open", input: ["section": .string($0)]) }
+      + WorkbenchState.sections.map { PaletteItem(title: tr("設定を開く: %@", tr($0)), hint: "", id: "settings.open", input: ["section": .string($0)],
+                                                  slug: "settings.open \(PaletteItem.slugToken($0))") }
   }
 
   private static func validate(_ input: CommandInput, _ params: [CommandParam]) throws(CommandError) {

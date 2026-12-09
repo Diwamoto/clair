@@ -22,6 +22,9 @@ public func tr(_ key: String, _ args: Any...) -> String {
   return LocalizedStrings.format(table[key] ?? key, args.map { "\($0)" })
 }
 
+/// `key` in English whatever the UI language: the palette's slugs stay typeable in Japanese.
+public func trEnglish(_ key: String) -> String { LocalizedStrings.english[key] ?? key }
+
 enum LocalizedStrings {
   /// Fills `%@` in order, or `%1$@`… by position (a translation may reorder arguments).
   static func format(_ template: String, _ args: [String]) -> String {
