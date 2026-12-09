@@ -188,7 +188,7 @@ final class FileBrowserTests: XCTestCase {
     let req = WorkbenchCLI.parse(["reveal", "notes/a.md"])
     XCTAssertEqual(req?.command, "finder.reveal")
     XCTAssertEqual(req?.input["path"], .string(FileManager.default.currentDirectoryPath + "/notes/a.md"))
-    XCTAssertEqual(WorkbenchCLI.parse(["finder.propose", "folder=.", "ops=[]"])?.input["folder"], .string(FileManager.default.currentDirectoryPath))
+    XCTAssertEqual(WorkbenchCLI.parse(["finder", "propose", "folder=.", "ops=[]"])?.input["folder"], .string(FileManager.default.currentDirectoryPath))
   }
 }
 

@@ -6,7 +6,7 @@
 Clair の操作はすべて Command Registry (ADR-0007) のコマンドです。同じコマンドを次の入口から実行できます。
 
 - **⌘K コマンドパレット**: 英語名・日本語名・サブコマンド (下表のコマンド列) のどれでも検索できます。UI 言語が日本語でも英語のサブコマンドで引けます。
-- **CLI**: `clair <コマンド列> [key=value …]` (サブコマンドは snake_case だけ。点区切りの ID `clair pane.splitRight` も通ります) (例: `clair pane split_right`, `clair tab open path=README.md`)。
+- **CLI**: `clair <コマンド列> [key=value …]` (サブコマンドは snake_case だけ。camelCase や点区切りの ID は通りません) (例: `clair pane split_right`, `clair tab open path=README.md`)。
 - **MCP**: AI 列が ✓ のコマンドは MCP ツールとして agent に公開されます (名前は ID の `.` を `_` にしたもの: `pane.splitRight` → `mcp__clair__pane_splitRight`)。
 
 列の意味: **⌘K** はパレットに出るか (必須引数があるものは出ません)、**リスク** は read < additive < write < destructive < external

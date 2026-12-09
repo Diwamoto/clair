@@ -380,13 +380,14 @@ public enum WorkbenchCLI {
       return WorkbenchIPCRequest(command: "file.open", input: input, caller: caller)
     }
     // `clair project open path=.` → `project.open`, `clair agent sandboxes prune` → `agent.sandboxes.prune`,
-    // `clair pane split_right` → `pane.splitRight`. Subcommand words are snake_case only (`clair pane splitRight` is
-    // refused). The dotted id still parses: installed hooks call `clair agent.report`.
-    if !first.contains(".") {
-      while args.count > 1, !args[1].contains("=") { first += "." + args.remove(at: 1) }
-      guard let id = commandID(first.split(separator: ".").map(String.init)) else { return nil }
-      first = id
-    }
+    // `clair pane split_right` → `pane.splitRight`. Words are snake_case only: `clair pane splitRight` and the dotted
+    // `clair pane.splitRight` are refused.
+    while args.count > 1, !args[1].contains("=") { first += " " + args.remove(at: 1) }
+    guard let id = commandID(first.split(separator: " ").map(String.init)),
+      // `clair pane focus 3`: a known command with a bare word after it is a usage error, not an unknown command.
+      CommandRegistry.workbench.commands.contains(where: { $0.id == id }) || !CommandRegistry.workbench.commands.contains(where: { id.hasPrefix($0.id + ".") })
+    else { return nil }
+    first = id
     var input = CommandInput()
     for a in args.dropFirst() {
       guard let eq = a.firstIndex(of: "="), eq != a.startIndex else { return nil }
@@ -417,9 +418,9 @@ public enum WorkbenchCLI {
     "agent.history since": "<YYYY-MM-DD>", "agent.history until": "<YYYY-MM-DD>",
   ]
 
-  /// `["pane", "split_right"]` → `pane.splitRight`; nil for a camelCase word (subcommands are snake_case only).
+  /// `["pane", "split_right"]` → `pane.splitRight`; nil for a camelCase or dotted word (subcommands are snake_case only).
   static func commandID(_ words: [String]) -> String? {
-    guard !words.contains(where: { $0.contains(where: \.isUppercase) }) else { return nil }
+    guard !words.contains(where: { $0.contains { $0.isUppercase || $0 == "." } }) else { return nil }
     return words.map { w in
       w.split(separator: "_").enumerated().map { $0 == 0 ? String($1) : $1.prefix(1).uppercased() + $1.dropFirst() }.joined()
     }.joined(separator: ".")

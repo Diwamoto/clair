@@ -668,7 +668,7 @@ adapter は追加層である([ADR-0002](decisions/0002-layered-agent-remote-con
 - palette から action、Project、file、symbol へ到達できる。⌘K の各行は英語の snake_case のサブコマンド(`clair` と同じ形: `pane split_right`、
   引数を決めた行は `settings set soft_wrap on` / `agent launch claude` のように引数付き)を行の右に出し、UI 言語にかかわらず
   それでも検索できる(2026-12-09 オーナー依頼)。CLI はどのコマンドも `clair <サブコマンド> [key=value …]` で呼べる
-  (サブコマンドは snake_case だけを受け付ける。`clair agent.report` のような点区切りの ID は hook のために残す。
+  (サブコマンドは snake_case だけを受け付け、camelCase や点区切りの ID(`clair pane.splitRight`)は使い方の誤りにする。
   `key=value` の key は camelCase のまま)。command の一覧は registry から生成する [`docs/commands.md`](commands.md)
   (`CommandReferenceTests` が registry とのずれを落とす)
 - 設定画面にある各設定(toggle・選択肢・section)と `clair` コマンド / Agent skill の

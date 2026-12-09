@@ -36,7 +36,8 @@ final class CommandReferenceTests: XCTestCase {
     for d in CommandRegistry.workbench.commands {
       XCTAssertEqual(WorkbenchCLI.parse(PaletteItem.subcommand(d.id).split(separator: " ").map(String.init))?.command, d.id)
     }
-    XCTAssertEqual(WorkbenchCLI.parse(["agent.report", "state=idle"])?.command, "agent.report")
+    XCTAssertEqual(WorkbenchCLI.parse(["agent", "report", "state=idle"])?.command, "agent.report")
+    XCTAssertNil(WorkbenchCLI.parse(["agent.report", "state=idle"]))
     XCTAssertNil(WorkbenchCLI.parse(["pane", "splitRight"]))
     XCTAssertEqual(WorkbenchCLI.parse(["claude_plugin", "install"])?.command, "claudePlugin.install")
     XCTAssertEqual(PaletteItem.subcommand("agent.editAgentsMd"), "agent edit_agents_md")

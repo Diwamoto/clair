@@ -1663,7 +1663,7 @@ extension CommandRegistry {
       return .text(String(decoding: (try? enc.encode(s.browserContext!)) ?? Data(), as: UTF8.self))
     },
     // An agent proposes how to reorganise a folder; the user applies or rejects it in a tab. Proposing changes
-    // nothing on disk, so it needs no approval; the answer is read with finder.proposal (or `clair finder.wait`).
+    // nothing on disk, so it needs no approval; the answer is read with finder.proposal (or `clair finder wait`).
     cmd("finder.propose", "ファイル操作を提案", .additive,
         params: [CommandParam("folder", .string), CommandParam("ops", .string)], palette: false,
         preflight: { _, i throws(CommandError) in

@@ -35,19 +35,19 @@ final class WorkbenchIPCTests: XCTestCase {
     addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
     try Data("x".utf8).write(to: dir.appending(path: "f.md"))
     XCTAssertEqual(try cli(["open", dir.appending(path: "f.md").path + ":12:3"], url).error, nil)
-    guard case .pane? = try cli(["pane.splitRight"], url).result else { return XCTFail("split") }
-    guard case .snapshot(let s)? = try cli(["state.snapshot"], url).result else { return XCTFail("no snapshot") }
+    guard case .pane? = try cli(["pane", "split_right"], url).result else { return XCTFail("split") }
+    guard case .snapshot(let s)? = try cli(["state", "snapshot"], url).result else { return XCTFail("no snapshot") }
     XCTAssertEqual(s.tree.leaves.count, PaneTree.recommended.leaves.count + 1)  // the new Project opens on おすすめ
     XCTAssertEqual(s.active, "f.md")  // no Project owned it, so its folder became one
     // machine-readable error, state untouched
-    XCTAssertEqual(try cli(["pane.focus", "id=99"], url).error?.code, .preconditionFailed)
+    XCTAssertEqual(try cli(["pane", "focus", "id=99"], url).error?.code, .preconditionFailed)
     XCTAssertEqual(try cli(["nope"], url).error?.code, .unknownCommand)
   }
 
   func testDestructiveCannotBeConfirmedOverIPC() throws {
     let (_, url, host) = try serve()
     host.state.dirty.insert(host.state.active!)
-    XCTAssertEqual(try cli(["tab.close"], url).error?.code, .confirmationRequired)
+    XCTAssertEqual(try cli(["tab", "close"], url).error?.code, .confirmationRequired)
     XCTAssertEqual(host.state.tabs.count, 1)
     // a `confirmed` field smuggled into the JSON is ignored
     var raw = try JSONSerialization.jsonObject(with: JSONEncoder().encode(WorkbenchIPCRequest(command: "tab.close"))) as! [String: Any]
@@ -61,7 +61,7 @@ final class WorkbenchIPCTests: XCTestCase {
 
   func testOtherUserAndMalformedAndPermissions() throws {
     let (_, url, _) = try serve(uid: geteuid() &+ 1)  // peer uid mismatch → dropped, no reply
-    XCTAssertThrowsError(try cli(["state.snapshot"], url)) { XCTAssertEqual($0 as? WorkbenchIPCError, .badMessage) }
+    XCTAssertThrowsError(try cli(["state", "snapshot"], url)) { XCTAssertEqual($0 as? WorkbenchIPCError, .badMessage) }
     let (_, url2, _) = try serve()
     var st = stat()
     XCTAssertEqual(stat(url2.path, &st), 0)
@@ -72,22 +72,23 @@ final class WorkbenchIPCTests: XCTestCase {
 
   func testNotRunningAndAlreadyRunningAndParse() throws {
     let gone = URL(fileURLWithPath: "/tmp/clair-none/c.sock")
-    XCTAssertThrowsError(try cli(["state.snapshot"], gone)) { XCTAssertEqual($0 as? WorkbenchIPCError, .notRunning) }
+    XCTAssertThrowsError(try cli(["state", "snapshot"], gone)) { XCTAssertEqual($0 as? WorkbenchIPCError, .notRunning) }
     let (_, url, _) = try serve()
     XCTAssertThrowsError(try WorkbenchIPCServer(socket: url, handler: { _ in .success(.ok) }).start()) {
       XCTAssertEqual($0 as? WorkbenchIPCError, .alreadyRunning)
     }
-    XCTAssertEqual(WorkbenchCLI.parse(["settings.set", "key=hideQuota", "value=true"])?.input, ["key": .string("hideQuota"), "value": .bool(true)])
+    XCTAssertEqual(WorkbenchCLI.parse(["settings", "set", "key=hideQuota", "value=true"])?.input, ["key": .string("hideQuota"), "value": .bool(true)])
     let cwd = FileManager.default.currentDirectoryPath
     let rel = try XCTUnwrap(WorkbenchCLI.parse(["open", "a/b.swift:7:2"]))
     XCTAssertEqual(rel.command, "file.open")
     XCTAssertEqual(rel.input, ["path": .string(cwd + "/a/b.swift"), "line": .int(7)])
     XCTAssertEqual(WorkbenchCLI.parse(["open", "/x/y.go"])?.input, ["path": .string("/x/y.go")])
     XCTAssertNil(WorkbenchCLI.parse([]))
-    XCTAssertNil(WorkbenchCLI.parse(["pane.focus", "id"]))
+    XCTAssertNil(WorkbenchCLI.parse(["pane", "focus", "id"]))
     XCTAssertEqual(WorkbenchCLI.parse(["pane", "split_right"])?.command, "pane.splitRight")
     XCTAssertNil(WorkbenchCLI.parse(["pane", "splitRight"]))
-    XCTAssertEqual(WorkbenchCLI.parse(["project", "open", "path=/p"]), WorkbenchCLI.parse(["project.open", "path=/p"]))
+    XCTAssertEqual(WorkbenchCLI.parse(["project", "open", "path=/p"])?.command, "project.open")
+    XCTAssertNil(WorkbenchCLI.parse(["project.open", "path=/p"]))
     XCTAssertTrue(WorkbenchCLI.help("project").contains("project open"))
   }
 
@@ -108,10 +109,10 @@ final class WorkbenchIPCTests: XCTestCase {
   // The GUI's cwd is not the caller's: path arguments it reads from disk are made absolute here, project-relative ones are not.
   func testRelativePathArgumentsResolveAgainstCallerCwd() throws {
     let cwd = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).standardizedFileURL.path
-    XCTAssertEqual(WorkbenchCLI.parse(["project.open", "path=."])?.input, ["path": .string(cwd)])
-    XCTAssertEqual(WorkbenchCLI.parse(["debug.breakpoint", "path=a/../b.go", "line=3"])?.input, ["path": .string(cwd + "/b.go"), "line": .int(3)])
-    XCTAssertEqual(WorkbenchCLI.parse(["project.addFolder", "name=x", "path=/abs"])?.input, ["name": .string("x"), "path": .string("/abs")])
-    XCTAssertEqual(WorkbenchCLI.parse(["tab.open", "path=a/b.swift"])?.input, ["path": .string("a/b.swift")])
+    XCTAssertEqual(WorkbenchCLI.parse(["project", "open", "path=."])?.input, ["path": .string(cwd)])
+    XCTAssertEqual(WorkbenchCLI.parse(["debug", "breakpoint", "path=a/../b.go", "line=3"])?.input, ["path": .string(cwd + "/b.go"), "line": .int(3)])
+    XCTAssertEqual(WorkbenchCLI.parse(["project", "add_folder", "name=x", "path=/abs"])?.input, ["name": .string("x"), "path": .string("/abs")])
+    XCTAssertEqual(WorkbenchCLI.parse(["tab", "open", "path=a/b.swift"])?.input, ["path": .string("a/b.swift")])
   }
 
   // From a Clair terminal, agent.status / output / list must not get a `parent` they would refuse as unknown.
@@ -135,19 +136,19 @@ final class WorkbenchIPCTests: XCTestCase {
   }
 
   func testOutputHasOneShapeWithoutEnumEncoding() throws {
-    XCTAssertEqual(run(["tab.next"], reply: .ok), WorkbenchCLI.Outcome(output: #"{"ok":true,"result":null}"#, code: 0))
-    XCTAssertEqual(run(["pane.splitRight"], reply: .pane(3)).output, #"{"ok":true,"result":{"pane":3}}"#)
-    XCTAssertEqual(run(["agent.launch"], reply: .text("/p#7")).output, #"{"ok":true,"result":"/p#7"}"#)
-    XCTAssertEqual(run(["finder.propose"], reply: .text("id-1")).output, #"{"ok":true,"result":"id-1"}"#)
-    XCTAssertEqual(run(["finder.proposal", "id=a"], reply: .text(#"{"state":"pending"}"#)).output, #"{"ok":true,"result":{"state":"pending"}}"#)
+    XCTAssertEqual(run(["tab", "next"], reply: .ok), WorkbenchCLI.Outcome(output: #"{"ok":true,"result":null}"#, code: 0))
+    XCTAssertEqual(run(["pane", "split_right"], reply: .pane(3)).output, #"{"ok":true,"result":{"pane":3}}"#)
+    XCTAssertEqual(run(["agent", "launch"], reply: .text("/p#7")).output, #"{"ok":true,"result":"/p#7"}"#)
+    XCTAssertEqual(run(["finder", "propose"], reply: .text("id-1")).output, #"{"ok":true,"result":"id-1"}"#)
+    XCTAssertEqual(run(["finder", "proposal", "id=a"], reply: .text(#"{"state":"pending"}"#)).output, #"{"ok":true,"result":{"state":"pending"}}"#)
     // Only finder.* answers in JSON text; agent output that looks like JSON stays a string.
-    XCTAssertEqual(run(["agent.output"], reply: .text("[1]")).output, #"{"ok":true,"result":"[1]"}"#)
-    XCTAssertEqual(run(["schedule.list"], reply: .text("[]")).output, #"{"ok":true,"result":[]}"#)  // #72
-    let projects = try decoded(run(["project.list"], reply: .projects(active: "a", projects: [])))["result"] as? [String: Any]
+    XCTAssertEqual(run(["agent", "output"], reply: .text("[1]")).output, #"{"ok":true,"result":"[1]"}"#)
+    XCTAssertEqual(run(["schedule", "list"], reply: .text("[]")).output, #"{"ok":true,"result":[]}"#)  // #72
+    let projects = try decoded(run(["project", "list"], reply: .projects(active: "a", projects: [])))["result"] as? [String: Any]
     XCTAssertEqual(projects?["active"] as? String, "a")
-    let context = try decoded(run(["editor.context"], reply: .diagnostics([])))["result"]
+    let context = try decoded(run(["editor", "context"], reply: .diagnostics([])))["result"]
     XCTAssertEqual(context as? [String], [])
-    XCTAssertFalse(try XCTUnwrap(run(["state.snapshot"], reply: .snapshot(WorkbenchState())).output).contains("_0"))
+    XCTAssertFalse(try XCTUnwrap(run(["state", "snapshot"], reply: .snapshot(WorkbenchState())).output).contains("_0"))
   }
 
   func testRunRendersRepliesFromARealSocket() throws {
@@ -155,16 +156,16 @@ final class WorkbenchIPCTests: XCTestCase {
     let call: WorkbenchCLI.Call = { try WorkbenchIPC.call($0, socket: url, timeout: $1) }
     XCTAssertEqual(WorkbenchCLI.run(["project", "list"], call: call).code, 0)
     XCTAssertEqual(try decoded(WorkbenchCLI.run(["project", "list"], call: call))["ok"] as? Bool, true)
-    XCTAssertEqual(WorkbenchCLI.run(["no.such"], call: call), WorkbenchCLI.Outcome(output: #"{"error":{"code":"unknownCommand","message":"no.such"},"ok":false}"#, code: 1))
+    XCTAssertEqual(WorkbenchCLI.run(["no", "such"], call: call), WorkbenchCLI.Outcome(output: #"{"error":{"code":"unknownCommand","message":"no.such"},"ok":false}"#, code: 1))
     XCTAssertFalse(try XCTUnwrap(WorkbenchCLI.run(["state", "snapshot"], call: call).output).contains("_0"))
   }
 
   func testReadableIndentsTheSameReplyAndLeavesHelpAlone() {
-    let readable = run(["pane.splitRight"], reply: .pane(3)).readable(color: false)
+    let readable = run(["pane", "split_right"], reply: .pane(3)).readable(color: false)
     XCTAssertEqual(readable, WorkbenchCLI.Outcome(output: "{\n  \"ok\" : true,\n  \"result\" : {\n    \"pane\" : 3\n  }\n}", code: 0))
     XCTAssertEqual(run(["help"], reply: .ok).readable(color: true), run(["help"], reply: .ok))
     XCTAssertEqual(WorkbenchCLI.Outcome(output: nil, code: 0).readable(color: true).output, nil)
-    XCTAssertEqual(run(["pane.focus", "id"], reply: .ok).readable(color: false).code, 2)
+    XCTAssertEqual(run(["pane", "focus", "id"], reply: .ok).readable(color: false).code, 2)
   }
 
   func testColorPaintsTokensWithoutReadingInsideStrings() throws {
@@ -176,31 +177,31 @@ final class WorkbenchIPCTests: XCTestCase {
     let text = #""true 1 \" : null""#
     XCTAssertEqual(WorkbenchCLI.colored(text), paint(32, text))
     // Removing the color gives back JSON that still parses.
-    let colored = try XCTUnwrap(run(["agent.launch"], reply: .text(#"a"b:1"#)).readable(color: true).output)
+    let colored = try XCTUnwrap(run(["agent", "launch"], reply: .text(#"a"b:1"#)).readable(color: true).output)
     let plain = colored.replacing(#/\x{1B}\[\d+m/#, with: "")
     XCTAssertEqual((try JSONSerialization.jsonObject(with: Data(plain.utf8)) as? [String: Any])?["result"] as? String, #"a"b:1"#)
   }
 
   func testEveryFailureIsJSONWithItsExitCode() throws {
-    let denied = WorkbenchCLI.run(["tab.next"]) { _, _ in WorkbenchIPCReply(error: CommandError(.denied, "no")) }
+    let denied = WorkbenchCLI.run(["tab", "next"]) { _, _ in WorkbenchIPCReply(error: CommandError(.denied, "no")) }
     XCTAssertEqual(denied, WorkbenchCLI.Outcome(output: #"{"error":{"code":"denied","message":"no"},"ok":false}"#, code: 1))
-    XCTAssertEqual(run(["pane.focus", "id"], reply: .ok).code, 2)
+    XCTAssertEqual(run(["pane", "focus", "id"], reply: .ok).code, 2)
     XCTAssertEqual(try decoded(run([], reply: .ok))["ok"] as? Bool, false)
     for (error, code) in [(WorkbenchIPCError.notRunning, "notRunning"), (.badMessage, "ipcFailure")] {
-      let down = WorkbenchCLI.run(["tab.next"]) { _, _ in throw error }
+      let down = WorkbenchCLI.run(["tab", "next"]) { _, _ in throw error }
       XCTAssertEqual(down.code, 3)
       XCTAssertEqual((try decoded(down)["error"] as? [String: Any])?["code"] as? String, code)
     }
   }
 
   func testWaitsExitByOutcomeAndKeepTheLastState() throws {
-    XCTAssertEqual(run(["agent.wait", "key=/r#1"], reply: .text("exited 2")).output, #"{"ok":true,"result":"exited 2"}"#)
+    XCTAssertEqual(run(["agent", "wait", "key=/r#1"], reply: .text("exited 2")).output, #"{"ok":true,"result":"exited 2"}"#)
     let timedOut = run(["agent", "wait", "key=/r#1", "timeout=-1"], reply: .text("running"))
     XCTAssertEqual(timedOut.code, 1)
     XCTAssertEqual((try decoded(timedOut)["error"] as? [String: Any])?["code"] as? String, "timeout")
     XCTAssertEqual(try decoded(timedOut)["result"] as? String, "running")
-    XCTAssertEqual(run(["finder.wait", "id=a"], reply: .text(#"{"state":"applied"}"#)).code, 0)
-    let rejected = run(["finder.wait", "id=a"], reply: .text(#"{"state":"rejected"}"#))
+    XCTAssertEqual(run(["finder", "wait", "id=a"], reply: .text(#"{"state":"applied"}"#)).code, 0)
+    let rejected = run(["finder", "wait", "id=a"], reply: .text(#"{"state":"rejected"}"#))
     XCTAssertEqual(rejected.code, 1)
     XCTAssertEqual((try decoded(rejected)["error"] as? [String: Any])?["code"] as? String, "rejected")
     XCTAssertEqual((try decoded(rejected)["result"] as? [String: Any])?["state"] as? String, "rejected")
@@ -228,7 +229,7 @@ final class WorkbenchIPCTests: XCTestCase {
     try Data(#"{"choices":{"language":"日本語"}}"#.utf8).write(to: file)
     WorkbenchCLI.loadLanguage(from: file)
     XCTAssertTrue(WorkbenchCLI.help().hasPrefix("使い方: clair open"))
-    let down = WorkbenchCLI.run(["tab.next"]) { _, _ in throw WorkbenchIPCError.notRunning }
+    let down = WorkbenchCLI.run(["tab", "next"]) { _, _ in throw WorkbenchIPCError.notRunning }
     XCTAssertEqual(down.output, #"{"error":{"code":"notRunning","message":"Clair が起動していません"},"ok":false}"#)
     XCTAssertEqual(CommandRegistry.workbench.execute("pane.splitRight", ["x": .int(1)], state: &Host().state), .failure(CommandError(.invalidInput, "不明な引数です: x")))
     WorkbenchCLI.loadLanguage(from: file.appendingPathExtension("missing"))

@@ -5,7 +5,7 @@ import Foundation
 /// (ADR-0043, `ClairClaudePlugin`); outside a Clair terminal the command does nothing.
 /// ADR-0042 adds Clair's harness: its rules at session start, and terminal questions redirected to the decision sheet.
 public enum ClairClaudeHooks {
-  static let marker = "clair agent.report"
+  static let marker = "clair agent report"
   /// The hook's stdin is Claude Code's JSON; its `session_id` lets Clair reopen the conversation after a restart.
   /// `done` also passes the reply that ended the turn (Stop's `last_assistant_message`, read with macOS's plutil)
   /// so the notice says what happened.
@@ -51,7 +51,7 @@ public enum ClairClaudeHooks {
   }
 
   private static func ours(_ entry: [String: Any]) -> Bool {
-    ((entry["hooks"] as? [[String: Any]]) ?? []).contains { ($0["command"] as? String).map { c in [marker, "clair harness", "clair ask post"].contains { c.contains($0) } } == true }
+    ((entry["hooks"] as? [[String: Any]]) ?? []).contains { ($0["command"] as? String).map { c in [marker, "clair agent.report", "clair harness", "clair ask post"].contains { c.contains($0) } } == true }
   }
 
   private static func removingOurs(_ hooks: [String: Any]) -> [String: Any] {

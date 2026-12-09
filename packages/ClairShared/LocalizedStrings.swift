@@ -1009,7 +1009,7 @@ extension LocalizedStrings {
     "この提案は Clair の再起動で失われました": "This proposal was lost when Clair restarted",
     "ファイルブラウザで開く": "Open in File Browser",
     ".gitignore に追加": "Add to .gitignore",
-    "%@ を整理する案を考えて。ファイルは直接動かさず、`clair finder.propose folder=%@ ops='[{\"op\":\"mkdir|move|rename|trash\",\"from\":…,\"to\":…,\"why\":…}]'` で Clair に提案し、`clair finder.wait id=<返ってきた id>` で私の判断を待って結果を報告して。": "Work out how to organize %@. Do not move files yourself: propose the operations to Clair with `clair finder.propose folder=%@ ops='[{\"op\":\"mkdir|move|rename|trash\",\"from\":…,\"to\":…,\"why\":…}]'`, then wait for my decision with `clair finder.wait id=<the returned id>` and report the result.",
+    "%@ を整理する案を考えて。ファイルは直接動かさず、`clair finder propose folder=%@ ops='[{\"op\":\"mkdir|move|rename|trash\",\"from\":…,\"to\":…,\"why\":…}]'` で Clair に提案し、`clair finder wait id=<返ってきた id>` で私の判断を待って結果を報告して。": "Work out how to organize %@. Do not move files yourself: propose the operations to Clair with `clair finder propose folder=%@ ops='[{\"op\":\"mkdir|move|rename|trash\",\"from\":…,\"to\":…,\"why\":…}]'`, then wait for my decision with `clair finder wait id=<the returned id>` and report the result.",
     "未コミットの変更 %@ 件": "%@ uncommitted changes",
     "クリックで変更パネルを開く": "Click to open the Changes panel",
     " (%@ 文字選択, %@ 行)": " (%@ selected, %@ lines)",

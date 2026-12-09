@@ -196,14 +196,14 @@ done: false
 Free-form context: why, links, the project path, what was tried, next step.
 ```
 
-Use the commands (`clair todo.list` … or Clair's MCP tools `todo_*`) rather than writing the files; they check the values and keep extra keys such as `kr:`. Edit a file by hand only when Clair is not running.
+Use the commands (`clair todo list` … or Clair's MCP tools `todo_*`) rather than writing the files; they check the values and keep extra keys such as `kr:`. Edit a file by hand only when Clair is not running.
 
 ```sh
-clair todo.list done=false                     # JSON: path, title, priority, due, done, extra keys; priority → due order
-clair todo.add title="Fix login" priority=1 due=2026-10-30 body="context"
-clair todo.update path=<path> done=true appendBody="result: shipped"   # also title / priority / due ("" clears)
-clair todo.update path=<path> project=<Project name | none>      # the Project a card belongs to ("none" = no Project, "" clears)
-clair todo.update path=<path> result=ok note="<one line>"       # the card's agent reports when it finishes (result ok|failed)
+clair todo list done=false                     # JSON: path, title, priority, due, done, extra keys; priority → due order
+clair todo add title="Fix login" priority=1 due=2026-10-30 body="context"
+clair todo update path=<path> done=true appendBody="result: shipped"   # also title / priority / due ("" clears)
+clair todo update path=<path> project=<Project name | none>      # the Project a card belongs to ("none" = no Project, "" clears)
+clair todo update path=<path> result=ok note="<one line>"       # the card's agent reports when it finishes (result ok|failed)
 ```
 
 A TODO is a card on Clair's board, and one card is one agent (#82). The owner runs a card from the board; Clair starts one interactive agent in the card's Project that takes it from investigation to a verified result and reports `result` and `note`. The board's columns are states, not stages: Inbox (no agent), running, waiting on the owner (a decision sheet or a permission prompt), done (`result=ok`) and not done (`result=failed`, or the agent stopped without reporting). Agents do not start other agents through cards. Other keys: `branch`, `pr`, `agent` (the card's terminal key), `session` (its conversation, resumed when the card is run again).

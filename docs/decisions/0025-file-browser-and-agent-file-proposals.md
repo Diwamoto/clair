@@ -45,7 +45,7 @@ terminal では受け付けていなかった。
   - `finder.propose folder ops`(additive): フォルダ内のファイル操作(`mkdir` / `move` / `rename` / `trash`)の
     提案。すべてのパスはフォルダの中に限り、順に実行したときに元が存在し先が空いていることを検証する。
     提案するだけではディスクは変わらない。提案タブが開き、`finder.proposal id`(read)または
-    `clair finder.wait id=…` で結果(applied / rejected / failed と実行した操作)を読む。
+    `clair finder wait id=…` で結果(applied / rejected / failed と実行した操作)を読む。
 - **適用はユーザーだけ**。`finder.applyProposal` / `finder.rejectProposal` は AI 不可。適用ボタンが承認で、
   ゴミ箱を含むと destructive(GUI が confirmed で呼ぶ)。ゴミ箱の行は未チェックで始まる。操作は順に実行し、
   最初の失敗で止まって理由を返す。削除は Finder のゴミ箱なので手で戻せる。

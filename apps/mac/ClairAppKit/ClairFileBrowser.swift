@@ -499,7 +499,7 @@
 
     /// "Agent に整理を頼む ›": the request tells the agent to answer with `finder.propose` instead of moving anything.
     private func organizeMenu(_ folder: String) -> ClairMenuEntry {
-      let request = tr("%@ を整理する案を考えて。ファイルは直接動かさず、`clair finder.propose folder=%@ ops='[{\"op\":\"mkdir|move|rename|trash\",\"from\":…,\"to\":…,\"why\":…}]'` で Clair に提案し、`clair finder.wait id=<返ってきた id>` で私の判断を待って結果を報告して。",
+      let request = tr("%@ を整理する案を考えて。ファイルは直接動かさず、`clair finder propose folder=%@ ops='[{\"op\":\"mkdir|move|rename|trash\",\"from\":…,\"to\":…,\"why\":…}]'` で Clair に提案し、`clair finder wait id=<返ってきた id>` で私の判断を待って結果を報告して。",
         FileBrowser.mention(folder, root: host.projectRoot), FileBrowser.shellEscape(folder))
       return agentMenu(tr("Agent に整理を頼む"), text: request)
     }
