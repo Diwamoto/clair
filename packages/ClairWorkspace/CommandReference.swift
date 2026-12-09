@@ -17,9 +17,9 @@ extension CommandRegistry {
 
       Clair の操作はすべて Command Registry (ADR-0007) のコマンドです。同じコマンドを次の入口から実行できます。
 
-      - **⌘K コマンドパレット**: 英語名・日本語名・slug (下表の ID) のどれでも検索できます。UI 言語が日本語でも英語の slug で引けます。
-      - **CLI**: `clair <グループ> <コマンド> [key=value …]` (例: `clair pane splitRight`, `clair tab open path=README.md`)。
-      - **MCP**: AI 列が ✓ のコマンドは MCP ツール (`mcp__clair__<グループ>_<コマンド>`) として agent に公開されます。
+      - **⌘K コマンドパレット**: 英語名・日本語名・サブコマンド (下表のコマンド列) のどれでも検索できます。UI 言語が日本語でも英語のサブコマンドで引けます。
+      - **CLI**: `clair <コマンド列> [key=value …]` (例: `clair pane splitRight`, `clair tab open path=README.md`)。
+      - **MCP**: AI 列が ✓ のコマンドは MCP ツールとして agent に公開されます (名前は ID の `.` を `_` にしたもの: `pane.splitRight` → `mcp__clair__pane_splitRight`)。
 
       列の意味: **⌘K** はパレットに出るか (必須引数があるものは出ません)、**リスク** は read < additive < write < destructive < external
       (destructive 以上は実行前に確認)、**引数** の `?` は省略可。
@@ -32,10 +32,10 @@ extension CommandRegistry {
       if !groups.contains(g) { groups.append(g) }
     }
     for g in groups {
-      out += "## \(g)\n\n| ID | English | 日本語 | ショートカット | リスク | AI | ⌘K | 引数 |\n|---|---|---|---|---|---|---|---|\n"
+      out += "## \(g)\n\n| コマンド | ID | English | 日本語 | ショートカット | リスク | AI | ⌘K | 引数 |\n|---|---|---|---|---|---|---|---|---|\n"
       for d in commands where d.id.split(separator: ".")[0] == g {
         let row = [
-          "`\(d.id)`", d.englishName, d.title, d.shortcut ?? "", "\(d.risk)", d.aiAvailable ? "✓" : "", d.inPalette ? "✓" : "",
+          "`\(PaletteItem.subcommand(d.id))`", "`\(d.id)`", d.englishName, d.title, d.shortcut ?? "", "\(d.risk)", d.aiAvailable ? "✓" : "", d.inPalette ? "✓" : "",
           d.params.map(param).joined(separator: "<br>"),
         ]
         out += "| " + row.map(cell).joined(separator: " | ") + " |\n"
@@ -45,18 +45,18 @@ extension CommandRegistry {
     out += """
       ## ⌘K だけの行
 
-      パレットはコマンドのほかに、引数を決めた次の行も出します。slug で検索できます。
+      パレットはコマンドのほかに、引数を決めた次の行も出します。左の形で検索できます (CLI では `key=value` で渡します: `clair settings set key=softWrap value=true`)。
 
-      | slug | 内容 |
+      | ⌘K | 内容 |
       |---|---|
-      | `agent.launch <profile>` | エージェントを起動 (\(AgentProfile.all.map { "`\($0.id)`" }.joined(separator: ", "))) |
-      | `agent.chat` | Clair Agent を開く |
-      | `agent.chat fork` | フォーカス中の Claude ターミナルの会話をチャットで開く |
-      | `settings.set <key> on\\|off` | トグル設定を切り替える (下表) |
-      | `settings.choose <key> <value>` | 選択式の設定を選ぶ (下表) |
-      | `settings.open <section>` | 設定のセクションを開く (\(WorkbenchState.sections.map { "`\(PaletteItem.slugToken($0))`" }.joined(separator: ", "))) |
+      | `agent launch <profile>` | エージェントを起動 (\(AgentProfile.all.map { "`\($0.id)`" }.joined(separator: ", "))) |
+      | `agent chat` | Clair Agent を開く |
+      | `agent chat fork` | フォーカス中の Claude ターミナルの会話をチャットで開く |
+      | `settings set <key> on\\|off` | トグル設定を切り替える (下表) |
+      | `settings choose <key> <value>` | 選択式の設定を選ぶ (下表) |
+      | `settings open <section>` | 設定のセクションを開く (\(WorkbenchState.sections.map { "`\(PaletteItem.slugToken($0))`" }.joined(separator: ", "))) |
 
-      ### トグル設定 (`settings.set`)
+      ### トグル設定 (`settings set`)
 
       | key | 設定 |
       |---|---|
@@ -64,7 +64,7 @@ extension CommandRegistry {
       """
     let t = WorkbenchState.settingTitles
     for k in WorkbenchState.toggleKeys { out += "| `\(k)` | \(cell(t[k] ?? k)) |\n" }
-    out += "\n### 選択式の設定 (`settings.choose`)\n\n| key | 設定 | value |\n|---|---|---|\n"
+    out += "\n### 選択式の設定 (`settings choose`)\n\n| key | 設定 | value |\n|---|---|---|\n"
     for k in WorkbenchState.choiceOptions.keys.sorted() {
       let values = WorkbenchState.choiceOptions[k]!.map { "`\(PaletteItem.slugToken($0))`" }.joined(separator: ", ")
       out += "| `\(k)` | \(cell(t[k] ?? k)) | \(values) |\n"

@@ -352,7 +352,8 @@ public enum WorkbenchCLI {
   public static func parse(_ args: [String]) -> WorkbenchIPCRequest? {
     var args = args
     guard var first = args.first else { return nil }
-    if first == "preview" {
+    // `clair preview reload` is the command; a file named `reload` previews as `./reload`.
+    if first == "preview", args.count == 1 || args[1] != "reload" {
       // `clair preview <path> [project=<name>]`: outside a Clair terminal / chat the Project must be named.
       guard args.count == 2 || (args.count == 3 && args[2].hasPrefix("project=")), !args[1].isEmpty else { return nil }
       let path = args[1]
@@ -378,8 +379,9 @@ public enum WorkbenchCLI {
       if let line = numbers.first { input["line"] = .int(line) }
       return WorkbenchIPCRequest(command: "file.open", input: input, caller: caller)
     }
-    // `clair project open path=.` → `project.open`. The dotted id still parses: installed hooks call `clair agent.report`.
-    if !first.contains("."), args.count > 1, !args[1].contains("=") { first += "." + args.remove(at: 1) }
+    // `clair project open path=.` → `project.open`, `clair agent sandboxes prune` → `agent.sandboxes.prune`.
+    // The dotted id still parses: installed hooks call `clair agent.report`.
+    if !first.contains(".") { while args.count > 1, !args[1].contains("=") { first += "." + args.remove(at: 1) } }
     var input = CommandInput()
     for a in args.dropFirst() {
       guard let eq = a.firstIndex(of: "="), eq != a.startIndex else { return nil }

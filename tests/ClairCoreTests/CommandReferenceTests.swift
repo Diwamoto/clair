@@ -15,19 +15,28 @@ final class CommandReferenceTests: XCTestCase {
                    "docs/commands.md is stale: CLAIR_UPDATE_DOCS=1 swift test --filter CommandReferenceTests")
   }
 
-  /// A Japanese UI still finds every ⌘K row by its English slug.
+  /// A Japanese UI still finds every ⌘K row by its English subcommand (and by the dotted id).
   func testJapaneseUIMatchesEnglishSlugs() {
     let saved = ClairLanguage.current
     ClairLanguage.current = .japanese
     defer { ClairLanguage.current = saved }
     let state = WorkbenchState()
     func ids(_ q: String) -> [String] { CommandRegistry.workbench.paletteItems(.commands, query: q, state: state).map(\.slug) }
-    XCTAssertTrue(ids("settings.set softWrap").contains { $0.hasPrefix("settings.set softWrap ") })
-    XCTAssertTrue(ids("soft wrap").contains { $0.hasPrefix("settings.set softWrap ") })
-    XCTAssertTrue(ids("open general").contains("settings.open general"))
-    XCTAssertTrue(ids("tab layout vertical").contains("settings.choose tabLayout vertical"))
-    XCTAssertTrue(ids("agent.launch claude").contains("agent.launch claude"))
-    XCTAssertTrue(ids("pane.splitRight").contains("pane.splitRight"))
-    XCTAssertTrue(ids("ペインを右に分割").contains("pane.splitRight"))
+    XCTAssertTrue(ids("settings set softWrap").contains { $0.hasPrefix("settings set softWrap ") })
+    XCTAssertTrue(ids("soft wrap").contains { $0.hasPrefix("settings set softWrap ") })
+    XCTAssertTrue(ids("open general").contains("settings open general"))
+    XCTAssertTrue(ids("tab layout vertical").contains("settings choose tabLayout vertical"))
+    XCTAssertTrue(ids("agent launch claude").contains("agent launch claude"))
+    XCTAssertTrue(ids("pane splitRight").contains("pane splitRight"))
+    XCTAssertTrue(ids("pane.splitRight").contains("pane splitRight"))
+    XCTAssertTrue(ids("ペインを右に分割").contains("pane splitRight"))
+  }
+
+  /// Every command runs as `clair <subcommand>`, three words included.
+  func testCLIParsesEverySubcommand() {
+    for d in CommandRegistry.workbench.commands {
+      XCTAssertEqual(WorkbenchCLI.parse(PaletteItem.subcommand(d.id).split(separator: " ").map(String.init))?.command, d.id)
+    }
+    XCTAssertEqual(WorkbenchCLI.parse(["agent.report", "state=idle"])?.command, "agent.report")
   }
 }
