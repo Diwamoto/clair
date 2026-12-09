@@ -121,7 +121,7 @@ struct ClairResourceMeter: View {
   @State private var sample = ProcessSample()
   @State private var cpu: Double = 0
   @State private var perProcess: [pid_t: Double] = [:]
-  @State private var hovered = false
+  @State private var hover: String?
   /// Last two minutes of (cpu %, footprint bytes), oldest first.
   @State private var history: [(cpu: Double, bytes: UInt64)] = []
   private let interval = 2.0
@@ -135,32 +135,27 @@ struct ClairResourceMeter: View {
     .font(Typography.font(Typography.chrome)).monospacedDigit()  // same step as the quota meter beside it
     .foregroundStyle(C.textTertiary)
     .footerItem()
-    .onHover { hovered = $0 }
-    .popover(isPresented: $hovered, arrowEdge: .top) {
+    .footerPopover("resource", $hover, trailing: true) {
       let app = sample.footprintBytes[getpid()] ?? 0
-      Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
-        GridRow { Text("Clair 全体").font(Typography.font(Typography.title)); Text("") }
-        row("CPU", String(format: "%.1f%%", cpu))
-        GridRow { spark(history.map(\.cpu), tint: C.debugBlue).frame(height: 36).gridCellColumns(2) }
-        row("メモリ", memory)
-        GridRow { spark(history.map { Double($0.bytes) }, tint: C.success).frame(height: 36).gridCellColumns(2) }
-        row("　アプリ本体", Self.bytes(app))
-        row("　子プロセス", Self.bytes(sample.totalFootprint - app))
-        row("プロセス数", "\(sample.footprintBytes.count)")
-        Divider().gridCellColumns(2)
-        GridRow { Text("上位プロセス").font(Typography.font(Typography.title)); Text("") }
+      FooterCard(icon: "gauge.with.dots.needle.33percent", title: tr("Clair 全体"), chip: tr("プロセス %@", sample.footprintBytes.count),
+        meta: tr("アプリ本体 %@ · 子プロセス %@", Self.bytes(app), Self.bytes(sample.totalFootprint - app)))
+      {
+        HStack(spacing: 6) {
+          metric("CPU", String(format: "%.1f%%", cpu)) { spark(history.map(\.cpu), tint: C.debugBlue) }
+          metric(tr("メモリ"), memory) { spark(history.map { Double($0.bytes) }, tint: C.success) }
+        }
+        .padding(.horizontal, 6).padding(.vertical, 4)
+        FooterSection(label: tr("上位プロセス"))
         ForEach(ProcessSample.top(sample, cpu: perProcess), id: \.pid) { p in
-          GridRow {
-            VStack(alignment: .leading, spacing: 2) {
-              Text(p.pid == getpid() ? "Clair" : p.name).lineLimit(1).truncationMode(.middle)
-              if let where_ = owner(p.pid) { Text(where_).foregroundStyle(C.textMuted).lineLimit(1).truncationMode(.middle) }
-            }.help("pid \(p.pid)")
-            Text(String(format: "%.1f%%", p.cpu) + " · " + Self.bytes(p.bytes)).gridColumnAlignment(.trailing)
+          HStack(spacing: 6) {
+            Text(p.pid == getpid() ? "Clair" : p.name).foregroundStyle(C.textPrimary).lineLimit(1).truncationMode(.middle)
+            if let where_ = owner(p.pid) { Text(where_).foregroundStyle(C.textMuted).lineLimit(1).truncationMode(.middle) }
+            Spacer(minLength: 8)
+            Text(String(format: "%.1f%%", p.cpu) + " · " + Self.bytes(p.bytes)).foregroundStyle(C.textTertiary).layoutPriority(1)
           }
+          .padding(.horizontal, 6).padding(.vertical, 4).help("pid \(p.pid)")
         }
       }
-      .font(Typography.font(Typography.chrome)).monospacedDigit()
-      .frame(width: 340, alignment: .leading).padding(12)
     }
     .accessibilityElement(children: .combine)
     .task {
@@ -197,10 +192,14 @@ struct ClairResourceMeter: View {
 
   private static func bytes(_ n: UInt64) -> String { ByteCountFormatter.string(fromByteCount: Int64(n), countStyle: .memory) }
 
-  private func row(_ title: LocalizedStringKey, _ value: String) -> some View {
-    GridRow {
-      Text(title).foregroundStyle(C.textTertiary)
-      Text(value).fontWeight(.semibold).gridColumnAlignment(.trailing)
+  /// A figure on a capsule-fill tile: its label, the value, and the last two minutes under it.
+  private func metric(_ label: String, _ value: String, @ViewBuilder chart: () -> some View) -> some View {
+    VStack(alignment: .leading, spacing: 4) {
+      Text(label).font(Typography.font(Typography.micro)).foregroundStyle(C.textMuted)
+      Text(value).font(Typography.font(Typography.title)).foregroundStyle(C.textPrimary)
+      chart().frame(height: 30)
     }
+    .padding(.horizontal, 10).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
+    .background(DesignTokens.Glass.capsuleFill, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
   }
 }

@@ -222,11 +222,18 @@
 
 /* Update toast, popover */
 .cl-toast { width: 300px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
-.cl-popover { position: relative; display: inline-flex; flex-direction: column; align-items: flex-start; padding-top: 7px; }
-.cl-popover-arrow { position: absolute; top: 1px; left: 24px; width: 12px; height: 12px; transform: rotate(45deg); background: var(--glass-sheet-fill);
-  border-left: 1px solid var(--glass-edge); border-top: 1px solid var(--glass-edge); }
-.cl-popover-body { min-width: 240px; max-width: 420px; padding: 12px; display: flex; flex-direction: column; gap: 6px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
-.cl-popover-row { display: flex; justify-content: space-between; gap: 16px; }
+.cl-popover { width: 360px; padding: 0; overflow: hidden; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.cl-popover-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line-hairline-faint); }
+.cl-popover-tile { flex: none; width: 24px; height: 24px; border-radius: 7px; background: var(--glass-capsule-fill); display: inline-flex; align-items: center; justify-content: center; }
+.cl-popover-badge { min-width: 16px; height: 16px; padding: 0 5px; box-sizing: border-box; border-radius: 999px; background: var(--glass-capsule-fill); color: var(--text-primary); display: inline-flex; align-items: center; justify-content: center; }
+.cl-popover-chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px; background: var(--glass-capsule-fill); color: var(--text-tertiary); }
+.cl-popover-body { display: flex; flex-direction: column; gap: 2px; padding: 6px 6px 8px; }
+.cl-popover-section { display: flex; align-items: center; gap: 6px; padding: 6px 6px 2px; color: var(--text-tertiary); }
+.cl-popover-row { display: flex; align-items: baseline; gap: 8px; padding: 4px 6px; border-radius: var(--radius-control); }
+.cl-popover-lead { flex: none; font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); }
+.cl-popover-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cl-popover-foot { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: var(--wash-faint); border-top: 1px solid var(--line-hairline-faint); }
+.cl-popover-key { padding: 2px 8px; border-radius: 999px; background: var(--glass-capsule-fill); color: var(--text-secondary); }
 
 /* Approval card — ClairReviewViews.swift ApprovalCard */
 .cl-approval { width: 380px; border-radius: var(--radius-card); overflow: hidden; background: linear-gradient(var(--wash-faint), var(--wash-faint)), var(--canvas);

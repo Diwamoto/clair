@@ -50,10 +50,13 @@ import Observation
     /// `capsule`: something you can press — drawn as a capsule; what you only read stays bare text.
     func footerItem(capsule: Bool = false) -> some View { modifier(FooterItem(capsule: capsule)) }
 
-    /// A status-bar item's hover popover, shown while the pointer is on it (one at a time via `hovered`).
-    /// It stays open while the pointer is on the popover itself, so its buttons can be clicked.
-    func footerPopover<Content: View>(_ id: String, _ hovered: Binding<String?>, @ViewBuilder _ content: @escaping () -> Content) -> some View {
-      modifier(FooterPopover(id: id, hovered: hovered, content: content))
+    /// A status-bar item's hover card (a `FooterCard`), shown while the pointer is on it (one at a time via `hovered`).
+    /// It stays open while the pointer is on the card itself, so its rows and buttons can be clicked.
+    /// `trailing`: the item sits on the bar's right half, so the card grows leftward from its trailing edge.
+    func footerPopover<Content: View>(_ id: String, _ hovered: Binding<String?>, trailing: Bool = false,
+      @ViewBuilder _ content: @escaping () -> Content) -> some View
+    {
+      modifier(FooterPopover(id: id, hovered: hovered, trailing: trailing, content: content))
     }
   }
 
@@ -69,12 +72,16 @@ import Observation
     }
   }
 
+  /// Not the system popover (its arrow and Liquid Glass, owner 2026-12-10): a Clair sheet 6 pt above the item, drawn
+  /// in the status bar's overflow, which sits above the panes because the bar is the shell's last row.
   private struct FooterPopover<PopoverContent: View>: ViewModifier {
     let id: String
     @Binding var hovered: String?
+    let trailing: Bool
     let content: () -> PopoverContent
     @State private var onItem = false
     @State private var onPopover = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Grace period so the pointer can travel from the item into the popover.
     private func closeSoon() {
@@ -88,15 +95,22 @@ import Observation
         onItem = inside
         if inside { hovered = id } else { closeSoon() }
       }
-      .popover(isPresented: Binding(get: { hovered == id }, set: { if !$0, hovered == id { hovered = nil } }), arrowEdge: .top) {
-        VStack(alignment: .leading, spacing: 6) { content() }
-          .font(Typography.font(Typography.chrome)).monospacedDigit().foregroundStyle(DesignTokens.Color.textSecondary)
-          .frame(minWidth: 240, maxWidth: 420, alignment: .leading).padding(12)
-          .onHover { inside in
-            onPopover = inside
-            if !inside { closeSoon() }
-          }
+      .overlay(alignment: trailing ? .topTrailing : .topLeading) {
+        if hovered == id {
+          content()
+            .fixedSize()
+            .onHover { inside in
+              onPopover = inside
+              if !inside { closeSoon() }
+            }
+            // Opens from 0.97 at the edge nearest the item; closing is not animated (canvas motion rules).
+            .transition(.asymmetric(insertion: reduceMotion ? .identity : .scale(scale: Motion.overlayOpenScale, anchor: trailing ? .bottomTrailing : .bottomLeading).combined(with: .opacity), removal: .identity))
+            // A zero-size anchor at the item's top corner: the card hangs upward from it, 6 pt clear.
+            .frame(width: 0, height: 0, alignment: trailing ? .bottomTrailing : .bottomLeading)
+            .offset(y: -6)
+        }
       }
+      .animation(reduceMotion ? nil : .easeOut(duration: Motion.overlayDuration), value: hovered == id)
     }
   }
 
@@ -1791,7 +1805,6 @@ import Observation
       /// The workbench part a pointed-at settings row changes (`SettingsInspectOutline`).
       var settingsInspect: SettingsInspect?
       var quota: [ProviderQuota] = []
-      var quotaHovered = false
       /// Status-bar hover popovers; `headInfo` is read when the branch or sync popover opens.
       var footerHover: String?
       var headInfo: WorkbenchGit.HeadInfo?
@@ -4929,55 +4942,50 @@ import Observation
       }
       .font(Typography.font(Typography.sidebar)).monospacedDigit()  // one step above the bar's 11pt: the number the owner reads most (2026-10-13)
       .footerItem(capsule: true)
-      .onHover { ui.quotaHovered = $0 }
-      .popover(isPresented: bind.quotaHovered, arrowEdge: .top) {
-        VStack(alignment: .leading, spacing: 12) {
-          if ui.quota.isEmpty {
-            Text(tr("利用枠を取得中…")).foregroundStyle(C.textTertiary)
-          }
+      .footerPopover("quota", bind.footerHover, trailing: true) {
+        FooterCard(icon: "gauge.with.dots.needle.33percent", title: tr("利用枠")) {
+          if ui.quota.isEmpty { FooterState(icon: "arrow.clockwise", title: tr("利用枠を取得中…")) }
           ForEach(ui.quota, id: \.provider) { provider in
-            VStack(alignment: .leading, spacing: 8) {
-              HStack {
-                quotaProviderIcon(provider.provider, size: 20)
-                Text(provider.provider).font(Typography.font(Typography.title))
-                Spacer()
-                if case .ok = provider.state {
-                  Text(provider.isStale(now: now) ? tr("古い値 · %@ 取得", provider.fetchedAt.formatted(date: .omitted, time: .shortened)) : tr("%@ 取得", provider.fetchedAt.formatted(date: .omitted, time: .shortened)))
-                    .foregroundStyle(C.textMuted)
-                }
+            HStack(spacing: 8) {
+              quotaProviderIcon(provider.provider, size: 16)
+              Text(provider.provider).font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textPrimary)
+              Spacer(minLength: 8)
+              if case .ok = provider.state {
+                Text(provider.isStale(now: now) ? tr("古い値 · %@ 取得", provider.fetchedAt.formatted(date: .omitted, time: .shortened)) : tr("%@ 取得", provider.fetchedAt.formatted(date: .omitted, time: .shortened)))
+                  .foregroundStyle(C.textMuted)
               }
-              switch provider.state {
-              case .ok(let windows):
-                ForEach(windows, id: \.minutes) { window in
-                  VStack(spacing: 4) {
-                    HStack(spacing: 8) {
-                      Text(window.label)
-                      Spacer(minLength: 8)
-                      Text(window.resetText(now: now)).foregroundStyle(C.textMuted)
-                      Text(tr("残り%@%", window.remainingPercent)).fontWeight(.semibold)
-                    }
-                    GeometryReader { geometry in
-                      Capsule().fill(L.strong)
-                        .overlay(alignment: .leading) {
-                          Capsule().fill(provider.isStale(now: now) ? C.textMuted : quotaTint(window.usedPercent))
-                            .frame(width: geometry.size.width * min(max(1 - window.usedPercent / 100, 0), 1))
-                        }
-                    }
-                    .frame(height: 4)
-                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, 6).padding(.top, 6).padding(.bottom, 2)
+            switch provider.state {
+            case .ok(let windows):
+              ForEach(windows, id: \.minutes) { window in
+                let tint = provider.isStale(now: now) ? C.textMuted : quotaTint(window.usedPercent)
+                VStack(spacing: 5) {
+                  HStack(spacing: 8) {
+                    Text(window.label).foregroundStyle(C.textPrimary)
+                    Spacer(minLength: 8)
+                    Text(window.resetText(now: now)).foregroundStyle(C.textMuted)
+                    Text(tr("残り%@%", window.remainingPercent)).font(Typography.font(Typography.chromeStrong)).foregroundStyle(tint)
                   }
-                  .accessibilityElement(children: .combine)
+                  GeometryReader { geometry in
+                    Capsule().fill(L.strong)
+                      .overlay(alignment: .leading) {
+                        Capsule().fill(tint).frame(width: geometry.size.width * min(max(1 - window.usedPercent / 100, 0), 1))
+                      }
+                  }
+                  .frame(height: 4)
+                  .accessibilityHidden(true)
                 }
-              case .unavailable(let reason):
-                Text(tr("取得できません — %@", reason)).foregroundStyle(C.textTertiary)
-              case .unsupported(let reason):
-                Text(tr("未対応 — %@", reason)).foregroundStyle(C.textTertiary)
+                .padding(6)
+                .accessibilityElement(children: .combine)
               }
+            case .unavailable(let reason):
+              FooterState(icon: "exclamationmark.triangle", title: tr("取得できません — %@", reason))
+            case .unsupported(let reason):
+              FooterState(icon: "minus.circle", title: tr("未対応 — %@", reason))
             }
           }
         }
-        .font(Typography.font(Typography.chrome)).monospacedDigit()
-        .frame(width: 340).padding(12)
       }
     }
 
@@ -5169,111 +5177,156 @@ import Observation
       if store.activeRoot == root { ui.headInfo = info }
     }
 
+    /// `%h %s` → the hash and the rest, for a `FooterRow` lead.
+    private static func splitCommit(_ line: String) -> (hash: String?, subject: String) {
+      let parts = line.split(separator: " ", maxSplits: 1)
+      return parts.count == 2 ? (String(parts[0]), String(parts[1])) : (nil, line)
+    }
+
     @ViewBuilder private func branchHover(_ branch: String) -> some View {
-      Text(branch).font(Typography.font(Typography.title)).foregroundStyle(C.textPrimary)
-      Text(ui.headInfo?.upstream.map { tr("追跡: %@", $0) } ?? tr("追跡ブランチなし")).foregroundStyle(C.textTertiary)
-      if let head = ui.headInfo?.head { Text(head).lineLimit(2) }
-      if st.isRepo { Text(ui.changes.isEmpty ? tr("未コミットの変更なし") : changeCounts).foregroundStyle(C.textTertiary) }
-      Text(tr("クリックでブランチを切り替え / 作成")).foregroundStyle(C.textMuted)
-        .task { await loadHeadInfo() }
+      FooterCard(mark: AnyView(GitBranchGlyph().stroke(style: StrokeStyle(lineWidth: 1.4, lineCap: .round, lineJoin: .round)).frame(width: 11, height: 11)),
+        title: branch, chip: ui.headInfo?.upstream.map { tr("追跡: %@", $0) } ?? tr("追跡ブランチなし"), hint: tr("ブランチを切り替え / 作成"))
+      {
+        if let head = ui.headInfo?.head {
+          let c = Self.splitCommit(head)
+          FooterSection(label: "HEAD")
+          FooterRow(lead: c.hash) { Text(c.subject).foregroundStyle(C.textPrimary).lineLimit(2) }
+        }
+        if st.isRepo {
+          FooterTiles(items: [(tr("ステージ済み"), "\(ui.changes.filter(\.staged).count)"),
+                              (tr("未ステージ"), "\(ui.changes.filter { $0.unstaged && !$0.untracked }.count)"),
+                              (tr("未追跡"), "\(ui.changes.filter(\.untracked).count)")])
+        }
+      }
+      .task { await loadHeadInfo() }
     }
 
     @ViewBuilder private var syncHover: some View {
-      if let info = ui.headInfo, info.upstream != nil {
-        ForEach([(tr("Pull %@ 件", ui.sync?.behind ?? info.incoming.count), info.incoming, ui.sync?.behind ?? 0),
-                 (tr("Push %@ 件", ui.sync?.ahead ?? info.outgoing.count), info.outgoing, ui.sync?.ahead ?? 0)], id: \.0) { title, commits, total in
-          Text(title).font(Typography.font(Typography.title)).foregroundStyle(C.textPrimary)
-          ForEach(commits, id: \.self) { Text($0).lineLimit(1).truncationMode(.tail) }
-          if total > commits.count { Text(tr("ほか %@ 件", total - commits.count)).foregroundStyle(C.textMuted) }
+      let info = ui.headInfo
+      FooterCard(icon: "arrow.triangle.2.circlepath", title: tr("同期"),
+        chip: info?.upstream.map { (ui.branch.map { $0 + " ⇄ " } ?? "") + $0 }, hint: tr("Pull → Push"),
+        meta: info.map { $0.fetchedAt.map { tr("%@に fetch", $0.formatted(.relative(presentation: .named))) } ?? tr("まだ fetch していません") })
+      {
+        if let info, let upstream = info.upstream {
+          let behind = ui.sync?.behind ?? info.incoming.count, ahead = ui.sync?.ahead ?? info.outgoing.count
+          // Nothing to move: one line, not two headings over zero rows (owner, 2026-12-10).
+          if behind + ahead == 0 { FooterState(icon: "checkmark", title: tr("同期済み"), detail: tr("%@ と同じです", upstream)) }
+          ForEach([("arrow.down.circle", "Pull", info.incoming, behind), ("arrow.up.circle", "Push", info.outgoing, ahead)].filter { $0.3 > 0 }, id: \.1) { icon, label, commits, total in
+            FooterSection(icon: icon, label: label, count: total)
+            ForEach(commits, id: \.self) { line in
+              let c = Self.splitCommit(line)
+              FooterRow(lead: c.hash) { Text(c.subject) }
+            }
+            if total > commits.count { Text(tr("ほか %@ 件", total - commits.count)).foregroundStyle(C.textMuted).padding(.horizontal, 6) }
+          }
+        } else if info != nil {
+          FooterState(icon: "arrow.triangle.2.circlepath", title: tr("追跡ブランチがありません"))
+        } else {
+          Text(tr("読み込み中…")).foregroundStyle(C.textMuted).padding(6)
         }
-        Text(info.fetchedAt.map { tr("最終 fetch: %@", $0.formatted(.relative(presentation: .named))) } ?? tr("まだ fetch していません"))
-          .foregroundStyle(C.textTertiary)
-      } else if ui.headInfo != nil {
-        Text(tr("追跡ブランチがありません")).foregroundStyle(C.textTertiary)
-      } else {
-        Text(tr("読み込み中…")).foregroundStyle(C.textMuted)
       }
-      Text(tr("クリックで Pull → Push")).foregroundStyle(C.textMuted)
-        .task { await loadHeadInfo() }
+      .task { await loadHeadInfo() }
     }
 
     /// The active file's server and its first diagnostics; a row jumps to its line.
     @ViewBuilder private var languageHover: some View {
       if let rel = st.active, let root = store.activeRoot {
         let path = root + "/" + rel
-        if let server = store.buffers.language.statusText(path, root: root) {
-          Text(server.text).font(Typography.font(Typography.title)).foregroundStyle(server.failed ? C.attention : C.textPrimary)
-        }
+        let server = store.buffers.language.statusText(path, root: root)
+        let state = store.buffers.language.stateLabel(path, root: root)
         let spans = (store.buffers.language.diagnostics[path]?.spans ?? []).sorted { ($0.severity == .error ? 0 : 1) < ($1.severity == .error ? 0 : 1) }
         let snapshot = store.buffers.view(rel)?.snapshot
-        if spans.isEmpty { Text(tr("問題はありません")).foregroundStyle(C.textTertiary) }
-        ForEach(Array(spans.prefix(8).enumerated()), id: \.offset) { _, span in
-          let line = snapshot.flatMap { try? $0.position(at: span.range.lowerBound, columnUnit: GraphemeUnit.self, rounding: .down) }.map { $0.line.value + 1 }
-          Button { if let line { ui.footerHover = nil; store.buffers.reveal(rel, line: line) } } label: {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-              Image(systemName: span.severity == .error ? "xmark.circle.fill" : "exclamationmark.triangle.fill")
-                .foregroundStyle(span.severity == .error ? C.danger : C.attention)
-              Text(line.map { "L\($0)" } ?? "").foregroundStyle(C.textMuted)
-              Text(span.message).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
-            }.contentShape(Rectangle())
-          }.buttonStyle(.hoverWash)
+        FooterCard(icon: "curlybraces",
+          title: state?.running == true ? server?.text ?? "" : EditorLanguageID.detect(path: path)?.languageServer?.executable ?? tr("言語サーバー"),
+          chip: state?.label, chipDot: state.map { $0.running ? C.success : $0.missing ? C.attention : C.textMuted },
+          meta: spans.count > 8 ? tr("ほか %@ 件", spans.count - 8) : spans.isEmpty ? nil : tr("行を押すとその行へ"))
+        {
+          if let server, server.failed { FooterState(icon: "exclamationmark.triangle", tint: C.attention, title: server.text) }
+          if spans.isEmpty {
+            FooterState(icon: "checkmark", title: tr("問題はありません"))
+          } else {
+            FooterSection(label: tr("問題"), count: spans.count)
+          }
+          ForEach(Array(spans.prefix(8).enumerated()), id: \.offset) { _, span in
+            let line = snapshot.flatMap { try? $0.position(at: span.range.lowerBound, columnUnit: GraphemeUnit.self, rounding: .down) }.map { $0.line.value + 1 }
+            Button { if let line { ui.footerHover = nil; store.buffers.reveal(rel, line: line) } } label: {
+              HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Image(systemName: span.severity == .error ? "xmark.circle.fill" : "exclamationmark.triangle.fill")
+                  .foregroundStyle(span.severity == .error ? C.danger : C.attention)
+                Text(line.map { "L\($0)" } ?? "").font(.system(size: 11, design: .monospaced)).foregroundStyle(C.textMuted)
+                  .frame(minWidth: 34, alignment: .leading)
+                Text(span.message).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
+              }.padding(.horizontal, 6).padding(.vertical, 4).contentShape(Rectangle())
+            }.buttonStyle(HoverWashStyle(radius: Radius.control))
+          }
         }
-        if spans.count > 8 { Text(tr("ほか %@ 件", spans.count - 8)).foregroundStyle(C.textMuted) }
       }
     }
 
     @ViewBuilder private func sessionsHover(_ agents: [AgentSession]) -> some View {
-      if agents.isEmpty { Text(tr("実行中のセッションはありません")).foregroundStyle(C.textTertiary) }
-      // Waiting first: those are the ones that need the owner.
-      ForEach(agents.sorted { ($0.status == .attention || $0.status == .blocked ? 0 : 1) < ($1.status == .attention || $1.status == .blocked ? 0 : 1) }) { a in
-        let (label, tint) = statusLabel(a.status)
-        Button { ui.footerHover = nil; store.run("pane.focus", ["id": .int(a.pane)]) } label: {
-          HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Circle().fill(tint).frame(width: 6, height: 6)
-            VStack(alignment: .leading, spacing: 2) {
-              Text(terminalTabTitle(a.project, a.pane)).foregroundStyle(C.textPrimary).lineLimit(1)
-              if let activity = a.activity, !activity.isEmpty { Text(activity).foregroundStyle(C.textTertiary).lineLimit(1) }
-            }
-            Spacer(minLength: 8)
-            Text(label).foregroundStyle(tint)
-          }.contentShape(Rectangle())
-        }.buttonStyle(.hoverWash)
+      FooterCard(icon: "terminal", title: tr("セッション"), badge: agents.count, hint: tr("セッション一覧")) {
+        if agents.isEmpty { FooterState(icon: "terminal", title: tr("実行中のセッションはありません")) }
+        // Waiting first: those are the ones that need the owner.
+        ForEach(agents.sorted { ($0.status == .attention || $0.status == .blocked ? 0 : 1) < ($1.status == .attention || $1.status == .blocked ? 0 : 1) }) { a in
+          let (label, tint) = statusLabel(a.status)
+          Button { ui.footerHover = nil; store.run("pane.focus", ["id": .int(a.pane)]) } label: {
+            HStack(spacing: 8) {
+              Circle().fill(tint).frame(width: 6, height: 6)
+              VStack(alignment: .leading, spacing: 1) {
+                Text(terminalTabTitle(a.project, a.pane)).foregroundStyle(C.textPrimary).lineLimit(1)
+                if let activity = a.activity, !activity.isEmpty { Text(activity).foregroundStyle(C.textTertiary).lineLimit(1) }
+              }
+              Spacer(minLength: 8)
+              Text(label).foregroundStyle(tint)
+            }.padding(6).contentShape(Rectangle())
+          }.buttonStyle(HoverWashStyle(radius: Radius.control))
+        }
       }
-      Text(tr("クリックでセッション一覧")).foregroundStyle(C.textMuted)
     }
 
     /// Which questions wait on you, per card; a row opens that card's sheet.
     @ViewBuilder private var askingHover: some View {
-      ForEach(ui.asking, id: \.card) { a in
-        Button { ui.footerHover = nil; store.run("ask.open", ["card": .string(a.card)]) } label: {
-          VStack(alignment: .leading, spacing: 2) {
-            Text(a.title).foregroundStyle(C.textPrimary).lineLimit(1)
-            ForEach(Array(a.prompts.enumerated()), id: \.offset) { _, p in Text("・" + p).foregroundStyle(C.textTertiary).lineLimit(1) }
-          }.frame(maxWidth: 320, alignment: .leading).contentShape(Rectangle())
-        }.buttonStyle(.hoverWash)
+      FooterCard(icon: "questionmark.bubble", tint: C.attention, title: tr("判断待ち"), badge: ui.asking.count, hint: tr("判断シートを開く")) {
+        ForEach(ui.asking, id: \.card) { a in
+          Button { ui.footerHover = nil; store.run("ask.open", ["card": .string(a.card)]) } label: {
+            VStack(alignment: .leading, spacing: 3) {
+              HStack(spacing: 8) {
+                Text(a.title).font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textPrimary).lineLimit(1)
+                Spacer(minLength: 8)
+                Text(tr("%@ 問", a.prompts.count)).foregroundStyle(C.textTertiary).padding(.horizontal, 8).padding(.vertical, 2).controlFill(on: false)
+              }
+              ForEach(Array(a.prompts.enumerated()), id: \.offset) { _, p in Text("・" + p).foregroundStyle(C.textTertiary).lineLimit(1) }
+            }.padding(6).contentShape(Rectangle())
+          }.buttonStyle(HoverWashStyle(radius: Radius.control))
+        }
       }
-      Text(tr("クリックで判断シートを開く")).foregroundStyle(C.textMuted)
     }
 
     @ViewBuilder private var versionHover: some View {
       let c = store.updateConfig
-      Text("\(c.channel.displayName) \(c.currentVersion)").font(Typography.font(Typography.title)).foregroundStyle(C.textPrimary)
-      if c.channel.hasUpdateFeed {
-        switch store.update {
-        case .available(let u):
-          Text(tr("%@ が利用できます", u.version)).foregroundStyle(C.attention)
-          Button(tr("適用して再起動")) { Task { await store.installUpdate() } }
-        case .checking: Text(tr("確認中…")).foregroundStyle(C.textTertiary)
-        case .installing: Text(tr("更新を適用しています。完了後に再起動します。")).foregroundStyle(C.textTertiary)
-        case .failed(let m): Text(m).foregroundStyle(C.textTertiary).lineLimit(3)
-        case .idle:
-          Text(tr("最新の状態です。")).foregroundStyle(C.textTertiary)
-          Button(tr("更新を確認")) { Task { await store.checkForUpdate(manual: true) } }
+      let available: Bool = { if case .available = store.update { return true } else { return false } }()
+      FooterCard(icon: "arrow.down.circle", tint: available ? C.attention : C.textPrimary, title: "\(c.channel.displayName) \(c.currentVersion)") {
+        if c.channel.hasUpdateFeed {
+          switch store.update {
+          case .available(let u): FooterState(icon: "arrow.down.circle", tint: C.attention, title: tr("%@ が利用できます", u.version), detail: "\(c.currentVersion) → \(u.version)")
+          case .checking: FooterState(icon: "arrow.clockwise", title: tr("確認中…"))
+          case .installing: FooterState(icon: "arrow.down.circle", title: tr("更新を適用しています。完了後に再起動します。"))
+          case .failed(let m): FooterState(icon: "exclamationmark.triangle", tint: C.attention, title: m)
+          case .idle: FooterState(icon: "checkmark", title: tr("最新の状態です。"))
+          }
+        } else {
+          FooterState(icon: "hammer", title: tr("Dev ビルドは更新フィードを持ちません。"))
         }
-      } else {
-        Text(tr("Dev ビルドは更新フィードを持ちません。")).foregroundStyle(C.textTertiary)
+      } actions: {
+        if c.channel.hasUpdateFeed {
+          switch store.update {
+          case .available: FooterButton(title: tr("適用して再起動"), primary: true) { Task { await store.installUpdate() } }
+          case .idle: FooterButton(title: tr("更新を確認")) { Task { await store.checkForUpdate(manual: true) } }
+          default: EmptyView()
+          }
+        }
+        FooterButton(title: tr("チェンジログを開く")) { NSWorkspace.shared.open(ClairUpdateConfiguration.changelogURL) }
       }
-      Button(tr("チェンジログを開く")) { NSWorkspace.shared.open(ClairUpdateConfiguration.changelogURL) }
     }
 
     private var statusBar: some View {
@@ -5327,7 +5380,12 @@ import Observation
               .frame(maxWidth: 260, alignment: .leading)
               .footerItem()
               .footerPopover("gitMessage", bind.footerHover) {
-                Text(gitMessage).foregroundStyle(C.attention).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                FooterCard(icon: "exclamationmark.triangle", tint: C.attention, title: tr("Git の操作に失敗しました"), meta: tr("テキストは選択してコピーできます")) {
+                  Text(gitMessage).font(.system(size: 11, design: .monospaced)).foregroundStyle(C.textTertiary).lineLimit(12)
+                    .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                    .padding(.horizontal, 10).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
+                    .fieldWell(radius: Radius.control).padding(4)
+                }
               }
             }
           }
@@ -5379,15 +5437,15 @@ import Observation
               Text(tr("判断する(%@ 問)", ui.asking.reduce(0) { $0 + $1.prompts.count }))
             }.foregroundStyle(C.attention).footerItem(capsule: true)
           }.buttonStyle(.hoverWash).accessibilityHint(tr("判断シートを開く"))
-          .footerPopover("asking", bind.footerHover) { askingHover }
+          .footerPopover("asking", bind.footerHover, trailing: true) { askingHover }
         }
         Button { ui.sidebarMode = "terminal" } label: {
           Text(tr("%@ セッション", agents.count)).footerItem(capsule: true)
         }.buttonStyle(.hoverWash)
-        .footerPopover("sessions", bind.footerHover) { sessionsHover(agents) }
+        .footerPopover("sessions", bind.footerHover, trailing: true) { sessionsHover(agents) }
         noticeButton
         Text("v" + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev")).footerItem()
-          .footerPopover("version", bind.footerHover) { versionHover }
+          .footerPopover("version", bind.footerHover, trailing: true) { versionHover }
       }
       .font(Typography.font(Typography.chrome)).monospacedDigit().foregroundStyle(C.textTertiary)
       // Centred in the strip up to the panels' bottom edge, not pressed against the window's.

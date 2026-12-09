@@ -504,15 +504,30 @@ C.UpdateToast = function UpdateToast(p) {
       h("div", { className: "cl-row-gap" }, h(C.Button, null, "あとで"), h(C.Button, { variant: "primary" }, "適用して再起動")));
 };
 
-// FooterPopover: hovering a status bar item opens a native popover (system material) with chrome text, 240–420 wide, 12 pt padding.
-// Drawn here as a sheet with its arrow; rows are {label, value} or a node.
+// FooterPopover / FooterCard: hovering a status bar item opens a sheet 6 pt above it (no arrow), 360 wide. Three bands:
+// a head (icon in a 24 pt tile, title, count badge, a trailing chip), the body, and a foot on wash-faint with the
+// click hint (a 「クリック」 key cap and what it does), buttons, and a muted note on the right.
 C.Popover = function Popover(p) {
-  return h("div", { className: "cl-popover", style: p.style }, h("span", { className: "cl-popover-arrow" }),
-    h(C.GlassPanel, { variant: "sheet", className: "cl-popover-body chrome" },
-      p.title ? h("div", { className: "chrome-strong", style: { color: "var(--text-primary)" } }, p.title) : null,
-      (p.rows || []).map(function (r, i) {
-        return r.label ? h("div", { key: i, className: "cl-popover-row" }, h("span", { style: { color: "var(--text-muted)" } }, r.label), h("span", null, r.value)) : h("div", { key: i }, r);
-      }), p.children));
+  var head = p.title ? h("div", { className: "cl-popover-head" },
+    h("span", { className: "cl-popover-tile", style: { color: p.tint ? "var(--" + p.tint + ")" : "var(--text-primary)" } }, p.provider ? h(C.ProviderIcon, { provider: p.provider, size: 16 }) : h(C.Icon, { name: p.icon || "doc.text", size: 13 })),
+    h("span", { className: "title", style: { color: "var(--text-primary)" } }, p.title),
+    p.badge != null ? h("span", { className: "cl-popover-badge micro" }, p.badge) : null,
+    h("span", { style: { flex: 1 } }),
+    p.chip ? h("span", { className: "cl-popover-chip" }, p.chipDot ? h("span", { className: "cl-dot", style: { background: "var(--" + p.chipDot + ")" } }) : null, p.chip) : null) : null;
+  var foot = p.hint || p.meta || p.actions ? h("div", { className: "cl-popover-foot" },
+    p.hint ? h("span", { className: "cl-popover-key micro" }, "クリック") : null, p.hint ? h("span", null, p.hint) : null, p.actions,
+    h("span", { style: { flex: 1 } }), p.meta ? h("span", { style: { color: "var(--text-muted)" } }, p.meta) : null) : null;
+  return h(C.GlassPanel, { variant: "sheet", className: "cl-popover chrome", style: p.style }, head, h("div", { className: "cl-popover-body" }, p.children), foot);
+};
+// A body section label with its count, and a row: a muted mono lead (hash, line), the text, a trailing note.
+C.PopoverSection = function PopoverSection(p) {
+  return h("div", { className: "cl-popover-section" }, p.icon ? h(C.Icon, { name: p.icon, size: 12 }) : null, h("span", { className: "chrome-strong" }, p.label),
+    p.count != null ? h("span", { className: "cl-popover-badge micro" }, p.count) : null);
+};
+C.PopoverRow = function PopoverRow(p) {
+  return h("div", { className: "cl-popover-row" }, p.icon ? h("span", { style: { color: p.tint ? "var(--" + p.tint + ")" : "inherit", display: "inline-flex" } }, h(C.Icon, { name: p.icon, size: 12 })) : null,
+    p.lead ? h("span", { className: "cl-popover-lead" }, p.lead) : null, h("span", { className: "cl-popover-text" }, p.children),
+    p.trail ? h("span", { style: { color: p.tint ? "var(--" + p.tint + ")" : "var(--text-muted)", flex: "none" } }, p.trail) : null);
 };
 
 // ApprovalCard (ClairReviewViews.swift): 380 pt, canvas card with a line-stronger edge. Title and countdown, the command

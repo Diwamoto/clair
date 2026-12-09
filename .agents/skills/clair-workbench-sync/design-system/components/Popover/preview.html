@@ -1,4 +1,4 @@
-<!-- @dsCard group="Overlays" height=200 -->
+<!-- @dsCard group="Overlays" height=300 -->
 <!doctype html>
 <html>
 <head><meta charset="utf-8"><title>Popover</title><style>html,body,#root{height:100%;margin:0}</style></head>
@@ -6,7 +6,24 @@
 <div id="root" class="cl-stage "></div>
 <script>
   var X = window.Clair, h = React.createElement;
-  ReactDOM.createRoot(document.getElementById('root')).render(h(React.Fragment, null, [h(X.Popover,{key:1,title:'main',rows:[{label:'上流',value:'origin/main'},{label:'先行',value:'2 コミット'},{label:'最新',value:'feat(panes): stack panes behind a tab row'}]}),h(X.Popover,{key:2,title:'セッション',rows:[{label:'作業中',value:'1'},{label:'あなた待ち',value:'1'}]})]));
+  ReactDOM.createRoot(document.getElementById('root')).render(h(React.Fragment, null, [
+    h(X.Popover, { key: 1, icon: 'arrow.triangle.2.circlepath', title: '同期', chip: 'main ⇄ origin/main', hint: 'Pull → Push', meta: '3 分前に fetch' },
+      h(X.PopoverSection, { icon: 'arrow.down.circle', label: 'Pull', count: 2 }),
+      h(X.PopoverRow, { lead: 'e56b3e4' }, 'fix(chat): let ⌘= / ⌘- / ⌘0 resize a chat pane'),
+      h(X.PopoverRow, { lead: '89e7124' }, 'feat(cli)!: take commands only as snake_case subcommands'),
+      h(X.PopoverSection, { icon: 'arrow.up', label: 'Push', count: 1 }),
+      h(X.PopoverRow, { lead: '33db103' }, 'feat(pane): open a new pane stacked on the focused one')),
+    h(X.Popover, { key: 2, icon: 'curlybraces', title: 'sourcekit-lsp', chip: '動作中', chipDot: 'success', hint: 'サーバーのメニュー', meta: '行を押すとその行へ' },
+      h(X.PopoverSection, { label: '問題', count: 2 }),
+      h(X.PopoverRow, { icon: 'exclamationmark.circle', tint: 'danger', lead: 'L42' }, "Cannot find 'footerHover' in scope"),
+      h(X.PopoverRow, { icon: 'exclamationmark.triangle', tint: 'attention', lead: 'L118' }, "Variable 'onItem' was never mutated")),
+    h(X.Popover, { key: 3, icon: 'arrow.down.circle', title: 'Clair 0.73.0', chip: 'RC', tint: 'attention',
+        actions: [h(X.Button, { key: 'a', variant: 'primary' }, '適用して再起動'), h(X.Button, { key: 'b', variant: 'quiet' }, 'チェンジログを開く')] },
+      h(X.PopoverRow, { icon: 'arrow.down.circle', tint: 'attention' }, '0.74.0 が利用できます')),
+    h(X.Popover, { key: 4, icon: 'terminal', title: 'セッション', badge: 2, hint: 'セッション一覧' },
+      h(X.PopoverRow, { trail: 'あなた待ち', tint: 'attention', icon: 'circle' }, 'clair · ターミナル 3'),
+      h(X.PopoverRow, { trail: '作業中', tint: 'success', icon: 'circle' }, 'clair · ターミナル 5'))
+  ]));
 </script>
 </body>
 </html>

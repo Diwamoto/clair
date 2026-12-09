@@ -54,7 +54,10 @@ export interface NoticeMoreProps { count: number }
 export interface NoticePanelProps { items: NoticeCardProps[]; style?: CSSProperties }
 export interface UpdateToastProps { version?: string; installing?: boolean }
 export interface PaneMinimapProps { state?: "peek" | "open"; panes?: { x: number; y: number; w: number; h: number; icon?: string; focused?: boolean }[]; view?: { x: number; w: number }; ratio?: number; style?: CSSProperties }
-export interface PopoverProps { title?: string; rows?: ({ label: string; value: ReactNode } | ReactNode)[]; style?: CSSProperties; children?: ReactNode }
+export interface PopoverProps { title?: string; icon?: string; provider?: string; tint?: "attention" | "danger" | "success"; badge?: number; chip?: string; chipDot?: "success" | "attention" | "danger";
+  hint?: string; meta?: string; actions?: ReactNode; style?: CSSProperties; children?: ReactNode }
+export interface PopoverSectionProps { label: string; icon?: string; count?: number }
+export interface PopoverRowProps { icon?: string; tint?: "attention" | "danger" | "success"; lead?: string; trail?: string; children?: ReactNode }
 export interface ApprovalCardProps { id: string; input?: Record<string, string | number | boolean>; risk?: string; destructive?: boolean; seconds?: number }
 export interface PermissionCardProps { tool?: string; detail: string; verdict?: string; canAlways?: boolean }
 export interface DecisionSheetProps { title?: string; style?: CSSProperties;
