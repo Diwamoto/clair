@@ -495,23 +495,35 @@ public struct PaletteItem: Sendable, Equatable {
   public let input: CommandInput
   /// Secondary label shown after the title (the Japanese title when `title` is the English command name).
   public let detail: String
-  /// English handle the ⌘K row shows and matches in either UI language, in the CLI's subcommand form: the command
-  /// (`pane splitRight`), plus the argument a row fixes (`settings set softWrap on`, `agent launch claude`).
+  /// English handle the ⌘K row shows and matches in either UI language, as snake_case subcommands `clair` takes: the
+  /// command (`pane split_right`), plus the argument a row fixes (`settings set soft_wrap on`, `agent launch claude`).
   public let slug: String
 
   public init(title: String, hint: String, id: String, input: CommandInput, detail: String = "", slug: String? = nil) {
     self.title = title; self.hint = hint; self.id = id; self.input = input; self.detail = detail; self.slug = slug ?? Self.subcommand(id)
   }
 
-  /// `pane.splitRight` → `pane splitRight`, as `clair` takes it.
-  public static func subcommand(_ id: String) -> String { id.replacingOccurrences(of: ".", with: " ") }
+  /// `pane.splitRight` → `pane split_right`, as `clair` takes it.
+  public static func subcommand(_ id: String) -> String { id.split(separator: ".").map { snake(String($0)) }.joined(separator: " ") }
 
-  /// `words` as one lowercase slug token in English: `セッション中は許可` → `allow-for-session`.
-  static func slugToken(_ words: String) -> String { trEnglish(words).lowercased().replacingOccurrences(of: " ", with: "-") }
+  /// `softWrap` → `soft_wrap`, `AI Providers` → `ai_providers`, `cursor-agent` → `cursor_agent`.
+  public static func snake(_ s: String) -> String {
+    var out = "", prev: Character?
+    for c in s {
+      defer { prev = c }
+      if c == " " || c == "-" { out += "_"; continue }
+      if c.isUppercase, let p = prev, p.isLowercase || p.isNumber { out += "_" }  // `AI` stays one word
+      out += c.lowercased()
+    }
+    return out
+  }
 
-  /// Every whitespace-separated query token appears in the title, the detail, the slug or the dotted id (case-insensitive).
+  /// `words` as one snake_case slug token in English: `セッション中は許可` → `allow_for_session`.
+  static func slugToken(_ words: String) -> String { snake(trEnglish(words)) }
+
+  /// Every whitespace-separated query token appears in the title, the detail or the slug (case-insensitive).
   public func matches(_ query: String) -> Bool {
-    let hay = (title + " " + detail + " " + slug + " " + id).lowercased()
+    let hay = (title + " " + detail + " " + slug).lowercased()
     return query.lowercased().split(whereSeparator: \.isWhitespace).allSatisfy { hay.contains($0) }
   }
 }
@@ -597,7 +609,7 @@ public struct CommandRegistry: Sendable {
         .map { PaletteItem(title: $0.englishName, hint: state.shortcut(for: $0) ?? "", id: $0.id, input: [:], detail: tr($0.title)) }
         .filter { $0.matches(q) }
         + state.usedAgents.map {
-          PaletteItem(title: tr("%@ を起動", $0.title), hint: "", id: "agent.launch", input: ["profile": .string($0.id)], slug: "agent launch \($0.id)")
+          PaletteItem(title: tr("%@ を起動", $0.title), hint: "", id: "agent.launch", input: ["profile": .string($0.id)], slug: "agent launch \(PaletteItem.snake($0.id))")
         }
           .filter { $0.matches(q) }
         + chatItems(state).filter { $0.matches(q) }
@@ -643,12 +655,12 @@ public struct CommandRegistry: Sendable {
       let on = state.toggles[k] == true
       let agent = AgentProfile.all.first { WorkbenchState.agentKey($0.id) == k }
       return PaletteItem(title: tr("設定: %@を%@にする", agent.map { tr("%@ を使う", $0.title) } ?? tr(t[k] ?? k), on ? tr("オフ") : tr("オン")), hint: "", id: "settings.set", input: ["key": .string(k), "value": .bool(!on)],
-                         slug: "settings set \(k) \(on ? "off" : "on")")
+                         slug: "settings set \(PaletteItem.snake(k)) \(on ? "off" : "on")")
     }
       + WorkbenchState.choiceOptions.keys.sorted().flatMap { k in
         WorkbenchState.choiceOptions[k]!.filter { $0 != state.choices[k] }.map {
           PaletteItem(title: tr("設定: %@を %@ にする", tr(t[k] ?? k), tr($0)), hint: "", id: "settings.choose", input: ["key": .string(k), "value": .string($0)],
-                      slug: "settings choose \(k) \(PaletteItem.slugToken($0))")
+                      slug: "settings choose \(PaletteItem.snake(k)) \(PaletteItem.slugToken($0))")
         }
       }
       + WorkbenchState.sections.map { PaletteItem(title: tr("設定を開く: %@", tr($0)), hint: "", id: "settings.open", input: ["section": .string($0)],

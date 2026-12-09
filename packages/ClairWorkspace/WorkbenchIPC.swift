@@ -379,9 +379,14 @@ public enum WorkbenchCLI {
       if let line = numbers.first { input["line"] = .int(line) }
       return WorkbenchIPCRequest(command: "file.open", input: input, caller: caller)
     }
-    // `clair project open path=.` → `project.open`, `clair agent sandboxes prune` → `agent.sandboxes.prune`.
-    // The dotted id still parses: installed hooks call `clair agent.report`.
-    if !first.contains(".") { while args.count > 1, !args[1].contains("=") { first += "." + args.remove(at: 1) } }
+    // `clair project open path=.` → `project.open`, `clair agent sandboxes prune` → `agent.sandboxes.prune`,
+    // `clair pane split_right` → `pane.splitRight`. Subcommand words are snake_case only (`clair pane splitRight` is
+    // refused). The dotted id still parses: installed hooks call `clair agent.report`.
+    if !first.contains(".") {
+      while args.count > 1, !args[1].contains("=") { first += "." + args.remove(at: 1) }
+      guard let id = commandID(first.split(separator: ".").map(String.init)) else { return nil }
+      first = id
+    }
     var input = CommandInput()
     for a in args.dropFirst() {
       guard let eq = a.firstIndex(of: "="), eq != a.startIndex else { return nil }
@@ -412,15 +417,24 @@ public enum WorkbenchCLI {
     "agent.history since": "<YYYY-MM-DD>", "agent.history until": "<YYYY-MM-DD>",
   ]
 
+  /// `["pane", "split_right"]` → `pane.splitRight`; nil for a camelCase word (subcommands are snake_case only).
+  static func commandID(_ words: [String]) -> String? {
+    guard !words.contains(where: { $0.contains(where: \.isUppercase) }) else { return nil }
+    return words.map { w in
+      w.split(separator: "_").enumerated().map { $0 == 0 ? String($1) : $1.prefix(1).uppercased() + $1.dropFirst() }.joined()
+    }.joined(separator: ".")
+  }
+
   /// `clair help [group]`: every registry command a `clair <group> <command>` call can name, with its arguments.
   public static func help(_ prefix: String = "", registry: CommandRegistry = .workbench) -> String {
-    let rows = registry.commands.filter { $0.id.hasPrefix(prefix.replacingOccurrences(of: " ", with: ".")) }.sorted { $0.id < $1.id }.map { d -> String in
+    let id = commandID(prefix.split(separator: " ").map(String.init)) ?? "\u{0}"  // a camelCase prefix lists nothing
+    let rows = registry.commands.filter { $0.id.hasPrefix(id) }.sorted { $0.id < $1.id }.map { d -> String in
       let params = d.params.map { p -> String in
         let arg = "\(p.name)=\(p.allowed?.joined(separator: "|") ?? helpValues["\(d.id) \(p.name)"] ?? "<\(p.kind.rawValue)>")"
         return p.required ? arg : "[\(arg)]"
       }
       let risk = ["read", "additive", "write", "destructive", "external"][d.risk.rawValue]
-      return ([d.id.replacingOccurrences(of: ".", with: " ")] + params).joined(separator: " ") + "\n    \(tr(d.title)) — \(risk)\(d.aiAvailable ? "" : ", user-only")"
+      return ([PaletteItem.subcommand(d.id)] + params).joined(separator: " ") + "\n    \(tr(d.title)) — \(risk)\(d.aiAvailable ? "" : ", user-only")"
     }
     return """
       \(tr("usage:")) \(usage)

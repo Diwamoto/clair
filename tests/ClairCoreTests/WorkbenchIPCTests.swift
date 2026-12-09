@@ -85,7 +85,8 @@ final class WorkbenchIPCTests: XCTestCase {
     XCTAssertEqual(WorkbenchCLI.parse(["open", "/x/y.go"])?.input, ["path": .string("/x/y.go")])
     XCTAssertNil(WorkbenchCLI.parse([]))
     XCTAssertNil(WorkbenchCLI.parse(["pane.focus", "id"]))
-    XCTAssertEqual(WorkbenchCLI.parse(["pane", "splitRight"])?.command, "pane.splitRight")
+    XCTAssertEqual(WorkbenchCLI.parse(["pane", "split_right"])?.command, "pane.splitRight")
+    XCTAssertNil(WorkbenchCLI.parse(["pane", "splitRight"]))
     XCTAssertEqual(WorkbenchCLI.parse(["project", "open", "path=/p"]), WorkbenchCLI.parse(["project.open", "path=/p"]))
     XCTAssertTrue(WorkbenchCLI.help("project").contains("project open"))
   }
@@ -237,7 +238,7 @@ final class WorkbenchIPCTests: XCTestCase {
   func testHelpListsCommandsWithArguments() {
     let all = WorkbenchCLI.help()
     XCTAssertTrue(all.hasPrefix("usage: clair open"))
-    for id in CommandRegistry.workbench.commands.map(\.id) { XCTAssertTrue(all.contains("\n\(id.replacingOccurrences(of: ".", with: " "))"), id) }
+    for id in CommandRegistry.workbench.commands.map(\.id) { XCTAssertTrue(all.contains("\n\(PaletteItem.subcommand(id))"), id) }
     let projects = WorkbenchCLI.help("project")
     XCTAssertTrue(projects.contains("\nproject list\n"))
     XCTAssertTrue(projects.contains("\nproject rename name=<string> label=<string>\n"))

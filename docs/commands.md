@@ -6,7 +6,7 @@
 Clair の操作はすべて Command Registry (ADR-0007) のコマンドです。同じコマンドを次の入口から実行できます。
 
 - **⌘K コマンドパレット**: 英語名・日本語名・サブコマンド (下表のコマンド列) のどれでも検索できます。UI 言語が日本語でも英語のサブコマンドで引けます。
-- **CLI**: `clair <コマンド列> [key=value …]` (例: `clair pane splitRight`, `clair tab open path=README.md`)。
+- **CLI**: `clair <コマンド列> [key=value …]` (サブコマンドは snake_case だけ。点区切りの ID `clair pane.splitRight` も通ります) (例: `clair pane split_right`, `clair tab open path=README.md`)。
 - **MCP**: AI 列が ✓ のコマンドは MCP ツールとして agent に公開されます (名前は ID の `.` を `_` にしたもの: `pane.splitRight` → `mcp__clair__pane_splitRight`)。
 
 列の意味: **⌘K** はパレットに出るか (必須引数があるものは出ません)、**リスク** は read < additive < write < destructive < external
@@ -16,19 +16,19 @@ Clair の操作はすべて Command Registry (ADR-0007) のコマンドです。
 
 | コマンド | ID | English | 日本語 | ショートカット | リスク | AI | ⌘K | 引数 |
 |---|---|---|---|---|---|---|---|---|
-| `pane splitRight` | `pane.splitRight` | Pane: Split Right | ペインを右に分割 | ⌘D | additive | ✓ | ✓ |  |
-| `pane splitDown` | `pane.splitDown` | Pane: Split Down | ペインを下に分割 | ⌘⇧D | additive | ✓ | ✓ |  |
-| `pane splitStacked` | `pane.splitStacked` | Pane: Split Stacked | ペインを重ねて開く | ⌃⌘D | additive | ✓ | ✓ |  |
-| `pane focusNext` | `pane.focusNext` | Pane: Focus Next | ペインのフォーカスを右へ |  | read | ✓ | ✓ |  |
-| `pane focusPrevious` | `pane.focusPrevious` | Pane: Focus Previous | ペインのフォーカスを左へ |  | read | ✓ | ✓ |  |
+| `pane split_right` | `pane.splitRight` | Pane: Split Right | ペインを右に分割 | ⌘D | additive | ✓ | ✓ |  |
+| `pane split_down` | `pane.splitDown` | Pane: Split Down | ペインを下に分割 | ⌘⇧D | additive | ✓ | ✓ |  |
+| `pane split_stacked` | `pane.splitStacked` | Pane: Split Stacked | ペインを重ねて開く | ⌃⌘D | additive | ✓ | ✓ |  |
+| `pane focus_next` | `pane.focusNext` | Pane: Focus Next | ペインのフォーカスを右へ |  | read | ✓ | ✓ |  |
+| `pane focus_previous` | `pane.focusPrevious` | Pane: Focus Previous | ペインのフォーカスを左へ |  | read | ✓ | ✓ |  |
 | `pane focus` | `pane.focus` | Pane: Focus | ペインにフォーカス |  | read | ✓ |  | `id`: int |
 | `pane maximize` | `pane.maximize` | Pane: Maximize | ペインを最大化 | ⌃⌘M | read | ✓ | ✓ |  |
 | `pane equalize` | `pane.equalize` | Pane: Equalize | 分割を均等化 | ⌃⌘= | read | ✓ | ✓ |  |
-| `pane setRatio` | `pane.setRatio` | Pane: Set Ratio | 分割比を変更 |  | read | ✓ |  | `id`: int<br>`ratio`: double |
+| `pane set_ratio` | `pane.setRatio` | Pane: Set Ratio | 分割比を変更 |  | read | ✓ |  | `id`: int<br>`ratio`: double |
 | `pane move` | `pane.move` | Pane: Move | ペインを移動 |  | write | ✓ |  | `id`: int<br>`target`: int<br>`edge`: string |
 | `pane stack` | `pane.stack` | Pane: Stack | ペインを重ねる | ⌃⌘S | write | ✓ | ✓ | `id?`: int<br>`target?`: int |
-| `pane stackNext` | `pane.stackNext` | Pane: Stack Next | 重なりの次のペイン | ⌥⌘→ | read | ✓ | ✓ |  |
-| `pane stackPrevious` | `pane.stackPrevious` | Pane: Stack Previous | 重なりの前のペイン | ⌥⌘← | read | ✓ | ✓ |  |
+| `pane stack_next` | `pane.stackNext` | Pane: Stack Next | 重なりの次のペイン | ⌥⌘→ | read | ✓ | ✓ |  |
+| `pane stack_previous` | `pane.stackPrevious` | Pane: Stack Previous | 重なりの前のペイン | ⌥⌘← | read | ✓ | ✓ |  |
 | `pane swap` | `pane.swap` | Pane: Swap | ペインの表示を入れ替え |  | write | ✓ |  | `idA`: int<br>`idB`: int |
 | `pane close` | `pane.close` | Pane: Close | ペインを閉じる | ⌘W | write | ✓ | ✓ |  |
 | `pane open` | `pane.open` | Pane: Open | ペインを開く |  | additive | ✓ |  | `kind`: string (editor / terminal) |
@@ -42,7 +42,7 @@ Clair の操作はすべて Command Registry (ADR-0007) のコマンドです。
 | `tab activate` | `tab.activate` | Tab: Activate | タブを切り替え |  | read | ✓ |  | `path`: string |
 | `tab next` | `tab.next` | Tab: Next | 次のタブ | ⌃⌘→ | read | ✓ | ✓ |  |
 | `tab previous` | `tab.previous` | Tab: Previous | 前のタブ | ⌃⌘← | read | ✓ | ✓ |  |
-| `tab reopenClosed` | `tab.reopenClosed` | Tab: Reopen Closed | 閉じたタブを再度開く | ⌘⇧T | additive | ✓ | ✓ |  |
+| `tab reopen_closed` | `tab.reopenClosed` | Tab: Reopen Closed | 閉じたタブを再度開く | ⌘⇧T | additive | ✓ | ✓ |  |
 | `tab reorder` | `tab.reorder` | Tab: Reorder | タブを並べ替え |  | read | ✓ |  | `source`: string<br>`target`: string |
 | `tab move` | `tab.move` | Tab: Move | タブを移動 |  | read | ✓ |  | `path`: string<br>`target`: string |
 | `tab close` | `tab.close` | Tab: Close | タブを閉じる |  | write | ✓ | ✓ | `path?`: string |
@@ -53,7 +53,7 @@ Clair の操作はすべて Command Registry (ADR-0007) のコマンドです。
 |---|---|---|---|---|---|---|---|---|
 | `terminal show` | `terminal.show` | Terminal: Show | ターミナルを開く | ⌘J | additive | ✓ | ✓ |  |
 | `terminal new` | `terminal.new` | Terminal: New | 新しいターミナルを開く |  | additive |  | ✓ |  |
-| `terminal askAgent` | `terminal.askAgent` | Terminal: Ask Agent | ターミナルの選択範囲を Agent に聞く |  | read |  | ✓ |  |
+| `terminal ask_agent` | `terminal.askAgent` | Terminal: Ask Agent | ターミナルの選択範囲を Agent に聞く |  | read |  | ✓ |  |
 
 ## agent
 
@@ -71,9 +71,9 @@ Clair の操作はすべて Command Registry (ADR-0007) のコマンドです。
 | `agent report` | `agent.report` | Agent: Report | エージェントの状態を報告 |  | read | ✓ |  | `state`: string (working / blocked / done)<br>`session?`: string<br>`parent?`: string<br>`message?`: string |
 | `agent mention` | `agent.mention` | Agent: Mention | 選択範囲を Claude Code に送る | ⌥⌘K | read |  | ✓ |  |
 | `agent ask` | `agent.ask` | Agent: Ask | 選択範囲を Agent に送る |  | read |  | ✓ |  |
-| `agent editAgentsMd` | `agent.editAgentsMd` | Agent: Edit Agents Md | Edit AGENTS.md |  | additive |  | ✓ |  |
-| `agent editClaudeMd` | `agent.editClaudeMd` | Agent: Edit Claude Md | Edit CLAUDE.md |  | additive |  | ✓ |  |
-| `agent editUserClaudeMd` | `agent.editUserClaudeMd` | Agent: Edit User Claude Md | Edit User CLAUDE.md |  | additive |  | ✓ |  |
+| `agent edit_agents_md` | `agent.editAgentsMd` | Agent: Edit Agents Md | Edit AGENTS.md |  | additive |  | ✓ |  |
+| `agent edit_claude_md` | `agent.editClaudeMd` | Agent: Edit Claude Md | Edit CLAUDE.md |  | additive |  | ✓ |  |
+| `agent edit_user_claude_md` | `agent.editUserClaudeMd` | Agent: Edit User Claude Md | Edit User CLAUDE.md |  | additive |  | ✓ |  |
 
 ## history
 
@@ -81,7 +81,7 @@ Clair の操作はすべて Command Registry (ADR-0007) のコマンドです。
 |---|---|---|---|---|---|---|---|---|
 | `history open` | `history.open` | History: Open | チャット履歴をタブで開く |  | read | ✓ |  | `id`: string |
 | `history list` | `history.list` | History: List | チャット履歴を一覧 |  | read | ✓ |  | `since?`: string<br>`until?`: string<br>`project?`: string<br>`provider?`: string (claude / codex / opencode)<br>`query?`: string<br>`limit?`: int |
-| `history showPanel` | `history.showPanel` | History: Show Panel | チャットを表示 |  | read |  | ✓ |  |
+| `history show_panel` | `history.showPanel` | History: Show Panel | チャットを表示 |  | read |  | ✓ |  |
 
 ## todo
 
@@ -116,7 +116,7 @@ Clair の操作はすべて Command Registry (ADR-0007) のコマンドです。
 | `file save` | `file.save` | File: Save | 保存 | ⌘S | write | ✓ | ✓ |  |
 | `file new` | `file.new` | File: New | 新しいファイル | ⌘N | read |  | ✓ |  |
 | `file open` | `file.open` | File: Open | パスからファイルを開く |  | additive | ✓ |  | `path`: string<br>`line?`: int<br>`column?`: int |
-| `file isOpen` | `file.isOpen` | File: Is Open | ファイルがタブで開いているか |  | read | ✓ |  | `path`: string |
+| `file is_open` | `file.isOpen` | File: Is Open | ファイルがタブで開いているか |  | read | ✓ |  | `path`: string |
 | `file preview` | `file.preview` | File: Preview | HTML をプレビュー |  | write | ✓ |  | `path`: string<br>`project?`: string<br>`parent?`: string |
 
 ## project
@@ -127,9 +127,9 @@ Clair の操作はすべて Command Registry (ADR-0007) のコマンドです。
 | `project switch` | `project.switch` | Project: Switch | プロジェクトを切り替え |  | read | ✓ |  | `name`: string |
 | `project close` | `project.close` | Project: Close | プロジェクトを閉じる |  | write |  |  | `name`: string |
 | `project rename` | `project.rename` | Project: Rename | プロジェクト名を変更 |  | write |  |  | `name`: string<br>`label`: string |
-| `project setColor` | `project.setColor` | Project: Set Color | タブグループの色を変更 |  | write |  |  | `name`: string<br>`color`: string |
-| `project addFolder` | `project.addFolder` | Project: Add Folder | プロジェクトにフォルダを追加 |  | additive |  |  | `name`: string<br>`path`: string |
-| `project removeFolder` | `project.removeFolder` | Project: Remove Folder | プロジェクトからフォルダを外す |  | write |  |  | `name`: string<br>`path`: string |
+| `project set_color` | `project.setColor` | Project: Set Color | タブグループの色を変更 |  | write |  |  | `name`: string<br>`color`: string |
+| `project add_folder` | `project.addFolder` | Project: Add Folder | プロジェクトにフォルダを追加 |  | additive |  |  | `name`: string<br>`path`: string |
+| `project remove_folder` | `project.removeFolder` | Project: Remove Folder | プロジェクトからフォルダを外す |  | write |  |  | `name`: string<br>`path`: string |
 | `project move` | `project.move` | Project: Move | タブグループを移動 |  | write |  |  | `name`: string<br>`offset`: int |
 | `project open` | `project.open` | Project: Open | フォルダをプロジェクトとして開く |  | additive |  |  | `path`: string |
 | `project choose` | `project.choose` | Project: Choose | フォルダを選んでプロジェクトを開く | ⌘⇧N | read |  | ✓ |  |
@@ -142,7 +142,7 @@ Clair の操作はすべて Command Registry (ADR-0007) のコマンドです。
 | `tool add` | `tool.add` | Tool: Add | HTML ツールを追加 |  | write | ✓ |  | `path`: string<br>`open?`: bool<br>`project?`: string<br>`parent?`: string |
 | `tool gallery` | `tool.gallery` | Tool: Gallery | HTML ツールの一覧を開く |  | read |  | ✓ |  |
 | `tool open` | `tool.open` | Tool: Open | HTML ツールを開く |  | write | ✓ |  | `name`: string<br>`project?`: string<br>`parent?`: string |
-| `tool showPanel` | `tool.showPanel` | Tool: Show Panel | HTML ツールを表示 |  | read |  | ✓ |  |
+| `tool show_panel` | `tool.showPanel` | Tool: Show Panel | HTML ツールを表示 |  | read |  | ✓ |  |
 
 ## finder
 
@@ -153,10 +153,10 @@ Clair の操作はすべて Command Registry (ADR-0007) のコマンドです。
 | `finder selection` | `finder.selection` | Finder: Selection | ファイルブラウザの選択を取得 |  | read | ✓ |  |  |
 | `finder propose` | `finder.propose` | Finder: Propose | ファイル操作を提案 |  | additive | ✓ |  | `folder`: string<br>`ops`: string |
 | `finder proposal` | `finder.proposal` | Finder: Proposal | 提案の結果を取得 |  | read | ✓ |  | `id`: string |
-| `finder applyProposal` | `finder.applyProposal` | Finder: Apply Proposal | 提案を適用 |  | write |  |  | `id`: string<br>`picked`: string |
-| `finder rejectProposal` | `finder.rejectProposal` | Finder: Reject Proposal | 提案を却下 |  | write |  |  | `id`: string |
-| `finder addFavorite` | `finder.addFavorite` | Finder: Add Favorite | よく使う項目に追加 |  | write |  |  | `path`: string |
-| `finder removeFavorite` | `finder.removeFavorite` | Finder: Remove Favorite | よく使う項目から外す |  | write |  |  | `path`: string |
+| `finder apply_proposal` | `finder.applyProposal` | Finder: Apply Proposal | 提案を適用 |  | write |  |  | `id`: string<br>`picked`: string |
+| `finder reject_proposal` | `finder.rejectProposal` | Finder: Reject Proposal | 提案を却下 |  | write |  |  | `id`: string |
+| `finder add_favorite` | `finder.addFavorite` | Finder: Add Favorite | よく使う項目に追加 |  | write |  |  | `path`: string |
+| `finder remove_favorite` | `finder.removeFavorite` | Finder: Remove Favorite | よく使う項目から外す |  | write |  |  | `path`: string |
 
 ## ask
 
@@ -174,27 +174,27 @@ Clair の操作はすべて Command Registry (ADR-0007) のコマンドです。
 | コマンド | ID | English | 日本語 | ショートカット | リスク | AI | ⌘K | 引数 |
 |---|---|---|---|---|---|---|---|---|
 | `editor context` | `editor.context` | Editor: Context | 現在のファイルと選択範囲を取得 |  | read | ✓ |  |  |
-| `editor navigateBack` | `editor.navigateBack` | Editor: Navigate Back | 前の位置に戻る | ⌃- | read |  | ✓ |  |
-| `editor navigateForward` | `editor.navigateForward` | Editor: Navigate Forward | 次の位置に進む | ⌃⇧- | read |  | ✓ |  |
-| `editor zoomIn` | `editor.zoomIn` | Editor: Zoom In | 文字を大きく | ⌘= | read |  | ✓ |  |
-| `editor zoomInAlt` | `editor.zoomInAlt` | Editor: Zoom In Alt | 文字を大きく | ⌘+ | read |  |  |  |
-| `editor zoomOut` | `editor.zoomOut` | Editor: Zoom Out | 文字を小さく | ⌘- | read |  | ✓ |  |
-| `editor zoomReset` | `editor.zoomReset` | Editor: Zoom Reset | 文字サイズを元に戻す | ⌘0 | read |  | ✓ |  |
+| `editor navigate_back` | `editor.navigateBack` | Editor: Navigate Back | 前の位置に戻る | ⌃- | read |  | ✓ |  |
+| `editor navigate_forward` | `editor.navigateForward` | Editor: Navigate Forward | 次の位置に進む | ⌃⇧- | read |  | ✓ |  |
+| `editor zoom_in` | `editor.zoomIn` | Editor: Zoom In | 文字を大きく | ⌘= | read |  | ✓ |  |
+| `editor zoom_in_alt` | `editor.zoomInAlt` | Editor: Zoom In Alt | 文字を大きく | ⌘+ | read |  |  |  |
+| `editor zoom_out` | `editor.zoomOut` | Editor: Zoom Out | 文字を小さく | ⌘- | read |  | ✓ |  |
+| `editor zoom_reset` | `editor.zoomReset` | Editor: Zoom Reset | 文字サイズを元に戻す | ⌘0 | read |  | ✓ |  |
 | `editor replace` | `editor.replace` | Editor: Replace | 置換 | ⌥⌘F | read |  | ✓ |  |
-| `editor toggleWrap` | `editor.toggleWrap` | Editor: Toggle Wrap | 行の折り返しを切り替え | ⌥Z | write |  | ✓ |  |
+| `editor toggle_wrap` | `editor.toggleWrap` | Editor: Toggle Wrap | 行の折り返しを切り替え | ⌥Z | write |  | ✓ |  |
 | `editor fold` | `editor.fold` | Editor: Fold | 折りたたむ | ⌥⌘[ | read |  | ✓ |  |
 | `editor unfold` | `editor.unfold` | Editor: Unfold | 展開する | ⌥⌘] | read |  | ✓ |  |
-| `editor foldAll` | `editor.foldAll` | Editor: Fold All | すべて折りたたむ | ⌃⌥[ | read |  | ✓ |  |
-| `editor unfoldAll` | `editor.unfoldAll` | Editor: Unfold All | すべて展開する | ⌃⌥] | read |  | ✓ |  |
+| `editor fold_all` | `editor.foldAll` | Editor: Fold All | すべて折りたたむ | ⌃⌥[ | read |  | ✓ |  |
+| `editor unfold_all` | `editor.unfoldAll` | Editor: Unfold All | すべて展開する | ⌃⌥] | read |  | ✓ |  |
 | `editor definition` | `editor.definition` | Editor: Definition | 定義へ移動 | ⌃⌘J | read |  | ✓ |  |
-| `editor markdownPreview` | `editor.markdownPreview` | Editor: Markdown Preview | プレビュー / 表で開く | ⌘⇧V | additive |  | ✓ |  |
+| `editor markdown_preview` | `editor.markdownPreview` | Editor: Markdown Preview | プレビュー / 表で開く | ⌘⇧V | additive |  | ✓ |  |
 | `editor references` | `editor.references` | Editor: References | 参照を検索 | ⌃⌘R | read |  | ✓ |  |
 | `editor format` | `editor.format` | Editor: Format | ドキュメントを整形 | ⌃⌥F | write |  | ✓ |  |
 | `editor language` | `editor.language` | Editor: Language | ファイルの言語を指定 |  | write |  |  | `language`: string |
 | `editor hover` | `editor.hover` | Editor: Hover | ホバー情報を表示 |  | read |  | ✓ |  |
 | `editor rename` | `editor.rename` | Editor: Rename | シンボルの名前を変更 |  | read |  | ✓ |  |
-| `editor codeAction` | `editor.codeAction` | Editor: Code Action | クイックフィックス… | ⌘. | read |  | ✓ |  |
-| `editor fileSymbols` | `editor.fileSymbols` | Editor: File Symbols | ファイル内のシンボルへ移動 | ⌘⇧O | read |  | ✓ |  |
+| `editor code_action` | `editor.codeAction` | Editor: Code Action | クイックフィックス… | ⌘. | read |  | ✓ |  |
+| `editor file_symbols` | `editor.fileSymbols` | Editor: File Symbols | ファイル内のシンボルへ移動 | ⌘⇧O | read |  | ✓ |  |
 | `editor problems` | `editor.problems` | Editor: Problems | 問題の一覧 | ⌘⇧M | read |  | ✓ |  |
 | `editor diagnostics` | `editor.diagnostics` | Editor: Diagnostics | 診断（エラー・警告）を取得 |  | read | ✓ |  | `path?`: string |
 
@@ -214,8 +214,8 @@ Clair の操作はすべて Command Registry (ADR-0007) のコマンドです。
 | `settings set` | `settings.set` | Settings: Set | 設定を変更 |  | write |  |  | `key`: string (37 種)<br>`value`: bool |
 | `settings choose` | `settings.choose` | Settings: Choose | 設定の選択肢を変更 |  | write |  |  | `key`: string (15 種)<br>`value`: string |
 | `settings font` | `settings.font` | Settings: Font | フォントを変更 |  | write |  |  | `key`: string (editor / terminal)<br>`value`: string |
-| `settings fileAssociations` | `settings.fileAssociations` | Settings: File Associations | 拡張子の言語を設定 |  | write |  |  | `value`: string |
-| `settings languageServer` | `settings.languageServer` | Settings: Language Server | 言語サーバーを設定 |  | write |  |  | `language`: string<br>`value`: string |
+| `settings file_associations` | `settings.fileAssociations` | Settings: File Associations | 拡張子の言語を設定 |  | write |  |  | `value`: string |
+| `settings language_server` | `settings.languageServer` | Settings: Language Server | 言語サーバーを設定 |  | write |  |  | `language`: string<br>`value`: string |
 
 ## cli
 
@@ -235,15 +235,15 @@ Clair の操作はすべて Command Registry (ADR-0007) のコマンドです。
 
 | コマンド | ID | English | 日本語 | ショートカット | リスク | AI | ⌘K | 引数 |
 |---|---|---|---|---|---|---|---|---|
-| `claudeEditor install` | `claudeEditor.install` | Claude Editor: Install | Claude Code の Ctrl+G で Clair を使う |  | write |  | ✓ |  |
-| `claudeEditor uninstall` | `claudeEditor.uninstall` | Claude Editor: Uninstall | Claude Code の Ctrl+G で Clair を使わない |  | write |  | ✓ |  |
+| `claude_editor install` | `claudeEditor.install` | Claude Editor: Install | Claude Code の Ctrl+G で Clair を使う |  | write |  | ✓ |  |
+| `claude_editor uninstall` | `claudeEditor.uninstall` | Claude Editor: Uninstall | Claude Code の Ctrl+G で Clair を使わない |  | write |  | ✓ |  |
 
 ## claudePlugin
 
 | コマンド | ID | English | 日本語 | ショートカット | リスク | AI | ⌘K | 引数 |
 |---|---|---|---|---|---|---|---|---|
-| `claudePlugin install` | `claudePlugin.install` | Claude Plugin: Install | Claude Code に Clair の plugin を入れる |  | write |  | ✓ |  |
-| `claudePlugin uninstall` | `claudePlugin.uninstall` | Claude Plugin: Uninstall | Claude Code から Clair の plugin を外す |  | write |  | ✓ |  |
+| `claude_plugin install` | `claudePlugin.install` | Claude Plugin: Install | Claude Code に Clair の plugin を入れる |  | write |  | ✓ |  |
+| `claude_plugin uninstall` | `claudePlugin.uninstall` | Claude Plugin: Uninstall | Claude Code から Clair の plugin を外す |  | write |  | ✓ |  |
 
 ## sidebar
 
@@ -262,14 +262,14 @@ Clair の操作はすべて Command Registry (ADR-0007) のコマンドです。
 | コマンド | ID | English | 日本語 | ショートカット | リスク | AI | ⌘K | 引数 |
 |---|---|---|---|---|---|---|---|---|
 | `app restart` | `app.restart` | App: Restart | アプリを再起動 |  | external |  | ✓ |  |
-| `app investigateCrash` | `app.investigateCrash` | App: Investigate Crash | 前回のクラッシュを調査 |  | external |  | ✓ |  |
+| `app investigate_crash` | `app.investigateCrash` | App: Investigate Crash | 前回のクラッシュを調査 |  | external |  | ✓ |  |
 
 ## palette
 
 | コマンド | ID | English | 日本語 | ショートカット | リスク | AI | ⌘K | 引数 |
 |---|---|---|---|---|---|---|---|---|
 | `palette commands` | `palette.commands` | Palette: Commands | コマンドパレット | ⌘K | read |  |  |  |
-| `palette commandsAlt` | `palette.commandsAlt` | Palette: Commands Alt | コマンドパレット | ⌘⇧P | read |  |  |  |
+| `palette commands_alt` | `palette.commandsAlt` | Palette: Commands Alt | コマンドパレット | ⌘⇧P | read |  |  |  |
 | `palette files` | `palette.files` | Palette: Files | ファイルへ移動 | ⌘P | read |  |  |  |
 | `palette search` | `palette.search` | Palette: Search | Project を検索 | ⌘⇧F | read |  |  |  |
 | `palette find` | `palette.find` | Palette: Find | 検索 | ⌘F | read |  |  |  |
@@ -284,12 +284,12 @@ Clair の操作はすべて Command Registry (ADR-0007) のコマンドです。
 
 | コマンド | ID | English | 日本語 | ショートカット | リスク | AI | ⌘K | 引数 |
 |---|---|---|---|---|---|---|---|---|
-| `notice markRead` | `notice.markRead` | Notice: Mark Read | 通知を既読にする |  | write | ✓ | ✓ | `project?`: string |
+| `notice mark_read` | `notice.markRead` | Notice: Mark Read | 通知を既読にする |  | write | ✓ | ✓ | `project?`: string |
 | `notice post` | `notice.post` | Notice: Post | 通知を出す |  | additive | ✓ |  | `title`: string<br>`body?`: string<br>`project?`: string<br>`open?`: string<br>`parent?`: string |
 | `notice clear` | `notice.clear` | Notice: Clear | 通知履歴を消去 |  | write |  | ✓ |  |
 | `notice toggle` | `notice.toggle` | Notice: Toggle | 通知一覧 | ⌘⇧H | read |  | ✓ |  |
-| `notice muteProject` | `notice.muteProject` | Notice: Mute Project | Project の通知をミュート |  | write |  |  | `name`: string<br>`muted`: bool |
-| `notice mutePane` | `notice.mutePane` | Notice: Mute Pane | ターミナルの通知をミュート |  | write |  |  | `id`: int<br>`muted`: bool |
+| `notice mute_project` | `notice.muteProject` | Notice: Mute Project | Project の通知をミュート |  | write |  |  | `name`: string<br>`muted`: bool |
+| `notice mute_pane` | `notice.mutePane` | Notice: Mute Pane | ターミナルの通知をミュート |  | write |  |  | `id`: int<br>`muted`: bool |
 
 ## debug
 
@@ -299,14 +299,14 @@ Clair の操作はすべて Command Registry (ADR-0007) のコマンドです。
 | `debug launch` | `debug.launch` | Debug: Launch | Go をデバッグ起動 |  | external |  |  | `program`: string<br>`mode?`: string (debug / test / exec) |
 | `debug attach` | `debug.attach` | Debug: Attach | Go プロセスに接続 |  | external |  |  | `pid`: int |
 | `debug breakpoint` | `debug.breakpoint` | Debug: Breakpoint | ブレークポイントを切り替え |  | write |  |  | `path`: string<br>`line`: int |
-| `debug selectThread` | `debug.selectThread` | Debug: Select Thread | デバッグスレッドを選択 |  | read |  |  | `id`: int |
-| `debug selectFrame` | `debug.selectFrame` | Debug: Select Frame | スタックフレームを選択 |  | read |  |  | `id`: int |
-| `debug expandVariable` | `debug.expandVariable` | Debug: Expand Variable | 変数を展開 |  | read |  |  | `id`: string |
+| `debug select_thread` | `debug.selectThread` | Debug: Select Thread | デバッグスレッドを選択 |  | read |  |  | `id`: int |
+| `debug select_frame` | `debug.selectFrame` | Debug: Select Frame | スタックフレームを選択 |  | read |  |  | `id`: int |
+| `debug expand_variable` | `debug.expandVariable` | Debug: Expand Variable | 変数を展開 |  | read |  |  | `id`: string |
 | `debug continue` | `debug.continue` | Debug: Continue | デバッグを続行 |  | write |  | ✓ |  |
 | `debug pause` | `debug.pause` | Debug: Pause | デバッグを一時停止 |  | write |  | ✓ |  |
-| `debug stepOver` | `debug.stepOver` | Debug: Step Over | ステップオーバー |  | write |  | ✓ |  |
-| `debug stepInto` | `debug.stepInto` | Debug: Step Into | ステップイン |  | write |  | ✓ |  |
-| `debug stepOut` | `debug.stepOut` | Debug: Step Out | ステップアウト |  | write |  | ✓ |  |
+| `debug step_over` | `debug.stepOver` | Debug: Step Over | ステップオーバー |  | write |  | ✓ |  |
+| `debug step_into` | `debug.stepInto` | Debug: Step Into | ステップイン |  | write |  | ✓ |  |
+| `debug step_out` | `debug.stepOut` | Debug: Step Out | ステップアウト |  | write |  | ✓ |  |
 | `debug restart` | `debug.restart` | Debug: Restart | デバッグを再起動 |  | external |  | ✓ |  |
 | `debug stop` | `debug.stop` | Debug: Stop | デバッグを終了 |  | write |  | ✓ |  |
 | `debug status` | `debug.status` | Debug: Status | デバッグの状態 |  | read |  |  |  |
@@ -321,20 +321,20 @@ Clair の操作はすべて Command Registry (ADR-0007) のコマンドです。
 
 | コマンド | ID | English | 日本語 | ショートカット | リスク | AI | ⌘K | 引数 |
 |---|---|---|---|---|---|---|---|---|
-| `git showChanges` | `git.showChanges` | Git: Show Changes | 変更を表示 |  | read |  | ✓ |  |
+| `git show_changes` | `git.showChanges` | Git: Show Changes | 変更を表示 |  | read |  | ✓ |  |
 | `git stage` | `git.stage` | Git: Stage | Stage Changes |  | write | ✓ |  | `path`: string |
 | `git unstage` | `git.unstage` | Git: Unstage | Unstage |  | write | ✓ |  | `path`: string |
 | `git discard` | `git.discard` | Git: Discard | Discard Changes |  | destructive |  |  | `path`: string<br>`staged?`: bool |
 | `git commit` | `git.commit` | Git: Commit | Commit |  | write | ✓ |  | `message`: string |
 | `git switch` | `git.switch` | Git: Switch | Switch Branch |  | write | ✓ |  | `name`: string |
-| `git branchCreate` | `git.branchCreate` | Git: Branch Create | Create Branch |  | write | ✓ |  | `name`: string |
+| `git branch_create` | `git.branchCreate` | Git: Branch Create | Create Branch |  | write | ✓ |  | `name`: string |
 | `git branches` | `git.branches` | Git: Branches | Switch Branch… |  | read |  | ✓ |  |
 | `git pull` | `git.pull` | Git: Pull | Pull |  | external |  |  |  |
 | `git push` | `git.push` | Git: Push | Push |  | external |  |  |  |
-| `git branchDelete` | `git.branchDelete` | Git: Branch Delete | Delete Branch |  | destructive |  |  | `name`: string |
+| `git branch_delete` | `git.branchDelete` | Git: Branch Delete | Delete Branch |  | destructive |  |  | `name`: string |
 | `git graph` | `git.graph` | Git: Graph | Open Commit Graph |  | additive |  | ✓ |  |
 | `git review` | `git.review` | Git: Review | Review the Whole Branch |  | read | ✓ | ✓ | `base?`: string |
-| `git stagePatch` | `git.stagePatch` | Git: Stage Patch | Stage Change Block |  | write |  |  | `patch`: string<br>`reverse?`: bool |
+| `git stage_patch` | `git.stagePatch` | Git: Stage Patch | Stage Change Block |  | write |  |  | `patch`: string<br>`reverse?`: bool |
 
 ## preview
 
@@ -355,7 +355,7 @@ Clair の操作はすべて Command Registry (ADR-0007) のコマンドです。
 | `worktree create` | `worktree.create` | Worktree: Create | Create Worktree |  | write |  |  | `branch`: string<br>`switch?`: bool |
 | `worktree adopt` | `worktree.adopt` | Worktree: Adopt | Merge Worktree |  | write |  | ✓ |  |
 | `worktree remove` | `worktree.remove` | Worktree: Remove | Delete Worktree |  | destructive |  | ✓ |  |
-| `worktree mergeBase` | `worktree.mergeBase` | Worktree: Merge Base | Merge Base Branch |  | write |  | ✓ |  |
+| `worktree merge_base` | `worktree.mergeBase` | Worktree: Merge Base | Merge Base Branch |  | write |  | ✓ |  |
 
 ## review
 
@@ -373,75 +373,75 @@ Clair の操作はすべて Command Registry (ADR-0007) のコマンドです。
 
 ## ⌘K だけの行
 
-パレットはコマンドのほかに、引数を決めた次の行も出します。左の形で検索できます (CLI では `key=value` で渡します: `clair settings set key=softWrap value=true`)。
+パレットはコマンドのほかに、引数を決めた次の行も出します。左の形で検索できます (CLI では `key=value` で、key は camelCase のまま渡します: `clair settings set key=softWrap value=true`)。
 
 | ⌘K | 内容 |
 |---|---|
-| `agent launch <profile>` | エージェントを起動 (`claude`, `codex`, `opencode`, `gemini`, `cursor-agent`, `copilot`, `aider`) |
+| `agent launch <profile>` | エージェントを起動 (`claude`, `codex`, `opencode`, `gemini`, `cursor_agent`, `copilot`, `aider`) |
 | `agent chat` | Clair Agent を開く |
 | `agent chat fork` | フォーカス中の Claude ターミナルの会話をチャットで開く |
 | `settings set <key> on\|off` | トグル設定を切り替える (下表) |
 | `settings choose <key> <value>` | 選択式の設定を選ぶ (下表) |
-| `settings open <section>` | 設定のセクションを開く (`general`, `ai-providers`, `usage`, `editor`, `terminal`, `notifications`, `mobile`, `updates`) |
+| `settings open <section>` | 設定のセクションを開く (`general`, `ai_providers`, `usage`, `editor`, `terminal`, `notifications`, `mobile`, `updates`) |
 
 ### トグル設定 (`settings set`)
 
-| key | 設定 |
-|---|---|
-| `restoreLayout` | 前回のレイアウトを復元 |
-| `confirmClose` | 閉じる前に確認 |
-| `hideQuota` | ステータスバーの利用枠を隠す |
-| `preventSleepOnBattery` | バッテリー駆動中もエージェント実行中はスリープさせない |
-| `formatOnSave` | 保存時に整形 |
-| `showWhitespace` | 空白文字を表示 |
-| `softWrap` | 行の折り返し |
-| `terminalApprovals` | コマンド実行前に確認 |
-| `lineNumbers` | 行番号を表示 |
-| `minimap` | ミニマップを表示 |
-| `terminalCursorBlink` | ターミナルのカーソルを点滅 |
-| `notifyEnabled` | 通知を有効にする |
-| `notifyOnBell` | 入力待ち・通知要求で通知 |
-| `notifyOnExit` | 終了で通知 |
-| `notifyWhenActive` | Clair が前面のときも通知 |
-| `notifySound` | 通知のサウンド |
-| `autoEqualize` | ペインを均等に再配置 |
-| `focusExpand` | フォーカスしたペインを拡大 |
-| `agent.claude` | Claude Code を使う |
-| `agent.codex` | Codex を使う |
-| `agent.opencode` | OpenCode を使う |
-| `agent.gemini` | Gemini CLI を使う |
-| `agent.cursor-agent` | Cursor CLI を使う |
-| `agent.copilot` | GitHub Copilot CLI を使う |
-| `agent.aider` | Aider を使う |
-| `autoApprove.agent.launch` | 承認なしで許可: エージェントの起動 |
-| `autoApprove.agent.send` | 承認なしで許可: エージェントへの入力 |
-| `autoApprove.diff.close` | 承認なしで許可: 差分タブを閉じる |
-| `autoApprove.file.preview` | 承認なしで許可: HTML のプレビュー |
-| `autoApprove.notice.markRead` | 承認なしで許可: 通知の既読 |
-| `autoApprove.pane.close` | 承認なしで許可: ペインを閉じる |
-| `autoApprove.pane.move` | 承認なしで許可: ペインの移動 |
-| `autoApprove.pane.swap` | 承認なしで許可: ペインの入れ替え |
-| `autoApprove.tab.close` | 承認なしで許可: タブを閉じる |
-| `autoApprove.todo.update` | 承認なしで許可: TODO の更新 |
-| `autoApprove.tool.add` | 承認なしで許可: HTML ツールの追加 |
-| `autoApprove.tool.open` | 承認なしで許可: HTML ツールを開く |
+| ⌘K | CLI の key | 設定 |
+|---|---|---|
+| `restore_layout` | `restoreLayout` | 前回のレイアウトを復元 |
+| `confirm_close` | `confirmClose` | 閉じる前に確認 |
+| `hide_quota` | `hideQuota` | ステータスバーの利用枠を隠す |
+| `prevent_sleep_on_battery` | `preventSleepOnBattery` | バッテリー駆動中もエージェント実行中はスリープさせない |
+| `format_on_save` | `formatOnSave` | 保存時に整形 |
+| `show_whitespace` | `showWhitespace` | 空白文字を表示 |
+| `soft_wrap` | `softWrap` | 行の折り返し |
+| `terminal_approvals` | `terminalApprovals` | コマンド実行前に確認 |
+| `line_numbers` | `lineNumbers` | 行番号を表示 |
+| `minimap` | `minimap` | ミニマップを表示 |
+| `terminal_cursor_blink` | `terminalCursorBlink` | ターミナルのカーソルを点滅 |
+| `notify_enabled` | `notifyEnabled` | 通知を有効にする |
+| `notify_on_bell` | `notifyOnBell` | 入力待ち・通知要求で通知 |
+| `notify_on_exit` | `notifyOnExit` | 終了で通知 |
+| `notify_when_active` | `notifyWhenActive` | Clair が前面のときも通知 |
+| `notify_sound` | `notifySound` | 通知のサウンド |
+| `auto_equalize` | `autoEqualize` | ペインを均等に再配置 |
+| `focus_expand` | `focusExpand` | フォーカスしたペインを拡大 |
+| `agent.claude` | `agent.claude` | Claude Code を使う |
+| `agent.codex` | `agent.codex` | Codex を使う |
+| `agent.opencode` | `agent.opencode` | OpenCode を使う |
+| `agent.gemini` | `agent.gemini` | Gemini CLI を使う |
+| `agent.cursor_agent` | `agent.cursor-agent` | Cursor CLI を使う |
+| `agent.copilot` | `agent.copilot` | GitHub Copilot CLI を使う |
+| `agent.aider` | `agent.aider` | Aider を使う |
+| `auto_approve.agent.launch` | `autoApprove.agent.launch` | 承認なしで許可: エージェントの起動 |
+| `auto_approve.agent.send` | `autoApprove.agent.send` | 承認なしで許可: エージェントへの入力 |
+| `auto_approve.diff.close` | `autoApprove.diff.close` | 承認なしで許可: 差分タブを閉じる |
+| `auto_approve.file.preview` | `autoApprove.file.preview` | 承認なしで許可: HTML のプレビュー |
+| `auto_approve.notice.mark_read` | `autoApprove.notice.markRead` | 承認なしで許可: 通知の既読 |
+| `auto_approve.pane.close` | `autoApprove.pane.close` | 承認なしで許可: ペインを閉じる |
+| `auto_approve.pane.move` | `autoApprove.pane.move` | 承認なしで許可: ペインの移動 |
+| `auto_approve.pane.swap` | `autoApprove.pane.swap` | 承認なしで許可: ペインの入れ替え |
+| `auto_approve.tab.close` | `autoApprove.tab.close` | 承認なしで許可: タブを閉じる |
+| `auto_approve.todo.update` | `autoApprove.todo.update` | 承認なしで許可: TODO の更新 |
+| `auto_approve.tool.add` | `autoApprove.tool.add` | 承認なしで許可: HTML ツールの追加 |
+| `auto_approve.tool.open` | `autoApprove.tool.open` | 承認なしで許可: HTML ツールを開く |
 
 ### 選択式の設定 (`settings choose`)
 
-| key | 設定 | value |
-|---|---|---|
-| `agentTabPreview` | エージェントタブの画面 | `on-hover`, `always`, `never` |
-| `approvalPolicy` | 承認ポリシー | `ask-every-time`, `allow-for-session`, `auto-approve` |
-| `board.doneDays` | Done に出す日数 | `7`, `14`, `30`, `3` |
-| `defaultAgent` | 既定のAgent | `claude`, `codex`, `opencode`, `gemini`, `cursor-agent`, `copilot`, `aider` |
-| `defaultShell` | デフォルトシェル | `/bin/zsh`, `/bin/bash` |
-| `editorFontSize` | エディタの文字サイズ | `11`, `12`, `13`, `14`, `16`, `18` |
-| `focusExpandRatio` | 拡大したペインの割合 | `50`, `60`, `70`, `80`, `90` |
-| `language` | 言語 | `english`, `日本語` |
-| `previewFontSize` | Markdown プレビューの文字サイズ | `11`, `12`, `13`, `14`, `16`, `18` |
-| `projectLayout` | 新しい Project のレイアウト | `recommended`, `empty` |
-| `scrollbackLines` | スクロールバック | `10000`, `1000`, `5000`, `100000` |
-| `tabLayout` | タブの配置 | `horizontal`, `vertical` |
-| `tabWidth` | タブ幅 | `2`, `4`, `8` |
-| `terminalCursorStyle` | ターミナルのカーソルの形 | `block`, `bar`, `underline` |
-| `terminalFontSize` | ターミナルの文字サイズ | `11`, `12`, `13`, `14`, `16`, `18` |
+| ⌘K | CLI の key | 設定 | value |
+|---|---|---|---|
+| `agent_tab_preview` | `agentTabPreview` | エージェントタブの画面 | `on_hover`, `always`, `never` |
+| `approval_policy` | `approvalPolicy` | 承認ポリシー | `ask_every_time`, `allow_for_session`, `auto_approve` |
+| `board.done_days` | `board.doneDays` | Done に出す日数 | `7`, `14`, `30`, `3` |
+| `default_agent` | `defaultAgent` | 既定のAgent | `claude`, `codex`, `opencode`, `gemini`, `cursor_agent`, `copilot`, `aider` |
+| `default_shell` | `defaultShell` | デフォルトシェル | `/bin/zsh`, `/bin/bash` |
+| `editor_font_size` | `editorFontSize` | エディタの文字サイズ | `11`, `12`, `13`, `14`, `16`, `18` |
+| `focus_expand_ratio` | `focusExpandRatio` | 拡大したペインの割合 | `50`, `60`, `70`, `80`, `90` |
+| `language` | `language` | 言語 | `english`, `日本語` |
+| `preview_font_size` | `previewFontSize` | Markdown プレビューの文字サイズ | `11`, `12`, `13`, `14`, `16`, `18` |
+| `project_layout` | `projectLayout` | 新しい Project のレイアウト | `recommended`, `empty` |
+| `scrollback_lines` | `scrollbackLines` | スクロールバック | `10000`, `1000`, `5000`, `100000` |
+| `tab_layout` | `tabLayout` | タブの配置 | `horizontal`, `vertical` |
+| `tab_width` | `tabWidth` | タブ幅 | `2`, `4`, `8` |
+| `terminal_cursor_style` | `terminalCursorStyle` | ターミナルのカーソルの形 | `block`, `bar`, `underline` |
+| `terminal_font_size` | `terminalFontSize` | ターミナルの文字サイズ | `11`, `12`, `13`, `14`, `16`, `18` |
