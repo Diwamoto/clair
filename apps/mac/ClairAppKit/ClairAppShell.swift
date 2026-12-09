@@ -2941,11 +2941,13 @@ import Observation
     }
 
     /// Every live agent pane no card holds: the board's right-edge "Other agents" column, so the board manages every agent in Clair.
+    /// Clair Agent chats (ADR-0037) join it too; they have no terminal screen, so their key is empty.
     private func otherAgents(_ cards: [TodoBoardCard]) -> [BoardAgent] {
       let held = Set(cards.compactMap { c in c.pane.map { "\(c.project ?? "")\u{0}\($0)" } })
-      return st.agentSessions.filter { !$0.status.isExited && !held.contains("\($0.project)\u{0}\($0.pane)") }.compactMap { s in
+      let terminals: [BoardAgent] = st.agentSessions.filter { !$0.status.isExited && !held.contains("\($0.project)\u{0}\($0.pane)") }.compactMap { s in
         st.projects.first { $0.name == s.project }.map { (s, s.activity ?? s.title, WorkbenchState.terminalKey($0.path, s.pane)) }
       }
+      return terminals + store.chatRows.filter { !$0.status.isExited }.map { ($0, $0.activity ?? $0.title, "") }
     }
 
     /// ⌥⌘N declines at once (Escape). ⌥⌘Y first shows what the agent asks (`approvalPreview`); only a second ⌥⌘Y on

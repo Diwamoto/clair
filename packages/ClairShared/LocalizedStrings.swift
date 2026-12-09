@@ -215,7 +215,7 @@ extension LocalizedStrings {
     "その他のエージェント": "Other agents", "カードを検索": "Search cards", "過去の完了 %@ 件": "%@ earlier completed",
     "失敗": "Failed", "完了にする": "Mark as done", "完了にできません": "Cannot mark as done",
     "Project を設定できません": "Cannot set the Project", "Project を選ぶ": "Choose a Project",
-    "ペインを右に分割": "Split Pane Right", "ペインを下に分割": "Split Pane Down", "ターミナルを開く": "Open Terminal", "ボードと並べて表示": "Show Beside the Board", "チャットだけを表示": "Show Chat Only",
+    "ペインを右に分割": "Split Pane Right", "ペインを下に分割": "Split Pane Down", "ターミナルを開く": "Open Terminal", "チャットを開く": "Open Chat", "ボードと並べて表示": "Show Beside the Board", "チャットだけを表示": "Show Chat Only",
     "ペインのフォーカスを右へ": "Focus Next Pane", "ペインのフォーカスを左へ": "Focus Previous Pane", "ペインにフォーカス": "Focus Pane",
     "ペインを最大化": "Maximize Pane", "分割を均等化": "Equalize Splits", "分割比を変更": "Change Split Ratio",
     "ペインを移動": "Move Pane", "ペインを重ねる": "Stack Panes", "重なりの次のペイン": "Next Stacked Pane", "重なりの前のペイン": "Previous Stacked Pane", "重ねる": "Stack", "タブを分割して開く": "Open Tab in Split", "ペインの表示を入れ替え": "Swap Panes", "ペインを閉じる": "Close Pane", "ターミナルとの接続が切れました": "Lost the connection to this terminal", "ターミナルを復元": "Restore Terminal", "エージェントを再起動": "Restart Agent", "シェルを再起動": "Restart Shell", "ペインを開く": "Open Pane",

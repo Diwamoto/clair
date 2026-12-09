@@ -730,20 +730,28 @@
             ForEach(capped(others, "others"), id: \.session.id) { a in
               let (text, color) = statusLabel(a.session.status)
               HStack(alignment: .top, spacing: 0) {
-                Button { peek(a) } label: {
+                // A Clair Agent chat (ADR-0037) has no terminal to quick-look: its row says what it is doing and opens the chat pane.
+                Button { a.session.chat ? openAgent(a.session) : peek(a) } label: {
                   VStack(alignment: .leading, spacing: 4) {
                     Text(a.title).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textPrimary).lineLimit(2)
                     HStack(spacing: 6) {
                       Circle().fill(color).frame(width: 6, height: 6)
                       Text(verbatim: "\(text) · \(a.session.project)").lineLimit(1)
                     }.font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
-                    CardScreen(agent: a, path: "")
+                    if a.session.chat {
+                      Text(verbatim: a.session.detail ?? "").font(Typography.font(Typography.chrome)).foregroundStyle(C.textSecondary)
+                        .lineLimit(3).frame(maxWidth: .infinity, alignment: .topLeading).padding(8)
+                        .modifier(Boxed(fill: W.soft, line: L.hairline, radius: Radius.control))
+                    } else {
+                      CardScreen(agent: a, path: "")
+                    }
                   }.frame(maxWidth: .infinity, alignment: .leading).padding(10).contentShape(Rectangle())
-                }.buttonStyle(.plain).help(tr("クイックルック"))
+                }.buttonStyle(.plain).help(a.session.chat ? tr("チャットを開く") : tr("クイックルック"))
                 Button { openAgent(a.session) } label: {
                   Image(systemName: "arrow.up.right").font(Typography.font(Typography.sidebarMicro)).foregroundStyle(C.textMuted).frame(width: 22, height: 22)
                 }.buttonStyle(HoverWashStyle(radius: Radius.control)).padding(6)
-                  .help(tr("ターミナルを開く")).accessibilityLabel(tr("ターミナルを開く"))
+                  .help(a.session.chat ? tr("チャットを開く") : tr("ターミナルを開く"))
+                  .accessibilityLabel(a.session.chat ? tr("チャットを開く") : tr("ターミナルを開く"))
               }.modifier(tints[a.session.project].map { Boxed(fill: $0.opacity(0.11), line: $0.opacity(0.4)) } ?? Boxed(fill: C.surfaceHover))
             }
             more(others.count, "others")
