@@ -6,6 +6,22 @@ All notable changes to Clair are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.74.0] - 2026-12-10
+
+### Added
+- ⌃⌘D opens a new pane stacked on the focused one.
+- Every ⌘K row shows its English command name on the right and can be found by it in any UI language; docs/commands.md lists every command.
+- Clair Agent chats appear in the board's Other agents column; clicking one opens its chat pane.
+- Chat folds a long message behind Show more, and a long paste into a single token in the input box.
+
+### Changed
+- **Breaking:** the `clair` CLI takes commands only as snake_case subcommands (`clair pane split_right`, `clair settings set soft_wrap on`). The dotted (`clair pane.splitRight`) and camelCase (`clair pane splitRight`) forms are now usage errors; update scripts accordingly. ⌘K, `clair help` and the docs use the same spelling.
+- Status bar hovers are drawn as Clair sheets with a header, a structured body and a hint band, instead of system popovers.
+
+### Fixed
+- ⌘=, ⌘- and ⌘0 resize a chat pane like any other pane.
+- `clair agent sandboxes prune` and `clair preview reload` run the right commands.
+
 ## [0.73.0] - 2026-12-08
 
 ### Changed
@@ -1237,7 +1253,8 @@ First public release of Clair, a native macOS workbench for coding with AI agent
 - **Mobile companion (preview)**: iOS app that pairs with the Mac to follow agent conversations, review diffs and attach to terminal sessions.
 - **Updates**: installed apps check for signed updates and install them on restart.
 
-[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.73.0...HEAD
+[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.74.0...HEAD
+[0.74.0]: https://github.com/Diwamoto/clair/compare/v0.73.0...v0.74.0
 [0.73.0]: https://github.com/Diwamoto/clair/compare/v0.72.0...v0.73.0
 [0.72.0]: https://github.com/Diwamoto/clair/compare/v0.71.0...v0.72.0
 [0.71.0]: https://github.com/Diwamoto/clair/compare/v0.70.0...v0.71.0
