@@ -4317,9 +4317,13 @@ import Observation
         // The scroller is hidden: a sideways swipe scrolls it, and PaneMinimap (top-right edge) shows where you are.
         GeometryReader { g in
           let cols = CGFloat(PaneTree.columns(node))
+          let need = cols * Self.minPaneWidth + (cols - 1) * DesignTokens.Glass.inset
+          // Scrolling: the ratios give way so no pane drops under 280pt (⌘D's halving left 12.5% panes, owner 2026-12-11).
+          let shown = need > g.size.width
+            ? PaneTree.scrolling(node, width: need, pane: Self.minPaneWidth, gap: DesignTokens.Glass.inset) : node
           ScrollView(.horizontal) {
             PaneView(
-            node: node,
+            node: shown,
             // No pane is focused under settings, so a rebuilt editor/terminal cannot take the keyboard back; closing refocuses it.
             focused: st.settingsOpen ? -1 : st.tree.focused, launches: st.launches, project: store.activeRoot ?? st.project, onFocus: { store.run("pane.focus", ["id": .int($0)]) },
             onFacts: { store.facts(pane: $0, bells: $1, exit: $2, notification: $3) },
@@ -4339,12 +4343,12 @@ import Observation
               try? await Task.sleep(for: .milliseconds(300))  // let the drop on a zone land first
               if !Task.isCancelled { ui.draggingTab = nil; ui.draggingPane = nil }
             }
-            .frame(width: max(g.size.width, cols * Self.minPaneWidth + (cols - 1) * DesignTokens.Glass.inset), height: g.size.height)
+            .frame(width: max(g.size.width, need), height: g.size.height)
             .background(PaneAreaScrollProbe(scroll: paneScroll))
           }
           .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
           .scrollIndicators(.never)
-          .overlay(alignment: .topTrailing) { PaneMinimap(scroll: paneScroll, node: node, focused: st.tree.focused) }
+          .overlay(alignment: .topTrailing) { PaneMinimap(scroll: paneScroll, node: shown, focused: st.tree.focused) }
         }
         }
       }

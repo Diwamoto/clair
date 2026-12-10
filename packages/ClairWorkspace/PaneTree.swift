@@ -86,6 +86,20 @@ public struct PaneTree: Sendable, Equatable, Codable {
     }
   }
 
+  /// While the pane area scrolls sideways (owner, 2026-12-11): each side-by-side split's ratio moved just enough that every
+  /// column keeps `pane` points in `width`. Stored ratios stay; they come back once the area is wide enough again.
+  public static func scrolling(_ n: Node, width: Double, pane: Double, gap: Double) -> Node {
+    guard case .split(let axis, let ratio, let a, let b) = n else { return n }
+    guard axis == .horizontal else {
+      return .split(axis: axis, ratio: ratio, first: scrolling(a, width: width, pane: pane, gap: gap),
+                    second: scrolling(b, width: width, pane: pane, gap: gap))
+    }
+    func need(_ n: Node) -> Double { Double(columns(n)) * (pane + gap) - gap }
+    let r = min(max(ratio, need(a) / width), (width - gap - need(b)) / width)
+    return .split(axis: axis, ratio: r, first: scrolling(a, width: width * r, pane: pane, gap: gap),
+                  second: scrolling(b, width: width * (1 - r) - gap, pane: pane, gap: gap))
+  }
+
   /// Each shown pane (a stack's selected one) as its share of `r`, gaps ignored: what the pane area's minimap draws.
   public static func frames(_ n: Node, in r: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1)) -> [(id: Int, kind: PaneKind, frame: CGRect)] {
     switch n {

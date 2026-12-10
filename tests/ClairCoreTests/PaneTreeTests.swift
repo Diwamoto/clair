@@ -32,6 +32,21 @@ final class PaneTreeTests: XCTestCase {
     XCTAssertEqual(stacked.first?.kind, .chat)
   }
 
+  func testScrollingKeepsEveryColumnWide() {
+    // ⌘D on the rightmost pane three times: 50% / 25% / 12.5% / 12.5%.
+    var t = PaneTree(single: .editor)
+    for _ in 0..<3 { t.splitFocused(.horizontal) }
+    let width = 4 * 290.0 - 10  // just room for four 280pt columns with 10pt gaps
+    let s = PaneTree.scrolling(t.root, width: width, pane: 280, gap: 10)
+    let widths = PaneTree.frames(s).map { $0.frame.width * width }
+    XCTAssertEqual(widths.count, 4)
+    // `frames` ignores gaps, so each share is 280pt plus its part of the gaps.
+    for w in widths { XCTAssertGreaterThanOrEqual(w, 280 - 0.001) }
+    // A split that already leaves room keeps its ratio.
+    var two = PaneTree(single: .editor); two.splitFocused(.horizontal)
+    XCTAssertEqual(PaneTree.scrolling(two.root, width: 2000, pane: 280, gap: 10), two.root)
+  }
+
   func testSplitCopiesKindAndFocusesNew() {
     var t = PaneTree()
     t.splitFocused(.vertical)
