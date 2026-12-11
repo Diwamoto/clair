@@ -134,12 +134,14 @@ import Testing
     @Test func t09ShellOutlivesDetachAndReattachStartsAtCurrentOutput() async throws {
       try await withDaemon { daemon in
         let first = try daemon.attach(key: "pane-1")
+        #expect(first.startedFresh)
         #expect(try daemon.read(first, until: "READY"))
         try first.send(Data("one\n".utf8))
         #expect(try daemon.read(first, until: "<one>"))
         // Dropping the attachment is a detach; the shell must keep running in the daemon.
         let second = try daemon.attach(key: "pane-1")
         #expect(second.sessionID == first.sessionID)
+        #expect(!second.startedFresh)
         // Old output was rendered at the previous surface width and must not be replayed.
         var replay = Data()
         _ = try second.pump(waitMilliseconds: 0) { replay.append($0) }

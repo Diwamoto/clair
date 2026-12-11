@@ -113,7 +113,7 @@ func runAttach(_ args: [String]) -> Int32 {
   // The 1 MB journal tail of a TUI (Claude Code, vim…) is mostly in-place diffs, which replay onto a
   // fresh surface as a near-blank screen. A size wiggle sends SIGWINCH so the app redraws in full.
   // ponytail: nudge, not a restored screen; a daemon-side VT (libghostty-vt on macOS) would replay exact state.
-  if open {
+  func nudge() {
     let s = windowSize()
     if s.columns > 1 {
       try? attach.resize(rows: s.rows, columns: s.columns - 1)
@@ -121,6 +121,13 @@ func runAttach(_ args: [String]) -> Int32 {
     }
     try? attach.resize(rows: s.rows, columns: s.columns)
   }
+  if open { nudge() }
+  // A command the daemon just started (an agent resumed after a Mac restart) is not running yet when
+  // that nudge lands, and its first screen can stay blank until a resize. Nudge once more after its
+  // startup output first goes quiet for a second.
+  // ponytail: a 1 s quiet heuristic; a program silent longer mid-startup gets nudged early.
+  var quietPumps = attach.startedFresh && f["command"] != nil ? 0 : -1
+  var sawOutput = false
 
   let savedTermios = original
   let stdinReader = Thread {
@@ -147,7 +154,13 @@ func runAttach(_ args: [String]) -> Int32 {
 
   while open {
     do {
-      open = try pumpRetrying(attach, waitMilliseconds: 500) { try writeAll(STDOUT_FILENO, $0) }
+      var wrote = false
+      open = try pumpRetrying(attach, waitMilliseconds: 500) { wrote = true; try writeAll(STDOUT_FILENO, $0) }
+      if quietPumps >= 0 {
+        sawOutput = sawOutput || wrote
+        quietPumps = wrote || !sawOutput ? 0 : quietPumps + 1
+        if quietPumps == 2 { quietPumps = -1; if open { nudge() } }
+      }
     } catch {
       return failAndReport("lost the daemon: \(error)", "terminal: lost the daemon (\(ClairIssueReporter.kind(of: error)))")
     }

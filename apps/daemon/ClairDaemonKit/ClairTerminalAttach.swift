@@ -15,6 +15,8 @@
     static let inputChunkBytes = 16_384
 
     public let sessionID: String
+    /// The daemon started this shell for us (nothing to replay), rather than handing over a running one.
+    public let startedFresh: Bool
     private let client: ClairDaemonControlClient
     private var epoch: UInt64
     private var offset: UInt64
@@ -34,6 +36,7 @@
       self.sessionID = id
       self.epoch = epoch
       self.offset = start
+      self.startedFresh = start == 0
     }
 
     /// Waits up to `waitMilliseconds` for output and hands it to `sink`. Returns false once the
