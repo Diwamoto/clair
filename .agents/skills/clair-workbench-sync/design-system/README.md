@@ -50,7 +50,7 @@ Clair is a native macOS workbench for running coding agents beside an editor and
 
 - Hover: `wash-selected` over the control, fading in over `duration-overlay` (90 ms). Pressed: `wash-strongest` and a scale of `scale-press` (0.97), without bounce.
 - Focus: a `line-ring` outline.
-- An empty panel: one muted note (`Clair.SidebarNote`), never a heading and a note side by side.
+- An empty section or panel: one `Clair.SidebarState` (a tile, what is empty, how to fill it), never a bare muted sentence. `Clair.SidebarNote` is for loading and passing states.
 - Budgets: a screen change takes `duration-screen` (160 ms); an overlay, panel or menu takes `duration-overlay` (90 ms). Overlays open from 0.97 scale near the pointer, and closing is not animated. With reduced motion, everything stops.
 
 ## Iconography
@@ -63,7 +63,7 @@ Clair is a native macOS workbench for running coding agents beside an editor and
 ## Building screens
 
 - Put a screen on `Clair.Wallpaper`. Lay out the `Clair.Titlebar` (48), then the `Clair.ActivityBar` (48 wide), a `Clair.SidebarPanel` and the pane cards (`Clair.Pane`) inset by 10, then the `Clair.StatusBar` (26).
-- Build the sidebar from `SidebarHeading`, `SidebarRow`, `SidebarNote` and `SidebarAction`. They share one geometry: an 8 pt inset, 26 pt rows, text at 16 pt, 12 pt per level.
+- Open each sidebar panel with its head (`SidebarPanel` `title`/`icon`), and build it from `SidebarHeading`, `SidebarRow`, `SidebarState`, `SidebarNote` and `SidebarAction`. They share one geometry: an 8 pt inset, 26 pt rows, text at 16 pt, 12 pt per level.
 
 ## Consuming this system
 

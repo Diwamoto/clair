@@ -584,6 +584,7 @@
 
     var body: some View {
       LazyVStack(alignment: .leading, spacing: 0) {
+        SidebarPanelHead(icon: ClairAppShell.browserMode, title: tr("ファイルブラウザ"))
         if let project {
           heading("Project")
           place(project.name, project.path)
@@ -612,7 +613,8 @@
         heading(tr("よく使う項目"))
         ForEach(favorites, id: \.self) { favorite($0) }
         if favorites.isEmpty {
-          SidebarNote(tr("フォルダやファイルをここへドラッグするか、右クリックの「よく使う項目に追加」で登録"))
+          SidebarState(icon: "star", title: tr("よく使う項目はまだありません"),
+            detail: tr("フォルダやファイルをここへドラッグするか、右クリックの「よく使う項目に追加」で登録"))
         }
       }
       .overlay(RoundedRectangle(cornerRadius: Radius.card).stroke(favoriteDrop ? L.ring : .clear, lineWidth: 1).padding(.horizontal, 4))

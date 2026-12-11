@@ -2,8 +2,8 @@
 import SwiftUI
 import ClairDesignSystem
 
-/// The sidebar's one design system: every panel (explorer, changes, file browser, sessions, concierge,
-/// TODO, debug) builds its rows, headings and empty states from these, so geometry and type match.
+/// The sidebar's one design system: every panel (explorer, changes, file browser, sessions, HTML tools, debug)
+/// opens with a `SidebarPanelHead` and builds its rows, headings and empty states from these, so geometry and type match.
 /// Geometry: an 8pt inset, a rounded 26pt row with 8pt inner padding (text starts at 16pt), 12pt per level.
 enum SidebarStyle {
   static let rowHeight: CGFloat = RowHeight.default
@@ -77,18 +77,84 @@ struct SidebarChevron: View {
   }
 }
 
-/// A section heading at the row text's x (`SidebarStyle.heading`). With `open`, it folds its section.
+/// A panel's head: the status bar card's head band (`FooterCard`) at the top of the panel — an icon tile, the panel's
+/// title, a count badge and a trailing slot (a chip, a button) — over a faint hairline. The tile's centre sits on the
+/// rows' icon column. With `action`, the whole head is a button (the explorer folds its tree).
+struct SidebarPanelHead<Trailing: View>: View {
+  var icon = ""
+  var mark: AnyView?
+  let title: String
+  var badge: Int?
+  var action: (() -> Void)?
+  @ViewBuilder var trailing: () -> Trailing
+
+  var body: some View {
+    let head = HStack(spacing: 8) {
+      FooterTile(icon: icon, mark: mark)
+      Text(title).font(Typography.font(Typography.title)).foregroundStyle(DesignTokens.Color.textPrimary).lineLimit(1).truncationMode(.middle)
+      if let badge, badge > 0 { FooterBadge(count: badge) }
+      Spacer(minLength: 8)
+      HStack(spacing: 6) { trailing() }.font(SidebarStyle.detail).foregroundStyle(DesignTokens.Color.textTertiary)
+    }
+    .padding(.horizontal, SidebarStyle.lead - 4).padding(.vertical, 10).contentShape(Rectangle())
+    VStack(spacing: 0) {
+      if let action { Button(action: action) { head }.buttonStyle(.plain) } else { head }
+      Rectangle().fill(DesignTokens.Line.hairlineFaint).frame(height: 1)
+    }
+    .padding(.bottom, 4)
+    .accessibilityElement(children: .contain).accessibilityAddTraits(.isHeader)
+  }
+}
+
+extension SidebarPanelHead where Trailing == EmptyView {
+  init(icon: String = "", mark: AnyView? = nil, title: String, badge: Int? = nil, action: (() -> Void)? = nil) {
+    self.init(icon: icon, mark: mark, title: title, badge: badge, action: action, trailing: { EmptyView() })
+  }
+}
+
+/// The head's quiet capsule (a branch, a folder count): the status bar card's chip.
+struct SidebarChip: View {
+  let text: String
+  init(_ text: String) { self.text = text }
+  var body: some View {
+    Text(text).font(SidebarStyle.detail).foregroundStyle(DesignTokens.Color.textTertiary).lineLimit(1).truncationMode(.middle)
+      .padding(.horizontal, 8).padding(.vertical, 2).controlFill(on: false)
+  }
+}
+
+/// An empty section or panel: the status bar card's state line (a tile, a strong line, a quieter one) on a faint
+/// card, in place of a bare muted sentence.
+struct SidebarState: View {
+  let icon: String
+  var tint = DesignTokens.Color.textPrimary
+  let title: String
+  var detail: String?
+  var body: some View {
+    let shape = RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+    FooterState(icon: icon, tint: tint, title: title, detail: detail)
+      .font(SidebarStyle.detail)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .background(DesignTokens.Wash.faint, in: shape)
+      .overlay(shape.strokeBorder(DesignTokens.Line.hairlineFaint))
+      .padding(.horizontal, SidebarStyle.inset).padding(.vertical, 4)
+  }
+}
+
+/// A section heading at the row text's x (`SidebarStyle.heading`), with its count as a badge. With `open`, it folds
+/// its section.
 struct SidebarHeading<Accessory: View>: View {
   let title: String
+  let count: Int?
   let open: Binding<Bool>?
   let accessory: Accessory
-  init(_ title: String, open: Binding<Bool>? = nil, @ViewBuilder accessory: () -> Accessory = { EmptyView() }) {
-    self.title = title; self.open = open; self.accessory = accessory()
+  init(_ title: String, count: Int? = nil, open: Binding<Bool>? = nil, @ViewBuilder accessory: () -> Accessory = { EmptyView() }) {
+    self.title = title; self.count = count; self.open = open; self.accessory = accessory()
   }
   var body: some View {
     let label = HStack(spacing: 4) {
       if let open { SidebarChevron(open: open.wrappedValue) }
       Text(title).font(SidebarStyle.heading).tracking(SidebarStyle.headingTracking).foregroundStyle(SidebarStyle.headingInk).lineLimit(1)
+      if let count, count > 0 { FooterBadge(count: count).padding(.leading, 2) }
       Spacer(minLength: 0)
     }.contentShape(Rectangle())
     return HStack(spacing: 6) {
@@ -107,9 +173,16 @@ extension View {
   func sidebarField() -> some View {
     fieldWell(radius: Radius.control).padding(.horizontal, SidebarStyle.inset)
   }
+
+  /// The panel's foot: the status bar card's foot band (a faint hairline over wash-faint) under the scrolling list.
+  func sidebarFoot() -> some View {
+    padding(.horizontal, 12).padding(.vertical, 10).frame(maxWidth: .infinity)
+      .background(DesignTokens.Wash.faint)
+      .overlay(alignment: .top) { Rectangle().fill(DesignTokens.Line.hairlineFaint).frame(height: 1) }
+  }
 }
 
-/// Empty / loading / hint text inside a section.
+/// Loading or passing text inside a section; an empty section is a `SidebarState`.
 struct SidebarNote: View {
   let text: String
   init(_ text: String) { self.text = text }
@@ -118,23 +191,6 @@ struct SidebarNote: View {
       .fixedSize(horizontal: false, vertical: true)
       .frame(maxWidth: .infinity, alignment: .leading)
       .padding(.horizontal, SidebarStyle.lead).padding(.vertical, 6)
-  }
-}
-
-/// An icon + label command row (設定を開く, ボード, …).
-struct SidebarAction: View {
-  let title: String
-  let systemImage: String
-  let action: () -> Void
-  init(_ title: String, systemImage: String, action: @escaping () -> Void) {
-    self.title = title; self.systemImage = systemImage; self.action = action
-  }
-  var body: some View {
-    SidebarRow(action: action) {
-      Image(systemName: systemImage).font(Typography.font(Typography.chrome)).foregroundStyle(DesignTokens.Color.textTertiary).frame(width: 16)
-      Text(title).foregroundStyle(DesignTokens.Color.textSecondary).lineLimit(1)
-      Spacer(minLength: 0)
-    }
   }
 }
 #endif

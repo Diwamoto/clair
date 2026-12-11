@@ -99,7 +99,12 @@
 
 /* Sidebar — ClairSidebar.swift */
 .cl-sidebar { display: flex; flex-direction: column; padding-bottom: 8px; overflow: hidden; }
-.cl-sidebar-title { padding: 14px 16px 2px; color: var(--text-primary); }
+.cl-sidebar-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; margin-bottom: 4px; border-bottom: 1px solid var(--line-hairline-faint); }
+.cl-sidebar-list { flex: 1; min-height: 0; }
+.cl-sidebar-foot { margin-bottom: -8px; padding: 10px 12px; background: var(--wash-faint); border-top: 1px solid var(--line-hairline-faint); }
+.cl-sidebar-state { display: flex; align-items: center; gap: 10px; margin: 4px 8px; padding: 6px; border-radius: var(--radius-card); background: var(--wash-faint); box-shadow: inset 0 0 0 1px var(--line-hairline-faint); }
+.cl-sidebar-state-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; color: var(--text-tertiary); }
+.cl-sidebar-state-text b { color: var(--text-primary); font-weight: 600; }
 .cl-row-wrap { position: relative; padding: 0 var(--sidebar-inset); }
 .cl-row-wrap > i { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--glass-guide); }
 .cl-row { box-sizing: border-box; width: 100%; height: var(--row-default); padding-right: 8px; display: flex; align-items: center; gap: 8px; border-radius: var(--radius-card);

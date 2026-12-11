@@ -292,7 +292,11 @@
           }.padding(.horizontal, SidebarStyle.lead).padding(.vertical, 6)
         }
         if changes.isEmpty {
-          SidebarNote(loaded == true ? tr("変更はありません") : loaded == false ? tr("変更を取得できませんでした") : tr("変更を読み込み中…"))
+          switch loaded {
+          case true?: SidebarState(icon: "checkmark", title: tr("変更はありません"))
+          case false?: SidebarState(icon: "exclamationmark.triangle", tint: C.attention, title: tr("変更を取得できませんでした"))
+          case nil: SidebarNote(tr("変更を読み込み中…"))
+          }
         } else {
           CommitBox(message: $message, hasStaged: changes.contains(where: \.staged), busy: busy, onCommit: onCommit)
           ForEach(Self.entries(changes, collapsed: collapsed)) { e in
@@ -314,8 +318,7 @@
 
     private func header(_ s: Section, _ rows: [GitChange]) -> some View {
       let stage = s != .staged
-      return SidebarHeading(s == .staged ? tr("ステージ済み") : s == .changes ? tr("変更") : tr("未追跡")) {
-        Text(tr("%@ ファイル", rows.count))
+      return SidebarHeading(s == .staged ? tr("ステージ済み") : s == .changes ? tr("変更") : tr("未追跡"), count: rows.count) {
         Button { onBulk(rows, stage) } label: {
           Text(stage ? "+" : "−").font(Typography.font(Typography.title)).foregroundStyle(C.textTertiary).frame(width: 18, height: 18)
         }.buttonStyle(.hoverWash).disabled(busy).help(stage ? tr("すべてステージに追加") : tr("すべてステージから外す"))
@@ -1154,9 +1157,12 @@
     }
 
     var body: some View {
-      SidebarHeading(tr("エージェント")) {
-        Button { newChat(nil) } label: { Label(tr("チャット"), systemImage: "plus").labelStyle(.titleAndIcon) }
-          .buttonStyle(.hoverWash).help(tr("新しいチャット (⌃⌘N)")).accessibilityLabel(tr("新しいチャット"))
+      SidebarPanelHead(icon: "bubble.left.and.bubble.right", title: tr("エージェント"), badge: sessions.count) {
+        Button { newChat(nil) } label: {
+          Label(tr("チャット"), systemImage: "plus").labelStyle(.titleAndIcon).foregroundStyle(C.textPrimary)
+            .padding(.horizontal, 10).frame(height: RowHeight.compact).background(DesignTokens.Glass.capsuleSelected, in: Capsule())
+        }.buttonStyle(HoverWashStyle(radius: Radius.pill)).fixedSize()
+          .help(tr("新しいチャット (⌃⌘N)")).accessibilityLabel(tr("新しいチャット"))
       }
         .task {
           histories = await AgentHistoryStore.shared.load(.recent)
@@ -1172,7 +1178,7 @@
         }
       SidebarHeading(tr("起動中"))
       if sessions.isEmpty {
-        SidebarNote(tr("起動中のエージェントはありません"))
+        SidebarState(icon: "terminal", title: tr("起動中のエージェントはありません"), detail: tr("⌃⌘N で新しいチャットを始めます"))
       }
       ForEach(sessionGroups, id: \.project) { group in
         projectHeader(group.project, group.sessions)
@@ -1307,7 +1313,7 @@
       if historyLoading {
         SidebarNote(tr("読み込み中…"))
       } else if histories.isEmpty {
-        SidebarNote(tr("履歴はありません"))
+        SidebarState(icon: "clock.arrow.circlepath", title: tr("履歴はありません"))
       }
       // ponytail: regrouped on every render; cache in @State if history counts make this visible.
       historyDays(histories.filter { $0.matches(historyQuery) }, key: "recent")

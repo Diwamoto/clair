@@ -2690,7 +2690,7 @@ import Observation
               .controlFill()
           }
             .buttonStyle(HoverWashStyle(radius: Radius.pill))
-            .padding(.horizontal, 12).padding(.vertical, 8)
+            .sidebarFoot()
         }
         }
       }
@@ -3026,7 +3026,10 @@ import Observation
     }
 
     private var changesList: some View {
-      Group {
+      VStack(spacing: 0) {
+        SidebarPanelHead(mark: AnyView(GitBranchGlyph().stroke(style: StrokeStyle(lineWidth: 1.4, lineCap: .round, lineJoin: .round)).frame(width: 11, height: 11)),
+          title: tr("変更"), badge: ui.changes.count) { if st.isRepo, let branch = ui.branch { SidebarChip(branch) } }
+        if !st.isRepo { SidebarState(icon: "folder.badge.questionmark", title: tr("Git リポジトリではありません。")) }
         if st.isRepo { ChangesList(
           changes: ui.changes, loaded: ui.changesLoaded, selected: ui.diff, onSelect: { openDiff($0) },
           onToggle: { change, stage in
@@ -3479,15 +3482,11 @@ import Observation
         if store.scanning && st.files.isEmpty {
           SidebarNote(tr("読み込み中…"))
         } else {
-          // Project root: row size, semibold, primary ink (like an added folder's section row), no chevron —
-          // not the 10pt panel heading, which read too small for a name (owner, 2026-12-08).
-          // Folds the whole tree (GUI-local); click-to-collapse is unchanged.
-          treeRow(depth: 0, selected: false, action: { ui.rootFolded.toggle() }) {
-            Text(st.project).font(Typography.font(Typography.sidebarStrong)).foregroundStyle(C.textPrimary).lineLimit(1)
-            Spacer(minLength: 0)
-            if let added = currentProject?.folders?.count, added > 0 {
-              Text(tr("%@ フォルダ", "\(added + 1)")).font(Typography.font(Typography.sidebarMicro)).foregroundStyle(C.textTertiary)
-            }
+          // Project root: the panel head (title size, not the 10pt heading, which read too small for a name — owner,
+          // 2026-12-08). A click folds the whole tree (GUI-local).
+          SidebarPanelHead(icon: "folder", title: st.project, action: { ui.rootFolded.toggle() }) {
+            if let added = currentProject?.folders?.count, added > 0 { SidebarChip(tr("%@ フォルダ", "\(added + 1)")) }
+            SidebarChevron(open: !ui.rootFolded)
           }
           .clairContextMenu(menus) {
             ClairMenuSpec(title: st.project, entries: [reviewMenu(tr("この Project をレビュー"), .project, disabled: !st.dirty.isEmpty)])
@@ -3960,7 +3959,7 @@ import Observation
       let live = debugControlsVisible
       let breakpointCount = session?.breakpoints.values.reduce(0) { $0 + $1.count } ?? 0
       return VStack(alignment: .leading, spacing: 0) {
-        SidebarHeading(tr("実行とデバッグ"))
+        SidebarPanelHead(icon: "play.circle", title: tr("実行とデバッグ"))
         HStack(spacing: 6) {
           Button { startDebugFromUI() } label: {
             Image(systemName: "play.fill")
@@ -4004,7 +4003,7 @@ import Observation
         if let phase = session?.phase, phase != .idle { debugStatus } else { debugIdle }
         // Canvas Debug board order: variables, call stack, breakpoints. The first two exist only while stopped.
         if session?.phase == .stopped, let session {
-          SidebarHeading(tr("変数")) { if !session.variables.isEmpty { Text("\(session.variables.count)") } }
+          SidebarHeading(tr("変数"), count: session.variables.count)
           if session.variables.isEmpty { SidebarNote(tr("変数はありません")) }
           ForEach(session.variables) { variable in
             SidebarRow(depth: variable.depth, height: nil, action: { _ = store.run("debug.expandVariable", ["id": .string(variable.id)]) }) {
@@ -4043,7 +4042,7 @@ import Observation
             }
           }
         }
-        SidebarHeading(tr("ブレークポイント")) { if breakpointCount > 0 { Text("\(breakpointCount)") } }
+        SidebarHeading(tr("ブレークポイント"), count: breakpointCount)
         if let session, breakpointCount > 0 {
           ForEach(session.breakpoints.keys.sorted(), id: \.self) { path in
             ForEach((session.breakpoints[path] ?? []).sorted(), id: \.self) { line in
@@ -4065,7 +4064,10 @@ import Observation
               }.help(status?.message ?? (status == nil ? tr("未検証") : tr("検証済み")))
             }
           }
-        } else { SidebarNote(tr("エディタの行番号の左をクリックすると追加されます")) }
+        } else {
+          SidebarState(icon: "smallcircle.filled.circle", tint: C.danger, title: tr("ブレークポイントはありません"),
+            detail: tr("エディタの行番号の左をクリックすると追加されます"))
+        }
         if let session, !session.console.isEmpty {
           SidebarHeading(tr("デバッグコンソール"))
           VStack(alignment: .leading, spacing: 2) {
@@ -4081,16 +4083,9 @@ import Observation
       }.frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// No session yet: the Tokens EMPTY STATE (glyph, title, one line of help) instead of a column of empty sections.
+    /// No session yet: one state card (tile, title, one line of help) instead of a column of empty sections.
     private var debugIdle: some View {
-      VStack(spacing: 6) {
-        Image(systemName: "ladybug").font(.system(size: 22, weight: .light)).foregroundStyle(C.textMuted)
-        Text(tr("デバッグは実行されていません")).font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textSecondary)
-        Text(debugSetupMessage).font(SidebarStyle.detail).foregroundStyle(C.textMuted)
-          .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-      }
-      .frame(maxWidth: .infinity).padding(.vertical, 18).padding(.horizontal, 12)
-      .padding(.horizontal, SidebarStyle.inset).padding(.top, 8)
+      SidebarState(icon: "ladybug", title: tr("デバッグは実行されていません"), detail: debugSetupMessage).padding(.top, 6)
     }
 
     /// A live, ended or failed session: one status line with its phase colour (debug meaning colours, checklist §5).
@@ -5845,7 +5840,7 @@ import Observation
   }
 
   /// Git branch glyph: two nodes and the curved branch joining the stem.
-  private struct GitBranchGlyph: Shape {
+  struct GitBranchGlyph: Shape {
     func path(in rect: CGRect) -> Path {
       let s = min(rect.width, rect.height) / 24
       var p = Path()

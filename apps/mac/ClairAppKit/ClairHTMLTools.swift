@@ -26,18 +26,25 @@
       VStack(spacing: 0) {
         ScrollView {
           LazyVStack(alignment: .leading, spacing: 0) {
-            SidebarAction(tr("一覧を開く"), systemImage: "square.grid.2x2", action: gallery).padding(.top, 8)
-            SidebarHeading(tr("標準"))
+            let mine = tools.filter { !$0.builtin }
+            SidebarPanelHead(icon: "hammer", title: tr("HTML ツール"), badge: tools.count) {
+              Button(action: gallery) {
+                Image(systemName: "square.grid.2x2").foregroundStyle(C.textSecondary).frame(width: RowHeight.compact, height: RowHeight.compact)
+              }.buttonStyle(HoverWashStyle(radius: Radius.pill)).help(tr("一覧を開く")).accessibilityLabel(tr("一覧を開く"))
+            }
+            SidebarHeading(tr("標準"), count: tools.count - mine.count)
             ForEach(tools.filter(\.builtin), id: \.path) { row($0) }
-            SidebarHeading(tr("マイツール"))
-            ForEach(tools.filter { !$0.builtin }, id: \.path) { row($0) }
-            if !tools.contains(where: { !$0.builtin }) { SidebarNote(tr("生成した HTML をここへドロップすると追加されます")) }
+            SidebarHeading(tr("マイツール"), count: mine.count)
+            ForEach(mine, id: \.path) { row($0) }
+            if mine.isEmpty {
+              SidebarState(icon: "square.and.arrow.down", title: tr("マイツールはまだありません"), detail: tr("生成した HTML をここへドロップすると追加されます"))
+            }
           }.padding(.bottom, 8)
         }.clairScroller()
         Text(tr(".html をドロップして追加")).font(SidebarStyle.detail).foregroundStyle(C.textMuted)
-          .frame(maxWidth: .infinity).frame(height: 56)
+          .frame(maxWidth: .infinity).frame(height: 44)
           .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(L.strong, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
-          .padding(.horizontal, 12).padding(.bottom, 12)
+          .sidebarFoot()
       }
       .frame(maxHeight: .infinity)
       .contentShape(Rectangle())

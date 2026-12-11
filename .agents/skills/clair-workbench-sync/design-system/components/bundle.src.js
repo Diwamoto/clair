@@ -294,22 +294,36 @@ C.SidebarRow = function SidebarRow(p) {
 function Chevron(p) {
   return h("span", { className: "cl-chevron", style: { transform: p.open ? "rotate(90deg)" : "none" } }, h(C.Icon, { name: "chevron.right", size: 10, weight: 2.6 }));
 };
-// SidebarHeading: the micro step, semibold, tracked 0.6, text-secondary. With `open`, it folds its section.
+// SidebarHeading: the micro step, semibold, tracked 0.6, text-secondary, its `count` as a badge. With `open`, it folds its section.
 C.SidebarHeading = function SidebarHeading(p) {
   return h("div", { role: "heading", "aria-level": 3, className: cx("cl-heading", p.open != null && "has-chevron") },
     p.open != null ? h(Chevron, { open: p.open }) : null,
     h("span", { className: "cl-heading-title sidebar-heading" }, p.title),
+    p.count ? h("span", { className: "cl-popover-badge micro", style: { marginLeft: 2 } }, p.count) : null,
     h("span", { style: { flex: 1 } }),
     p.accessory ? h("span", { className: "cl-heading-acc chrome" }, p.accessory) : null);
 };
 C.SidebarNote = function SidebarNote(p) { return h("p", { className: "cl-note chrome" }, p.children); };
+// SidebarState: an empty section as the Popover's state line (tile, strong line, quieter line) on a wash-faint card.
+C.SidebarState = function SidebarState(p) {
+  return h("div", { className: "cl-sidebar-state chrome" },
+    h("span", { className: "cl-popover-tile", style: { color: p.tint ? "var(--" + p.tint + ")" : "var(--text-primary)" } }, h(C.Icon, { name: p.icon, size: 13 })),
+    h("span", { className: "cl-sidebar-state-text" }, h("b", null, p.title), p.detail ? h("span", null, p.detail) : null));
+};
 C.SidebarAction = function SidebarAction(p) {
   return h(C.SidebarRow, { icon: p.icon, label: p.title, ink: "var(--text-secondary)" });
 };
-// A sidebar panel: the glass panel at the default 242 pt width with its rows.
+// A sidebar panel: the glass panel at the default 242 pt width. Its head is the Popover's head band (tile, title, badge,
+// chip or trailing control over a faint hairline); `foot` is the Popover's foot band under the list.
 C.SidebarPanel = function SidebarPanel(p) {
+  var head = p.title ? h("div", { className: "cl-sidebar-head" },
+    h("span", { className: "cl-popover-tile" }, h(C.Icon, { name: p.icon || "folder", size: 13 })),
+    h("span", { className: "title", style: { color: "var(--text-primary)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" } }, p.title),
+    p.badge ? h("span", { className: "cl-popover-badge micro" }, p.badge) : null,
+    h("span", { style: { flex: 1 } }),
+    p.chip ? h("span", { className: "cl-popover-chip chrome" }, p.chip) : null, p.trailing) : null;
   return h(C.GlassPanel, { variant: "panel", className: "cl-sidebar", style: Object.assign({ width: p.width || 242 }, p.style) },
-    p.title ? h("div", { className: "cl-sidebar-title title" }, p.title) : null, p.children);
+    head, h("div", { className: "cl-sidebar-list" }, p.children), p.foot ? h("div", { className: "cl-sidebar-foot" }, p.foot) : null);
 };
 
 // ---- Panes ---------------------------------------------------------------------------------------

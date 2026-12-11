@@ -1,6 +1,6 @@
 # SidebarNote
 
-The text of an empty, loading or hint state inside a section: one muted line, nothing else.
+The text of a loading or passing state inside a section (読み込み中…, 変数はありません): one muted line, nothing else. An empty section or panel is a SidebarState.
 
-- From `ClairSidebar.swift` `SidebarNote`: `chrome` 12 in `text-muted`, 6 × 16 padding. An empty panel shows one note, never a heading and a note side by side.
+- From `ClairSidebar.swift` `SidebarNote`: `chrome` 12 in `text-muted`, 6 × 16 padding.
 - Props: `children`.

@@ -603,6 +603,10 @@ extension LocalizedStrings {
     "置換 ⌥⌘F": "Replace ⌥⌘F",
     "エージェント": "Agents",
     "起動中のエージェントはありません": "No running agents",
+    // Sidebar panel heads and empty states
+    "⌃⌘N で新しいチャットを始めます": "Press ⌃⌘N to start a new chat", "ファイルブラウザ": "File Browser",
+    "ブレークポイントはありません": "No breakpoints", "マイツールはまだありません": "No tools of your own yet",
+    "よく使う項目はまだありません": "No favorites yet",
     "過去のチャット": "Past chats",
     "履歴を更新": "Refresh history",
     "チャットを検索": "Search chats",

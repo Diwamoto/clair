@@ -6,7 +6,7 @@
 <div id="root" class="cl-stage "></div>
 <script>
   var X = window.Clair, h = React.createElement;
-  ReactDOM.createRoot(document.getElementById('root')).render(h(React.Fragment, null, [h(X.SidebarPanel,{key:1,style:{height:340}},h(X.SidebarHeading,{title:'clair',open:true,accessory:'main'}),h(X.SidebarRow,{chevron:true,icon:'folder',file:'apps',folder:true,label:'apps'}),h(X.SidebarRow,{depth:1,chevron:true,icon:'folder',file:'mac',folder:true,label:'mac'}),h(X.SidebarRow,{depth:2,icon:'doc',file:'ProjectWorkspace.swift',label:'ProjectWorkspace.swift',selected:true,ink:'var(--text-primary)'}),h(X.SidebarRow,{depth:2,icon:'doc',file:'PaneSplit.swift',label:'PaneSplit.swift',detail:'M'}),h(X.SidebarRow,{chevron:false,icon:'folder',file:'docs',folder:true,label:'docs'}),h(X.SidebarRow,{icon:'doc',file:'README.md',label:'README.md'}))]));
+  ReactDOM.createRoot(document.getElementById('root')).render(h(React.Fragment, null, [h(X.SidebarPanel,{key:1,style:{height:340},title:'clair',icon:'folder',chip:'2 フォルダ',foot:h(X.SidebarNote,null,'フット帯')},h(X.SidebarRow,{chevron:true,icon:'folder',file:'apps',folder:true,label:'apps'}),h(X.SidebarRow,{depth:1,chevron:true,icon:'folder',file:'mac',folder:true,label:'mac'}),h(X.SidebarRow,{depth:2,icon:'doc',file:'ProjectWorkspace.swift',label:'ProjectWorkspace.swift',selected:true,ink:'var(--text-primary)'}),h(X.SidebarRow,{depth:2,icon:'doc',file:'PaneSplit.swift',label:'PaneSplit.swift',detail:'M'}),h(X.SidebarRow,{chevron:false,icon:'folder',file:'docs',folder:true,label:'docs'}),h(X.SidebarRow,{icon:'doc',file:'README.md',label:'README.md'}))]));
 </script>
 </body>
 </html>

@@ -26,9 +26,10 @@ export interface ActivityBarProps { active: "folder" | "browser" | "tools" | "ch
 export interface StatusItemProps { capsule?: boolean; icon?: string; provider?: string; meter?: number; tone?: "attention" | "danger"; dot?: boolean; children?: ReactNode }
 export interface StatusBarProps { left?: (StatusItemProps & { text: string })[]; right?: (StatusItemProps & { text: string })[]; style?: CSSProperties }
 
-export interface SidebarPanelProps { title?: string; width?: number; style?: CSSProperties; children?: ReactNode }
+export interface SidebarPanelProps { title?: string; icon?: string; badge?: number; chip?: string; trailing?: ReactNode; foot?: ReactNode; width?: number; style?: CSSProperties; children?: ReactNode }
 export interface SidebarRowProps { label: string; depth?: number; selected?: boolean; chevron?: boolean; icon?: string; file?: string; folder?: boolean; open?: boolean; ink?: string; iconInk?: string; strong?: boolean; detail?: string; trailing?: ReactNode; tall?: boolean; leaf?: boolean }
-export interface SidebarHeadingProps { title: string; open?: boolean; accessory?: ReactNode }
+export interface SidebarHeadingProps { title: string; count?: number; open?: boolean; accessory?: ReactNode }
+export interface SidebarStateProps { icon: string; tint?: string; title: string; detail?: string }
 export interface SidebarNoteProps { children?: ReactNode }
 export interface SidebarActionProps { icon: string; title: string }
 

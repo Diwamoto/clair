@@ -1,0 +1,12 @@
+<!-- @dsCard group="Sidebar" height=170 -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>SidebarState</title><style>html,body,#root{height:100%;margin:0}</style></head>
+<body>
+<div id="root" class="cl-stage is-column"></div>
+<script>
+  var X = window.Clair, h = React.createElement;
+  ReactDOM.createRoot(document.getElementById('root')).render(h(React.Fragment, null, [h('div',{key:1,style:{width:242}},h(X.SidebarState,{icon:'terminal',title:'起動中のエージェントはありません',detail:'⌃⌘N で新しいチャットを始めます'}),h(X.SidebarState,{icon:'checkmark',title:'変更はありません'}))]));
+</script>
+</body>
+</html>
