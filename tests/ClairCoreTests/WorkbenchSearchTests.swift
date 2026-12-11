@@ -111,7 +111,8 @@ final class WorkbenchSearchTests: XCTestCase {
     XCTAssertEqual(w.relative(r + "/app/.git/refs/heads/feature/x"), ".git/refs/heads/feature/x")
     XCTAssertNil(w.relative(r + "/app/.git/refs/heads/main.lock"))
     XCTAssertNil(w.relative(r + "/app/.git/objects/ab"))
-    XCTAssertNil(w.relative(r + "/app/.build/x"))
+    XCTAssertEqual(w.relative(r + "/app/.build/x"), ".build/x")  // listed like any folder; gitignored, it is capped instead
+    XCTAssertNil(w.relative(r + "/app/sub/.DS_Store"))
     XCTAssertNil(w.relative("/elsewhere/y"))
   }
 

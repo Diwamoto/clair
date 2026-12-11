@@ -435,8 +435,18 @@ extension WorkbenchState {
 }
 
 public enum WorkbenchFiles {
-  /// Not `target`: plenty of projects keep real files there; a gitignored Rust `target/` is not read until opened (`ignoredFiles`).
-  static let skipped: Set<String> = [".git", "node_modules", ".build", "DerivedData", ".DS_Store"]
+  /// Settings › 一般 › 除外するファイル (`filesExclude`): name globs the file tree, search and quick open never list.
+  /// Everything else is listed; gitignored folders (`node_modules/`, `.build/`) show dimmed and unread until opened.
+  public static let defaultExclude = ".DS_Store"
+  nonisolated(unsafe) private static var excluded = [defaultExclude]
+  /// `setting`: comma- or newline-separated `fnmatch` globs matched against each file and folder name.
+  public static func setExcluded(_ setting: String?) {
+    let p = (setting ?? defaultExclude).split { $0 == "," || $0.isNewline }.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    cappedLock.withLock { excluded = p }
+  }
+  /// `.git` is Git's own store, not project files (Git never lists it); the rest is the user's setting.
+  // ponytail: name-only globs; a `a/b` path pattern never matches. Add path matching if someone asks for it.
+  static func isHidden(_ name: String) -> Bool { name == ".git" || cappedLock.withLock { excluded }.contains { fnmatch($0, name, 0) == 0 } }
   /// `folder` relative to `root` (both normalized absolute), e.g. `../docs`.
   static func relative(_ folder: String, from root: String) -> String {
     let f = folder.split(separator: "/"), r = root.split(separator: "/")
@@ -467,44 +477,63 @@ public enum WorkbenchFiles {
     }
     return out
   }
-  /// True for a root-relative path inside a skipped directory (build output, VCS internals).
-  static func isSkipped(_ relative: String) -> Bool { relative.split(separator: "/").contains { skipped.contains(String($0)) } }
+  /// True for a root-relative path that is or lies inside a hidden name (`isHidden`).
+  static func isSkipped(_ relative: String) -> Bool { relative.split(separator: "/").contains { isHidden(String($0)) } }
   /// Regular files under `root` (relative, sorted), never following symlinks, with Git status if `root` is a repo.
   public static func scan(_ root: String) -> [WorkbenchFile] {
+    var capped: [String] = []
+    let files = scan(root, open: cappedLock.withLock { opened[root] ?? [] }, capped: &capped)
+    setCappedIgnored(root, capped)
+    return files
+  }
+
+  /// `open`: expanded ignored folders to list whole; `capped` gets the ignored folders left unread, a nested repo's too.
+  static func scan(_ root: String, open: Set<String>, capped: inout [String]) -> [WorkbenchFile] {
     let base = URL(fileURLWithPath: root).resolvingSymlinksInPath()
     let keys: [URLResourceKey] = [.isRegularFileKey, .isSymbolicLinkKey, .isDirectoryKey]
     guard let e = FileManager.default.enumerator(at: base, includingPropertiesForKeys: keys, options: [.skipsPackageDescendants])
     else { return [] }
     // The enumerator yields realpath(3) paths (`/private/var/…`), which `resolvingSymlinksInPath` strips to `/var/…`.
     let prefix = (realpath(base.path, nil).map { p in defer { free(p) }; return String(cString: p) } ?? base.path).count + 1
-    var paths: [String] = [], ignored: Set<String> = []
+    var paths: [String] = [], ignored: Set<String> = [], nested: [WorkbenchFile] = []
+    /// A repo inside the root (submodule, or a clone in a plain folder) scanned through its own Git, keeping its statuses.
+    func scanNested(_ rel: String) {
+      let p = rel + "/"
+      var inner: [String] = []
+      nested += scan(base.appendingPathComponent(rel).path, open: Set(open.compactMap { $0.hasPrefix(p) ? String($0.dropFirst(p.count)) : nil }), capped: &inner)
+        .map { WorkbenchFile(path: p + $0.path, status: $0.status) }
+      capped += inner.map { p + $0 }
+    }
     // A Git repo lists tracked + untracked-but-not-ignored files, so a huge ignored cache cannot eat the cap.
     if FileManager.default.fileExists(atPath: root + "/.git"), case let r = WorkbenchGit.run(root, ["ls-files", "-co", "--exclude-standard", "-z"]), r.ok {
       for raw in r.out.split(separator: "\0").map(String.init) where !isSkipped(raw) {
         let rel = raw.hasSuffix("/") ? String(raw.dropLast()) : raw
         let v = try? base.appendingPathComponent(rel).resourceValues(forKeys: Set(keys))
         if v?.isDirectory == true, v?.isSymbolicLink != true {  // submodule / nested repo: Git lists it as one entry
-          paths += scan(base.appendingPathComponent(rel).path).map { rel + "/" + $0.path }
+          scanNested(rel)
           continue
         }
         guard v?.isRegularFile == true, v?.isSymbolicLink != true else { continue }  // also drops deleted rows; status re-adds them
         paths.append(rel)
       }
-      var capped: [String] = []
-      ignored = ignoredFiles(base, open: cappedLock.withLock { opened[root] ?? [] }, capped: &capped)
-      setCappedIgnored(root, capped)
+      ignored = ignoredFiles(base, open: open, capped: &capped)
       paths += ignored
     } else {
       for case let u as URL in e {
-        if skipped.contains(u.lastPathComponent) { e.skipDescendants(); continue }
         let v = try? u.resourceValues(forKeys: Set(keys))
+        // skipDescendants skips the last directory entered, not `u`: called for a hidden file (`.DS_Store`) it dropped a sibling folder.
+        if isHidden(u.lastPathComponent) { if v?.isDirectory == true { e.skipDescendants() }; continue }
+        if v?.isDirectory == true, v?.isSymbolicLink != true, FileManager.default.fileExists(atPath: u.path + "/.git") {
+          scanNested(String(u.path.dropFirst(prefix))); e.skipDescendants(); continue  // its ignored `.build/` stays unread
+        }
         guard v?.isRegularFile == true, v?.isSymbolicLink != true else { continue }
         paths.append(String(u.path.dropFirst(prefix)))  // `base` is resolved and the enumerator never follows links, so no per-file realpath
       }
     }
     let status = gitStatus(root)
     paths += status.compactMap { $0.value == "D" ? $0.key : nil }  // deleted files: kept so folders can turn red; hidden from explorer and quick open
-    return paths.sorted(by: treeOrder).map { WorkbenchFile(path: $0, status: status[$0] ?? (ignored.contains($0) ? "!" : nil)) }
+    return (paths.map { WorkbenchFile(path: $0, status: status[$0] ?? (ignored.contains($0) ? "!" : nil)) } + nested)
+      .sorted { treeOrder($0.path, $1.path) }
   }
 
   /// Gitignored files (status `!`): the explorer shows them dimmed, search and quick open leave them out.
@@ -524,12 +553,12 @@ public enum WorkbenchFiles {
       }
       guard open.contains(String(raw.dropLast())) else { capped.append(raw); continue }
       // URL enumerator with prefetched keys: `fileAttributes` reads every file's xattrs and dominated scans.
-      let keys: Set<URLResourceKey> = [.isRegularFileKey, .isSymbolicLinkKey]
+      let keys: Set<URLResourceKey> = [.isRegularFileKey, .isSymbolicLinkKey, .isDirectoryKey]
       guard let e = FileManager.default.enumerator(at: url, includingPropertiesForKeys: Array(keys)) else { continue }
       let prefix = (realpath(url.path, nil).map { p in defer { free(p) }; return String(cString: p) } ?? url.path).count + 1  // enumerator yields realpaths
       for case let u as URL in e {
-        if skipped.contains(u.lastPathComponent) { e.skipDescendants(); continue }
         let v = try? u.resourceValues(forKeys: keys)
+        if isHidden(u.lastPathComponent) { if v?.isDirectory == true { e.skipDescendants() }; continue }  // see `scan`
         guard v?.isRegularFile == true, v?.isSymbolicLink != true else { continue }
         out.insert(raw + String(u.path.dropFirst(prefix)))
       }

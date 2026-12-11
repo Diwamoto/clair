@@ -686,6 +686,7 @@ import Observation
         if id == "explorer.toggle", case .string(let p)? = input["path"], state.expanded.contains(p), let root = activeRoot,
           WorkbenchFiles.cappedFolders(root: root, folders: state.projects.first { $0.path == root }?.folders ?? []).contains(p)
         { refreshProjectFiles() }
+        if id == "settings.choose", case .string("filesExclude")? = input["key"] { refreshProjectFiles() }
         // A launch (todo.run, scheduled, CLI) into a pane that is not on screen would otherwise wait for its surface.
         for (key, l) in launchCommands() where !launchedBefore.contains(key) {
           ClairDaemonLauncher.startHeadless(key: key, cwd: l.cwd, command: l.command)
@@ -4534,6 +4535,13 @@ import Observation
               switchRow(tr("ペインを均等に再配置"), "autoEqualize", note: tr("分割（⌘D / ⌘⇧D）や閉じたあと、ペインを等分の大きさに並べ直します。"))
               switchRow(tr("フォーカスしたペインを拡大"), "focusExpand", note: tr("フォーカスを移したペインを大きくし、同じ向きに並ぶ他のペインを細くします。境界線をダブルクリックすると等分に戻ります。"))
               choiceRow(tr("拡大したペインの割合"), "focusExpandRatio")
+              SettingsRow(title: tr("除外するファイル"), note: tr("この名前のファイルとフォルダはファイルツリー・検索・クイックオープンに出しません。カンマ区切りで * も使えます。.gitignore の対象は暗く表示します。")) {
+                CommitTextField(title: tr("除外するファイル"), value: st.choices["filesExclude"] ?? WorkbenchFiles.defaultExclude) {
+                  store.run("settings.choose", ["key": .string("filesExclude"), "value": .string($0)])
+                }
+                .padding(.horizontal, 8).frame(width: 160, height: RowHeight.default)
+                .background(RoundedRectangle(cornerRadius: Radius.control).fill(C.surfaceActive))
+              }
             }
             SettingsCard(title: tr("インターフェース")) {
               choiceRow(tr("タブの配置"), "tabLayout", note: tr("縦にすると、タブを titlebar から左端の列へ移します。列は幅を変えられ、たたむとアイコンだけになります。"))

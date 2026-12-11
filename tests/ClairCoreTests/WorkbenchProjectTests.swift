@@ -29,14 +29,35 @@ final class WorkbenchProjectTests: XCTestCase {
     XCTAssertNoThrow(try r.execute("project.open", ["path": .string(path)], state: &s).get())
   }
 
-  func testOpenNonGitFolderShowsRealFilesAndSkipsJunkAndSymlinks() throws {
-    let a = try folder("a", ["src/main.swift", "README.md", "node_modules/x/y.js", ".build/z", "target/t.md"])
+  /// Only the 除外するファイル names (default `.DS_Store`) are left out; build folders are listed like any other.
+  func testOpenNonGitFolderShowsAllButExcludedAndSymlinks() throws {
+    let a = try folder("a", ["src/main.swift", "README.md", "node_modules/x/y.js", ".build/z", ".DS_Store", "src/.DS_Store"])
     try FileManager.default.createSymbolicLink(atPath: a + "/link", withDestinationPath: "/etc")
     var s = WorkbenchState()
     open(a, &s)
     XCTAssertEqual(s.project, "a")
-    XCTAssertEqual(s.files.map(\.path), ["src/main.swift", "target/t.md", "README.md"])
+    XCTAssertEqual(s.files.map(\.path), [".build/z", "node_modules/x/y.js", "src/main.swift", "README.md"])
     XCTAssertEqual(s.tabs, [])
+    s.choices["filesExclude"] = "node_modules, *.md"
+    defer { s.choices["filesExclude"] = WorkbenchFiles.defaultExclude }
+    XCTAssertEqual(WorkbenchFiles.scan(a).map(\.path), [".build/z", "src/main.swift", ".DS_Store", "src/.DS_Store"].sorted(by: WorkbenchFiles.treeOrder))
+    XCTAssertTrue(WorkbenchState.isValidChoice("filesExclude", "a,\nb") && !WorkbenchState.isValidChoice("filesExclude", "a\u{0}"))
+  }
+
+  /// A clone inside a plain folder (`~/Projects`) is scanned through its own Git: its ignored `data/` shows as a
+  /// capped folder under its prefix and lists whole once opened.
+  func testPlainFolderScansNestedRepoThroughGit() throws {
+    let a = try folder("plain", ["top.txt", "repo/.gitignore", "repo/src/m.swift", "repo/data/db.sqlite"])
+    try Data("data/\n".utf8).write(to: URL(fileURLWithPath: a + "/repo/.gitignore"))
+    let p = Process()
+    p.executableURL = URL(fileURLWithPath: "/usr/bin/git"); p.arguments = ["-C", a + "/repo", "init", "-q"]
+    try p.run(); p.waitUntilExit()
+    XCTAssertEqual(WorkbenchFiles.scan(a).map(\.path), ["repo/src/m.swift", "repo/.gitignore", "top.txt"])
+    XCTAssertEqual(WorkbenchFiles.cappedFolders(root: a, folders: []), ["repo/data"])
+    WorkbenchFiles.setOpened(["repo", "repo/data"], root: a, folders: [])
+    defer { WorkbenchFiles.setOpened([], root: a, folders: []) }
+    XCTAssertEqual(WorkbenchFiles.scan(a).first { $0.path == "repo/data/db.sqlite" }?.status, "!")
+    XCTAssertEqual(WorkbenchFiles.cappedFolders(root: a, folders: []), [])
   }
 
   func testOpenRejectsNonDirectoryAndSamePathReusesProject() throws {

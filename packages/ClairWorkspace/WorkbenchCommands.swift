@@ -72,7 +72,7 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
     "notifyWhenActive": "Clair が前面のときも通知", "notifySound": "通知のサウンド", "language": "言語",
     "autoEqualize": "ペインを均等に再配置", "focusExpand": "フォーカスしたペインを拡大", "focusExpandRatio": "拡大したペインの割合",
     "board.doneDays": "Done に出す日数", "previewFontSize": "Markdown プレビューの文字サイズ",
-    "projectLayout": "新しい Project のレイアウト",
+    "projectLayout": "新しい Project のレイアウト", "filesExclude": "除外するファイル",
   ].merging(AgentProfile.all.map { (agentKey($0.id), "\($0.title) を使う") }) { a, _ in a }
     .merging(autoApproveCommands.map { (autoApproveKey($0.key), "承認なしで許可: \($0.value)") }) { a, _ in a }
   // agent registry: `defaultAgent` reads its choices from the `AgentProfile` registry instead of
@@ -95,6 +95,7 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
     "board.doneDays": ["7", "14", "30", "3"],
     "previewFontSize": ["11", "12", "13", "14", "16", "18"],
     "projectLayout": ["おすすめ", "空"],  // a Project with no saved layout: editor | terminal, or the home screen alone
+    "filesExclude": [WorkbenchFiles.defaultExclude],  // any glob list (`isValidChoice`); the preset is the default
   ]
   /// Font family per surface (`editor`, `terminal`); "" is the system monospaced font.
   public static let fontKeys = ["editor", "terminal"]
@@ -317,7 +318,9 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
     .merging(AgentProfile.all.map { (WorkbenchState.agentKey($0.id), true) }) { a, _ in a }
     .merging(WorkbenchState.autoApproveDefaults.map { (WorkbenchState.autoApproveKey($0), true) }) { a, _ in a }
   // Font sizes default to what Clair shipped with (mock editor 12px, terminal 13pt), not the smallest option.
-  public var choices = WorkbenchState.choiceOptions.mapValues { $0[0] }.merging(["editorFontSize": "12", "terminalFontSize": "13", "focusExpandRatio": "60", "previewFontSize": "13"]) { $1 }
+  public var choices = WorkbenchState.choiceOptions.mapValues { $0[0] }.merging(["editorFontSize": "12", "terminalFontSize": "13", "focusExpandRatio": "60", "previewFontSize": "13"]) { $1 } {
+    didSet { if choices["filesExclude"] != oldValue["filesExclude"] { WorkbenchFiles.setExcluded(choices["filesExclude"]) } }
+  }
   public var fonts = ["editor": "", "terminal": ""]
   /// V11: user shortcut assignments over the registry defaults. An empty string unassigns a default.
   public var shortcuts: [String: String] = [:]
@@ -365,6 +368,7 @@ extension WorkbenchState {
     if fontSizeKeys.contains(key) { return Double(v).map { $0.isFinite && fontSizeRange.contains($0) } == true }
     // Canonical digits only: the value goes into a Ghostty config line as is.
     if key == "scrollbackLines" { return Int(v).map { scrollbackRange.contains($0) && String($0) == v } == true }
+    if key == "filesExclude" { return v.count <= 1000 && !v.unicodeScalars.contains { $0 != "\n" && CharacterSet.controlCharacters.contains($0) } }
     return choiceOptions[key]?.contains(v) == true
   }
   /// The settings' base size for a pane of `kind`: terminals follow the terminal setting, everything else the editor's.

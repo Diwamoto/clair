@@ -81,6 +81,8 @@ extension LocalizedStrings {
     "フォーカスしたペインを拡大": "Enlarge the focused pane",
     "フォーカスを移したペインを大きくし、同じ向きに並ぶ他のペインを細くします。境界線をダブルクリックすると等分に戻ります。": "Enlarges the pane you focus and narrows the others beside it. Double-click a divider to even them out again.",
     "拡大したペインの割合": "Focused pane share",
+    "除外するファイル": "Excluded files",
+    "この名前のファイルとフォルダはファイルツリー・検索・クイックオープンに出しません。カンマ区切りで * も使えます。.gitignore の対象は暗く表示します。": "Files and folders with these names stay out of the file tree, search and Quick Open. Separate with commas; * works. Gitignored items show dimmed.",
     "新しい Project のレイアウト": "New Project layout", "おすすめ": "Recommended", "空": "Empty",
     "おすすめはファイルツリーとエディタの右に、その Project のターミナルを開きます。空はホーム画面だけで始めます。": "Recommended opens the file tree and editor with the Project's terminal on the right. Empty starts on the home screen alone.",
     "分割（⌘D / ⌘⇧D）や閉じたあと、ペインを等分の大きさに並べ直します。": "After a split (⌘D / ⌘⇧D) or close, resizes panes to equal shares.",

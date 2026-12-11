@@ -54,6 +54,23 @@
     }
   }
 
+  /// A text setting applied on Return or when the field loses focus, not per keystroke (each apply rescans the Project).
+  struct CommitTextField: View {
+    let title: String
+    let value: String
+    let commit: (String) -> Void
+    @State private var text = ""
+    @FocusState private var focused: Bool
+    var body: some View {
+      TextField(title, text: $text).textFieldStyle(.plain).labelsHidden().focused($focused)
+        .onAppear { text = value }
+        .onChange(of: value) { _, v in text = v }
+        .onSubmit(apply)
+        .onChange(of: focused) { _, f in if !f { apply() } }
+    }
+    private func apply() { if text != value { commit(text) } }
+  }
+
   /// Over the workbench while settings is open, so it reads as a mode and not as a stray panel: a glass capsule that
   /// drops in from the top with its gear turning once (reduce motion: still).
   struct SettingsModeBadge: View {

@@ -212,7 +212,7 @@ Clair の操作はすべて Command Registry (ADR-0007) のコマンドです。
 | `settings open` | `settings.open` | Settings: Open | 設定を開く | ⌘, | read | ✓ | ✓ | `section?`: string (8 種) |
 | `settings close` | `settings.close` | Settings: Close | 設定を閉じる |  | read | ✓ | ✓ |  |
 | `settings set` | `settings.set` | Settings: Set | 設定を変更 |  | write |  |  | `key`: string (37 種)<br>`value`: bool |
-| `settings choose` | `settings.choose` | Settings: Choose | 設定の選択肢を変更 |  | write |  |  | `key`: string (15 種)<br>`value`: string |
+| `settings choose` | `settings.choose` | Settings: Choose | 設定の選択肢を変更 |  | write |  |  | `key`: string (16 種)<br>`value`: string |
 | `settings font` | `settings.font` | Settings: Font | フォントを変更 |  | write |  |  | `key`: string (editor / terminal)<br>`value`: string |
 | `settings file_associations` | `settings.fileAssociations` | Settings: File Associations | 拡張子の言語を設定 |  | write |  |  | `value`: string |
 | `settings language_server` | `settings.languageServer` | Settings: Language Server | 言語サーバーを設定 |  | write |  |  | `language`: string<br>`value`: string |
@@ -436,6 +436,7 @@ Clair の操作はすべて Command Registry (ADR-0007) のコマンドです。
 | `default_agent` | `defaultAgent` | 既定のAgent | `claude`, `codex`, `opencode`, `gemini`, `cursor_agent`, `copilot`, `aider` |
 | `default_shell` | `defaultShell` | デフォルトシェル | `/bin/zsh`, `/bin/bash` |
 | `editor_font_size` | `editorFontSize` | エディタの文字サイズ | `11`, `12`, `13`, `14`, `16`, `18` |
+| `files_exclude` | `filesExclude` | 除外するファイル | `.ds_store` |
 | `focus_expand_ratio` | `focusExpandRatio` | 拡大したペインの割合 | `50`, `60`, `70`, `80`, `90` |
 | `language` | `language` | 言語 | `english`, `日本語` |
 | `preview_font_size` | `previewFontSize` | Markdown プレビューの文字サイズ | `11`, `12`, `13`, `14`, `16`, `18` |
