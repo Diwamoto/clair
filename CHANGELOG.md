@@ -6,6 +6,19 @@ All notable changes to Clair are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.75.0] - 2026-12-13
+
+### Added
+- Settings > General > Workspace has an "Excluded files" list (name globs, default `.DS_Store`); the explorer now lists everything else, dimming git-ignored folders until opened.
+
+### Changed
+- Sidebar panels open with a header (icon, title, count badge and their main action), and an empty section shows a card saying what is empty and how to fill it.
+
+### Fixed
+- The explorer no longer drops a folder listed right after a hidden file such as `.DS_Store`, and folders ignored by a repository cloned inside the project are handled like the project's own.
+- After a Mac restart, an agent the daemon resumes no longer shows a blank screen until its pane is resized.
+- Panes stay at least 280 pt wide while the pane area scrolls sideways, even after repeated splits.
+
 ## [0.74.0] - 2026-12-10
 
 ### Added
@@ -1253,7 +1266,8 @@ First public release of Clair, a native macOS workbench for coding with AI agent
 - **Mobile companion (preview)**: iOS app that pairs with the Mac to follow agent conversations, review diffs and attach to terminal sessions.
 - **Updates**: installed apps check for signed updates and install them on restart.
 
-[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.74.0...HEAD
+[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.75.0...HEAD
+[0.75.0]: https://github.com/Diwamoto/clair/compare/v0.74.0...v0.75.0
 [0.74.0]: https://github.com/Diwamoto/clair/compare/v0.73.0...v0.74.0
 [0.73.0]: https://github.com/Diwamoto/clair/compare/v0.72.0...v0.73.0
 [0.72.0]: https://github.com/Diwamoto/clair/compare/v0.71.0...v0.72.0
