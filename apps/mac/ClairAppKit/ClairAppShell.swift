@@ -695,6 +695,14 @@ import Observation
         if id == "notice.toggle", state.noticesOpen { noticeStack = [] }
         // No activate on file.open / file.preview / tool.*: an agent's open must not pull Clair in front of what the user
         // is doing (2026-12-07 owner request). Finder / Dock opens are brought forward by macOS itself.
+        // Disk wins on reopen: a clean buffer that no longer matches the file is read again. The watcher never sees a file
+        // outside the Project (`../`) or in a hidden folder, and a closed tab stays cached, so its first read stuck forever.
+        if id == "file.open", let p = state.active, let root = activeRoot, !state.dirty.contains(p),
+          case .ready(let m)? = buffers.peek(p), let disk = FileManager.default.contents(atPath: root + "/" + p),
+          disk != Data(m.buffer.snapshot.string().utf8)
+        {
+          buffers.drop([p]); state.editorContext = nil
+        }
         if id == "file.open", conciergeShown, let p = state.active, let root = activeRoot {
           let f = ConciergeFile(project: state.project, root: root, path: p)
           if !conciergeFiles.contains(f) { conciergeFiles.append(f) }

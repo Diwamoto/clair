@@ -103,6 +103,27 @@
       XCTAssertEqual(store.state.tree.leaves.first?.kind, .editor)
     }
 
+    // A file outside the Project is never watched: reopening it must still show what is on disk, unless it is dirty.
+    func testReopenRereadsUnwatchedFileChangedOnDisk() throws {
+      let path = try root(["a.txt": Data("a".utf8)])
+      let outside = try root(["x.sql": Data("old".utf8)]) + "/x.sql"
+      let store = ClairWorkbenchStore(persistAt: nil)
+      _ = try store.run("project.open", ["path": .string(path)]).get()
+      _ = try store.run("file.open", ["path": .string(outside)]).get()
+      let tab = try XCTUnwrap(store.state.active)
+      guard case .ready = store.buffers.load(tab, root: path) else { return XCTFail("load") }
+      try Data("new".utf8).write(to: URL(fileURLWithPath: outside))
+      _ = try store.run("file.open", ["path": .string(outside)]).get()
+      guard case .ready(let fresh) = store.buffers.load(tab, root: path) else { return XCTFail("reload") }
+      XCTAssertEqual(fresh.buffer.snapshot.string(), "new")
+
+      store.edited(tab)  // unsaved edits are never replaced by the disk
+      try Data("newer".utf8).write(to: URL(fileURLWithPath: outside))
+      _ = try store.run("file.open", ["path": .string(outside)]).get()
+      guard case .ready(let kept) = store.buffers.load(tab, root: path) else { return XCTFail("kept") }
+      XCTAssertEqual(kept.buffer.snapshot.string(), "new")
+    }
+
     func testHomeRowThatOpensAPaneClosesTheEmptyEditor() throws {
       let path = try root(["a.txt": Data("a".utf8)])
       let store = ClairWorkbenchStore(persistAt: nil)
