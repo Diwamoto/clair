@@ -825,6 +825,7 @@ extension LocalizedStrings {
     "CSV / TSV ファイルを開くと表で編集できます。": "Open a CSV / TSV file to edit it as a table.",
     "表の編集": "Table editor",
     "HTML プレビュー": "HTML preview",
+    "スマホ表示": "Phone view",
     "HTML ファイルを開くとプレビューを表示します。": "Open an HTML file to see its preview.",
     "縮小": "Zoom Out",
     "拡大": "Zoom In",

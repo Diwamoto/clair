@@ -16,22 +16,56 @@
     /// `WorkbenchState.previewReloads` for this pane: a bump loads the page (and its sibling files) again.
     var reload = 0
     var onFocus: () -> Void = {}
+    /// Right-click › スマホ表示: the page laid out in an iPhone-sized viewport (390 × 844 pt = CSS px). Not saved.
+    @State private var phone = false
+    @State private var measured: CGSize?
+    /// The viewport size shown mid-pane while the pane is being resized; cleared a moment after it settles.
+    @State private var flash: CGSize?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    static let phoneSize = CGSize(width: 390, height: 844)
 
     var body: some View {
       if case .ready(let manager)? = buffers.peek(path) {
         let _ = buffers.edits[path]
-        HTMLWebView(html: manager.buffer.snapshot.string(), directory: HTMLPreviewPane.directory(root: root, path: path), reload: reload, onFocus: onFocus)
-          .accessibilityLabel(tr("HTML プレビュー"))
+        web(manager.buffer.snapshot.string())
       } else if let html = diskHTML {
         // Not open in an editor (an HTML tool's pane, ADR-0033): the file as saved.
-        HTMLWebView(html: html, directory: HTMLPreviewPane.directory(root: root, path: path), reload: reload, onFocus: onFocus)
-          .accessibilityLabel(tr("HTML プレビュー"))
+        web(html)
       } else {
         Text(tr("HTML ファイルを開くとプレビューを表示します。"))
           .font(Typography.font(Typography.chrome)).foregroundStyle(DesignTokens.Color.textTertiary)
           .frame(maxWidth: .infinity, maxHeight: .infinity)
           .background(DesignTokens.Color.canvas)
       }
+    }
+
+    private func web(_ html: String) -> some View {
+      HTMLWebView(html: html, directory: HTMLPreviewPane.directory(root: root, path: path), reload: reload, onFocus: onFocus,
+        phone: phone, onPhone: { phone.toggle() })
+        .onGeometryChange(for: CGSize.self, of: { $0.size }) { size in
+          // Only a change from a laid-out size: opening the pane is not a resize.
+          if let m = measured, m.width > 0, m.height > 0, m != size { flash = size }
+          measured = size
+        }
+        .frame(maxWidth: phone ? Self.phoneSize.width : .infinity, maxHeight: phone ? Self.phoneSize.height : .infinity)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(DesignTokens.Color.canvas)
+        .accessibilityLabel(tr("HTML プレビュー"))
+        .overlay {
+          if let flash {
+            Text("\(Int(flash.width.rounded())) × \(Int(flash.height.rounded()))")
+              .font(Typography.font(Typography.chrome).monospacedDigit()).foregroundStyle(DesignTokens.Color.textPrimary)
+              .padding(.horizontal, 10).padding(.vertical, 4)
+              .background(DesignTokens.Color.overlayGround.opacity(0.8), in: Capsule())
+              .allowsHitTesting(false).accessibilityHidden(true)
+              .transition(.opacity)
+          }
+        }
+        .animation(reduceMotion ? nil : .easeOut(duration: Motion.overlayDuration), value: flash == nil)
+        .task(id: flash) {
+          guard flash != nil, (try? await Task.sleep(for: .milliseconds(800))) != nil else { return }
+          flash = nil
+        }
     }
 
     // ponytail: read on every body pass (HTMLWebView reloads only when the text changed); watch the file if tools get large.
@@ -93,12 +127,28 @@
     /// A card's preview: the page laid out 4× wider than the view and shrunk to fit, and never takes the mouse.
     var thumbnail = false
     var onFocus: () -> Void = {}
+    var phone = false
+    /// Set: the right-click menu gets a スマホ表示 toggle (the preview pane only, not cards or sheets).
+    var onPhone: (() -> Void)? = nil
 
     /// The web view takes the mouse, so the pane's SwiftUI tap never sees a click inside it.
     final class FocusingWebView: WKWebView {
       var onFocus: () -> Void = {}
       var passive = false
+      var phone = false
+      var onPhone: (() -> Void)?
       override func hitTest(_ point: NSPoint) -> NSView? { passive ? nil : super.hitTest(point) }
+      /// WebKit's own menu (copy, reload, …) stays: the toggle is added to it, not a Clair menu in its place.
+      override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
+        super.willOpenMenu(menu, with: event)
+        guard onPhone != nil else { return }
+        if !menu.items.isEmpty { menu.addItem(.separator()) }
+        let item = NSMenuItem(title: tr("スマホ表示"), action: #selector(togglePhone), keyEquivalent: "")
+        item.target = self
+        item.state = phone ? .on : .off
+        menu.addItem(item)
+      }
+      @objc private func togglePhone() { onPhone?() }
       override func mouseDown(with event: NSEvent) {
         onFocus()
         super.mouseDown(with: event)
@@ -119,6 +169,8 @@
 
     func updateNSView(_ webView: FocusingWebView, context: Context) {
       webView.onFocus = onFocus
+      webView.phone = phone
+      webView.onPhone = onPhone
       webView.passive = thumbnail
       webView.pageZoom = thumbnail ? 0.25 : 1
       let files = context.coordinator.files
