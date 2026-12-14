@@ -71,6 +71,9 @@
       overlay(RightClickCatcher { controller.open(build(), at: $0) })
     }
 
+    /// The same, with the window root's controller from the environment, for views it is not handed down to. nil: no menu.
+    func clairContextMenu(_ spec: ClairMenuSpec?) -> some View { modifier(EnvironmentMenu(spec: spec)) }
+
     /// Hosts the open menu and dialog above this view; attach once at the window root.
     func clairMenuHost(_ controller: ClairMenuController) -> some View {
       overlay {
@@ -80,6 +83,23 @@
           DialogLayer(dialog: dialog) { controller.dialog = nil }
         }
       }
+    }
+  }
+
+  private struct EnvironmentMenu: ViewModifier {
+    let spec: ClairMenuSpec?
+    @Environment(ClairMenuController.self) private var controller: ClairMenuController?
+    @ViewBuilder func body(content: Content) -> some View {
+      if let controller, let spec { content.clairContextMenu(controller) { spec } } else { content }
+    }
+  }
+
+  extension ClairMenuSpec {
+    /// A terminal's menu: its key (`root#pane`), the address `agent.output` / `agent.send` take, to hand to an agent.
+    static func terminal(_ title: String, key: String) -> ClairMenuSpec {
+      ClairMenuSpec(title: title, sub: key, entries: [
+        .item(tr("キーをコピー")) { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(key, forType: .string) },
+      ])
     }
   }
 

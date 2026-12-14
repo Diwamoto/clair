@@ -1986,6 +1986,7 @@ import Observation
       .background { GlassWallpaper() }
       .frame(minWidth: 900, minHeight: 560)
       .clairMenuHost(menus)
+      .environment(menus)  // pane headers below take their menu from here
       .overlay {
         if st.palette == .search { region { searchOverlay } }
         else if let p = st.palette { region { paletteView(p) } }
@@ -2397,6 +2398,7 @@ import Observation
                 .modifier(agentTabScreen(vertical && tab == .terminal(id) ? agent.map { a in
                   (session: a, title: title, key: ClairWorkbenchStore.terminalKey(root: p.path, pane: id)) } : nil,
                   compact: compact, selected: selectedTab == tab, activate: focus))
+                .clairContextMenu(tab == .terminal(id) ? .terminal(title, key: ClairWorkbenchStore.terminalKey(root: p.path, pane: id)) : nil)
               case .chat(let id):
                 // ADR-0036: a chat pane's tab; the dot marks a permission card waiting for the person.
                 let session = chatSession(p.name, id)
@@ -6025,6 +6027,8 @@ import Observation
     var symbol: String? = nil
     var path: String? = nil
     let focused: Bool
+    /// A terminal pane's key (`root#pane`): right-click shows and copies it, so it can be handed to an agent.
+    var terminalKey: String? = nil
     let onSwap: (Int, Int) -> Void
     let onDragStart: () -> Void
     var onDragEnd: () -> Void = {}
@@ -6057,6 +6061,7 @@ import Observation
       .background(C.canvas)
       .overlay(Rectangle().fill(isDropTarget ? L.ring : L.hairlineFaint).frame(height: 1), alignment: .bottom)
       .contentShape(Rectangle())
+      .clairContextMenu(terminalKey.map { .terminal(label, key: $0) })
       .onHover { isHovered = $0 }
       .animation(reduceMotion ? nil : .easeOut(duration: Motion.overlayDuration), value: isHovered)
       .onDrag({ onDragStart(); return NSItemProvider(object: NSString(string: "\(id)")) }, preview: { PaneDragPreview(id: id) })
@@ -6395,6 +6400,7 @@ import Observation
             PaneHeaderView(
               id: id, label: tab.label, provider: tab.provider, symbol: tab.symbol, path: tab.path,
               focused: id == focused,
+              terminalKey: kind == .terminal ? ClairWorkbenchStore.terminalKey(root: project, pane: id) : nil,
               onSwap: { run("pane.swap", ["idA": .int($0), "idB": .int($1)]) },
               onDragStart: { dragging = id }, onDragEnd: { dragging = nil },
               onClose: { close(id) })
