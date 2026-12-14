@@ -223,6 +223,17 @@ extension AgentSession {
 }
 
 /// One row of `agent.list`. `key` (`root#pane`) is what agent.status / output / wait / close take for a delegated run.
+/// One row of `terminal.list`.
+public struct TerminalPaneRow: Sendable, Codable, Equatable {
+  public let key: String
+  public let pane: Int
+  /// The terminal's window title (what the shell or agent is doing), if one was set.
+  public let title: String?
+  public let agent: String?
+  /// The pane the user has focused.
+  public let focused: Bool
+}
+
 public struct WorkbenchAgent: Sendable, Codable, Equatable {
   public let key: String
   public let project: String
@@ -467,6 +478,18 @@ extension WorkbenchState {
           activity: paneTitles[NotificationLog.paneKey(p, pane)].flatMap { $0.isEmpty ? nil : $0 },
           sessionID: l.profile == "claude" ? l.session ?? l.resume : nil)
       }
+    }
+  }
+
+  /// `terminal.list`: the active Project's terminal panes in layout order, plain shells included, so an agent can
+  /// find the neighbour whose output it wants (`agent.output`). `agent` is the profile when an agent runs there.
+  public var terminalList: [TerminalPaneRow] {
+    guard let root = projects.first(where: { $0.name == project })?.path else { return [] }
+    return tree.leaves.filter { $0.kind == .terminal }.map { leaf in
+      TerminalPaneRow(
+        key: Self.terminalKey(root, leaf.id), pane: leaf.id,
+        title: paneTitles[NotificationLog.paneKey(project, leaf.id)].flatMap { $0.isEmpty ? nil : $0 },
+        agent: agentLaunch(in: project, pane: leaf.id)?.profile, focused: tree.focused == leaf.id)
     }
   }
 

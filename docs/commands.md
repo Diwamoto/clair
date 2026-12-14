@@ -52,6 +52,7 @@ Clair の操作はすべて Command Registry (ADR-0007) のコマンドです。
 | コマンド | ID | English | 日本語 | ショートカット | リスク | AI | ⌘K | 引数 |
 |---|---|---|---|---|---|---|---|---|
 | `terminal show` | `terminal.show` | Terminal: Show | ターミナルを開く | ⌘J | additive | ✓ | ✓ |  |
+| `terminal list` | `terminal.list` | Terminal: List | ターミナル一覧 |  | read | ✓ |  |  |
 | `terminal new` | `terminal.new` | Terminal: New | 新しいターミナルを開く |  | additive |  | ✓ |  |
 | `terminal ask_agent` | `terminal.askAgent` | Terminal: Ask Agent | ターミナルの選択範囲を Agent に聞く |  | read |  | ✓ |  |
 

@@ -56,7 +56,9 @@ clair agent launch profile=claude prompt="<self-contained task>" [direction=righ
 clair agent wait key="<key>" [timeout=1800]   # exit 0 when that child exited, 1 on timeout
 clair agent status key="<key>"                # "running" | "exited <code>"
 clair agent output key="<key>" [lines=200]     # last output lines — works on any terminal pane in the
-                                               # active Project (find keys with `clair agent list`), not only your children
+                                               # active Project, not only your children. `clair agent list` finds agents;
+                                               # `clair terminal list` finds every terminal pane, plain shells too
+                                               # (a dev server, a test run): read a neighbour's output instead of re-running it
 ```
 
 Launch all children first, then wait on each key in turn.

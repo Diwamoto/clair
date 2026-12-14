@@ -1106,6 +1106,10 @@ extension CommandRegistry {
     },
     // Every agent terminal in every Project (launched or detected), so a CLI caller can find a key without the GUI.
     cmd("agent.list", "エージェント一覧", .read, palette: false) { s, _ in .agents(s.agentList) },
+    // The active Project's terminal panes, plain shells too: agent.list skips those, and agent.output reads any of them.
+    cmd("terminal.list", "ターミナル一覧", .read, palette: false) { s, _ in
+      .text(String(decoding: (try? JSONEncoder().encode(s.terminalList)) ?? Data("[]".utf8), as: UTF8.self))
+    },
     // #69: agent panes that ran in [since, until] (local days, default today), closed ones included, as JSON text.
     cmd("agent.history", "エージェントペインの記録", .read,
         params: [CommandParam("since", .string, required: false), CommandParam("until", .string, required: false),

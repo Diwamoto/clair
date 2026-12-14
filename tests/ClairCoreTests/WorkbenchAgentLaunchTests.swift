@@ -326,6 +326,20 @@ final class WorkbenchAgentLaunchTests: XCTestCase {
     XCTAssertEqual(after.first { $0.key == key }.map { [$0.status, "\($0.exitCode ?? -1)"] }, ["exited", "3"])
   }
 
+  // `terminal.list`: every terminal pane of the active Project, plain shells too, with the key agent.output takes.
+  func testTerminalListIncludesPlainShells() throws {
+    var (s, root) = try opened()
+    try r.execute("agent.launch", ["profile": .string("codex")], confirmed: true, state: &s).get()
+    s.paneTitles[NotificationLog.paneKey(s.project, 3)] = "make test"
+    XCTAssertEqual(r.commands.first { $0.id == "terminal.list" }?.aiAvailable, true)
+    guard case .text(let json) = try r.execute("terminal.list", state: &s).get() else { return XCTFail() }
+    let rows = try JSONDecoder().decode([TerminalPaneRow].self, from: Data(json.utf8))
+    let plain = try XCTUnwrap(rows.first { $0.pane == 3 })
+    XCTAssertEqual(plain.key, WorkbenchState.terminalKey(root, 3)); XCTAssertNil(plain.agent); XCTAssertEqual(plain.title, "make test")
+    XCTAssertTrue(rows.contains { $0.agent == "codex" })
+    XCTAssertFalse(rows.contains { $0.pane == 1 })  // the editor pane
+  }
+
   // Closing your own finished child is free; a running one or someone else's needs approval.
   func testCloseRiskAndPlacement() throws {
     var (s, root) = try opened()
