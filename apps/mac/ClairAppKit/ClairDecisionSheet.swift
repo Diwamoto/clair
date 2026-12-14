@@ -95,6 +95,12 @@
             Spacer(minLength: 0)
             Text(tr("残り %@ 問", left))
               .font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
+            // 見送る: the asking chat is over, so answering is pointless — the whole sheet stops waiting (owner, 2026-12-14).
+            if sheet.state == .pending {
+              Button { run("ask.dismiss", [:]) } label: {
+                Text(tr("見送る")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary).padding(.horizontal, 6).frame(height: 22)
+              }.buttonStyle(HoverWashStyle(radius: Radius.control)).help(tr("答えずにシートを片付ける(agent には何も送らない)"))
+            }
             Button(action: close) { Image(systemName: "xmark").foregroundStyle(C.textTertiary).frame(width: 22, height: 22) }
               .buttonStyle(HoverWashStyle(radius: Radius.control)).keyboardShortcut(mode == nil ? .cancelAction : nil).accessibilityLabel(tr("閉じる"))
           }

@@ -50,6 +50,18 @@ import Testing
     #expect(try #require(DecisionSheet.load(card: card)).summary.contains("— 補足: 理由"))
   }
 
+  @Test func dismissingSetsTheSheetAsideUnanswered() throws {
+    let card = try Self.card(), r = CommandRegistry.workbench
+    try DecisionSheet.validate(#"{"questions":[{"id":"q","kind":"text","prompt":"?"}]}"#, card: card).save(card: card)
+    var s = WorkbenchState()
+    _ = try r.execute("ask.open", ["card": .string(card)], state: &s).get()
+    _ = try r.execute("ask.dismiss", ["card": .string(card)], confirmed: true, state: &s).get()
+    #expect(s.decisionSheet == nil)
+    #expect(DecisionSheet.load(card: card)?.state == .dismissed && !DecisionSheet.pending(card: card))
+    #expect(!FileManager.default.fileExists(atPath: DecisionSheet.folder(card: card) + "/decisions.md"), "not a decision")
+    #expect(throws: CommandError.self) { try r.execute("ask.dismiss", ["card": .string(card)], confirmed: true, state: &s).get() }
+  }
+
   @Test func acceptsAndAnswers() throws {
     let card = try Self.card()
     let json = #"{"title":"T","questions":[{"id":"how","prompt":"この方式で進めます","options":[{"id":"a","label":"A","html":"a.html"},{"id":"b","label":"B"}],"recommended":"a"},{"id":"tags","kind":"multi","prompt":"どれ","options":[{"id":"x","label":"X"},{"id":"y","label":"Y"}],"recommended":["x","y"]},{"id":"note","kind":"text","prompt":"文言","html":"a.html"}]}"#

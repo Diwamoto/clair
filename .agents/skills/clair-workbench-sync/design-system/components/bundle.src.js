@@ -665,6 +665,7 @@ C.DecisionSheet = function DecisionSheet(p) {
       h("div", { className: "cl-row-gap", style: { gap: 8 } }, h("span", { className: "cl-dot", style: { background: owed ? "var(--attention)" : "var(--text-muted)" } }),
         h("span", { className: "title cl-clamp2", style: { flex: 1, color: "var(--text-primary)" } }, p.title || "判断"),
         h("span", { className: "chrome", style: { color: "var(--text-tertiary)" } }, "残り " + left + " 問"),
+        h("span", { className: "chrome", style: { color: "var(--text-tertiary)", padding: "0 6px" } }, "見送る"),
         h("span", { style: { color: "var(--text-tertiary)" } }, h(C.Icon, { name: "xmark", size: 11 }))),
       qs.length ? h("div", { className: "cl-dq-queue" }, qs.map(chip)) : null),
     h("div", { className: "cl-decision-body" }, body),

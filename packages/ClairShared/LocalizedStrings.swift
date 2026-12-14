@@ -21,6 +21,7 @@ extension LocalizedStrings {
     "それは任せる(聞かずに決めて)": "Your call (decide without asking)", "例: B にしたら何が変わる?": "e.g. What changes with B?",
     "理由(任意)": "Reason (optional)", "この問について聞く": "Ask about this", "突き返す": "Send back", "これで決める": "Decide",
     "やめる": "Cancel", "送って次の問へ": "Send and go on", "突き返して次の問へ": "Send back and go on",
+    "見送る": "Set aside", "答えずにシートを片付ける(agent には何も送らない)": "Put the sheet away unanswered (nothing is sent to the agent)",
     "agent が問を書き直しています": "The agent is rewriting questions",
     "書き直した問が届くと、この窓の列に戻ります。答えた問は1問ずつ agent に届いています。": "Rewritten questions come back to this queue. Each answer has already gone to the agent.",
     "推奨": "Recommended",

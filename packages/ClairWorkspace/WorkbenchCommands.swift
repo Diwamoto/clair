@@ -1763,6 +1763,19 @@ extension CommandRegistry {
       let sent = sheet.asker.map { WorkbenchState.keyInput($0, line) } ?? false
       return .text(sent ? "ok" : "記録しました(質問した agent のペインが無いため、届けていません)")
     },
+    // 見送る: the owner sets the whole sheet aside unanswered (the asking chat already ended). The owner's, so agents
+    // cannot call it; nothing is typed into the asker's pane.
+    cmd("ask.dismiss", "判断シートを見送る", .write, ai: false, params: [CommandParam("card", .string)], palette: false,
+        preflight: { _, i throws(CommandError) in
+          try require(DecisionSheet.pending(card: i["card"]!.string!), "no pending decision sheet for \(i["card"]!.string!)"); return .write
+        }) { s, i throws(CommandError) in
+      let card = i["card"]!.string!
+      var sheet = DecisionSheet.load(card: card)!
+      try sheet.dismiss(card: card)
+      s.decisionSheetVersion += 1
+      if s.decisionSheet == card { s.decisionSheet = nil }
+      return .ok
+    },
     // The sheet's これで決める button: the owner's own answer, so agents cannot call it.
     cmd("ask.answer", "判断シートに回答", .write, ai: false,
         params: [CommandParam("card", .string), CommandParam("answers", .string), CommandParam("comment", .string, required: false),

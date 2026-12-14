@@ -65,7 +65,8 @@ public struct DecisionSheet: Codable, Equatable, Sendable {
     }
   }
 
-  public enum State: String, Codable, Sendable { case pending, answered }
+  /// dismissed: the owner set the sheet aside unanswered (見送る) — the asking chat is over, so no answer is sent.
+  public enum State: String, Codable, Sendable { case pending, answered, dismissed }
 
   public var title: String?
   /// そもそも: what the work is, where it stands, and why this sheet is out — so a question still reads after hours away
@@ -286,6 +287,13 @@ public struct DecisionSheet: Codable, Equatable, Sendable {
     q.thread.append(Question.Message(owner: false, text: t))
     questions[i] = q
     if revised != nil || was == .returned { toBack(id) }  // a consulted question already waits at the end
+    try store(card: card)
+  }
+
+  /// 見送る: the whole sheet stops waiting on the owner. Nothing reaches the agent or decisions.md — it is not a decision.
+  mutating func dismiss(card: String) throws(CommandError) {
+    guard state == .pending else { throw CommandError(.preconditionFailed, "the sheet is not waiting for the owner") }
+    state = .dismissed
     try store(card: card)
   }
 
