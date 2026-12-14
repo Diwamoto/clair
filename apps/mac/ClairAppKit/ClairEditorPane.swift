@@ -703,11 +703,25 @@
       super.scrollerWidth(for: controlSize, scrollerStyle: scrollerStyle) / 2
     }
     override func drawKnobSlot(in slotRect: NSRect, highlight flag: Bool) {}
+    /// Keeps the knob clear of the glass panel's rounded corners (18pt radius), which it otherwise runs under.
+    static let endPad: CGFloat = 10
     override func drawKnob() {
-      let k = rect(for: .knob)
-      let r = k.height > k.width ? k.insetBy(dx: 1, dy: 2) : k.insetBy(dx: 2, dy: 1)
-      NSColor(hitPart == .knob ? C.textSecondary : C.textTertiary).withAlphaComponent(hitPart == .knob ? 0.7 : 0.45).setFill()
-      NSBezierPath(roundedRect: r, xRadius: 2, yRadius: 2).fill()
+      let k = rect(for: .knob), b = bounds, pad = Self.endPad
+      // A slim pill held `endPad` off each end: shifted (not clipped) so its length still reads as the proportion.
+      var r: CGRect
+      if k.height > k.width {
+        r = k.insetBy(dx: 2, dy: 0)
+        r.size.height = min(r.height, b.height - 2 * pad)
+        r.origin.y = min(max(r.minY, b.minY + pad), b.maxY - pad - r.height)
+      } else {
+        r = k.insetBy(dx: 0, dy: 2)
+        r.size.width = min(r.width, b.width - 2 * pad)
+        r.origin.x = min(max(r.minX, b.minX + pad), b.maxX - pad - r.width)
+      }
+      guard r.width > 0, r.height > 0 else { return }
+      let radius = min(r.width, r.height) / 2
+      NSColor(hitPart == .knob ? C.textSecondary : C.textTertiary).withAlphaComponent(hitPart == .knob ? 0.7 : 0.4).setFill()
+      NSBezierPath(roundedRect: r, xRadius: radius, yRadius: radius).fill()
     }
   }
 
