@@ -2135,7 +2135,7 @@ import Observation
           }
         }
         HStack(spacing: 4) {
-          if !verticalTabs { searchField.frame(width: 200) }
+          if !verticalTabs { searchField().frame(width: 200) }
           if !verticalTabs { screenSwitch(compact: false); titlebarActions }
         }.padding(.horizontal, 12)
       }
@@ -2178,16 +2178,21 @@ import Observation
         .buttonStyle(.hoverWash).help(tr("フォルダを開く"))
     }
 
-    private var searchField: some View {
+    /// `compact`: the folded tab column's icon button. One view either way, so the hover peek grows it into the
+    /// field (the well widens, the label fades in) the way `ScreenSwitch` grows, instead of swapping views.
+    private func searchField(compact: Bool = false) -> some View {
       Button { store.run("palette.search") } label: {
         HStack(spacing: 4) {
-          Image(systemName: "magnifyingglass").font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
-          Text(tr("ファイル、シンボル")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
-          Spacer(minLength: 0)
-          Text("⌘⇧F").font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
+          Image(systemName: "magnifyingglass").font(Typography.font(compact ? Typography.sidebar : Typography.chrome)).foregroundStyle(C.textMuted)
+          if !compact {
+            Text(tr("ファイル、シンボル")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary).lineLimit(1)
+            Spacer(minLength: 0)
+            Text("⌘⇧F").font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
+          }
         }
-        .padding(.horizontal, 12).frame(maxWidth: .infinity).frame(height: RowHeight.control)
-        .fieldWell(radius: Radius.pill)
+        .padding(.horizontal, compact ? 0 : 12).frame(maxWidth: compact ? RowHeight.control : .infinity).frame(height: RowHeight.control)
+        .background(compact ? DesignTokens.Glass.capsuleFill : DesignTokens.Glass.wellFill, in: Capsule())
+        .overlay(Capsule().stroke(compact ? .clear : DesignTokens.Glass.wellEdge))
       }.buttonStyle(HoverWashStyle(radius: Radius.pill)).help(tr("検索"))
     }
 
@@ -2260,8 +2265,7 @@ import Observation
 
     private func tabColumn(compact: Bool) -> some View {
       VStack(spacing: 8) {
-        Group { if compact { titlebarAction("magnifyingglass", tr("検索"), on: false) { store.run("palette.search") } } else { searchField } }
-          .padding(.horizontal, 8)
+        searchField(compact: compact).padding(.horizontal, 8)
         ScrollView(.vertical, showsIndicators: false) {
           // Folded or open, every row keeps its height and its leading x, so folding only changes the width.
           VStack(alignment: .leading, spacing: 12) {
