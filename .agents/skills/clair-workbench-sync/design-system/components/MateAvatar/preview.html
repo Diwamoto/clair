@@ -1,0 +1,15 @@
+<!-- @dsCard group="Mate" height=120 -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>MateAvatar</title><style>html,body,#root{height:100%;margin:0}</style></head>
+<body>
+<div id="root" class="cl-stage "></div>
+<script>
+  var X = window.Clair, h = React.createElement;
+  ReactDOM.createRoot(document.getElementById('root')).render(h('div', { style: { display: 'flex', gap: 16, alignItems: 'center' } },
+    h(X.MateAvatar, { name: 'clair', color: 'blue' }), h(X.MateAvatar, { name: 'life', color: 'green' }), h(X.MateAvatar, { name: 'work', color: 'purple' }),
+    h(X.MateAvatar, { name: 'house', color: 'amber' }), h(X.MateAvatar, { name: 'docs-site' }), h(X.MateAvatar, { name: 'daiki', person: true }),
+    h(X.MateAvatar, { name: 'clair', color: 'blue', size: 18 })));
+</script>
+</body>
+</html>

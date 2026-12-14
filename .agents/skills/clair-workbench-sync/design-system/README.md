@@ -65,6 +65,8 @@ Clair is a native macOS workbench for running coding agents beside an editor and
 - Put a screen on `Clair.Wallpaper`. Lay out the `Clair.Titlebar` (48), then the `Clair.ActivityBar` (48 wide), a `Clair.SidebarPanel` and the pane cards (`Clair.Pane`) inset by 10, then the `Clair.StatusBar` (26).
 - Open each sidebar panel with its head (`SidebarPanel` `title`/`icon`), and build it from `SidebarHeading`, `SidebarRow`, `SidebarState`, `SidebarNote` and `SidebarAction`. They share one geometry: an 8 pt inset, 26 pt rows, text at 16 pt, 12 pt per level.
 
+- The Mate screen (proposal, replaces the board): a channel = a Project, a thread = one request = one card = one agent session. Compose it from `MessageRow`, `MateAvatar`, `MateState` and the sidebar parts; a thread's reply box is `ChatComposer`, a question in a thread is a `DecisionSheet` inside the message. Messages hold at most 140 characters; longer content is an attached HTML or Markdown file.
+
 ## Consuming this system
 
 - Namespace `Clair`: the bundle sets `window.Clair`, and every component is `Clair.<Name>` (for example `Clair.Titlebar`, `Clair.Pane`, `Clair.DecisionSheet`). The components are React 18 function components that read `window.React` at render time.

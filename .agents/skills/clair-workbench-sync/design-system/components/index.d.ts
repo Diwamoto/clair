@@ -27,7 +27,7 @@ export interface StatusItemProps { capsule?: boolean; icon?: string; provider?: 
 export interface StatusBarProps { left?: (StatusItemProps & { text: string })[]; right?: (StatusItemProps & { text: string })[]; style?: CSSProperties }
 
 export interface SidebarPanelProps { title?: string; icon?: string; badge?: number; chip?: string; trailing?: ReactNode; foot?: ReactNode; width?: number; style?: CSSProperties; children?: ReactNode }
-export interface SidebarRowProps { label: string; depth?: number; selected?: boolean; chevron?: boolean; icon?: string; file?: string; folder?: boolean; open?: boolean; ink?: string; iconInk?: string; strong?: boolean; detail?: string; trailing?: ReactNode; tall?: boolean; leaf?: boolean }
+export interface SidebarRowProps { label: string; depth?: number; selected?: boolean; chevron?: boolean; icon?: string; file?: string; folder?: boolean; open?: boolean; ink?: string; iconInk?: string; strong?: boolean; detail?: string; trailing?: ReactNode; tall?: boolean; leaf?: boolean; avatar?: { name: string; color?: GroupColor } }
 export interface SidebarHeadingProps { title: string; count?: number; open?: boolean; accessory?: ReactNode }
 export interface SidebarStateProps { icon: string; tint?: string; title: string; detail?: string }
 export interface SidebarNoteProps { children?: ReactNode }
@@ -93,3 +93,12 @@ export interface CommitRowProps { lanes?: number; lane?: number; passing?: numbe
 export interface FileColumnProps { rows: { name: string; folder?: boolean; date?: string; selected?: boolean; trail?: boolean; hidden?: boolean }[]; note?: string }
 export interface HTMLToolCardProps { name: string; builtin?: boolean; style?: CSSProperties; children?: ReactNode }
 export interface HomeProps { rows?: [string, string][]; style?: CSSProperties }
+
+// ---- Mate (proposal) ----
+export interface MateAvatarProps { name: string; color?: GroupColor; person?: boolean; size?: number }
+export interface MateStateProps { state: "inbox" | "running" | "blocked" | "done" | "failed"; elapsed?: string }
+export interface MessageRowProps { author?: string; mate?: boolean; tag?: string; project?: string; color?: GroupColor; time?: string; text?: string; state?: MateStateProps["state"];
+  thread?: { state: MateStateProps["state"]; elapsed?: string; replies?: number; last?: string };
+  report?: { result: string; checked?: string; output?: string; pending?: string; pr?: string; ci?: BoardCardProps["ci"] };
+  files?: { kind: "html" | "md"; title: string; note?: string }[]; actions?: (string | { label: string; icon?: string })[];
+  selected?: boolean; compact?: boolean; children?: ReactNode }

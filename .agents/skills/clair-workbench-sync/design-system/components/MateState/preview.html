@@ -1,0 +1,14 @@
+<!-- @dsCard group="Mate" height=80 -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>MateState</title><style>html,body,#root{height:100%;margin:0}</style></head>
+<body>
+<div id="root" class="cl-stage "></div>
+<script>
+  var X = window.Clair, h = React.createElement;
+  ReactDOM.createRoot(document.getElementById('root')).render(h('div', { style: { display: 'flex', gap: 16, alignItems: 'center' } },
+    h(X.MateState, { state: 'inbox' }), h(X.MateState, { state: 'running', elapsed: '12分' }), h(X.MateState, { state: 'blocked' }),
+    h(X.MateState, { state: 'done' }), h(X.MateState, { state: 'failed' })));
+</script>
+</body>
+</html>

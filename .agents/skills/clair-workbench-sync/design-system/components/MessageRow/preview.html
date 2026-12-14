@@ -1,0 +1,20 @@
+<!-- @dsCard group="Mate" height=560 -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>MessageRow</title><style>html,body,#root{height:100%;margin:0}</style></head>
+<body>
+<div id="root" class="cl-stage "></div>
+<script>
+  var X = window.Clair, h = React.createElement;
+  ReactDOM.createRoot(document.getElementById('root')).render(h('div', { style: { width: 620, display: 'flex', flexDirection: 'column', gap: 2, background: 'var(--canvas)', padding: 8, borderRadius: 18 } },
+    h(X.MessageRow, { author: 'daiki', time: '09:41', text: '折りたたんだ列の検索、ホバーで広がるやつ、アニメーションがカクつくから直して', selected: true,
+      thread: { state: 'blocked', replies: 3, last: 'Clair Mate: 着手前に 1 つだけ確認です' } }),
+    h(X.MessageRow, { author: 'daiki', time: '10:15', text: 'ターミナルの key を agent が一覧で引けるコマンド、ドキュメントにも書いといて',
+      thread: { state: 'running', elapsed: '12分', replies: 2, last: 'Bash swift test --filter TerminalList' } }),
+    h(X.MessageRow, { author: 'Clair Mate', mate: true, project: 'clair', color: 'blue', time: '18:40', text: '重なりのタブをドラッグで並べ替えられるようにしました。',
+      report: { result: '完了', checked: 'make test 通過', output: 'commit 9eb4add', pending: '', pr: '#412', ci: 'merged' }, actions: [{ label: 'diff を見る', icon: 'plusminus' }, { label: 'ターミナルで開く', icon: 'terminal' }] }),
+    h(X.MessageRow, { author: 'Clair Mate', mate: true, project: 'clair', color: 'blue', time: '18:42', text: '並べ替えの当たり判定は 2 案あります。比べた表を付けました。',
+      files: [{ kind: 'html', title: 'タブの当たり判定 2 案', note: '動きの比較' }, { kind: 'md', title: 'research.md', note: '既存の実装と制約' }] })));
+</script>
+</body>
+</html>
