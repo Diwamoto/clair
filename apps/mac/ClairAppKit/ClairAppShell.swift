@@ -6087,11 +6087,14 @@ import Observation
     let focused: Bool
     let onSelect: (Int) -> Void
     let onSwap: (Int, Int) -> Void
+    /// A tab dropped on another tab of this stack takes its slot (`pane.stack` reorders mates).
+    let onReorder: (Int, Int) -> Void
     let onDragStart: (Int) -> Void
     var onDragEnd: () -> Void = {}
     let onClose: (Int) -> Void
     @State private var hovered: Int?
     @State private var isDropTarget = false
+    @State private var tabDropTarget: Int?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -6108,7 +6111,12 @@ import Observation
         guard let provider = providers.first else { return false }
         provider.loadObject(ofClass: NSString.self) { object, _ in
           guard let fromID = (object as? NSString).flatMap({ Int($0 as String) }) else { return }
-          Task { @MainActor in if fromID != selected { onSwap(fromID, selected) }; onDragEnd() }
+          Task { @MainActor in
+            // A mate dropped past the tabs goes last; another pane swaps with the shown one.
+            if tabs.contains(where: { $0.id == fromID }) { if let last = tabs.last?.id, last != fromID { onReorder(fromID, last) } }
+            else if fromID != selected { onSwap(fromID, selected) }
+            onDragEnd()
+          }
         }
         return true
       }
@@ -6135,9 +6143,24 @@ import Observation
       .frame(minWidth: 72, maxWidth: 180).frame(height: 26)
       .background(on ? (focused ? W.selected : W.medium) : hovered == t.id ? W.soft : .clear, in: Capsule())
       .contentShape(Capsule())
+      // Same ring as a titlebar tab's reorder target.
+      .overlay(Capsule().stroke(tabDropTarget == t.id ? L.ring : .clear, lineWidth: 1))
       .onHover { hovered = $0 ? t.id : hovered == t.id ? nil : hovered }
       .onTapGesture { onSelect(t.id) }
       .onDrag({ onDragStart(t.id); return NSItemProvider(object: NSString(string: "\(t.id)")) }, preview: { PaneDragPreview(id: t.id) })
+      .onDrop(of: [.text], isTargeted: Binding(get: { tabDropTarget == t.id }, set: { tabDropTarget = $0 ? t.id : tabDropTarget == t.id ? nil : tabDropTarget })) { providers in
+        guard let provider = providers.first else { return false }
+        provider.loadObject(ofClass: NSString.self) { object, _ in
+          guard let fromID = (object as? NSString).flatMap({ Int($0 as String) }) else { return }
+          Task { @MainActor in
+            // A mate moves into this slot; any other pane swaps with the shown one, as on the rest of the row.
+            if tabs.contains(where: { $0.id == fromID }) { if fromID != t.id { onReorder(fromID, t.id) } }
+            else { onSwap(fromID, selected) }
+            onDragEnd()
+          }
+        }
+        return true
+      }
       .accessibilityElement(children: .contain)
       .accessibilityLabel(t.label)
       .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
@@ -6364,6 +6387,7 @@ import Observation
               tabs: stack.map { identity($0.id, $0.kind) }, selected: id, focused: id == focused,
               onSelect: { onFocus($0) },
               onSwap: { run("pane.swap", ["idA": .int($0), "idB": .int($1)]) },
+              onReorder: { run("pane.stack", ["id": .int($0), "target": .int($1)]) },
               onDragStart: { dragging = $0 }, onDragEnd: { dragging = nil },
               onClose: close)
           } else if header {

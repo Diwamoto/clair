@@ -359,11 +359,22 @@ public struct PaneTree: Sendable, Equatable, Codable {
   }
 
   /// Stacks leaf `id` onto `target`'s frame (a lone pane becomes a stack of two); `id` is selected and focused.
-  /// The moved pane keeps its id (so its terminal session).
+  /// The moved pane keeps its id (so its terminal session). Already stacked with `target`, `id` takes `target`'s
+  /// slot in the tab order instead (a tab dragged along its own tab row); selection and focus stay.
   public mutating func stackLeaf(_ id: Int, onto target: Int) {
+    if id != target, stack(of: target)?.contains(id) == true {
+      root = Self.map(root) { n in
+        guard case .stack(let selected, var panes) = n, Self.contains(n, target),
+          let from = panes.firstIndex(where: { Self.contains($0, id) }),
+          let to = panes.firstIndex(where: { Self.contains($0, target) })
+        else { return nil }
+        panes.insert(panes.remove(at: from), at: to)
+        return .stack(selected: selected, panes: panes)
+      }
+      return
+    }
     guard id != target, let kind = leaves.first(where: { $0.id == id })?.kind,
-      leaves.contains(where: { $0.id == target }), stack(of: target)?.contains(id) != true,
-      let pruned = Self.remove(root, id)
+      leaves.contains(where: { $0.id == target }), let pruned = Self.remove(root, id)
     else { return }
     let moved = Node.leaf(id: id, kind: kind)
     root = Self.map(pruned) { n in

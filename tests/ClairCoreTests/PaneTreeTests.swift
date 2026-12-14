@@ -212,6 +212,23 @@ final class PaneTreeTests: XCTestCase {
     XCTAssertEqual(try JSONDecoder().decode(PaneTree.self, from: JSONEncoder().encode(t)), t)
   }
 
+  /// A tab dropped on another tab of its own stack takes that tab's slot; the selected tab and focus stay.
+  func testStackLeafReordersWithinItsStack() {
+    var t = PaneTree()  // editor 1 | (terminal 2 / terminal 3)
+    t.stackLeaf(3, onto: 2)
+    let four = t.split(3, .vertical)
+    t.stackLeaf(four, onto: 2)  // [2, 3, 4], 4 selected
+    t.stackLeaf(four, onto: 2)
+    XCTAssertEqual(t.stack(of: 2), [four, 2, 3])
+    t.focus(2)
+    t.stackLeaf(four, onto: 3)
+    XCTAssertEqual(t.stack(of: 2), [2, 3, four])
+    XCTAssertEqual(t.focused, 2)
+    guard case .split(_, _, _, .stack(let selected, _)) = t.root else { return XCTFail() }
+    XCTAssertEqual(selected, 2)
+    XCTAssertTrue(t.isValid)
+  }
+
   func testToggleStackJoinsPreviousAndLeavesToTheSide() {
     var t = PaneTree()
     t.focus(3)

@@ -893,7 +893,8 @@ extension CommandRegistry {
       s.autoEqualize()
       return .ok
     },
-    // Stacked panes (pane-internal tabs): `id` joins `target`'s frame as a new tab. With neither, ⌃⌘S toggles the focused
+    // Stacked panes (pane-internal tabs): `id` joins `target`'s frame as a new tab (already stacked with it, `id` takes
+    // `target`'s slot in the tab order). With neither, ⌃⌘S toggles the focused
     // pane: a stacked one leaves its stack, a lone one joins the pane before it.
     cmd("pane.stack", "ペインを重ねる", .write, params: [CommandParam("id", .int, required: false), CommandParam("target", .int, required: false)],
         shortcut: "⌃⌘S",
@@ -909,8 +910,10 @@ extension CommandRegistry {
           try require(stacked != s.tree, a == nil ? "nothing to stack" : "already stacked there")
           return .write
         }) { s, i in
-      if let a = i["id"]?.int, let b = i["target"]?.int { s.tree.stackLeaf(a, onto: b) } else { s.tree.toggleStack() }
-      s.autoEqualize()
+      let a = i["id"]?.int, b = i["target"]?.int
+      let reorder = a.map { a in b.flatMap { s.tree.stack(of: $0) }?.contains(a) == true } ?? false
+      if let a, let b { s.tree.stackLeaf(a, onto: b) } else { s.tree.toggleStack() }
+      if !reorder { s.autoEqualize() }  // a reorder keeps the layout's ratios
       return .pane(s.tree.focused)
     },
     cmd("pane.stackNext", "重なりの次のペイン", .read, shortcut: "⌥⌘→") { s, _ in s.tree.cycleStack(1); return .ok },
