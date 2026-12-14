@@ -3550,7 +3550,7 @@ import Observation
             }
           }
         }
-      }.padding(.vertical, 4)
+      }.padding(.bottom, 4)  // no top: the panel head sits flush like every other panel's
       .focusable().focusEffectDisabled().focused($explorerFocused)
       .onKeyPress(keys: [.upArrow, .downArrow]) { press in
         explorerStep(press.key == .upArrow ? -1 : 1, extend: press.modifiers.contains(.shift)) ? .handled : .ignored
