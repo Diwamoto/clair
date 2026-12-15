@@ -285,7 +285,7 @@ C.SidebarRow = function SidebarRow(p) {
     h("button", { type: "button", className: cx("cl-row", p.selected && "is-selected", p.tall && "is-tall"),
       style: { paddingLeft: 8 + depth * 12 }, "aria-current": p.selected ? "true" : undefined },
       p.chevron != null ? h(Chevron, { open: p.chevron }) : p.leaf ? h("span", { className: "cl-chevron" }) : null,
-      p.avatar ? h("span", { className: "cl-row-icon" }, h(C.MateAvatar, { name: p.avatar.name, color: p.avatar.color, size: 18 })) :
+      p.avatar ? h("span", { className: "cl-row-icon" }, h(C.MateAvatar, { name: p.avatar.name, color: p.avatar.color, state: p.avatar.state, size: 18 })) :
       p.icon ? h("span", { className: "cl-row-icon", style: { color: p.iconInk || "var(--text-tertiary)" } },
         p.file ? h(C.FileIcon, { path: p.file, folder: p.folder, open: p.chevron, size: 11, ink: p.iconInk || "var(--text-tertiary)" }) : h(C.Icon, { name: p.icon, size: 14 })) : null,
       h("span", { className: "cl-row-label", style: { color: p.ink || "var(--text-secondary)", fontWeight: p.strong ? 600 : 400 } }, p.label),
@@ -1031,25 +1031,28 @@ C.PaneMinimap = function PaneMinimap(p) {
 };
 
 // ---- Mate (proposal: the messaging screen that replaces the board; no Swift view yet) ------------
-// MateAvatar: a Project's Mate, drawn from its name. The Project's group colour (or one picked from the name) at 18 % fill
-// and 55 % edge; the head's corners and the eyes (round, square, bar) come from a hash of the name. `person`: the owner,
-// a grey tile with the initial.
-function nameHash(s) { var n = 0; for (var i = 0; i < s.length; i++) n = (n * 31 + s.charCodeAt(i)) >>> 0; return n; }
+// MateAvatar: a Project's Mate (canvas round 6, 48 目だけ). A circle in the Project's group colour with eyes only: no mouth,
+// no ornament. The eyes say the state (done ^ ^ with blush, blocked open, running lines, failed ×, idle closed); the name's
+// FNV-1a hash picks the open eyes' shape (round, tall, wide) and, with no group colour, one of the five colours.
+function nameHash(s) { var n = 2166136261; for (var i = 0; i < s.length; i++) { n ^= s.charCodeAt(i); n = Math.imul(n, 16777619); } return n >>> 0; }
+var MATE_INK = "#1e2227";
 C.MateAvatar = function MateAvatar(p) {
   var size = p.size || 32, name = p.name || "";
   if (p.person) return h("span", { className: "cl-mate-avatar is-person", "aria-hidden": "true",
     style: { width: size, height: size, fontSize: Math.round(size * 0.42) } }, name.slice(0, 1).toUpperCase());
-  var n = nameHash(name), color = p.color || ["blue", "green", "amber", "red", "purple"][n % 5], eye = n % 3;
-  var eyes = [8.5, 15.5].map(function (x) {
-    return eye === 0 ? h("circle", { key: x, cx: x, cy: 12.5, r: 2 }) : eye === 1 ? h("rect", { key: x, x: x - 1.8, y: 10.7, width: 3.6, height: 3.6, rx: 0.8 })
-      : h("rect", { key: x, x: x - 2.4, y: 11.6, width: 4.8, height: 1.9, rx: 0.95 });
+  var n = nameHash(name), color = p.color || ["blue", "green", "amber", "red", "purple"][n % 5], shape = n % 3;
+  var st = { running: "work", blocked: "ask", failed: "fail", done: "done" }[p.state] || "idle";
+  var line = { stroke: MATE_INK, fill: "none", strokeLinecap: "round", strokeLinejoin: "round" };
+  var eyes = [13.5, 26.5].map(function (x) {
+    if (st === "ask") return h("g", { key: x }, h("ellipse", { cx: x, cy: 20, rx: [4, 3.2, 4.6][shape], ry: [4, 5.2, 3.4][shape], fill: MATE_INK }),
+      h("circle", { cx: x + 1.4, cy: 18.4, r: 1.4, fill: "#fff" }));
+    var d = st === "done" ? "M" + (x - 4.25) + " 22l4.25 -4.25 4.25 4.25" : st === "work" ? "M" + (x - 4.25) + " 20h8.5"
+      : st === "fail" ? "M" + (x - 3.25) + " 16.75l6.5 6.5m0 -6.5l-6.5 6.5" : "M" + (x - 3.75) + " 20q3.75 3.25 7.5 0";
+    return h("path", Object.assign({ key: x, d: d, strokeWidth: st === "work" ? 3.5 : st === "done" ? 3 : 2.8 }, line));
   });
-  return h("span", { className: "cl-mate-avatar", "aria-hidden": "true", style: { width: size, height: size,
-      background: groupColor(color, 0.18), boxShadow: "inset 0 0 0 1px " + groupColor(color, 0.55), color: groupColor(color, 1) } },
-    h("svg", { width: Math.round(size * 0.64), height: Math.round(size * 0.64), viewBox: "0 0 24 24", fill: "currentColor" },
-      h("path", { d: "M12 3.2v3.3", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round" }), h("circle", { cx: 12, cy: 2.8, r: 1.5 }),
-      h("rect", { x: 3.5, y: 6.5, width: 17, height: 13, rx: (n >> 3) % 2 ? 6.5 : 3.5, fill: "none", stroke: "currentColor", strokeWidth: 1.8 }),
-      eyes, h("path", { d: "M10 16.4h4", stroke: "currentColor", strokeWidth: 1.6, strokeLinecap: "round" })));
+  var blush = st === "done" ? [8.5, 31.5].map(function (x) { return h("circle", { key: "b" + x, cx: x, cy: 25.6, r: 2.75, fill: "#e27b83", opacity: 0.55 }); }) : null;
+  return h("span", { className: "cl-mate-avatar", "aria-hidden": "true", style: { width: size, height: size } },
+    h("svg", { width: size, height: size, viewBox: "0 0 40 40" }, h("circle", { cx: 20, cy: 20, r: 18, fill: groupColor(color, 1) }), eyes, blush));
 };
 
 // MessageRow: one message in a Mate channel or thread. Avatar, author (the Mate wears a 「Mate」 tag), time, the text
@@ -1067,7 +1070,7 @@ C.MateState = function MateState(p) {
 C.MessageRow = function MessageRow(p) {
   var text = p.text || "", long = text.length > 140, t = p.thread, r = p.report;
   return h("div", { className: cx("cl-msg", p.selected && "is-selected", p.compact && "is-compact") },
-    p.author === undefined ? h("span") : h(C.MateAvatar, { name: p.mate ? p.project || p.author : p.author, color: p.color, person: !p.mate, size: p.compact ? 28 : 32 }),
+    p.author === undefined ? h("span") : h(C.MateAvatar, { name: p.mate ? p.project || p.author : p.author, color: p.color, person: !p.mate, state: p.mate ? p.state || (t && t.state) : undefined, size: p.compact ? 28 : 32 }),
     h("div", { className: "cl-msg-body" },
       h("div", { className: "cl-msg-head" },
         h("span", { className: "sidebar-strong", style: { color: "var(--text-primary)" } }, p.author),

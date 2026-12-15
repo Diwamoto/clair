@@ -95,7 +95,7 @@ export interface HTMLToolCardProps { name: string; builtin?: boolean; style?: CS
 export interface HomeProps { rows?: [string, string][]; style?: CSSProperties }
 
 // ---- Mate (proposal) ----
-export interface MateAvatarProps { name: string; color?: GroupColor; person?: boolean; size?: number }
+export interface MateAvatarProps { name: string; color?: GroupColor; person?: boolean; state?: "inbox" | "running" | "blocked" | "done" | "failed"; size?: number }
 export interface MateStateProps { state: "inbox" | "running" | "blocked" | "done" | "failed"; elapsed?: string }
 export interface MessageRowProps { author?: string; mate?: boolean; tag?: string; project?: string; color?: GroupColor; time?: string; text?: string; state?: MateStateProps["state"];
   thread?: { state: MateStateProps["state"]; elapsed?: string; replies?: number; last?: string };
