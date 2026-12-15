@@ -6,6 +6,28 @@ All notable changes to Clair are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.77.0] - 2026-12-15
+
+### Added
+- The Mate screen: each Project gets a Mate with a short name and an eyes-only face, and every request becomes a thread you can filter by Mate and search.
+- Cmd-Shift-I opens a request bar from any screen: pick a Mate with @, send the selected lines or open file along, and undo from the toast.
+- A request's thread shows the agent's conversation, its tool progress and its permission prompts with Allow / Deny, and a finished thread can be continued.
+- Paste or drop images and files into the request bar and the thread.
+- Each Mate keeps notes per Project, keeps its replies short, and works in its own worktree when another request of the same Project is running.
+- ⌘F searches the focused HTML, Markdown and CSV / TSV previews.
+
+### Changed
+- The Mate screen replaces the board.
+- The decision sheet reads like a message, top to bottom, shows "N / M 決めた" progress, marks each decision, and ends on a list of everything you decided.
+- The folded tab column's search grows smoothly into its field on hover.
+
+### Removed
+- The horizontal tab layout: tabs are always in the side column.
+
+### Fixed
+- 見送る moves on to the next waiting decision sheet instead of closing the panel.
+- The explorer no longer draws a stray guide line under the project root.
+
 ## [0.76.0] - 2026-12-14
 
 ### Added
@@ -1282,7 +1304,8 @@ First public release of Clair, a native macOS workbench for coding with AI agent
 - **Mobile companion (preview)**: iOS app that pairs with the Mac to follow agent conversations, review diffs and attach to terminal sessions.
 - **Updates**: installed apps check for signed updates and install them on restart.
 
-[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.76.0...HEAD
+[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.77.0...HEAD
+[0.77.0]: https://github.com/Diwamoto/clair/compare/v0.76.0...v0.77.0
 [0.76.0]: https://github.com/Diwamoto/clair/compare/v0.75.0...v0.76.0
 [0.75.0]: https://github.com/Diwamoto/clair/compare/v0.74.0...v0.75.0
 [0.74.0]: https://github.com/Diwamoto/clair/compare/v0.73.0...v0.74.0
