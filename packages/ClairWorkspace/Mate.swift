@@ -40,15 +40,6 @@ public enum Mate {
     }
   }
 
-  /// The list's tabs: あなた宛て (waiting on the owner, then today's finished ones), 完了 (finished, then still going), すべて.
-  public enum Tab: String, CaseIterable, Sendable { case forYou, done, all }
-
-  /// One titled run of rows in a tab ("" = no heading).
-  public struct Section: Equatable, Sendable {
-    public var title: String
-    public var cards: [TodoBoardCard]
-  }
-
   /// What the Mate screen lists (owner, 2026-12-15): only requests made to a Mate (`mate: true`), never the TODO list;
   /// an archived one comes back only to a search.
   public static func visible(_ cards: [TodoBoardCard], query: String) -> [TodoBoardCard] {
@@ -59,22 +50,10 @@ public enum Mate {
   /// The card needs the owner: a question, a stop, or an exit without a report.
   public static func needsYou(_ c: TodoBoardCard) -> Bool { c.state == .blocked || c.state == .failed || c.state == .unreported }
 
-  /// A tab's sections. `cards` is the board's order; finished ones go newest first.
-  public static func sections(_ tab: Tab, cards: [TodoBoardCard], archived: [TodoBoardCard] = [], now: Date = .now,
-                              calendar: Calendar = .current) -> [Section] {
-    let done = (cards + archived).filter { $0.state == .done }.sorted { ($0.doneAt ?? .distantPast) > ($1.doneAt ?? .distantPast) }
-    let today = done.filter { $0.doneAt.map { calendar.isDate($0, inSameDayAs: now) } ?? false }
-    let sections: [Section]
-    switch tab {
-    case .forYou:
-      sections = [Section(title: "", cards: cards.filter(needsYou)), Section(title: "今日の完了", cards: today)]
-    case .done:
-      sections = [Section(title: "", cards: today), Section(title: "もっと前", cards: done.filter { c in !today.contains { $0.todo.path == c.todo.path } }),
-                  Section(title: "進めています", cards: cards.filter { $0.state == .running })]
-    case .all:
-      sections = [Section(title: "", cards: cards.filter { $0.state != .done } + done)]
-    }
-    return sections.filter { !$0.cards.isEmpty }
+  /// The thread list (owner, 2026-12-15): every request in one list, the latest activity first — no あなた宛て tab;
+  /// what waits on the owner is framed instead.
+  public static func recent(_ cards: [TodoBoardCard], when: (TodoBoardCard) -> Date?) -> [TodoBoardCard] {
+    cards.map { ($0, when($0) ?? .distantPast) }.sorted { $0.1 > $1.1 }.map(\.0)
   }
 
   /// The Mate screen's narrowing: one Mate's Project, then every word of `query` in the request (title, body, the card

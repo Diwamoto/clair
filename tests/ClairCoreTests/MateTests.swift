@@ -24,15 +24,11 @@ final class MateTests: XCTestCase {
     XCTAssertEqual(Mate.face(.blocked), .ask)
   }
 
-  func testSections() {
+  func testRecent() {
     let now = Date(timeIntervalSince1970: 1_800_000_000)
-    let cards = [card("ask", .blocked), card("stop", .unreported), card("run", .running), card("inbox", .idle),
-                 card("today", .done, doneAt: now.addingTimeInterval(-60)), card("old", .done, doneAt: now.addingTimeInterval(-3 * 86400))]
-    let cal = Calendar(identifier: .gregorian)
-    func titles(_ tab: Mate.Tab) -> [[String]] { Mate.sections(tab, cards: cards, now: now, calendar: cal).map { [$0.title] + $0.cards.map(\.todo.title) } }
-    XCTAssertEqual(titles(.forYou), [["", "ask", "stop"], ["今日の完了", "today"]])
-    XCTAssertEqual(titles(.done), [["", "today"], ["もっと前", "old"], ["進めています", "run"]])
-    XCTAssertEqual(titles(.all), [["", "ask", "stop", "run", "inbox", "today", "old"]])
+    let cards = [card("old", .done), card("ask", .blocked), card("new", .running), card("never", .idle)]
+    let at = ["old": -3600.0, "ask": -60, "new": -5]
+    XCTAssertEqual(Mate.recent(cards) { c in at[c.todo.title].map { now.addingTimeInterval($0) } }.map(\.todo.title), ["new", "ask", "old", "never"])
   }
 
   func testTotalsAndPicks() {

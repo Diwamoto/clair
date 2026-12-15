@@ -109,19 +109,20 @@ public struct AgentHistory: Sendable, Identifiable {
 
   /// Providers record progress and the final reply the same way, so position decides: in each agent run
   /// between user turns the last text is the reply and everything before it folds into one progress row.
+  /// Only text is ever a reply: tool calls after it (the run still going) fold into a progress row after it, and a
+  /// skill Claude Code loaded into a user turn is progress, not something the person said (owner, 2026-12-15).
   public static func chatItems(_ messages: [Message]) -> [ChatItem] {
     var items: [ChatItem] = [], run: [Message] = []
     func flush() {
-      if let last = run.lastIndex(where: { $0.role != "thinking" }) {
-        var steps = run
-        let reply = steps.remove(at: last)
-        if !steps.isEmpty { items.append(.progress(steps)) }
-        items.append(.message(reply))
+      if let last = run.lastIndex(where: { $0.role == "assistant" }) {
+        if last > 0 { items.append(.progress(Array(run[..<last]))) }
+        items.append(.message(run[last]))
+        if last + 1 < run.count { items.append(.progress(Array(run[(last + 1)...]))) }
       } else if !run.isEmpty { items.append(.progress(run)) }
       run = []
     }
     for message in messages {
-      if message.role == "user" { flush(); items.append(.message(message)) } else { run.append(message) }
+      if message.role == "user", !message.text.hasPrefix("[Skill loaded") { flush(); items.append(.message(message)) } else { run.append(message) }
     }
     flush()
     return items

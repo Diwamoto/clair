@@ -117,6 +117,22 @@ final class AgentHistoryTests: XCTestCase {
     XCTAssertEqual(rows, ["Go", "[t1,Checking,t2]", "Done", "More", "[t3]", "Last", "Only"])
   }
 
+  func testChatNeverShowsToolsOrSkillsAsMessages() {
+    // A run still going ends in tool calls; Claude Code records a loaded skill as a user turn (owner, 2026-12-15).
+    let messages = ["user:Go", "tool:Skill\tclair:clair-card", "user:[Skill loaded: clair-card]", "assistant:Looking", "tool:Bash\tls", "tool:Read\ta.swift"]
+      .enumerated().map { i, s in
+        let parts = s.split(separator: ":", maxSplits: 1).map(String.init)
+        return AgentHistory.Message(id: "\(i)", role: parts[0], text: parts[1], date: .distantPast)
+      }
+    let rows = AgentHistory.chatItems(messages).map { item -> String in
+      switch item {
+      case .message(let m): m.text
+      case .progress(let steps): "[" + steps.map(\.text).joined(separator: ",") + "]"
+      }
+    }
+    XCTAssertEqual(rows, ["Go", "[Skill\tclair:clair-card,[Skill loaded: clair-card]]", "Looking", "[Bash\tls,Read\ta.swift]"])
+  }
+
   func testBenchRealHome() throws {
     try XCTSkipUnless(ProcessInfo.processInfo.environment["CLAIR_HISTORY_BENCH"] != nil)
     let period = AgentHistoryStore.period(.recent)
