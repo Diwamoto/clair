@@ -283,6 +283,16 @@
 .cl-dq-msg.is-owner { align-self: flex-end; background: color-mix(in srgb, var(--code-func) 14%, transparent); }
 .cl-dq-btn { height: var(--row-default); padding: 0 12px; display: inline-flex; align-items: center; border-radius: var(--radius-control); color: var(--text-secondary); box-shadow: inset 0 0 0 1px var(--line-stronger); white-space: nowrap; }
 .cl-dq-btn.is-fill { color: var(--canvas); box-shadow: none; }
+.cl-dq-btn.is-decided { background: var(--success); gap: 6px; }
+.cl-dq-key { margin-left: 8px; opacity: .45; font-weight: 400; }
+.cl-dq-progress { display: flex; gap: 3px; }
+.cl-dq-seg { flex: 1; height: 4px; border-radius: 999px; background: var(--surface-hover); transition: background-color var(--duration-screen) ease-out; }
+.cl-decision-option.is-decided { background: color-mix(in srgb, var(--success) 14%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--success) 60%, transparent); }
+.cl-dq-done { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 8px 0 4px; }
+.cl-dq-done-mark { width: 44px; height: 44px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; color: var(--success);
+  background: color-mix(in srgb, var(--success) 16%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--success) 50%, transparent); margin-bottom: 4px; }
+.cl-dq-decisions { display: flex; flex-direction: column; gap: 10px; padding-top: 6px; }
+.cl-dq-decision { display: flex; gap: 8px; align-items: flex-start; }
 .cl-dq-reason { height: 24px; padding: 0 10px; display: inline-flex; align-items: center; border-radius: 999px; color: var(--text-secondary); box-shadow: inset 0 0 0 1px var(--line-stronger); white-space: nowrap; }
 .cl-dq-reason.is-on { background: var(--text-primary); color: var(--canvas); box-shadow: none; }
 /* The hover wash (README, States and motion); is-hover draws it in a still frame. */

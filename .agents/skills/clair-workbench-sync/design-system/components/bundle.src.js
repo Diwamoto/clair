@@ -585,6 +585,11 @@ C.PermissionCard = function PermissionCard(p) {
 // 1120 in all; a question with no pictures is the reading column alone, 440 wide.
 // Pointer (owner, 2026-12-07): options, buttons, reason chips and the queue chips still in the queue take the hover wash; a queue
 // chip opens its question. A hovered option with a look shows that look on the right instead of the picked one's (下見).
+// Progress (owner, 2026-12-15, 「ドーパミン出る感じ」): under the title a bar of one segment per question — settled fills
+// success, the current one is text-primary, waiting attention, being rewritten danger — and 「N / M 決めた」. `decided` is
+// the beat after これで決める: the picked row turns success with a check and the button reads 決めました, before the next
+// question crosses in. When all are settled, 回答済み is a payoff: a success check, 「M 問すべて決めました」 and each
+// decision as a ✓ row (`decisions`).
 // queue: [{prompt, status: open|waiting|replied|returned|answered|delegated, current}]. background: the sheet's そもそも.
 // question: {prompt, kicker, context, impact, kind, reason, material, options:[{label, detail, recommended, picked, hovered, look}], thread:[{owner, text}]}.
 // mode: consult | sendBack (the answer controls are shaded and unpicked — asking is not answering); reason: the picked send-back chip; draft. finished: answered | rewriting, with summary.
@@ -593,8 +598,13 @@ var DQ_TAG = { answered: ["✓", "var(--success)"], delegated: ["任せた", "va
 var DQ_REASONS = ["前提が違う", "選択肢が足りない", "何を決めたいか分からない"], DQ_DELEGATE = "それは任せる(聞かずに決めて)";
 C.DecisionSheet = function DecisionSheet(p) {
   var qs = p.queue || [], q = p.finished ? null : p.question, mode = p.mode;
-  var left = qs.filter(function (x) { return x.status !== "answered" && x.status !== "delegated" && x.status !== "returned"; }).length;
   var owed = qs.some(function (x) { return !x.status || x.status === "open" || x.status === "replied"; });
+  var done = qs.filter(function (x) { return x.status === "answered" || x.status === "delegated"; }).length + (p.decided ? 1 : 0);
+  var SEG = { answered: "var(--success)", delegated: "var(--success)", waiting: "var(--attention)", returned: "var(--danger)" };
+  function seg(x, i) {
+    var fill = x.current && p.decided ? "var(--success)" : SEG[x.status] || (x.current ? "var(--text-primary)" : null);
+    return h("span", { key: i, className: cx("cl-dq-seg", fill && "is-on"), style: fill ? { background: fill } : null });
+  }
   function chip(x, i) {
     var t = DQ_TAG[x.status], tint = t && t[1];
     var label = x.status === "answered" ? "✓ " + x.prompt : t ? x.prompt + " · " + t[0] : x.prompt;
@@ -612,9 +622,19 @@ C.DecisionSheet = function DecisionSheet(p) {
   var body, pictures = null;
   if (!q) {
     var rewriting = p.finished === "rewriting";
-    body = [h("div", { key: 1, className: "title", style: { fontWeight: 600, color: "var(--text-primary)" } }, rewriting ? "agent が問を書き直しています" : "回答済み"),
-      h("div", { key: 2, className: "chrome", style: { color: "var(--text-secondary)" } },
-        rewriting ? "書き直した問が届くと、この窓の列に戻ります。答えた問は1問ずつ agent に届いています。" : p.summary)];
+    body = rewriting ? [h("div", { key: 1, className: "title", style: { fontWeight: 600, color: "var(--text-primary)" } }, "agent が問を書き直しています"),
+      h("div", { key: 2, className: "chrome", style: { color: "var(--text-secondary)" } }, "書き直した問が届くと、この窓の列に戻ります。答えた問は1問ずつ agent に届いています。")]
+      : [h("div", { key: 1, className: "cl-dq-done" },
+          h("span", { className: "cl-dq-done-mark" }, h(C.Icon, { name: "checkmark", size: 22, weight: 2.6 })),
+          h("div", { className: "title", style: { fontWeight: 600, color: "var(--text-primary)" } }, qs.length + " 問すべて決めました"),
+          h("div", { className: "chrome", style: { color: "var(--text-secondary)" } }, p.summary || "agent が続きを進めています。")),
+        (p.decisions || []).length ? h("div", { key: 2, className: "cl-dq-decisions" }, p.decisions.map(function (d, i) {
+          return h("div", { key: i, className: "cl-dq-decision" },
+            h("span", { style: { color: "var(--success)", paddingTop: 2 } }, h(C.Icon, { name: "checkmark", size: 11, weight: 2.6 })),
+            h("div", { style: { minWidth: 0, display: "flex", flexDirection: "column", gap: 2 } },
+              h("span", { className: "sidebar-micro", style: { color: "var(--text-muted)" } }, d.prompt),
+              h("span", { className: "chrome", style: { color: "var(--text-primary)" } }, d.choice)));
+        })) : null];
   } else {
     var why = [["なぜいま", q.context], ["変わること", q.impact]].filter(function (r) { return r[1]; });
     // The recommendation's reason sits under the first recommended option, where the choice is made.
@@ -634,9 +654,9 @@ C.DecisionSheet = function DecisionSheet(p) {
       q.kind === "text" ? h("div", { key: "t", className: cx("cl-decision-field chrome", mode && "is-shaded") }, "任意(空なら agent が決める)") :
         (q.options || []).map(function (o, j) {
           var on = !mode && (o.picked != null ? o.picked : !!o.recommended);
-          var glyph = q.kind === "multi" ? (on ? "checkmark.square.fill" : "square") : (on ? "largecircle.fill.circle" : "circle");
-          return h("div", { key: j, className: cx("cl-decision-option", on && "is-on", o.hovered && !mode && "is-hover", mode && "is-shaded") },
-            h("span", { style: { color: on ? "var(--text-primary)" : "var(--text-muted)", paddingTop: 1 } }, h(C.Icon, { name: glyph, size: 12 })),
+          var glyph = p.decided && on ? "checkmark" : q.kind === "multi" ? (on ? "checkmark.square.fill" : "square") : (on ? "largecircle.fill.circle" : "circle");
+          return h("div", { key: j, className: cx("cl-decision-option", on && "is-on", on && p.decided && "is-decided", p.decided && !on && "is-shaded", o.hovered && !mode && "is-hover", mode && "is-shaded") },
+            h("span", { style: { color: p.decided && on ? "var(--success)" : on ? "var(--text-primary)" : "var(--text-muted)", paddingTop: 1 } }, h(C.Icon, { name: glyph, size: 12, weight: p.decided && on ? 2.6 : undefined })),
             h("div", { style: { flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 6 } },
               h("div", { className: "cl-row-gap", style: { gap: 6 } }, h("span", { className: "chrome", style: { color: "var(--text-primary)" } }, o.label),
                 o.recommended ? h("span", { className: "cl-recommend" }, "推奨") : null),
@@ -658,14 +678,17 @@ C.DecisionSheet = function DecisionSheet(p) {
   }
   var foot = !q ? null : mode === "consult" ? [btn("やめる"), h("span", { key: "s", style: { flex: 1 } }), btn("送って次の問へ", "var(--text-primary)")]
     : mode === "sendBack" ? [btn("やめる"), h("span", { key: "s", style: { flex: 1 } }), btn("突き返して次の問へ", "var(--danger)")]
-    : [btn("この問について聞く"), btn("突き返す"), h("span", { key: "s", style: { flex: 1 } }), btn("これで決める", "var(--text-primary)")];
+    : p.decided ? [h("span", { key: "s", style: { flex: 1 } }), h("span", { key: "d", className: "cl-dq-btn chrome-strong is-fill is-decided" }, h(C.Icon, { name: "checkmark", size: 11, weight: 2.6 }), "決めました")]
+    : [btn("この問について聞く"), btn("突き返す"), h("span", { key: "s", style: { flex: 1 } }),
+      h("span", { key: "go", className: "cl-dq-btn chrome-strong is-fill", style: { background: "var(--text-primary)" } }, "これで決める", h("span", { className: "cl-dq-key" }, "⌘↩"))];
   return h("div", { className: cx("cl-decision", pictures && "has-pictures"), style: p.style },
     h("div", { className: "cl-decision-head" },
       h("div", { className: "cl-row-gap", style: { gap: 8 } }, h("span", { className: "cl-dot", style: { background: owed ? "var(--attention)" : "var(--text-muted)" } }),
         h("span", { className: "title cl-clamp2", style: { flex: 1, color: "var(--text-primary)" } }, p.title || "判断"),
-        h("span", { className: "chrome", style: { color: "var(--text-tertiary)" } }, "残り " + left + " 問"),
-        h("span", { className: "chrome", style: { color: "var(--text-tertiary)", padding: "0 6px" } }, "見送る"),
+        h("span", { className: "chrome cl-tabular", style: { color: "var(--text-tertiary)" } }, done + " / " + qs.length + " 決めた"),
+        p.finished ? null : h("span", { className: "chrome", style: { color: "var(--text-tertiary)", padding: "0 6px" } }, "見送る"),
         h("span", { style: { color: "var(--text-tertiary)" } }, h(C.Icon, { name: "xmark", size: 11 }))),
+      qs.length ? h("div", { className: "cl-dq-progress" }, qs.map(seg)) : null,
       p.background ? h("div", { className: "chrome", style: { color: "var(--text-secondary)", lineHeight: 1.55 } }, p.background) : null,
       qs.length ? h("div", { className: "cl-dq-queue" }, qs.map(chip)) : null),
     h("div", { className: "cl-decision-row" },
