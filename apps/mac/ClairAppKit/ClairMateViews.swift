@@ -160,6 +160,8 @@
     @State private var unfolded: Set<String> = []
     /// What the owner sent into a thread, shown as on its way until the transcript has it (owner, 2026-12-15).
     @State private var sent: [String: [(text: String, at: Date)]] = [:]
+    /// The page, picture or note open beside the thread (canvas `MateArtifact`).
+    @State private var preview: String?
 
     private var read: Set<String> { Set(readList.split(separator: "\n").map(String.init)) }
     private func unread(_ c: TodoBoardCard) -> Bool { c.state == .done && !c.todo.archived && !read.contains(c.todo.path) }
@@ -169,7 +171,9 @@
       HStack(spacing: DesignTokens.Glass.inset) {
         list.frame(width: 380).paneCard(focused: false)
         thread.frame(maxWidth: .infinity).paneCard(focused: false)
+        if let path = preview, let c = current { artifact(path, c).frame(maxWidth: .infinity).paneCard(focused: true) }
       }
+      .onChange(of: selected) { preview = nil }
       .onAppear {
         if selected == nil { selected = Mate.recent(cards.filter(Mate.needsYou), when: when).first?.todo.path }
       }
@@ -732,9 +736,69 @@
         HStack(spacing: 6) {
           if let pr { Button { NSWorkspace.shared.open(pr) } label: { Label(tr("PR を開く"), systemImage: "arrow.triangle.pull").modifier(Pill()) }.buttonStyle(.plain) }
           ForEach(c.artifacts, id: \.self) { path in
-            Button { openFile(path) } label: { Label((path as NSString).lastPathComponent, systemImage: "doc.text").modifier(Pill()) }.buttonStyle(.plain)
+            Button { preview = preview == path ? nil : path } label: {
+              Label((path as NSString).lastPathComponent, systemImage: Self.icon(path)).modifier(Pill(on: preview == path))
+            }.buttonStyle(.plain).help(tr("右に開く"))
           }
         }
+      }
+    }
+
+    private static func icon(_ path: String) -> String {
+      switch (path as NSString).pathExtension.lowercased() {
+      case "html", "htm": "chevron.left.forwardslash.chevron.right"
+      case "md": "doc.text"
+      default: "photo"
+      }
+    }
+
+    /// A file the Mate made, beside the thread: a page in the HTML preview's sandbox, a picture at its size, a note rendered.
+    private func artifact(_ path: String, _ c: TodoBoardCard) -> some View {
+      let name = (path as NSString).lastPathComponent, ext = (path as NSString).pathExtension.lowercased()
+      let folder = (path as NSString).deletingLastPathComponent
+      let made = modified(path).map { mateTime($0) }
+      return VStack(spacing: 0) {
+        HStack(spacing: 10) {
+          Image(systemName: Self.icon(path)).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textSecondary)
+          VStack(alignment: .leading, spacing: 2) {
+            Text(verbatim: name).font(Typography.font(Typography.sidebarStrong)).foregroundStyle(C.textPrimary).lineLimit(1)
+            Text(verbatim: [tr("%@ が作成", Mate.name(c.project)), made].compactMap { $0 }.joined(separator: " · "))
+              .font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary).lineLimit(1)
+          }
+          Spacer(minLength: 8)
+          Button { openFile(path) } label: {
+            Label(tr("エディタで開く"), systemImage: "doc.text").padding(.horizontal, 8).frame(height: RowHeight.compact)
+          }.buttonStyle(HoverWashStyle(radius: Radius.control)).font(Typography.font(Typography.chrome)).foregroundStyle(C.textSecondary)
+          Button { preview = nil } label: { Image(systemName: "xmark").frame(width: 26, height: 26) }
+            .buttonStyle(HoverWashStyle(radius: 13)).foregroundStyle(C.textSecondary).help(tr("閉じる")).accessibilityLabel(tr("閉じる"))
+        }.padding(.leading, 20).padding(.trailing, 12).frame(height: 52)
+        Rectangle().fill(L.hairline).frame(height: 1)
+        Group {
+          if ext == "md", let text = try? String(contentsOfFile: path, encoding: .utf8) {
+            ScrollView {
+              LazyVStack(alignment: .leading, spacing: 10) {
+                ForEach(Array(MarkdownPreview.parse(text).enumerated()), id: \.offset) { _, b in
+                  MarkdownBlockView(block: b.block, root: folder, path: path, scale: 1)
+                }
+              }.padding(24).frame(maxWidth: .infinity, alignment: .leading)
+            }.textSelection(.enabled).clairScroller()
+          } else if ext == "html" || ext == "htm", let text = try? String(contentsOfFile: path, encoding: .utf8) {
+            HTMLWebView(html: text, directory: URL(fileURLWithPath: folder, isDirectory: true))
+          } else if ext == "svg" {
+            // NSImage's SVG support varies by macOS; the page draws it the same everywhere.
+            HTMLWebView(html: "<body style=\"margin:0;display:grid;place-items:center;min-height:100vh\"><img src=\"\(name)\" style=\"max-width:100%\"></body>",
+                        directory: URL(fileURLWithPath: folder, isDirectory: true))
+          } else if let image = NSImage(contentsOfFile: path) {
+            ScrollView {
+              Image(nsImage: image).resizable().aspectRatio(contentMode: .fit)
+                .frame(maxWidth: image.size.width).padding(16).frame(maxWidth: .infinity)
+            }.clairScroller()
+          } else {
+            Text(tr("開けません")).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textTertiary)
+              .frame(maxWidth: .infinity, maxHeight: .infinity)
+          }
+        }.frame(maxWidth: .infinity, maxHeight: .infinity).background(C.canvas)
+        .accessibilityLabel(name)
       }
     }
 

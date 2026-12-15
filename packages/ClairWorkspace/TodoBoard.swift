@@ -19,6 +19,23 @@ public struct TodoBoardCard: Equatable, Sendable {
   public var body = ""
   /// Existing files the card's agent left in `~/.clair/todo/<name>/` that search reads.
   public var artifacts: [String] = []
+
+  /// Files that open beside a Mate's thread rather than in the editor: pages, pictures and notes (owner, 2026-12-15).
+  public static let shown: Set<String> = ["html", "htm", "png", "jpg", "jpeg", "gif", "webp", "svg", "md"]
+
+  /// The card folder's notes (research / plan / review / decisions first), then the other pages, pictures and notes
+  /// the agent left there (not the owner's pasted `image-N`), then `output` when it names such a file elsewhere.
+  public static func artifacts(folder: String, output: String?) -> [String] {
+    let fixed = ["research.md", "plan.md", "review.md", "decisions.md"]
+    let names = ((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []).sorted()
+    var files = fixed.filter(names.contains) + names.filter {
+      !fixed.contains($0) && !$0.hasPrefix("image-") && shown.contains(($0 as NSString).pathExtension.lowercased())
+    }
+    files = files.map { "\(folder)/\($0)" }
+    if let o = output?.trimmingCharacters(in: .whitespaces), o.hasPrefix("/"), !files.contains(o),
+       shown.contains((o as NSString).pathExtension.lowercased()), FileManager.default.fileExists(atPath: o) { files.append(o) }
+    return files
+  }
   /// Questions on the card's unanswered decision sheet (ADR-0030); the card waits on the owner while this is > 0.
   public var asking = 0
 
@@ -74,7 +91,7 @@ extension WorkbenchState {
       let sheet = DecisionSheet.load(card: t.path).flatMap { $0.state == .pending && $0.owed > 0 ? $0 : nil }  // ADR-0041: only what waits on the owner
       let state = cardState(t, session: session, sheet: sheet != nil)
       let dir = (t.path as NSString).deletingPathExtension
-      let artifacts = ["research.md", "plan.md", "review.md", "decisions.md"].map { "\(dir)/\($0)" }.filter { FileManager.default.fileExists(atPath: $0) }
+      let artifacts = TodoBoardCard.artifacts(folder: dir, output: t.output)
       let text = (try? String(contentsOfFile: t.path, encoding: .utf8)) ?? ""
       let doneAt = state == .done
         ? t.doneAt.flatMap { ISO8601DateFormatter().date(from: $0) }
