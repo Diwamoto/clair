@@ -1872,6 +1872,9 @@ import Observation
       var boardFlash: String?
       /// The blocked card ⌥⌘Y is about to answer, with its screen as read when the key was first pressed.
       var approvalPreview: (path: String, title: String, project: String, screen: String)?
+      /// ADR-0044: the ⌘⇧I bar, open on a Mate ("" = none chosen yet), and the request it just sent.
+      var mateAsk: String?
+      var mateSent: (project: String, title: String, path: String)?
       var todos: [ClairTodo] = []
       /// Cards whose decision sheet waits on the owner, with the questions owed (the status bar's 判断する button).
       var asking: [(card: String, title: String, prompts: [String])] = []
@@ -1990,6 +1993,7 @@ import Observation
       .overlay {
         if st.palette == .search { region { searchOverlay } }
         else if let p = st.palette { region { paletteView(p) } }
+        else if let preset = ui.mateAsk { region { mateAskOverlay(preset) } }
       }
       .animation(.easeOut(duration: 0.09), value: st.palette == nil)
       // The notice panel slides in from the trailing edge between the titlebar and the status bar (owner, 2026-11-05).
@@ -2018,6 +2022,12 @@ import Observation
           }
           if let a = store.mcpApproval {
             ApprovalCard(id: a.id, input: a.input, risk: a.risk, deadline: store.mcpApprovalDeadline, decide: store.resolveMCPApproval)
+              .transition(.move(edge: .trailing).combined(with: .opacity))
+          }
+          if let sent = ui.mateSent {
+            MateSentToast(project: sent.project, title: sent.title, color: mateColors[sent.project],
+              show: { ui.mateSent = nil; ui.boardSelected = sent.path; if !conciergeBoard { toggleBoard() } },
+              undo: { undoMateAsk(sent.path) })
               .transition(.move(edge: .trailing).combined(with: .opacity))
           }
           updateToast
@@ -2126,14 +2136,9 @@ import Observation
       }
     }
 
-    /// Each Project's tab-group colour by name, for the board's cards (2026-12-07 owner request). A managed worktree
-    /// wears its origin's colour, as it sits inside the origin's group.
-    private var projectTints: [String: Color] {
-      var tints = Dictionary(tabGroups.map { ($0.0.name, DesignTokens.GroupColor.resolve($0.1) ?? DesignTokens.GroupColor.gray.color) }) { a, _ in a }
-      for p in st.projects where isNestedWorktree(p) {
-        if let o = st.projects.first(where: { $0.origin == nil && $0.path == p.origin }) { tints[p.name] = tints[o.name] }
-      }
-      return tints
+    /// ADR-0044: each Project's Mate wears its tab-group colour; a gray group has none, so the Mate wears its name's.
+    private var mateColors: [String: Color] {
+      Dictionary(tabGroups.compactMap { p, key in DesignTokens.GroupColor(rawValue: key) == .gray ? nil : DesignTokens.GroupColor.resolve(key).map { (p.name, $0) } }) { a, _ in a }
     }
 
     private var openFolderButton: some View {
@@ -2175,6 +2180,7 @@ import Observation
       let panels = ["explorer": "folder", "tools": HTMLToolsSidebar.mode, "changes": "shield", "chats": "terminal"]
       for (name, n) in new where old[name] != n {
         if name == "board" { withAnimation(reduceMotion ? nil : .spring(duration: Motion.screenDuration, bounce: 0.25)) { toggleBoard() } }
+        else if name == "mate" { openMateAsk(nil) }
         else if let icon = panels[name] { showPanel(icon) }
       }
     }
@@ -2914,21 +2920,67 @@ import Observation
       leaveConcierge()
     }
 
+    // MARK: Mate (ADR-0044)
+
+    private func openMateAsk(_ project: String?) {
+      ui.todos = ClairTodo.list()
+      withAnimation(reduceMotion ? nil : .easeOut(duration: Motion.overlayDuration)) { ui.mateAsk = project ?? "" }
+    }
+
+    private func closeMateAsk() { withAnimation(reduceMotion ? nil : .easeOut(duration: Motion.overlayDuration)) { ui.mateAsk = nil } }
+
+    private func showMateThread(_ path: String) {
+      ui.boardSelected = path
+      if !conciergeBoard { toggleBoard() }
+    }
+
+    private func mateAskOverlay(_ preset: String) -> some View {
+      let root = st.projects.first { $0.name == st.project }?.path
+      let file = st.active.flatMap { a in root.map { URL(fileURLWithPath: $0).appending(path: a).standardizedFileURL.path } }
+      return ZStack(alignment: .top) {
+        Color(red: 8 / 255, green: 10 / 255, blue: 12 / 255).opacity(0.5).onTapGesture(perform: closeMateAsk)
+        Button("", action: closeMateAsk).keyboardShortcut(.cancelAction).opacity(0).frame(width: 0, height: 0)
+        MateAskBar(
+          projects: Array(st.projects.filter { $0.origin == nil }.map(\.name).reversed()), open: st.project, colors: mateColors,
+          cards: store.board(ui.todos).cards, selection: st.editorContext.flatMap { $0.path == file ? $0 : nil }, file: file,
+          preset: preset.isEmpty ? nil : preset, send: sendMateAsk,
+          openCard: { closeMateAsk(); showMateThread($0) }, close: closeMateAsk)
+          .sheetSurface(palette: true).padding(.top, 72)
+          .transition(.scale(scale: 0.97).combined(with: .opacity))
+      }
+    }
+
+    /// The bar's request: a card in the Mate's Project with the whole request as its body, and its agent started.
+    private func sendMateAsk(_ project: String, _ body: String, _ title: String, _ openThread: Bool) {
+      var t = ClairTodo(path: ClairTodo.newPath(title: title), title: title)
+      t.project = project
+      do { try t.save(appendBody: body) } catch { return fileError(error) }
+      closeMateAsk()
+      if case .failure(let e) = store.run("todo.run", ["path": .string(t.path)]) {
+        menus.ask(ClairDialog(title: tr("agent を起動できません"), message: e.message) { _ in })
+      }
+      ui.todos = ClairTodo.list()
+      if openThread { return showMateThread(t.path) }
+      withAnimation(reduceMotion ? nil : .easeOut(duration: Motion.overlayDuration)) { ui.mateSent = (project, title, t.path) }
+      DispatchQueue.main.asyncAfter(deadline: .now() + 8) {
+        withAnimation(reduceMotion ? nil : .easeOut(duration: Motion.overlayDuration)) { if ui.mateSent?.path == t.path { ui.mateSent = nil } }
+      }
+    }
+
+    /// 取り消す: the request just sent goes away — its agent pane closes and the card goes to the Trash.
+    private func undoMateAsk(_ path: String) {
+      let t = ClairTodo.list().first { $0.path == path }
+      if let key = t?.agent { store.closeTerminal(key) }
+      try? FileManager.default.trashItem(at: URL(fileURLWithPath: path), resultingItemURL: nil)
+      withAnimation(reduceMotion ? nil : .easeOut(duration: Motion.overlayDuration)) { ui.mateSent = nil }
+      ui.todos = ClairTodo.list()
+    }
+
     /// A card's agent pane: the live terminal its `agent` key names, with the key that reads its screen.
     private func boardAgent(_ card: TodoBoardCard) -> BoardAgent? {
       guard let name = card.project, let pane = card.pane, let project = st.projects.first(where: { $0.name == name }),
             let s = st.agentSessions.first(where: { $0.project == name && $0.pane == pane }) else { return nil }
       return (s, card.todo.title, WorkbenchState.terminalKey(project.path, pane))
-    }
-
-    /// Every live agent pane no card holds: the board's right-edge "Other agents" column, so the board manages every agent in Clair.
-    /// Clair Agent chats (ADR-0037) join it too; they have no terminal screen, so their key is empty.
-    private func otherAgents(_ cards: [TodoBoardCard]) -> [BoardAgent] {
-      let held = Set(cards.compactMap { c in c.pane.map { "\(c.project ?? "")\u{0}\($0)" } })
-      let terminals: [BoardAgent] = st.agentSessions.filter { !$0.status.isExited && !held.contains("\($0.project)\u{0}\($0.pane)") }.compactMap { s in
-        st.projects.first { $0.name == s.project }.map { (s, s.activity ?? s.title, WorkbenchState.terminalKey($0.path, s.pane)) }
-      }
-      return terminals + store.chatRows.filter { !$0.status.isExited }.map { ($0, $0.activity ?? $0.title, "") }
     }
 
     /// ⌥⌘N declines at once (Escape). ⌥⌘Y first shows what the agent asks (`approvalPreview`); only a second ⌥⌘Y on
@@ -4329,30 +4381,16 @@ import Observation
         ZStack {
         if ui.sidebarMode == "concierge" {
           HStack(spacing: 0) {
+            // ADR-0044: the Mate screen in the board's place — the list of requests and the open one's thread.
             let board = store.board(ui.todos)
-            TodoBoardView(
-              cards: board.cards, archived: board.archived, others: otherAgents(board.cards),
-              agent: boardAgent, projects: Array(st.projects.map(\.name).reversed()), tints: projectTints,
+            MateScreen(
+              cards: board.cards, archived: board.archived, agent: boardAgent,
+              projects: Array(st.projects.filter { $0.origin == nil }.map(\.name).reversed()), colors: mateColors,
               run: { store.run($0, $1) }, confirm: { menus.ask($0) }, reload: { ui.todos = ClairTodo.list() },
-              request: { title, project, start in
-                var t = ClairTodo(path: ClairTodo.newPath(title: title), title: title)
-                t.project = project
-                do { try t.save() } catch { return fileError(error) }
-                if start, case .failure(let e) = store.run("todo.run", ["path": .string(t.path)]) {
-                  menus.ask(ClairDialog(title: tr("agent を起動できません"), message: e.message) { _ in })
-                }
-                ui.todos = ClairTodo.list()
-              },
               openAgent: focusConciergeChild,
-              openPane: { card in
-                guard let p = card.project, let pane = card.pane else { return }
-                if p != st.project { store.run("project.switch", ["name": .string(p)]) }
-                store.run("pane.focus", ["id": .int(pane)])
-                leaveConcierge()
-              },
               openFile: { path in store.run("file.open", ["path": .string(path)]) },
-              selected: bind.boardSelected, flash: ui.boardFlash)
-            .paneCard(focused: false)
+              ask: openMateAsk,
+              selected: bind.boardSelected)
             if !store.conciergeFiles.isEmpty {
               conciergeGap
               conciergeEditorColumn.paneCard(focused: false)

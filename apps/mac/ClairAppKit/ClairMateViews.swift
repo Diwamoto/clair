@@ -1,0 +1,822 @@
+#if os(macOS)
+  import AppKit
+  import ClairDesignSystem
+  import ClairShared
+  import ClairWorkspace
+  import SwiftUI
+
+  private typealias C = DesignTokens.Color
+  private typealias L = DesignTokens.Line
+  private typealias W = DesignTokens.Wash
+
+  // ADR-0044: the Mate screen (in place of the board) and the ⌘⇧I request bar. Phase 1 draws the threads from the
+  // cards' own files: the request, the decision sheet, the 4-line report.
+
+  /// A Mate's face (canvas round 6, 「目だけ」): its group colour, and eyes that say the state. Working bobs, asking tilts.
+  struct MateFace: View {
+    let project: String
+    /// The Project's group colour; nil wears the name's colour.
+    let color: Color?
+    let face: Mate.Face
+    var size: CGFloat = 28
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private static let ink = Color(red: 0x1e / 255, green: 0x22 / 255, blue: 0x27 / 255)
+
+    var body: some View {
+      let fill = color ?? DesignTokens.GroupColor(rawValue: Mate.fallbackColor(project))?.color ?? C.textMuted
+      let shape = Mate.eyeShape(project)
+      Canvas { g, _ in
+        g.scaleBy(x: size / 40, y: size / 40)
+        g.fill(Path(ellipseIn: CGRect(x: 2, y: 2, width: 36, height: 36)), with: .color(fill))
+        for x in [13.5, 26.5] as [CGFloat] {
+          var p = Path()
+          switch face {
+          case .ask:
+            let rx = [4, 3.2, 4.6][shape] as CGFloat, ry = [4, 5.2, 3.4][shape] as CGFloat
+            g.fill(Path(ellipseIn: CGRect(x: x - rx, y: 20 - ry, width: rx * 2, height: ry * 2)), with: .color(Self.ink))
+            g.fill(Path(ellipseIn: CGRect(x: x + 1.4 - 1.4, y: 18.4 - 1.4, width: 2.8, height: 2.8)), with: .color(.white))
+            continue
+          case .done: p.move(to: CGPoint(x: x - 4.25, y: 22)); p.addLine(to: CGPoint(x: x, y: 17.75)); p.addLine(to: CGPoint(x: x + 4.25, y: 22))
+          case .work: p.move(to: CGPoint(x: x - 4.25, y: 20)); p.addLine(to: CGPoint(x: x + 4.25, y: 20))
+          case .fail:
+            p.move(to: CGPoint(x: x - 3.25, y: 16.75)); p.addLine(to: CGPoint(x: x + 3.25, y: 23.25))
+            p.move(to: CGPoint(x: x + 3.25, y: 16.75)); p.addLine(to: CGPoint(x: x - 3.25, y: 23.25))
+          case .idle: p.move(to: CGPoint(x: x - 3.75, y: 20)); p.addQuadCurve(to: CGPoint(x: x + 3.75, y: 20), control: CGPoint(x: x, y: 23.25))
+          }
+          let width: CGFloat = face == .work ? 3.5 : face == .done ? 3 : 2.8
+          g.stroke(p, with: .color(Self.ink), style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round))
+        }
+        if face == .done {
+          for x in [8.5, 31.5] as [CGFloat] {
+            g.fill(Path(ellipseIn: CGRect(x: x - 2.75, y: 25.6 - 2.75, width: 5.5, height: 5.5)), with: .color(DesignTokens.GroupColor.red.color.opacity(0.55)))
+          }
+        }
+      }
+      .frame(width: size, height: size)
+      .modifier(Motion(face: reduceMotion ? .idle : face, size: size))
+      .accessibilityHidden(true)
+    }
+
+    private struct Motion: ViewModifier {
+      let face: Mate.Face
+      let size: CGFloat
+      func body(content: Content) -> some View {
+        switch face {
+        case .work:
+          content.phaseAnimator([false, true]) { v, up in v.offset(y: up ? -size / 28 : size / 28) } animation: { _ in .easeInOut(duration: 0.8) }
+        case .ask:
+          content.phaseAnimator([false, true]) { v, left in v.rotationEffect(.degrees(left ? -6 : 6)) } animation: { _ in .easeInOut(duration: 1.4) }
+        default: content
+        }
+      }
+    }
+  }
+
+  /// A thread's time: 09:31 today, 昨日 18:02, else 12/3.
+  func mateTime(_ d: Date?, now: Date = .now) -> String {
+    guard let d else { return "" }
+    let cal = Calendar.current
+    let f = DateFormatter()
+    f.dateFormat = cal.isDate(d, inSameDayAs: now) ? "HH:mm" : cal.isDateInYesterday(d) ? "'\(tr("昨日"))' HH:mm" : "M/d"
+    return f.string(from: d)
+  }
+
+  /// A list row's age: いま, 18 分, 3 時間, 昨日, 12/3.
+  func mateAgo(_ d: Date?, now: Date = .now) -> String {
+    guard let d else { return "" }
+    let s = now.timeIntervalSince(d)
+    if s < 60 { return tr("いま") }
+    if s < 3600 { return tr("%@ 分", Int(s / 60)) }
+    if Calendar.current.isDate(d, inSameDayAs: now) { return tr("%@ 時間", Int(s / 3600)) }
+    return Calendar.current.isDateInYesterday(d) ? tr("昨日") : mateTime(d, now: now)
+  }
+
+  private func modified(_ path: String) -> Date? { (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date }
+  private func created(_ path: String) -> Date? { (try? FileManager.default.attributesOfItem(atPath: path))?[.creationDate] as? Date }
+
+  /// A small capsule: list-row choices, the composer's chips, attachments.
+  private struct Pill: ViewModifier {
+    var on = false
+    func body(content: Content) -> some View {
+      content.font(Typography.font(Typography.chromeStrong)).foregroundStyle(on ? C.textPrimary : C.textSecondary).lineLimit(1)
+        .padding(.horizontal, 10).frame(height: RowHeight.compact)
+        .background(on ? W.strongest : W.soft, in: Capsule())
+    }
+  }
+
+  private struct Kbd: View {
+    let keys: String
+    var body: some View {
+      Text(verbatim: keys).font(Typography.font(Typography.micro, family: .mono)).foregroundStyle(C.textTertiary)
+        .padding(.horizontal, 5).frame(height: 16).overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(L.strong))
+    }
+  }
+
+  // MARK: - The Mate screen
+
+  struct MateScreen: View {
+    let cards: [TodoBoardCard]
+    let archived: [TodoBoardCard]
+    let agent: (TodoBoardCard) -> BoardAgent?
+    /// The open Projects, most recent first.
+    let projects: [String]
+    /// Project → group colour (none for gray).
+    let colors: [String: Color]
+    let run: (String, CommandInput) -> Result<CommandResult, CommandError>
+    let confirm: (ClairDialog) -> Void
+    let reload: () -> Void
+    let openAgent: (AgentSession) -> Void
+    let openFile: (String) -> Void
+    /// Opens the ⌘⇧I bar, on a Mate when given.
+    let ask: (String?) -> Void
+    @Binding var selected: String?
+    @State private var tab = Mate.Tab.forYou
+    /// Finished threads the owner has opened (the 完了 dot).
+    @AppStorage("clair.mateRead") private var readList = ""
+    @State private var draft = ""
+    @State private var choice: [String: String] = [:]
+    /// A card whose terminal is asked for before its agent is back: opened once its pane shows up.
+    @State private var openWhenLive: String?
+
+    private var read: Set<String> { Set(readList.split(separator: "\n").map(String.init)) }
+    private func unread(_ c: TodoBoardCard) -> Bool { c.state == .done && !read.contains(c.todo.path) }
+    private func color(_ p: String?) -> Color? { p.flatMap { colors[$0] } }
+
+    var body: some View {
+      HStack(spacing: DesignTokens.Glass.inset) {
+        list.frame(width: 420).paneCard(focused: false)
+        thread.frame(maxWidth: .infinity).paneCard(focused: false)
+      }
+      .onChange(of: cards) { _, now in
+        guard let path = openWhenLive, let a = now.first(where: { $0.todo.path == path }).flatMap(agent) else { return }
+        openWhenLive = nil; openAgent(a.session)
+      }
+      .onChange(of: selected, initial: true) { _, path in
+        guard let path, cards.contains(where: { $0.todo.path == path && $0.state == .done }) || archived.contains(where: { $0.todo.path == path }),
+              !read.contains(path) else { return }
+        readList = (Array(read) + [path]).suffix(500).joined(separator: "\n")
+      }
+    }
+
+    // MARK: List
+
+    private var list: some View {
+      let sections = Mate.sections(tab, cards: cards, archived: archived)
+      let waiting = cards.filter(Mate.needsYou).count
+      let unreadCount = (cards + archived).filter(unread).count
+      return VStack(alignment: .leading, spacing: 0) {
+        HStack {
+          Text(verbatim: "Mate").font(Typography.font(Typography.title)).foregroundStyle(C.textPrimary)
+          Spacer(minLength: 0)
+          Button { ask(nil) } label: {
+            Image(systemName: "plus").font(Typography.font(Typography.chrome)).frame(width: 28, height: 28).background(W.soft, in: Circle())
+          }.buttonStyle(HoverWashStyle(radius: 14)).foregroundStyle(C.textSecondary).help(tr("Mate に頼む")).accessibilityLabel(tr("Mate に頼む"))
+        }.padding(.horizontal, 14).frame(height: 52)
+        HStack(spacing: 2) {
+          tabButton(.forYou, tr("あなた宛て"), waiting > 0 ? "\(waiting)" : nil)
+          tabButton(.done, tr("完了"), unreadCount > 0 ? "• \(unreadCount)" : nil)
+          tabButton(.all, tr("すべて"), nil)
+        }.padding(2).background(W.soft, in: Capsule()).padding(.horizontal, 14).padding(.bottom, 10)
+        ScrollView {
+          LazyVStack(alignment: .leading, spacing: 2) {
+            if sections.isEmpty {
+              Text(tab == .forYou ? tr("いまあなた宛てのものはありません") : tr("まだありません"))
+                .font(Typography.font(Typography.sidebar)).foregroundStyle(C.textTertiary).padding(14)
+            }
+            ForEach(sections, id: \.title) { s in
+              if !s.title.isEmpty {
+                let n = s.cards.filter(unread).count
+                HStack {
+                  Text(tr(s.title)).font(Typography.font(Typography.sidebarMicro)).foregroundStyle(C.textTertiary)
+                  Spacer(minLength: 0)
+                  if n > 0 { Text(tr("%@ 件未読", n)).font(Typography.font(Typography.micro)).foregroundStyle(C.textMuted) }
+                }.padding(.horizontal, 12).padding(.top, 12).padding(.bottom, 4)
+              }
+              ForEach(s.cards, id: \.todo.path) { row($0) }
+            }
+          }.padding(.horizontal, 6)
+        }.clairScroller()
+        Rectangle().fill(L.hairline).frame(height: 1)
+        mates
+        Button { ask(nil) } label: {
+          HStack {
+            Text(tr("@ で Mate を選んで頼む")).foregroundStyle(C.textTertiary)
+            Spacer(minLength: 0)
+            Kbd(keys: "⌘⇧I")
+          }.font(Typography.font(Typography.chrome)).padding(.horizontal, 12).frame(height: RowHeight.control).fieldWell()
+        }.buttonStyle(.plain).padding(10).accessibilityLabel(tr("Mate に頼む"))
+      }
+    }
+
+    private func tabButton(_ t: Mate.Tab, _ title: String, _ badge: String?) -> some View {
+      Button { tab = t } label: {
+        HStack(spacing: 5) {
+          Text(title)
+          if let badge { Text(verbatim: badge).foregroundStyle(t == .forYou ? C.attention : C.textMuted) }
+        }
+        .font(Typography.font(tab == t ? Typography.chromeStrong : Typography.chrome))
+        .foregroundStyle(tab == t ? C.textPrimary : C.textTertiary)
+        .padding(.horizontal, 12).frame(height: 24).background(tab == t ? W.strongest : .clear, in: Capsule()).contentShape(Capsule())
+      }.buttonStyle(.plain).accessibilityAddTraits(tab == t ? .isSelected : [])
+    }
+
+    /// What the Mate is doing for the row's request, and its colour.
+    private func line(_ c: TodoBoardCard) -> (verb: String, summary: String?, color: Color) {
+      let q = c.asking > 0 ? DecisionSheet.load(card: c.todo.path)?.current?.prompt : nil
+      switch c.state {
+      case .blocked: return (c.asking > 0 ? tr("があなたに聞いています") : tr("が確認を待っています"), q ?? tr("ターミナルで確認を待っています"), C.attention)
+      case .failed: return (tr("が止まっています"), c.note, C.danger)
+      case .unreported: return (tr("が止まっています"), c.note ?? tr("報告せずに止まりました"), C.danger)
+      case .done: return (tr("が終わりました"), [c.note, c.todo.checked].compactMap { $0 }.joined(separator: " · "), C.textSecondary)
+      case .running: return (tr("が進めています"), nil, C.textSecondary)
+      case .idle: return (tr("はまだ始めていません"), nil, C.textSecondary)
+      }
+    }
+
+    private func when(_ c: TodoBoardCard) -> Date? {
+      c.doneAt ?? (c.asking > 0 ? modified(DecisionSheet.folder(card: c.todo.path) + "/ask.json") : nil) ?? modified(c.todo.path)
+    }
+
+    private func row(_ c: TodoBoardCard) -> some View {
+      let l = line(c)
+      let on = selected == c.todo.path
+      return HStack(alignment: .top, spacing: 10) {
+        MateFace(project: c.project ?? "", color: color(c.project), face: Mate.face(c.state), size: 26)
+        VStack(alignment: .leading, spacing: 4) {
+          HStack(spacing: 0) {
+            Text(verbatim: Mate.name(c.project)).font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textPrimary)
+            Text(verbatim: " ").font(Typography.font(Typography.chrome))
+            Text(l.verb).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
+            Spacer(minLength: 6)
+            if unread(c) { Circle().fill(C.textPrimary).frame(width: 5, height: 5).padding(.trailing, 5) }
+            Text(verbatim: mateAgo(when(c))).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
+          }
+          (Text(c.todo.title).font(Typography.font(Typography.sidebarStrong)).foregroundStyle(C.textPrimary)
+            + Text(verbatim: l.summary.map { $0.isEmpty ? "" : " — \($0)" } ?? "").font(Typography.font(Typography.sidebar)).foregroundStyle(l.color))
+            .lineLimit(1)
+          chips(c)
+        }
+      }
+      .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+      .background(on ? W.strongest : .clear, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+      .contentShape(Rectangle())
+      .onTapGesture { selected = c.todo.path }
+      .contextMenu { menu(c) }
+      .accessibilityElement(children: .contain).accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+    }
+
+    /// Answers right on the row: a single-choice question's options and 任せる; a stopped request's 再開する.
+    @ViewBuilder private func chips(_ c: TodoBoardCard) -> some View {
+      if c.asking > 0, let sheet = DecisionSheet.load(card: c.todo.path), let q = sheet.current, q.kind == .single, let options = q.options {
+        HStack(spacing: 6) {
+          ForEach(options.prefix(3), id: \.id) { o in
+            Button { answer(c, q, o.id) } label: {
+              HStack(spacing: 5) {
+                if q.recommended?.contains(o.id) == true { Circle().fill(C.success).frame(width: 5, height: 5) }
+                Text(verbatim: o.label)
+              }.modifier(Pill())
+            }.buttonStyle(.plain)
+          }
+          Button { delegate(c, q) } label: { Text(tr("任せる")).modifier(Pill()) }.buttonStyle(.plain)
+        }.padding(.top, 4)
+      } else if c.state == .failed || c.state == .unreported {
+        HStack(spacing: 6) {
+          Button { resume(c, message: nil) } label: { Text(tr("再開する")).modifier(Pill()) }.buttonStyle(.plain)
+        }.padding(.top, 4)
+      }
+    }
+
+    @ViewBuilder private func menu(_ c: TodoBoardCard) -> some View {
+      Button(tr("TODO を開く")) { openFile(c.todo.path) }
+      ForEach(c.artifacts, id: \.self) { path in Button((path as NSString).lastPathComponent) { openFile(path) } }
+      if let pr = c.todo.pr, let url = URL(string: pr), url.scheme == "https" { Button(tr("PR を開く")) { NSWorkspace.shared.open(url) } }
+      if c.state != .done {
+        Divider()
+        Button(tr("完了にする")) {
+          if case .failure(let e) = run("todo.update", ["path": .string(c.todo.path), "done": .bool(true)]) {
+            return confirm(ClairDialog(title: tr("完了にできません"), message: e.message) { _ in })
+          }
+          reload()
+        }
+      }
+    }
+
+    // MARK: Mates
+
+    private var mates: some View {
+      let totals = Mate.totals(cards)
+      let names = projects + Set(cards.compactMap(\.project)).subtracting(projects).sorted()
+      return VStack(alignment: .leading, spacing: 0) {
+        HStack {
+          Text(verbatim: "MATE").font(Typography.font(Typography.micro, family: .mono)).foregroundStyle(C.textTertiary)
+          Spacer(minLength: 0)
+          Text(verbatim: "\(names.count)").font(Typography.font(Typography.micro, family: .mono)).foregroundStyle(C.textMuted)
+        }.padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 4)
+        ForEach(names.prefix(6), id: \.self) { p in
+          let t = totals[p] ?? (0, 0)
+          Button { ask(p) } label: {
+            HStack(spacing: 8) {
+              MateFace(project: p, color: color(p), face: t.waiting > 0 ? .ask : t.working > 0 ? .work : .idle, size: 18)
+              Text(verbatim: Mate.name(p)).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textPrimary)
+              Spacer(minLength: 0)
+              if t.working + t.waiting > 0 {
+                Circle().fill(t.waiting > 0 ? C.attention : C.success).frame(width: 5, height: 5)
+                Text(verbatim: [t.working > 0 ? tr("作業中 %@", t.working) : nil, t.waiting > 0 ? tr("あなた待ち %@", t.waiting) : nil]
+                  .compactMap { $0 }.joined(separator: " · "))
+              } else {
+                Text(tr("待機中"))
+              }
+            }
+            .font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
+            .padding(.horizontal, 12).frame(height: 28).contentShape(Rectangle())
+          }.buttonStyle(HoverWashStyle(radius: Radius.control)).help(tr("%@ に頼む", Mate.name(p)))
+        }
+      }.padding(.horizontal, 2)
+    }
+
+    // MARK: Thread
+
+    private var current: TodoBoardCard? {
+      (cards + archived).first { $0.todo.path == selected } ?? Mate.sections(.forYou, cards: cards).first?.cards.first
+    }
+
+    @ViewBuilder private var thread: some View {
+      if let c = current {
+        let a = agent(c)
+        VStack(spacing: 0) {
+          header(c, a)
+          Rectangle().fill(L.hairline).frame(height: 1)
+          ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+              ownerMessage(c)
+              mateMessages(c)
+            }.frame(maxWidth: 640, alignment: .leading).padding(.vertical, 24).padding(.horizontal, 24).frame(maxWidth: .infinity)
+          }.clairScroller()
+          composer(c, a)
+        }.id(c.todo.path)
+      } else {
+        VStack(spacing: 10) {
+          MateFace(project: projects.first ?? "", color: color(projects.first), face: .idle, size: 40)
+          Text(tr("Mate に頼んだことがここに並びます")).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textTertiary)
+          Button { ask(nil) } label: { HStack(spacing: 6) { Text(tr("頼む")); Kbd(keys: "⌘⇧I") }.modifier(Pill(on: true)) }.buttonStyle(.plain)
+        }.frame(maxWidth: .infinity, maxHeight: .infinity)
+      }
+    }
+
+    private func header(_ c: TodoBoardCard, _ a: BoardAgent?) -> some View {
+      let (label, tint): (String, Color) = switch c.state {
+      case .blocked: (tr("あなた待ち"), C.attention)
+      case .running: (tr("作業中"), C.success)
+      case .done: (tr("完了"), C.textSecondary)
+      case .failed, .unreported: (tr("止まった"), C.danger)
+      case .idle: (tr("未着手"), C.textMuted)
+      }
+      let sub = [Mate.name(c.project), c.project, mateTime(created(c.todo.path)).isEmpty ? nil : tr("%@ に依頼", mateTime(created(c.todo.path))),
+                 c.state == .done ? tr("%@ に完了", mateTime(c.doneAt)) : nil].compactMap { $0 }.joined(separator: " · ")
+      return HStack(spacing: 10) {
+        MateFace(project: c.project ?? "", color: color(c.project), face: Mate.face(c.state), size: 28)
+        VStack(alignment: .leading, spacing: 2) {
+          Text(c.todo.title).font(Typography.font(Typography.sidebarStrong)).foregroundStyle(C.textPrimary).lineLimit(1)
+          Text(verbatim: sub).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary).lineLimit(1)
+        }
+        Spacer(minLength: 8)
+        HStack(spacing: 5) { Circle().fill(tint).frame(width: 5, height: 5); Text(label) }
+          .font(Typography.font(Typography.chromeStrong)).foregroundStyle(tint == C.textMuted ? C.textTertiary : tint)
+          .padding(.horizontal, 10).frame(height: 22).background(tint.opacity(0.12), in: Capsule())
+        if a != nil || c.todo.session != nil {
+          Button { openTerminal(c, a) } label: {
+            Label(tr("ターミナルで開く"), systemImage: "terminal").padding(.horizontal, 8).frame(height: RowHeight.compact)
+          }.buttonStyle(HoverWashStyle(radius: Radius.control)).font(Typography.font(Typography.chrome)).foregroundStyle(C.textSecondary)
+        }
+      }.padding(.horizontal, 18).frame(height: 58)
+    }
+
+    private func message<Content: View>(mate: String?, face: Mate.Face, time: Date?, @ViewBuilder _ content: () -> Content) -> some View {
+      HStack(alignment: .top, spacing: 12) {
+        if let mate {
+          MateFace(project: mate, color: color(mate), face: face, size: 26)
+        } else {
+          Text(verbatim: String(NSUserName().prefix(1)).uppercased()).font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textSecondary)
+            .frame(width: 26, height: 26).background(W.strongest, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        }
+        VStack(alignment: .leading, spacing: 6) {
+          HStack(spacing: 8) {
+            Text(verbatim: mate.map { Mate.name($0) } ?? NSUserName()).font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textPrimary)
+            Text(verbatim: mateTime(time)).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
+          }
+          content()
+        }
+      }
+    }
+
+    private func ownerMessage(_ c: TodoBoardCard) -> some View {
+      message(mate: nil, face: .idle, time: created(c.todo.path)) {
+        Text(c.body.isEmpty ? c.todo.title : c.body).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textPrimary)
+          .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+      }
+    }
+
+    @ViewBuilder private func mateMessages(_ c: TodoBoardCard) -> some View {
+      let p = c.project ?? ""
+      switch c.state {
+      case .idle:
+        EmptyView()
+      case .running:
+        message(mate: p, face: .work, time: nil) {
+          Text(tr("進めています。途中の様子はターミナルで見られます。")).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textSecondary)
+        }
+      case .blocked:
+        let sheet = c.asking > 0 ? DecisionSheet.load(card: c.todo.path) : nil
+        message(mate: p, face: .ask, time: c.asking > 0 ? modified(DecisionSheet.folder(card: c.todo.path) + "/ask.json") : nil) {
+          if let sheet, let q = sheet.current {
+            if let b = sheet.background, !b.isEmpty { Text(b).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textPrimary).fixedSize(horizontal: false, vertical: true) }
+            decision(c, sheet, q)
+          } else {
+            Text(tr("ターミナルで確認を待っています。")).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textPrimary)
+          }
+        }
+      case .done, .failed, .unreported:
+        message(mate: p, face: Mate.face(c.state), time: c.doneAt ?? modified(c.todo.path)) {
+          Text(c.state == .done ? tr("終わりました。") : tr("止まりました。")).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textPrimary)
+          report(c)
+          attachments(c)
+        }
+      }
+    }
+
+    /// ADR-0041's one question, inline: pick an option and decide, ask about it, or leave it to the Mate.
+    private func decision(_ c: TodoBoardCard, _ sheet: DecisionSheet, _ q: DecisionSheet.Question) -> some View {
+      let picked = choice[c.todo.path] ?? q.recommended?.first
+      return VStack(alignment: .leading, spacing: 8) {
+        HStack(spacing: 6) {
+          Circle().fill(C.attention).frame(width: 6, height: 6)
+          Text(q.prompt).font(Typography.font(Typography.sidebarStrong)).foregroundStyle(C.textPrimary).fixedSize(horizontal: false, vertical: true)
+        }
+        if q.kind == .single, let options = q.options {
+          ForEach(options, id: \.id) { o in
+            Button { choice[c.todo.path] = o.id } label: {
+              VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                  Text(verbatim: o.label).font(Typography.font(Typography.sidebarStrong)).foregroundStyle(C.textPrimary)
+                  if q.recommended?.contains(o.id) == true {
+                    Text(tr("推奨")).font(Typography.font(Typography.micro)).foregroundStyle(C.success)
+                      .padding(.horizontal, 6).frame(height: 16).background(C.success.opacity(0.14), in: Capsule())
+                  }
+                }
+                if let d = o.detail { Text(d).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary).fixedSize(horizontal: false, vertical: true) }
+              }
+              .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+              .background(picked == o.id ? W.strongest : .clear, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+              .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(picked == o.id ? L.ring : .clear))
+              .contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityAddTraits(picked == o.id ? .isSelected : [])
+          }
+        }
+        HStack(spacing: 6) {
+          Button { _ = run("ask.open", ["card": .string(c.todo.path)]) } label: { Text(tr("この問について聞く")).modifier(Pill()) }.buttonStyle(.plain)
+          Button { delegate(c, q) } label: { Text(tr("任せる")).modifier(Pill()) }.buttonStyle(.plain)
+          Spacer(minLength: 0)
+          if q.kind == .single, let picked {
+            Button { answer(c, q, picked) } label: {
+              HStack(spacing: 6) { Text(tr("これで決める")); Text(verbatim: "⌘↩").foregroundStyle(Color.black.opacity(0.45)) }
+                .font(Typography.font(Typography.chromeStrong)).foregroundStyle(.black)
+                .padding(.horizontal, 12).frame(height: 26).background(Color.white.opacity(0.92), in: Capsule())
+            }.buttonStyle(.plain).keyboardShortcut(.return, modifiers: .command)
+          } else {
+            Button { _ = run("ask.open", ["card": .string(c.todo.path)]) } label: { Text(tr("判断シートを開く")).modifier(Pill(on: true)) }.buttonStyle(.plain)
+          }
+        }
+      }
+      .padding(12).background(W.soft, in: RoundedRectangle(cornerRadius: Radius.overlay, style: .continuous))
+      .overlay(RoundedRectangle(cornerRadius: Radius.overlay, style: .continuous).strokeBorder(L.strong))
+    }
+
+    /// ADR-0042's 4-line report as the Mate's message.
+    private func report(_ c: TodoBoardCard) -> some View {
+      let t = c.todo
+      let rows: [(String, String, Color)] = [
+        c.note.map { ("checkmark", $0, C.textPrimary) },
+        t.checked.map { ("terminal", $0, C.textSecondary) },
+        t.pr.map { pr in ("arrow.triangle.pull", "PR \(pr.split(separator: "/").last.map { "#\($0)" } ?? pr)\(t.ci.map { " · \($0)" } ?? "")", C.textSecondary) },
+        t.output.map { ("doc", $0, C.textSecondary) },
+        t.pending.flatMap { $0 == "なし" ? nil : ("hand.raised", tr("残り: %@", $0), C.attention) },
+      ].compactMap { $0 }
+      return VStack(alignment: .leading, spacing: 6) {
+        if rows.isEmpty { Text(tr("報告はありません")).foregroundStyle(C.textTertiary) }
+        ForEach(rows.indices, id: \.self) { i in
+          HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: rows[i].0).font(Typography.font(Typography.micro)).foregroundStyle(C.textTertiary).frame(width: 12)
+            Text(rows[i].1).foregroundStyle(rows[i].2).fixedSize(horizontal: false, vertical: true)
+          }
+        }
+      }
+      .font(Typography.font(Typography.sidebar)).padding(12).frame(maxWidth: .infinity, alignment: .leading)
+      .background(W.soft, in: RoundedRectangle(cornerRadius: Radius.overlay, style: .continuous))
+      .overlay(RoundedRectangle(cornerRadius: Radius.overlay, style: .continuous).strokeBorder(L.hairline))
+      .textSelection(.enabled)
+    }
+
+    /// The card folder's files and the PR, as attachment chips.
+    @ViewBuilder private func attachments(_ c: TodoBoardCard) -> some View {
+      let pr = c.todo.pr.flatMap(URL.init(string:)).flatMap { $0.scheme == "https" ? $0 : nil }
+      if !c.artifacts.isEmpty || pr != nil {
+        HStack(spacing: 6) {
+          if let pr { Button { NSWorkspace.shared.open(pr) } label: { Label(tr("PR を開く"), systemImage: "arrow.triangle.pull").modifier(Pill()) }.buttonStyle(.plain) }
+          ForEach(c.artifacts, id: \.self) { path in
+            Button { openFile(path) } label: { Label((path as NSString).lastPathComponent, systemImage: "doc.text").modifier(Pill()) }.buttonStyle(.plain)
+          }
+        }
+      }
+    }
+
+    private func composer(_ c: TodoBoardCard, _ a: BoardAgent?) -> some View {
+      let live = a != nil
+      let hint = live ? tr("%@ に返信", Mate.name(c.project)) : c.state == .idle ? tr("頼む内容を足して始める") : tr("続けて頼む（同じスレッドで再開）")
+      func send() {
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        draft = ""
+        if let a {
+          if case .failure(let e) = run("agent.send", ["key": .string(a.key), "text": .string(text)]) {
+            confirm(ClairDialog(title: tr("送れません"), message: e.message) { _ in })
+          }
+          return
+        }
+        // The card keeps the owner's words; a resumed conversation gets them as its next message.
+        _ = run("todo.update", ["path": .string(c.todo.path), "appendBody": .string("\n\(text)\n")])
+        resume(c, message: text)
+      }
+      return HStack(spacing: 8) {
+        TextField(hint, text: $draft, axis: .vertical).textFieldStyle(.plain).lineLimit(1...6)
+          .font(Typography.font(Typography.sidebar)).foregroundStyle(C.textPrimary)
+          .onSubmit(send).accessibilityLabel(hint)
+        Button(action: send) {
+          Image(systemName: "arrow.up").font(Typography.font(Typography.chromeStrong)).frame(width: 26, height: 26)
+            .background(draft.isEmpty ? W.soft : Color.white.opacity(0.9), in: Circle()).foregroundStyle(draft.isEmpty ? C.textMuted : .black)
+        }.buttonStyle(.plain).disabled(draft.trimmingCharacters(in: .whitespaces).isEmpty).accessibilityLabel(tr("送る"))
+      }
+      .padding(.leading, 14).padding(.trailing, 8).padding(.vertical, 8).fieldWell(radius: Radius.overlay)
+      .frame(maxWidth: 720).padding(16)
+    }
+
+    // MARK: Actions
+
+    private func answer(_ c: TodoBoardCard, _ q: DecisionSheet.Question, _ option: String) {
+      let json = (try? String(data: JSONEncoder().encode([q.id: [option]]), encoding: .utf8)) ?? "{}"
+      if case .failure(let e) = run("ask.answer", ["card": .string(c.todo.path), "answers": .string(json)]) {
+        confirm(ClairDialog(title: tr("回答できません"), message: e.message) { _ in })
+      }
+      choice[c.todo.path] = nil; reload()
+    }
+
+    private func delegate(_ c: TodoBoardCard, _ q: DecisionSheet.Question) {
+      if case .failure(let e) = run("ask.return", ["card": .string(c.todo.path), "question": .string(q.id), "delegate": .bool(true)]) {
+        confirm(ClairDialog(title: tr("任せられません"), message: e.message) { _ in })
+      }
+      reload()
+    }
+
+    /// `todo.run`: the card's agent again, on its own conversation, with the owner's next words when given.
+    private func resume(_ c: TodoBoardCard, message: String?) {
+      var input: CommandInput = ["path": .string(c.todo.path)]
+      if let message { input["message"] = .string(message) }
+      if case .failure(let e) = run("todo.run", input) {
+        confirm(ClairDialog(title: tr("agent を起動できません"), message: e.message) { _ in })
+      }
+      reload()
+    }
+
+    private func openTerminal(_ c: TodoBoardCard, _ a: BoardAgent?) {
+      if let a { return openAgent(a.session) }
+      openWhenLive = c.todo.path
+      resume(c, message: nil)
+    }
+  }
+
+  // MARK: - ⌘⇧I
+
+  /// ADR-0044: ask a Mate from anywhere. `@` picks the Mate (none chosen, nothing is sent); the selected lines or the
+  /// open file can go along. Return asks; ⌘⇧Return asks and opens the thread.
+  struct MateAskBar: View {
+    let projects: [String]
+    let open: String?
+    let colors: [String: Color]
+    let cards: [TodoBoardCard]
+    let selection: EditorContext?
+    let file: String?
+    let preset: String?
+    /// Mate's Project, the request, what goes along, whether to open the thread.
+    let send: (_ project: String, _ body: String, _ title: String, _ openThread: Bool) -> Void
+    let openCard: (String) -> Void
+    let close: () -> Void
+    @State private var mate: String?
+    @State private var text = ""
+    @State private var highlight = 0
+    @State private var withSelection = true
+    @State private var withFile = false
+    @FocusState private var focused: Bool
+
+    private var query: String? {
+      guard mate == nil, text.hasPrefix("@") else { return nil }
+      return String(text.dropFirst().prefix { !$0.isWhitespace })
+    }
+    private var picks: [String] { Mate.picks(projects: projects, open: open, query: query ?? "") }
+    private var hasSelection: Bool { selection.map { $0.endLine > $0.startLine || $0.selectedText?.isEmpty == false } ?? false }
+
+    var body: some View {
+      VStack(alignment: .leading, spacing: 0) {
+        field.padding(10)
+        if query != nil { pickList } else if mate == nil { start } else { along }
+        Rectangle().fill(L.hairline).frame(height: 1)
+        footer
+      }
+      .frame(width: 640)
+      .onAppear { mate = preset.flatMap { projects.contains($0) ? $0 : nil }; focused = true }
+      .onChange(of: text) { highlight = 0 }
+    }
+
+    private var field: some View {
+      HStack(spacing: 8) {
+        if let mate {
+          HStack(spacing: 5) {
+            MateFace(project: mate, color: colors[mate], face: .idle, size: 16)
+            Text(verbatim: "@\(Mate.name(mate))").font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textPrimary)
+          }.padding(.horizontal, 6).frame(height: 22).background(W.strongest, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+        }
+        TextField(mate == nil ? tr("@ で相手を選んで、頼むことを書く") : tr("頼むことを書く"), text: $text)
+          .textFieldStyle(.plain).focused($focused).font(.system(size: 15)).foregroundStyle(C.textPrimary)
+          .onSubmit { submit(openThread: false) }
+          .onKeyPress(.downArrow) { move(1) }
+          .onKeyPress(.upArrow) { move(-1) }
+          .onKeyPress(.delete) {
+            guard text.isEmpty, mate != nil else { return .ignored }
+            mate = nil; return .handled
+          }
+          .onExitCommand(perform: close)
+          .accessibilityLabel(tr("Mate に頼む"))
+      }
+      .padding(.horizontal, 12).frame(height: 42).fieldWell()
+    }
+
+    private func move(_ d: Int) -> KeyPress.Result {
+      guard query != nil, !picks.isEmpty else { return .ignored }
+      highlight = (highlight + d + picks.count) % picks.count
+      return .handled
+    }
+
+    private func choose(_ p: String) {
+      mate = p
+      text = query.map { String(text.dropFirst($0.count + 1)).trimmingCharacters(in: .whitespaces) } ?? text
+      focused = true
+    }
+
+    private func submit(openThread: Bool) {
+      if query != nil { if picks.indices.contains(highlight) { choose(picks[highlight]) }; return }
+      let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+      guard let mate, !t.isEmpty else { return }
+      var body = [t]
+      if withSelection, hasSelection, let s = selection {
+        body += ["", tr("選んだ行: %@:%@-%@", s.path, s.startLine, s.endLine)]
+        if let code = s.selectedText, !code.isEmpty { body += ["```", code, "```"] }
+      }
+      if withFile, let file { body += ["", tr("今のファイル: %@", file)] }
+      send(mate, body.joined(separator: "\n"), Mate.title(t), openThread)
+    }
+
+    private func status(_ p: String) -> String {
+      let t = Mate.totals(cards)[p] ?? (0, 0)
+      return [t.working > 0 ? tr("作業中 %@", t.working) : nil, t.waiting > 0 ? tr("あなた待ち %@", t.waiting) : nil].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    private func heading(_ s: String, trailing: String? = nil) -> some View {
+      HStack {
+        Text(s).font(Typography.font(Typography.sidebarMicro)).foregroundStyle(C.textTertiary)
+        Spacer(minLength: 0)
+        if let trailing { Text(trailing).font(Typography.font(Typography.micro)).foregroundStyle(C.textMuted) }
+      }.padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 6)
+    }
+
+    private var pickList: some View {
+      VStack(alignment: .leading, spacing: 0) {
+        heading("Mate")
+        ForEach(Array(picks.enumerated()), id: \.element) { i, p in
+          Button { choose(p) } label: {
+            HStack(spacing: 10) {
+              MateFace(project: p, color: colors[p], face: .idle, size: 20)
+              Text(verbatim: Mate.name(p)).font(Typography.font(Typography.sidebarStrong)).foregroundStyle(C.textPrimary)
+              Text(verbatim: [p, status(p)].filter { !$0.isEmpty }.joined(separator: " · ")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
+              Spacer(minLength: 0)
+              if i == highlight { Kbd(keys: "↩") }
+            }
+            .padding(.horizontal, 10).frame(height: 36)
+            .background(i == highlight ? W.strongest : .clear, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+            .contentShape(Rectangle())
+          }.buttonStyle(.plain)
+        }
+        if picks.isEmpty { Text(tr("その名前の Mate はいません")).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textTertiary).padding(16) }
+      }.padding(.horizontal, 6).padding(.bottom, 8)
+    }
+
+    /// Nothing typed yet: the Mates as chips, and the recent requests to go back to.
+    private var start: some View {
+      VStack(alignment: .leading, spacing: 0) {
+        heading(tr("相手"), trailing: tr("開いている Project の Mate が先頭"))
+        ScrollView(.horizontal, showsIndicators: false) {
+          HStack(spacing: 6) {
+            ForEach(picks, id: \.self) { p in
+              Button { choose(p) } label: {
+                HStack(spacing: 6) {
+                  MateFace(project: p, color: colors[p], face: .idle, size: 18)
+                  Text(verbatim: "@\(Mate.name(p))")
+                }.font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textPrimary)
+                  .padding(.horizontal, 8).frame(height: 28).background(p == open ? W.strongest : W.soft, in: Capsule())
+              }.buttonStyle(.plain)
+            }
+          }.padding(.horizontal, 14)
+        }
+        let recent = cards.filter { $0.state != .done && $0.state != .idle }.prefix(3)
+        if !recent.isEmpty {
+          heading(tr("最近の依頼")).padding(.top, 8)
+          ForEach(Array(recent), id: \.todo.path) { c in
+            Button { openCard(c.todo.path) } label: {
+              HStack(spacing: 10) {
+                MateFace(project: c.project ?? "", color: c.project.flatMap { colors[$0] }, face: Mate.face(c.state), size: 18)
+                Text(c.todo.title).font(Typography.font(Typography.sidebarStrong)).foregroundStyle(C.textPrimary).lineLimit(1)
+                Text(verbatim: Mate.name(c.project)).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
+                Spacer(minLength: 0)
+              }.padding(.horizontal, 16).frame(height: 32).contentShape(Rectangle())
+            }.buttonStyle(HoverWashStyle(radius: Radius.control))
+          }
+        }
+      }.padding(.bottom, 8)
+    }
+
+    /// A Mate chosen: what goes along with the request.
+    private var along: some View {
+      VStack(alignment: .leading, spacing: 0) {
+        if hasSelection || file != nil { heading(tr("添える")) }
+        if hasSelection, let s = selection {
+          toggle($withSelection, tr("選んだ %@〜%@ 行", s.startLine, s.endLine), (s.path as NSString).lastPathComponent)
+        }
+        if let file { toggle($withFile, tr("今のファイル"), (file as NSString).lastPathComponent) }
+      }.padding(.horizontal, 6).padding(.bottom, 8)
+    }
+
+    private func toggle(_ on: Binding<Bool>, _ title: String, _ detail: String) -> some View {
+      Button { on.wrappedValue.toggle() } label: {
+        HStack(spacing: 10) {
+          Image(systemName: on.wrappedValue ? "checkmark.square.fill" : "square").foregroundStyle(on.wrappedValue ? C.textPrimary : C.textTertiary)
+          Text(title).font(Typography.font(Typography.sidebarStrong)).foregroundStyle(C.textPrimary)
+          Text(verbatim: detail).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
+          Spacer(minLength: 0)
+        }.padding(.horizontal, 10).frame(height: 32).contentShape(Rectangle())
+      }.buttonStyle(HoverWashStyle(radius: Radius.control)).accessibilityAddTraits(on.wrappedValue ? .isSelected : [])
+    }
+
+    private var footer: some View {
+      HStack(spacing: 6) {
+        if query != nil {
+          Kbd(keys: "↑↓"); Text(tr("選ぶ")); Kbd(keys: "↩"); Text(tr("決める")); Kbd(keys: "esc"); Text(tr("戻る"))
+        } else if mate == nil {
+          Kbd(keys: "@"); Text(tr("相手を選ぶ")); Kbd(keys: "↩"); Text(tr("頼む")); Kbd(keys: "esc"); Text(tr("閉じる"))
+        } else {
+          Kbd(keys: "↩"); Text(tr("頼む")); Kbd(keys: "⌘⇧↩"); Text(tr("頼んでスレッドを開く")); Kbd(keys: "esc"); Text(tr("閉じる"))
+        }
+        Spacer(minLength: 0)
+        // ⌘⇧Return: ask and open the thread on the Mate screen.
+        Button("") { submit(openThread: true) }.keyboardShortcut(.return, modifiers: [.command, .shift]).opacity(0).frame(width: 0, height: 0)
+          .accessibilityHidden(true)
+      }
+      .font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary).padding(.horizontal, 14).frame(height: 36)
+    }
+  }
+
+  /// After ⌘⇧I: 「<Mate> が受けました」 in the corner, without leaving the screen.
+  struct MateSentToast: View {
+    let project: String
+    let title: String
+    let color: Color?
+    let show: () -> Void
+    let undo: () -> Void
+    var body: some View {
+      HStack(alignment: .top, spacing: 10) {
+        MateFace(project: project, color: color, face: .work, size: 26)
+        VStack(alignment: .leading, spacing: 6) {
+          HStack(spacing: 6) {
+            Circle().fill(C.success).frame(width: 6, height: 6)
+            Text(tr("%@ が受けました", Mate.name(project))).font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textPrimary)
+            Spacer(minLength: 0)
+            Text(tr("いま")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
+          }
+          Text(verbatim: "\(project) · \(title) · \(tr("新しいセッション"))").font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary).lineLimit(1)
+          HStack(spacing: 6) {
+            Button(action: show) { Text(tr("Mate で見る")).modifier(Pill(on: true)) }.buttonStyle(.plain)
+            Button(action: undo) { Text(tr("取り消す")).modifier(Pill()) }.buttonStyle(.plain)
+          }.padding(.top, 2)
+        }
+      }
+      .padding(12).frame(width: 340, alignment: .leading).sheetSurface()
+    }
+  }
+#endif

@@ -71,6 +71,19 @@ import Testing
     #expect(l.resume == session && l.opening == nil && l.card == path)
   }
 
+  @Test func aFollowUpGoesWithTheResumedConversation() throws {
+    let home = try Self.home()
+    var s = try Self.state(home)
+    let path = try Self.card(home, "more", project: "p")
+    let session = "0b8f6f2e-6a4b-4c57-9a3e-2f1d2c3b4a59"
+    try Self.read(path).with { $0.session = session; $0.result = "ok" }.save()
+    try s.runTodo(path: path, message: "続けて: テストも足して", home: home)
+    let key = try #require(try Self.read(path).agent)
+    let l = try #require(Self.launch(s, key))
+    #expect(l.followUp == "続けて: テストも足して" && l.opening == nil)
+    #expect(l.command.hasPrefix("claude --resume \(session) '続けて: テストも足して'"))
+  }
+
   @Test func oldWorkflowKeysLoadAndStayInTheFile() throws {
     let text = "---\ntitle: \"old\"\npriority: 2\ndone: false\nstage: \"impl\"\nlane: \"code\"\nretry: \"1\"\ndifficulty: \"complex\"\nresult: \"ok\"\n---\nbody\n"
     let t = ClairTodo.parse(path: "/x.md", text: text)

@@ -64,6 +64,9 @@ public struct AgentLaunch: Sendable, Codable, Equatable {
   /// First message of an interactive agent (the profile's `open` form). Unlike `prompt`, the agent stays open in its
   /// terminal afterwards.
   public var opening: String?
+  /// ADR-0044: the owner's next message on a resumed conversation (`opening` given with `resume`). Claude Code only; dropped
+  /// when `resumeReportedAgents` points the launch at a later session, so a restore never sends it twice.
+  public var followUp: String?
   /// A read-only review run: uses the profile's `reviewBatch` so it can post findings with `clair review.*`.
   public var review: Bool?
   /// The provider session the agent last reported (`agent.report session=`). Not part of `command`: changing
@@ -80,7 +83,7 @@ public struct AgentLaunch: Sendable, Codable, Equatable {
     opening: String? = nil, review: Bool = false, folders: [String]? = nil
   ) {
     self.profile = profile; self.cwd = cwd; self.prompt = prompt; self.parent = parent; self.resume = resume
-    self.opening = opening
+    if resume == nil { self.opening = opening } else { followUp = opening }
     self.review = review ? true : nil
     self.folders = folders?.isEmpty == true ? nil : folders
     run = prompt == nil ? nil : UUID().uuidString.lowercased()
@@ -92,7 +95,10 @@ public struct AgentLaunch: Sendable, Codable, Equatable {
     // Last on the line: `--add-dir` is variadic and would swallow a prompt after it.
     // ponytail: Claude Code only; other CLIs still see just the cwd until their flags are verified.
     let dirs = profile == "claude" ? (folders ?? []).map { " --add-dir \(AgentRun.quote($0))" }.joined() : ""
-    if let resume, let prefix = p.resume, AgentProfile.isSessionID(resume) { return "\(prefix) \(resume)\(dirs)" }
+    if let resume, let prefix = p.resume, AgentProfile.isSessionID(resume) {
+      let next = profile == "claude" ? followUp.map { " \(AgentRun.quote($0))" } ?? "" : ""
+      return "\(prefix) \(resume)\(next)\(dirs)"
+    }
     let picked = model.map { " --model \(AgentRun.quote($0))" } ?? ""
     if prompt == nil, let opening, let open = p.open { return "\(open)\(picked) \(AgentRun.quote(opening))\(dirs)" }
     guard let prompt, let run else { return p.command + dirs }
@@ -534,6 +540,7 @@ extension WorkbenchState {
             AgentProfile.named(l.profile)?.resume != nil, !live(Self.terminalKey(p.path, pane))
           else { continue }
           layout.launches[pane]?.resume = session
+          layout.launches[pane]?.followUp = nil
         }
         for leaf in layout.tree.leaves where leaf.kind == .terminal && layout.launches[leaf.id] == nil {
           let key = Self.terminalKey(p.path, leaf.id)

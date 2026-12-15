@@ -1,0 +1,51 @@
+import XCTest
+
+@testable import ClairWorkspace
+
+final class MateTests: XCTestCase {
+  private func card(_ name: String, _ state: TodoBoardCard.State, project: String? = "clair", doneAt: Date? = nil) -> TodoBoardCard {
+    TodoBoardCard(todo: ClairTodo(path: "/t/\(name).md", title: name), project: project, pane: nil, state: state, doneAt: doneAt)
+  }
+
+  func testNameAndFace() {
+    XCTAssertEqual(Mate.name("clair"), "Clair Mate")
+    XCTAssertEqual(Mate.name(nil), "Mate")
+    XCTAssertEqual(Mate.name("none"), "Mate")
+    // Same FNV-1a as the design system's nameHash (bundle.src.js): "Clair Mate" etc.
+    XCTAssertEqual(Mate.hash(""), 2166136261)
+    XCTAssertEqual(Mate.hash("a"), 0xe40c292c)
+    XCTAssertEqual(Mate.hash("Clair Mate"), 565090343)  // node: nameHash("Clair Mate")
+    // The canvas hashes the Project name: clair round-6 faces.
+    XCTAssertEqual(Mate.eyeShape("clair"), 2)
+    XCTAssertEqual(Mate.eyeShape("house"), 0)
+    XCTAssertEqual(Mate.fallbackColor("homelab"), "red")
+    XCTAssertEqual(Mate.face(.unreported), .fail)
+    XCTAssertEqual(Mate.face(.blocked), .ask)
+  }
+
+  func testSections() {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let cards = [card("ask", .blocked), card("stop", .unreported), card("run", .running), card("inbox", .idle),
+                 card("today", .done, doneAt: now.addingTimeInterval(-60)), card("old", .done, doneAt: now.addingTimeInterval(-3 * 86400))]
+    let cal = Calendar(identifier: .gregorian)
+    func titles(_ tab: Mate.Tab) -> [[String]] { Mate.sections(tab, cards: cards, now: now, calendar: cal).map { [$0.title] + $0.cards.map(\.todo.title) } }
+    XCTAssertEqual(titles(.forYou), [["", "ask", "stop"], ["今日の完了", "today"]])
+    XCTAssertEqual(titles(.done), [["", "today"], ["もっと前", "old"], ["進めています", "run"]])
+    XCTAssertEqual(titles(.all), [["", "ask", "stop", "run", "inbox", "today", "old"]])
+  }
+
+  func testTotalsAndPicks() {
+    let t = Mate.totals([card("a", .running), card("b", .running), card("c", .blocked), card("d", .failed, project: "life")])
+    XCTAssertEqual(t["clair"]?.working, 2)
+    XCTAssertEqual(t["clair"]?.waiting, 1)
+    XCTAssertEqual(t["life"]?.waiting, 1)
+    XCTAssertEqual(Mate.picks(projects: ["life", "clair", "house"], open: "clair", query: ""), ["clair", "life", "house"])
+    XCTAssertEqual(Mate.picks(projects: ["life", "clair", "house"], open: "clair", query: "ho"), ["house"])
+    XCTAssertEqual(Mate.picks(projects: ["life"], open: "gone", query: ""), ["life"])
+  }
+
+  func testTitle() {
+    XCTAssertEqual(Mate.title("直して\n詳しくは…"), "直して")
+    XCTAssertEqual(Mate.title(String(repeating: "あ", count: 70)).count, 60)
+  }
+}

@@ -1055,6 +1055,26 @@ extension LocalizedStrings {
     "実行中のセッションはありません": "No running sessions",
     "クリックでセッション一覧": "Click for the session list",
     "チェンジログを開く": "Open Changelog",
+    // ADR-0044: the Mate screen and the ⌘⇧I bar.
+    "%@ が受けました": "%@ took it", "%@ に依頼": "asked %@", "%@ に完了": "done %@", "%@ に返信": "Reply to %@", "%@ に頼む": "Ask %@",
+    "%@ 件未読": "%@ unread", "%@ 分": "%@ min", "%@ 時間": "%@ h", "いま": "now",
+    "@ で Mate を選んで頼む": "Type @ to pick a Mate and ask", "@ で相手を選んで、頼むことを書く": "Pick a Mate with @, then write what you need",
+    "Mate で見る": "View in Mate", "Mate に頼む": "Ask a Mate", "Mate に頼んだことがここに並びます": "What you ask your Mates shows up here",
+    "あなた宛て": "For you", "いまあなた宛てのものはありません": "Nothing for you right now",
+    "があなたに聞いています": "is asking you", "が止まっています": "has stopped", "が確認を待っています": "is waiting for approval",
+    "が終わりました": "finished", "が進めています": "is working", "はまだ始めていません": "hasn't started",
+    "その名前の Mate はいません": "No Mate by that name", "もっと前": "Earlier", "今日の完了": "Done today", "進めています": "In progress",
+    "ターミナルで確認を待っています": "Waiting for approval in the terminal", "ターミナルで確認を待っています。": "Waiting for approval in the terminal.",
+    "今のファイル": "Current file", "今のファイル: %@": "Current file: %@", "任せられません": "Cannot leave it to the Mate", "任せる": "Delegate",
+    "作業中": "Working", "作業中 %@": "Working %@", "再開する": "Resume", "回答できません": "Cannot answer",
+    "報告せずに止まりました": "Stopped without a report", "報告はありません": "No report", "新しいセッション": "new session",
+    "最近の依頼": "Recent requests", "未着手": "Not started", "止まった": "Stopped", "止まりました。": "Stopped.", "残り: %@": "Left: %@",
+    "決める": "Pick", "添える": "Attach", "相手": "Mate", "相手を選ぶ": "Pick a Mate", "終わりました。": "Done.",
+    "続けて頼む（同じスレッドで再開）": "Ask more (resumes this thread)", "送る": "Send", "送れません": "Cannot send",
+    "進めています。途中の様子はターミナルで見られます。": "Working on it. The terminal shows the progress.",
+    "選ぶ": "Move", "選んだ %@〜%@ 行": "Selected lines %@–%@", "選んだ行: %@:%@-%@": "Selected lines: %@:%@-%@",
+    "開いている Project の Mate が先頭": "The open Project's Mate comes first", "頼む": "Ask", "頼むことを書く": "Write what you need",
+    "頼む内容を足して始める": "Add to the request and start", "頼んでスレッドを開く": "Ask and open the thread",
   ]
 
   static let japanese: [String: String] = [

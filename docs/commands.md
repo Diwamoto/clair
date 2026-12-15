@@ -92,7 +92,7 @@ Clair の操作はすべて Command Registry (ADR-0007) のコマンドです。
 | `todo add` | `todo.add` | Todo: Add | TODO を追加 |  | additive | ✓ |  | `title`: string<br>`priority?`: int<br>`due?`: string<br>`body?`: string<br>`project?`: string |
 | `todo attach` | `todo.attach` | Todo: Attach | カードを付ける |  | additive | ✓ |  | `title`: string<br>`parent?`: string |
 | `todo update` | `todo.update` | Todo: Update | TODO を更新 |  | write | ✓ |  | `path`: string<br>`title?`: string<br>`priority?`: int<br>`due?`: string<br>`done?`: bool<br>`appendBody?`: string<br>`branch?`: string<br>`pr?`: string<br>`agent?`: string<br>`project?`: string<br>`result?`: string<br>`note?`: string<br>`checked?`: string<br>`output?`: string<br>`pending?`: string<br>`worktree?`: string |
-| `todo run` | `todo.run` | Todo: Run | カードの agent を起動 |  | write |  |  | `path`: string |
+| `todo run` | `todo.run` | Todo: Run | カードの agent を起動 |  | write |  |  | `path`: string<br>`message?`: string |
 
 ## schedule
 
@@ -317,7 +317,13 @@ Clair の操作はすべて Command Registry (ADR-0007) のコマンドです。
 
 | コマンド | ID | English | 日本語 | ショートカット | リスク | AI | ⌘K | 引数 |
 |---|---|---|---|---|---|---|---|---|
-| `board toggle` | `board.toggle` | Board: Toggle | ボードと IDE を切り替え | ⌃⌘0 | read |  | ✓ |  |
+| `board toggle` | `board.toggle` | Board: Toggle | Mate と IDE を切り替え | ⌃⌘0 | read |  | ✓ |  |
+
+## mate
+
+| コマンド | ID | English | 日本語 | ショートカット | リスク | AI | ⌘K | 引数 |
+|---|---|---|---|---|---|---|---|---|
+| `mate ask` | `mate.ask` | Mate: Ask | Mate に頼む | ⌘⇧I | read |  | ✓ |  |
 
 ## git
 

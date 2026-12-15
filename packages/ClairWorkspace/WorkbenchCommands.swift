@@ -1272,13 +1272,15 @@ extension CommandRegistry {
       return try todoSave(t, appendBody: i["appendBody"]?.string)
     },
     // #82: the one entry point that starts a card's agent; GUI-only, so any other caller gets the approval card.
-    cmd("todo.run", "カードの agent を起動", .write, ai: false, params: [CommandParam("path", .string)], palette: false,
+    // `message`: the owner's next words on a finished thread (ADR-0044), sent with the resumed conversation.
+    cmd("todo.run", "カードの agent を起動", .write, ai: false,
+        params: [CommandParam("path", .string), CommandParam("message", .string, required: false)], palette: false,
         preflight: { _, i throws(CommandError) in
           try require(ClairTodo.isTodoFile(i["path"]!.string!), "no TODO file \(i["path"]!.string!) in ~/.clair/todo")
           return .write
         }) { s, i throws(CommandError) in
       let path = i["path"]!.string!
-      try s.runTodo(path: path)
+      try s.runTodo(path: path, message: i["message"]?.string)
       return try todoSave(ClairTodo.parse(path: path, text: (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""), appendBody: nil)
     },
     // #72: the GUI fires these (ClairWorkbenchStore.runSchedules). add/remove are user-only: an agent must not
@@ -2100,7 +2102,9 @@ extension CommandRegistry {
       s.debugNavigationGeneration += 1; return .ok
     },
     // The board ⇄ IDE switch and the activity bar's panels: the shell owns which is showing, so these only ask.
-    cmd("board.toggle", "ボードと IDE を切り替え", .read, ai: false, shortcut: "⌃⌘0") { s, _ in s.shellRequests["board", default: 0] += 1; return .ok },
+    cmd("board.toggle", "Mate と IDE を切り替え", .read, ai: false, shortcut: "⌃⌘0") { s, _ in s.shellRequests["board", default: 0] += 1; return .ok },
+    // ADR-0044: the request bar, from any screen (⌘J stays terminal.show).
+    cmd("mate.ask", "Mate に頼む", .read, ai: false, shortcut: "⌘⇧I") { s, _ in s.shellRequests["mate", default: 0] += 1; return .ok },
     cmd("explorer.show", "エクスプローラーを表示", .read, ai: false) { s, _ in s.shellRequests["explorer", default: 0] += 1; return .ok },
     cmd("tool.showPanel", "HTML ツールを表示", .read, ai: false) { s, _ in s.shellRequests["tools", default: 0] += 1; return .ok },
     cmd("git.showChanges", "変更を表示", .read, ai: false) { s, _ in s.shellRequests["changes", default: 0] += 1; return .ok },
