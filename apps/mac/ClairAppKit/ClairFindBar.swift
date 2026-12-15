@@ -194,6 +194,19 @@
     struct Entry: Equatable { var query = ""; var total: Int?; var selected: Int?; var nonce = 0 }
     var open: [Int: Entry] = [:]
 
+    /// The selected match of `total`, kept in range when an edit removed matches.
+    static func current(_ e: Entry, total: Int) -> Int? { total > 0 ? e.selected.map { min($0, total - 1) } : nil }
+
+    /// Every case-insensitive occurrence of `query` in `text`, in order.
+    nonisolated static func ranges(of query: String, in text: String) -> [Range<String.Index>] {
+      guard !query.isEmpty else { return [] }
+      var out: [Range<String.Index>] = [], from = text.startIndex
+      while let r = text.range(of: query, options: .caseInsensitive, range: from..<text.endIndex) {
+        out.append(r); from = r.upperBound
+      }
+      return out
+    }
+
     func show(pane: Int, seed: String?) {
       var e = open[pane] ?? Entry()
       if let seed, !seed.contains("\n") { e.query = seed }
@@ -263,6 +276,33 @@
       config.backwards = backwards
       web.find(query, configuration: config) { result in
         if find.open[pane]?.query == query { find.open[pane]?.total = result.matchFound ? nil : 0 }
+      }
+    }
+  }
+
+  // MARK: - Native previews
+
+  /// ⌘F on a Markdown or CSV preview: the pane finds its own matches (`total`) and shows `PaneFind`'s `selected` one.
+  struct PreviewFindBar: View {
+    let pane: Int
+    let total: Int
+    @State private var showReplace = false
+    private var find: PaneFind { .shared }
+
+    var body: some View {
+      if let entry = find.open[pane] {
+        FindPanel(
+          query: Binding(get: { find.open[pane]?.query ?? "" }, set: { find.open[pane]?.query = $0 }),
+          showReplace: $showReplace,
+          status: entry.query.isEmpty ? "" : total == 0 ? tr("結果なし") : "\((PaneFind.current(entry, total: total) ?? 0) + 1)/\(total)",
+          nonce: entry.nonce,
+          step: { d in
+            guard total > 0 else { return }
+            let i = PaneFind.current(entry, total: total).map { $0 + d } ?? (d > 0 ? 0 : total - 1)
+            find.open[pane]?.selected = (i % total + total) % total
+          },
+          close: { find.open[pane] = nil })
+        .onChange(of: entry.query) { find.open[pane]?.selected = total > 0 ? 0 : nil }
       }
     }
   }

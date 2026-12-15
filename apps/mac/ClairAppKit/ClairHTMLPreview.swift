@@ -53,6 +53,7 @@
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(DesignTokens.Color.canvas)
         .accessibilityLabel(tr("HTML プレビュー"))
+        .overlay(alignment: .topTrailing) { if let pane { WebFindBar(pane: pane) } }
         .overlay {
           if let flash {
             Text("\(Int(flash.width.rounded())) × \(Int(flash.height.rounded()))")

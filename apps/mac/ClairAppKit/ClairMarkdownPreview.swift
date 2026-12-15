@@ -16,18 +16,35 @@
     let path: String?
     /// Body text size; headings and code scale with it.
     var fontSize: Double = 13
-
+    /// The pane it is shown in, for ⌘F (`PaneFind`); nil elsewhere.
+    var pane: Int? = nil
 
     var body: some View {
       if let root, let path, MarkdownPreview.isMarkdown(path), case .ready(let m)? = buffers.peek(path) {
         let _ = buffers.edits[path]  // observed: re-render on every edit, not only on save
         // ponytail: reparses the whole buffer per keystroke on the main actor; debounce off-main if big docs lag.
         let blocks = MarkdownPreview.parse(m.buffer.snapshot.string())
+        let entry = pane.flatMap { PaneFind.shared.open[$0] }
+        let query = entry?.query ?? ""
+        let counts = query.isEmpty ? [] : blocks.map { MarkdownBlockView.matches(query, in: $0.block) }
+        let total = counts.reduce(0, +)
+        // The selected match as (block, text within it, occurrence within that text).
+        let current: (block: Int, seg: Int, k: Int)? = entry.flatMap { PaneFind.current($0, total: total) }.map { g in
+          var g = g, i = 0, seg = 0
+          while g >= counts[i] { g -= counts[i]; i += 1 }
+          for text in MarkdownBlockView.texts(of: blocks[i].block) {
+            let n = PaneFind.ranges(of: query, in: text).count
+            if g < n { break }
+            g -= n; seg += 1
+          }
+          return (i, seg, g)
+        }
         ScrollViewReader { proxy in
           ScrollView {
             LazyVStack(alignment: .leading, spacing: 10) {
               ForEach(Array(blocks.enumerated()), id: \.offset) { i, b in
-                MarkdownBlockView(block: b.block, root: root, path: path, scale: fontSize / 13).id(i)
+                MarkdownBlockView(block: b.block, root: root, path: path, scale: fontSize / 13,
+                                  find: query, current: current.flatMap { $0.block == i ? ($0.seg, $0.k) : nil }).id(i)
               }
             }
             .padding(24)
@@ -38,6 +55,8 @@
           .onChange(of: buffers.topLine[path]) { _, line in
             if let line, let i = MarkdownPreview.block(at: line, in: blocks) { proxy.scrollTo(i, anchor: .top) }
           }
+          .onChange(of: current?.block) { _, i in if let i { proxy.scrollTo(i, anchor: .center) } }
+          .overlay(alignment: .topTrailing) { if let pane { PreviewFindBar(pane: pane, total: total) } }
         }
         // Only web/mail links leave the app, in the default browser; relative and custom-scheme links do nothing.
         .environment(\.openURL, OpenURLAction { url in
@@ -60,6 +79,9 @@
     let scale: Double
     /// Body text colour: the preview's quieter `textSecondary`; chat replies read in `textPrimary` (canvas `ChatTurn`).
     var ink: Color = C.textSecondary
+    /// ⌘F: every occurrence is marked; `current` (text `seg` of `texts(of:)`, its `k`th occurrence) is the selected one.
+    var find = ""
+    var current: (seg: Int, k: Int)? = nil
 
     var body: some View {
       switch block {
@@ -80,7 +102,7 @@
         MermaidView(diagram: MermaidDiagram.parse(text)!)
       case .code(_, let text):
         ScrollView(.horizontal, showsIndicators: false) {
-          Text(text).font(.system(size: 12 * scale, design: .monospaced)).foregroundStyle(C.code).padding(10)
+          Text(marked(AttributedString(text), seg: 0)).font(.system(size: 12 * scale, design: .monospaced)).foregroundStyle(C.code).padding(10)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(C.panel, in: RoundedRectangle(cornerRadius: Radius.card))
@@ -89,10 +111,11 @@
           .padding(.leading, 12).overlay(alignment: .leading) { Rectangle().fill(C.divider).frame(width: 3) }
       case .table(let header, let rows):
         Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
-          GridRow { ForEach(Array(header.enumerated()), id: \.offset) { inline($1, size: 12).fontWeight(.semibold) } }
+          GridRow { ForEach(Array(header.enumerated()), id: \.offset) { inline($1, size: 12, seg: $0).fontWeight(.semibold) } }
           Divider()
-          ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-            GridRow { ForEach(Array(row.enumerated()), id: \.offset) { inline($1, size: 12) } }
+          ForEach(Array(rows.enumerated()), id: \.offset) { r, row in
+            let first = header.count + rows.prefix(r).reduce(0) { $0 + $1.count }
+            GridRow { ForEach(Array(row.enumerated()), id: \.offset) { inline($1, size: 12, seg: first + $0) } }
           }
         }
         .font(.system(size: 12 * scale)).foregroundStyle(ink)
@@ -112,14 +135,47 @@
 
     /// `size` is the block's unscaled text size. SF Mono at the text's size reads larger than SF Pro and Hiragino
     /// beside it, so inline code takes 0.9 of it, in the code colour.
-    private func inline(_ s: String, size: Double = 13) -> Text {
-      var a = (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
-        ?? AttributedString(s)
+    private func inline(_ s: String, size: Double = 13, seg: Int = 0) -> Text {
+      var a = Self.rendered(s)
       for run in a.runs where run.inlinePresentationIntent?.contains(.code) == true {
         a[run.range].font = .system(size: size * 0.9 * scale, design: .monospaced)
         a[run.range].foregroundColor = C.code
       }
-      return Text(a)
+      return Text(marked(a, seg: seg))
+    }
+
+    private static func rendered(_ s: String) -> AttributedString {
+      (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(s)
+    }
+
+    /// The texts ⌘F searches, in the order the block draws them (`seg`): what is shown, not the Markdown source.
+    static func texts(of block: MarkdownBlock) -> [String] {
+      switch block {
+      case .heading(_, let t), .paragraph(let t), .listItem(_, _, let t, _), .quote(let t): [String(rendered(t).characters)]
+      case .code(let language, let text): language.lowercased() == "mermaid" && MermaidDiagram.parse(text) != nil ? [] : [text]
+      case .table(let header, let rows): (header + rows.flatMap { $0 }).map { String(rendered($0).characters) }
+      case .image, .rule: []
+      }
+    }
+
+    static func matches(_ query: String, in block: MarkdownBlock) -> Int {
+      texts(of: block).reduce(0) { $0 + PaneFind.ranges(of: query, in: $1).count }
+    }
+
+    /// Marks ⌘F's occurrences in text `seg` of the block; the selected one is drawn solid.
+    private func marked(_ a: AttributedString, seg: Int) -> AttributedString {
+      guard !find.isEmpty else { return a }
+      var a = a
+      for (k, r) in PaneFind.ranges(of: find, in: String(a.characters)).enumerated() {
+        guard let range = Range(r, in: a) else { continue }
+        if let current, current.seg == seg, current.k == k {
+          a[range].backgroundColor = Color(nsColor: .findHighlightColor)
+          a[range].foregroundColor = .black
+        } else {
+          a[range].backgroundColor = Color(nsColor: .findHighlightColor).opacity(0.35)
+        }
+      }
+      return a
     }
   }
 #endif
@@ -133,6 +189,8 @@
     let buffers: EditorBuffers
     let path: String
     let onEdit: (String) -> Void
+    /// The pane it is shown in, for ⌘F (`PaneFind`); nil elsewhere.
+    var pane: Int? = nil
     @State private var rows: [[String]] = []
     @State private var cell: Cell?
     @FocusState private var editing: Cell?
@@ -144,7 +202,10 @@
       if case .ready(let m)? = buffers.peek(path), let sep = TableFile.separator(path) {
         let edit = buffers.edits[path, default: 0]
         let width = width(rows)
+        let found = matches, marked = Set(found)
+        let current = pane.flatMap { PaneFind.shared.open[$0] }.flatMap { PaneFind.current($0, total: found.count) }
         VStack(spacing: 0) {
+          ScrollViewReader { proxy in
           ScrollView([.horizontal, .vertical]) {
             LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
               Section {
@@ -155,7 +216,7 @@
                       Button(tr("下に行を挿入")) { mutate(m, sep) { $0.insert(Array(repeating: "", count: width), at: r + 1) } }
                       Button(tr("行を削除")) { mutate(m, sep) { $0.remove(at: r) } }
                     }
-                    ForEach(0..<width, id: \.self) { c in cellView(m, sep, r, c) }
+                    ForEach(0..<width, id: \.self) { c in cellView(m, sep, r, c, found: marked.contains(Cell(r: r, c: c))).id(Cell(r: r, c: c)) }
                   }
                 }
               } header: {
@@ -171,6 +232,15 @@
                 }
               }
             }
+          }
+          .overlay(alignment: .topTrailing) { if let pane { PreviewFindBar(pane: pane, total: found.count) } }
+          // The selected match becomes the selected cell (without taking focus from the find field).
+          .onChange(of: current.map { found[$0] }) { _, at in
+            guard let at else { return }
+            cell = at
+            proxy.scrollTo(at.r)  // materialise the lazy row, then bring its cell into view
+            DispatchQueue.main.async { proxy.scrollTo(at, anchor: .center) }
+          }
           }
           Divider()
           HStack(spacing: 12) {
@@ -207,7 +277,15 @@
         .overlay(alignment: .bottom) { C.divider.frame(height: 0.5) }
     }
 
-    private func cellView(_ m: EditorTransactionManager, _ sep: Character, _ r: Int, _ c: Int) -> some View {
+    /// ⌘F's matching cells, row by row. ponytail: rescans every cell per render while a search is open; index if big files lag.
+    private var matches: [Cell] {
+      guard let query = pane.flatMap({ PaneFind.shared.open[$0]?.query }), !query.isEmpty else { return [] }
+      return rows.enumerated().flatMap { r, row in
+        row.enumerated().compactMap { c, v in PaneFind.ranges(of: query, in: v).isEmpty ? nil : Cell(r: r, c: c) }
+      }
+    }
+
+    private func cellView(_ m: EditorTransactionManager, _ sep: Character, _ r: Int, _ c: Int, found: Bool = false) -> some View {
       let selected = cell == Cell(r: r, c: c)
       let value = binding(r, c)
       let numeric = r > 0 && Double(value.wrappedValue.trimmingCharacters(in: .whitespaces)) != nil
@@ -232,7 +310,7 @@
         }
       }
         .padding(.horizontal, 6).frame(width: Self.colWidth, height: RowHeight.compact)
-        .background(r == 0 ? C.surfaceActive : r % 2 == 0 ? C.surfaceHover : C.canvas)
+        .background(found ? Color(nsColor: .findHighlightColor).opacity(0.35) : r == 0 ? C.surfaceActive : r % 2 == 0 ? C.surfaceHover : C.canvas)
         .overlay(alignment: .trailing) { C.divider.opacity(0.6).frame(width: 0.5) }
         .overlay(alignment: .bottom) { C.divider.opacity(0.6).frame(height: 0.5) }
         .overlay { if selected { Rectangle().stroke(C.debugBlue, lineWidth: 2) } }
