@@ -29,14 +29,16 @@ struct SidebarRow<Content: View, Trailing: View>: View {
   let depth: Int
   let selected: Bool
   let height: CGFloat?
+  /// False: no guide under the level-0 chevron. The explorer starts its rows at depth 1 for the indent, with no root row.
+  let rootGuide: Bool
   let action: () -> Void
   let content: () -> Content
   let trailing: (_ hovered: Bool) -> Trailing
   @State private var hovered = false
 
-  init(depth: Int = 0, selected: Bool = false, height: CGFloat? = SidebarStyle.rowHeight, action: @escaping () -> Void,
+  init(depth: Int = 0, selected: Bool = false, height: CGFloat? = SidebarStyle.rowHeight, rootGuide: Bool = true, action: @escaping () -> Void,
               @ViewBuilder content: @escaping () -> Content, @ViewBuilder trailing: @escaping (_ hovered: Bool) -> Trailing = { _ in EmptyView() }) {
-    self.depth = depth; self.selected = selected; self.height = height; self.action = action; self.content = content; self.trailing = trailing
+    self.depth = depth; self.selected = selected; self.height = height; self.rootGuide = rootGuide; self.action = action; self.content = content; self.trailing = trailing
   }
 
   var body: some View {
@@ -59,7 +61,7 @@ struct SidebarRow<Content: View, Trailing: View>: View {
     .background(alignment: .leading) {
       if depth > 0 {
         HStack(spacing: SidebarStyle.indent - 1) {
-          ForEach(0..<depth, id: \.self) { _ in Rectangle().fill(DesignTokens.Glass.guide).frame(width: 1) }
+          ForEach(0..<depth, id: \.self) { i in Rectangle().fill(DesignTokens.Glass.guide).frame(width: 1).opacity(i == 0 && !rootGuide ? 0 : 1) }
         }.padding(.leading, SidebarStyle.lead + 5)
       }
     }

@@ -3510,7 +3510,7 @@ import Observation
             ForEach(ui.visibleExplorerRows) { r in
               if let f = r.file {
                 let on = st.active == f.path && !st.settingsOpen
-                treeRow(depth: r.depth, selected: on || ui.explorerSel.contains(r.id), action: { explorerClick(r.id) { store.run("tab.open", ["path": .string(f.path)]) } }) {
+                treeRow(depth: r.depth, selected: on || ui.explorerSel.contains(r.id), rootGuide: false, action: { explorerClick(r.id) { store.run("tab.open", ["path": .string(f.path)]) } }) {
                   Color.clear.frame(width: 10)  // chevron slot: a file lines up with its sibling folders
                   FileIcon.forPath(f.path).image(size: 10, ink: on ? C.textSecondary : C.textTertiary).frame(width: 16)
                   Text(r.label).font(Typography.font(on ? Typography.sidebarStrong : Typography.sidebar)).foregroundStyle(Self.changeColor(ranks[f.path]) ?? (r.ignored ? C.textMuted : on ? C.textPrimary : C.textSecondary)).lineLimit(1)
@@ -3524,7 +3524,7 @@ import Observation
               } else {
                 // The root section starts open, so `expanded` records it folded.
                 let open = r.id == "." ? !st.expanded.contains(".") : st.expanded.contains(r.id)
-                treeRow(depth: r.depth, selected: ui.explorerSel.contains(r.id), action: { explorerClick(r.id) { store.run("explorer.toggle", ["path": .string(r.id)]) } }) {
+                treeRow(depth: r.depth, selected: ui.explorerSel.contains(r.id), rootGuide: false, action: { explorerClick(r.id) { store.run("explorer.toggle", ["path": .string(r.id)]) } }) {
                   chevron(open: open)
                   FileIcon.folder(open: open).image(size: 11, ink: C.textTertiary).frame(width: 16)
                   Text(r.label).font(Typography.font(r.section ? Typography.sidebarStrong : Typography.sidebar)).foregroundStyle(Self.changeColor(ranks[r.id]) ?? (r.section ? C.textPrimary : r.ignored ? C.textMuted : C.textSecondary)).lineLimit(1)
@@ -3687,8 +3687,8 @@ import Observation
     }
 
     /// Explorer row: an inset, rounded 28px tab with 12px indent per level.
-    private func treeRow<Content: View>(depth: Int, selected: Bool, action: @escaping () -> Void, @ViewBuilder _ content: @escaping () -> Content) -> some View {
-      SidebarRow(depth: depth, selected: selected, action: action, content: content)
+    private func treeRow<Content: View>(depth: Int, selected: Bool, rootGuide: Bool = true, action: @escaping () -> Void, @ViewBuilder _ content: @escaping () -> Content) -> some View {
+      SidebarRow(depth: depth, selected: selected, rootGuide: rootGuide, action: action, content: content)
     }
 
     // MARK: context menus (checklist §3.6), drawn by ClairContextMenu.swift.
