@@ -301,6 +301,19 @@ final class ClaudeChatTests: XCTestCase {
       pb.setString("hello", forType: .string)
       XCTAssertNil(ChatImage.from(pb))
     }
+
+    /// ADR-0044: an image given to a Mate is saved in the card folder, numbered after the ones already there.
+    func testMateImagesGoInTheCardFolder() throws {
+      let card = FileManager.default.temporaryDirectory.appending(path: "mate-\(UUID().uuidString).md").path
+      let dir = DecisionSheet.folder(card: card)
+      defer { try? FileManager.default.removeItem(atPath: dir) }
+      let png = ClaudeChat.Image(mediaType: "image/png", base64: Data([0x89, 0x50]).base64EncodedString())
+      let jpg = ClaudeChat.Image(mediaType: "image/jpeg", base64: Data([0xFF, 0xD8]).base64EncodedString())
+      XCTAssertEqual(MateImages.save([png], card: card), tr("添付画像: %@", "\(dir)/image-1.png"))
+      XCTAssertEqual(MateImages.save([png, jpg], card: card).split(separator: "\n").count, 2)
+      XCTAssertTrue(FileManager.default.fileExists(atPath: "\(dir)/image-3.jpg"))
+      XCTAssertEqual(MateImages.save([], card: card), "")
+    }
   #endif
 }
 

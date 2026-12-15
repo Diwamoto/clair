@@ -1077,6 +1077,7 @@ extension LocalizedStrings {
     "頼む内容を足して始める": "Add to the request and start", "頼んでスレッドを開く": "Ask and open the thread",
     "依頼・Mate・Project で検索": "Search requests, Mates, Projects", "検索を消す": "Clear search",
     "絞り込みを外す": "Clear the filter", "%@ の絞り込みを外す": "Stop showing only %@", "%@ の依頼だけ表示": "Show only %@'s requests",
+    "画像を貼る": "Paste an image", "添付画像: %@": "Attached image: %@",
     "たたむ": "Show less", "%@ が進めています": "%@ is working on it", "これを実行してよいか聞いています。": "It is asking whether it may run this.",
   ]
 

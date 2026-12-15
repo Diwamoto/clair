@@ -138,6 +138,8 @@
     /// Finished threads the owner has opened (the 完了 dot).
     @AppStorage("clair.mateRead") private var readList = ""
     @State private var draft = ""
+    @State private var draftImages: [ClaudeChat.Image] = []
+    @FocusState private var composing: Bool
     @State private var choice: [String: String] = [:]
     /// A card whose terminal is asked for before its agent is back: opened once its pane shows up.
     @State private var openWhenLive: String?
@@ -675,10 +677,12 @@
     private func composer(_ c: TodoBoardCard, _ a: BoardAgent?) -> some View {
       let live = a != nil
       let hint = live ? tr("%@ に返信", Mate.name(c.project)) : c.state == .idle ? tr("頼む内容を足して始める") : tr("続けて頼む（同じスレッドで再開）")
+      let empty = draft.trimmingCharacters(in: .whitespaces).isEmpty && draftImages.isEmpty
       func send() {
-        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let pics = MateImages.save(draftImages, card: c.todo.path)
+        let text = [draft.trimmingCharacters(in: .whitespacesAndNewlines), pics].filter { !$0.isEmpty }.joined(separator: "\n")
         guard !text.isEmpty else { return }
-        draft = ""
+        draft = ""; draftImages = []
         if let a {
           if case .failure(let e) = run("agent.send", ["key": .string(a.key), "text": .string(text)]) {
             confirm(ClairDialog(title: tr("送れません"), message: e.message) { _ in })
@@ -692,12 +696,13 @@
       return HStack(spacing: 8) {
         TextField(hint, text: $draft, axis: .vertical).textFieldStyle(.plain).lineLimit(1...6)
           .font(Typography.font(Typography.sidebar)).foregroundStyle(C.textPrimary)
-          .onSubmit(send).accessibilityLabel(hint)
+          .focused($composing).onSubmit(send).accessibilityLabel(hint)
         Button(action: send) {
           Image(systemName: "arrow.up").font(Typography.font(Typography.chromeStrong)).frame(width: 26, height: 26)
-            .background(draft.isEmpty ? W.soft : Color.white.opacity(0.9), in: Circle()).foregroundStyle(draft.isEmpty ? C.textMuted : .black)
-        }.buttonStyle(.plain).disabled(draft.trimmingCharacters(in: .whitespaces).isEmpty).accessibilityLabel(tr("送る"))
+            .background(empty ? W.soft : Color.white.opacity(0.9), in: Circle()).foregroundStyle(empty ? C.textMuted : .black)
+        }.buttonStyle(.plain).disabled(empty).accessibilityLabel(tr("送る"))
       }
+      .modifier(MateImageInput(images: $draftImages, text: $draft, active: composing))
       .padding(.leading, 14).padding(.trailing, 8).padding(.vertical, 8).fieldWell(radius: Radius.overlay)
       .frame(maxWidth: 720).padding(16)
     }
@@ -749,7 +754,7 @@
     let file: String?
     let preset: String?
     /// Mate's Project, the request, what goes along, whether to open the thread.
-    let send: (_ project: String, _ body: String, _ title: String, _ openThread: Bool) -> Void
+    let send: (_ project: String, _ body: String, _ title: String, _ openThread: Bool, _ images: [ClaudeChat.Image]) -> Void
     let openCard: (String) -> Void
     let close: () -> Void
     @State private var mate: String?
@@ -757,6 +762,7 @@
     @State private var highlight = 0
     @State private var withSelection = true
     @State private var withFile = false
+    @State private var images: [ClaudeChat.Image] = []
     @FocusState private var focused: Bool
 
     private var query: String? {
@@ -799,6 +805,7 @@
           .accessibilityLabel(tr("Mate に頼む"))
       }
       .padding(.horizontal, 12).frame(height: 42).fieldWell()
+      .modifier(MateImageInput(images: $images, text: $text, active: focused))
     }
 
     private func move(_ d: Int) -> KeyPress.Result {
@@ -823,7 +830,7 @@
         if let code = s.selectedText, !code.isEmpty { body += ["```", code, "```"] }
       }
       if withFile, let file { body += ["", tr("今のファイル: %@", file)] }
-      send(mate, body.joined(separator: "\n"), Mate.title(t), openThread)
+      send(mate, body.joined(separator: "\n"), Mate.title(t), openThread, images)
     }
 
     private func status(_ p: String) -> String {
@@ -924,7 +931,7 @@
         } else if mate == nil {
           Kbd(keys: "@"); Text(tr("相手を選ぶ")); Kbd(keys: "↩"); Text(tr("頼む")); Kbd(keys: "esc"); Text(tr("閉じる"))
         } else {
-          Kbd(keys: "↩"); Text(tr("頼む")); Kbd(keys: "⌘⇧↩"); Text(tr("頼んでスレッドを開く")); Kbd(keys: "esc"); Text(tr("閉じる"))
+          Kbd(keys: "⌘V"); Text(tr("画像を貼る")); Kbd(keys: "↩"); Text(tr("頼む")); Kbd(keys: "⌘⇧↩"); Text(tr("頼んでスレッドを開く")); Kbd(keys: "esc"); Text(tr("閉じる"))
         }
         Spacer(minLength: 0)
         // ⌘⇧Return: ask and open the thread on the Mate screen.
@@ -960,6 +967,66 @@
         }
       }
       .padding(12).frame(width: 340, alignment: .leading).sheetSurface()
+    }
+  }
+
+  /// Images given to a Mate: saved in the card folder, and the request names their paths (Claude Code reads them there).
+  enum MateImages {
+    static func save(_ images: [ClaudeChat.Image], card: String) -> String {
+      let dir = URL(fileURLWithPath: DecisionSheet.folder(card: card))
+      try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+      let taken = (try? FileManager.default.contentsOfDirectory(atPath: dir.path))?.filter { $0.hasPrefix("image-") }.count ?? 0
+      return images.enumerated().compactMap { i, image in
+        let url = dir.appending(path: "image-\(taken + i + 1).\(image.mediaType == "image/jpeg" ? "jpg" : "png")")
+        guard let data = Data(base64Encoded: image.base64), (try? data.write(to: url)) != nil else { return nil }
+        return tr("添付画像: %@", url.path)
+      }.joined(separator: "\n")
+    }
+  }
+
+  /// ⌘V of an image or files, and a drop of files, into a Mate's input: images wait as thumbnails, other files go in as paths.
+  struct MateImageInput: ViewModifier {
+    @Binding var images: [ClaudeChat.Image]
+    @Binding var text: String
+    let active: Bool
+    @State private var monitor: Any?
+
+    func body(content: Content) -> some View {
+      VStack(alignment: .leading, spacing: 6) {
+        content
+        if !images.isEmpty {
+          HStack(spacing: 8) {
+            ForEach(images.indices, id: \.self) { i in ImageChip(image: images[i]) { images.remove(at: i) } }
+          }
+        }
+      }
+      .onDrop(of: [.fileURL], isTargeted: nil) { providers in
+        for provider in providers {
+          _ = provider.loadObject(ofClass: URL.self) { url, _ in
+            guard let url else { return }
+            Task { @MainActor in take([url]) }
+          }
+        }
+        return true
+      }
+      .onChange(of: active, initial: true) {
+        if let monitor { NSEvent.removeMonitor(monitor); self.monitor = nil }
+        guard active else { return }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in
+          guard e.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command, e.charactersIgnoringModifiers == "v" else { return e }
+          let pb = NSPasteboard.general, files = ChatImage.files(pb)
+          if !files.isEmpty { take(files); return nil }
+          if let image = ChatImage.from(pb) { images.append(image); return nil }
+          return e
+        }
+      }
+      .onDisappear { if let monitor { NSEvent.removeMonitor(monitor); self.monitor = nil } }
+    }
+
+    private func take(_ urls: [URL]) {
+      for url in urls {
+        if let image = ChatImage.from(url) { images.append(image) } else { text += (text.isEmpty ? "" : " ") + url.path }
+      }
     }
   }
 #endif

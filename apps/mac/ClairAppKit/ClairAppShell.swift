@@ -2951,10 +2951,11 @@ import Observation
     }
 
     /// The bar's request: a card in the Mate's Project with the whole request as its body, and its agent started.
-    private func sendMateAsk(_ project: String, _ body: String, _ title: String, _ openThread: Bool) {
+    private func sendMateAsk(_ project: String, _ body: String, _ title: String, _ openThread: Bool, _ images: [ClaudeChat.Image]) {
       var t = ClairTodo(path: ClairTodo.newPath(title: title), title: title)
       t.project = project
-      do { try t.save(appendBody: body) } catch { return fileError(error) }
+      let pics = MateImages.save(images, card: t.path)
+      do { try t.save(appendBody: pics.isEmpty ? body : body + "\n\n" + pics) } catch { return fileError(error) }
       closeMateAsk()
       if case .failure(let e) = store.run("todo.run", ["path": .string(t.path)]) {
         menus.ask(ClairDialog(title: tr("agent を起動できません"), message: e.message) { _ in })
