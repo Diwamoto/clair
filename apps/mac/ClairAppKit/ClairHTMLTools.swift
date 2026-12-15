@@ -83,6 +83,15 @@
         Text(tool.name).font(Typography.font(on ? Typography.sidebarStrong : Typography.sidebar))
           .foregroundStyle(on ? C.textPrimary : C.textSecondary).lineLimit(1).truncationMode(.middle)
         Spacer(minLength: 0)
+      } trailing: { hovered in
+        if hovered && !tool.builtin {
+          Button {
+            try? FileManager.default.trashItem(at: URL(fileURLWithPath: tool.path), resultingItemURL: nil)
+            reload()
+          } label: {
+            Image(systemName: "xmark").font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textTertiary).frame(width: 18, height: 18)
+          }.buttonStyle(.hoverWash).help(tr("ゴミ箱に入れる")).accessibilityLabel(tr("ゴミ箱に入れる"))
+        }
       }
       .help(tool.path)
       .clairContextMenu(menus) { Self.menu(tool, open: open, removed: reload) }
