@@ -6,6 +6,27 @@ All notable changes to Clair are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.78.0] - 2026-12-15
+
+### Added
+- The Mate screen works like Slack: All requests and a channel per Mate on the left, the request list or the channel's timeline in the middle, and the open thread on the right.
+- Make a request from a box at the bottom of the list (@ picks the Mate in All requests); attached pictures sit in a tray above your words, and the thread's reply box works the same way.
+- Pages, pictures and notes a Mate made open in a panel beside its thread, with a button to open them in the editor.
+- Finished requests can be archived, one at a time or all at once; a search still finds them and they can be unarchived.
+- Each request row shows its Project under the latest message.
+- An × on a hovered My Tools row moves the page to the Trash.
+
+### Changed
+- The Mate screen shows only requests made as Mate requests, in one list with the newest activity first and what waits on you framed in amber.
+- Threads read like Slack: avatars, names and times, grouped runs of messages, tool calls folded into the progress row, and reports and decision sheets kept where they happened.
+- A message you send shows at once while on its way, and a resumed conversation keeps the old thread on screen until the new one loads.
+- Archiving a request also closes its agent and ends its session.
+- Status bar items are plain text instead of capsules.
+
+### Fixed
+- Opening a file with no editor open gives the new left-hand editor one column's width instead of 62% of the window.
+- The glass panels no longer cast a grey band across the status bar.
+
 ## [0.77.0] - 2026-12-15
 
 ### Added
@@ -1304,7 +1325,8 @@ First public release of Clair, a native macOS workbench for coding with AI agent
 - **Mobile companion (preview)**: iOS app that pairs with the Mac to follow agent conversations, review diffs and attach to terminal sessions.
 - **Updates**: installed apps check for signed updates and install them on restart.
 
-[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.77.0...HEAD
+[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.78.0...HEAD
+[0.78.0]: https://github.com/Diwamoto/clair/compare/v0.77.0...v0.78.0
 [0.77.0]: https://github.com/Diwamoto/clair/compare/v0.76.0...v0.77.0
 [0.76.0]: https://github.com/Diwamoto/clair/compare/v0.75.0...v0.76.0
 [0.75.0]: https://github.com/Diwamoto/clair/compare/v0.74.0...v0.75.0
