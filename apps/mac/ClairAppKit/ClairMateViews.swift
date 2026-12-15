@@ -204,8 +204,9 @@
             }
           }.padding(.horizontal, 10).frame(height: 28).fieldWell().padding(.leading, 6)
           Button { ask(only) } label: {
-            Image(systemName: "plus").font(Typography.font(Typography.chrome)).frame(width: 28, height: 28).background(W.soft, in: Circle())
-          }.buttonStyle(HoverWashStyle(radius: 14)).foregroundStyle(C.textSecondary).help(tr("Mate に頼む ⌘⇧I")).accessibilityLabel(tr("Mate に頼む"))
+            Label(tr("新しい依頼"), systemImage: "plus").font(Typography.font(Typography.chromeStrong))
+              .padding(.horizontal, 10).frame(height: RowHeight.default).controlFill()
+          }.buttonStyle(HoverWashStyle(radius: RowHeight.default / 2)).foregroundStyle(C.textPrimary).help(tr("Mate に頼む ⌘⇧I"))
         }.padding(.horizontal, 14).frame(height: 52)
         if let p = only {
           Button { only = nil } label: {

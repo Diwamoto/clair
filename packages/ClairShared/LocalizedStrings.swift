@@ -1065,7 +1065,7 @@ extension LocalizedStrings {
     "@ で Mate を選んで頼む": "Type @ to pick a Mate and ask", "@ で相手を選んで、頼むことを書く": "Pick a Mate with @, then write what you need",
     "Mate で見る": "View in Mate", "Mate に頼む": "Ask a Mate", "Mate に頼んだことがここに並びます": "What you ask your Mates shows up here",
     "あなた宛て": "For you", "いまあなた宛てのものはありません": "Nothing for you right now",
-    "まだ始めていません": "Not started yet",
+    "まだ始めていません": "Not started yet", "新しい依頼": "New request",
     "その名前の Mate はいません": "No Mate by that name", "もっと前": "Earlier", "今日の完了": "Done today", "進めています": "In progress",
     "ターミナルで確認を待っています": "Waiting for approval in the terminal", "ターミナルで確認を待っています。": "Waiting for approval in the terminal.",
     "今のファイル": "Current file", "今のファイル: %@": "Current file: %@", "任せられません": "Cannot leave it to the Mate", "任せる": "Delegate",
