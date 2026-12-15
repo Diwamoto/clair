@@ -66,7 +66,8 @@ extension View {
       .overlay(shape.strokeBorder(DesignTokens.Glass.edge))
       .overlay(alignment: .top) { shape.stroke(DesignTokens.Glass.rim, lineWidth: 1).mask(LinearGradient(colors: [.white, .clear], startPoint: .top, endPoint: .center)) }
       .clipShape(shape)
-      .shadow(color: .black.opacity(0.28), radius: 15, y: 10)
+      // Tight and barely dropped: the old r15 y10 smeared a grey band across the status bar (owner, 2026-12-15).
+      .shadow(color: .black.opacity(0.22), radius: 8, y: 2)
       .padding(inset)
   }
 
