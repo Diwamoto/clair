@@ -47,8 +47,8 @@ import Observation
   extension View {
     /// One status-bar item: hit and hover area runs the bar's full height and a few points either side,
     /// so a popover or tooltip does not need the pointer on the glyphs themselves.
-    /// `capsule`: something you can press — drawn as a capsule; what you only read stays bare text.
-    func footerItem(capsule: Bool = false) -> some View { modifier(FooterItem(capsule: capsule)) }
+    /// `pressable`: something you can press — a wider hit and hover area; no fill, as the capsule's read as ovals (owner, 2026-12-15).
+    func footerItem(pressable: Bool = false) -> some View { modifier(FooterItem(pressable: pressable)) }
 
     /// A status-bar item's hover card (a `FooterCard`), shown while the pointer is on it (one at a time via `hovered`).
     /// It stays open while the pointer is on the card itself, so its rows and buttons can be clicked.
@@ -61,14 +61,9 @@ import Observation
   }
 
   private struct FooterItem: ViewModifier {
-    let capsule: Bool
+    let pressable: Bool
     func body(content: Content) -> some View {
-      if capsule {
-        content.padding(.horizontal, 8).frame(height: RowHeight.compact).background(DesignTokens.Glass.capsuleFill, in: Capsule())
-          .padding(.horizontal, 2).frame(maxHeight: .infinity).contentShape(Rectangle())
-      } else {
-        content.padding(.horizontal, 4).frame(maxHeight: .infinity).contentShape(Rectangle())
-      }
+      content.padding(.horizontal, pressable ? 8 : 4).frame(maxHeight: .infinity).contentShape(Rectangle())
     }
   }
 
@@ -4960,7 +4955,7 @@ import Observation
         }
       }
       .font(Typography.font(Typography.sidebar)).monospacedDigit()  // one step above the bar's 11pt: the number the owner reads most (2026-10-13)
-      .footerItem(capsule: true)
+      .footerItem(pressable: true)
       .footerPopover("quota", bind.footerHover, trailing: true) {
         FooterCard(icon: "gauge.with.dots.needle.33percent", title: tr("利用枠")) {
           if ui.quota.isEmpty { FooterState(icon: "arrow.clockwise", title: tr("利用枠を取得中…")) }
@@ -5038,7 +5033,7 @@ import Observation
               Button(tr("既定に戻す")) { store.run("settings.languageServer", ["language": .string(lang.rawValue), "value": .string("")]) }
             }
           } label: {
-            Text(server.text).foregroundStyle(server.failed ? C.attention : C.textMuted).lineLimit(1).footerItem(capsule: true)
+            Text(server.text).foregroundStyle(server.failed ? C.attention : C.textMuted).lineLimit(1).footerItem(pressable: true)
           }
           .menuStyle(.button).buttonStyle(.hoverWash).menuIndicator(.hidden).fixedSize(horizontal: true, vertical: false)
           .help(tr("言語サーバー — クリックで再起動・別のサーバーの指定"))
@@ -5067,7 +5062,7 @@ import Observation
         HStack(spacing: 4) {
           Image(systemName: unread > 0 ? "bell.badge" : "bell").font(Typography.font(Typography.chrome))
           if unread > 0 { Text("\(unread)").foregroundStyle(C.attention) }
-        }.footerItem(capsule: true)
+        }.footerItem(pressable: true)
       }
       .buttonStyle(.hoverWash).help(tr("通知") + " (⇧⌘H)").accessibilityLabel(unread > 0 ? tr("通知 未読 %@ 件", unread) : tr("通知"))
     }
@@ -5363,7 +5358,7 @@ import Observation
                 GitBranchGlyph().stroke(style: StrokeStyle(lineWidth: 1.4, lineCap: .round, lineJoin: .round))
                   .frame(width: 11, height: 11)
                 Text(branch)
-              }.footerItem(capsule: true)
+              }.footerItem(pressable: true)
             }
             .buttonStyle(.hoverWash).fixedSize(horizontal: true, vertical: false).disabled(ui.gitOperation != nil)
             .accessibilityHint(tr("ブランチを切り替え / 作成"))
@@ -5375,7 +5370,7 @@ import Observation
               HStack(spacing: 4) {
                 Image(systemName: "arrow.triangle.2.circlepath").font(Typography.font(Typography.chrome))
                 if let sync = ui.sync, sync.behind + sync.ahead > 0 { Text("\(sync.behind)↓ \(sync.ahead)↑") }
-              }.footerItem(capsule: true)
+              }.footerItem(pressable: true)
             }.buttonStyle(.hoverWash).disabled(ui.gitOperation != nil).accessibilityHint(tr("同期 (Pull → Push)"))
             .footerPopover("sync", bind.footerHover) { syncHover }
             if !ui.changes.isEmpty {
@@ -5383,7 +5378,7 @@ import Observation
                 HStack(spacing: 4) {
                   Image(systemName: "plusminus").font(Typography.font(Typography.chrome))
                   Text("\(ui.changes.count)")
-                }.footerItem(capsule: true)
+                }.footerItem(pressable: true)
               }
               .buttonStyle(.hoverWash).help(changeCounts + "\n" + tr("クリックで変更パネルを開く"))
               .accessibilityLabel(tr("未コミットの変更 %@ 件", ui.changes.count))
@@ -5425,7 +5420,7 @@ import Observation
           if let rel = st.active, let root = store.activeRoot, store.buffers.isOpen(rel) {
             let path = root + "/" + rel
             Button { store.run("palette.languages") } label: {
-              Text(EditorLanguageID.detect(path: path)?.rawValue ?? tr("プレーンテキスト")).footerItem(capsule: true)
+              Text(EditorLanguageID.detect(path: path)?.rawValue ?? tr("プレーンテキスト")).footerItem(pressable: true)
             }
             .buttonStyle(.hoverWash).fixedSize(horizontal: true, vertical: false)
             .help(tr("言語モード — クリックでこのファイルの言語を指定"))
@@ -5442,7 +5437,7 @@ import Observation
             HStack(spacing: 4) {
               Circle().fill(C.attention).frame(width: 6, height: 6)
               Text(tr("あなた待ち %@", waiting))
-            }.foregroundStyle(C.attention).footerItem(capsule: true)
+            }.foregroundStyle(C.attention).footerItem(pressable: true)
           }.buttonStyle(.hoverWash).help(tr("次のあなた待ちへ (⌥⇥)"))
         }
         if !ui.asking.isEmpty {
@@ -5454,12 +5449,12 @@ import Observation
             HStack(spacing: 4) {
               Image(systemName: "questionmark.bubble").font(Typography.font(Typography.chrome))
               Text(tr("判断する(%@ 問)", ui.asking.reduce(0) { $0 + $1.prompts.count }))
-            }.foregroundStyle(C.attention).footerItem(capsule: true)
+            }.foregroundStyle(C.attention).footerItem(pressable: true)
           }.buttonStyle(.hoverWash).accessibilityHint(tr("判断シートを開く"))
           .footerPopover("asking", bind.footerHover, trailing: true) { askingHover }
         }
         Button { ui.sidebarMode = "terminal" } label: {
-          Text(tr("%@ セッション", agents.count)).footerItem(capsule: true)
+          Text(tr("%@ セッション", agents.count)).footerItem(pressable: true)
         }.buttonStyle(.hoverWash)
         .footerPopover("sessions", bind.footerHover, trailing: true) { sessionsHover(agents) }
         noticeButton
