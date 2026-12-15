@@ -285,9 +285,8 @@
 .cl-dq-btn.is-fill { color: var(--canvas); box-shadow: none; }
 .cl-dq-btn.is-decided { background: var(--success); gap: 6px; }
 .cl-dq-key { margin-left: 8px; opacity: .45; font-weight: 400; }
-.cl-dq-para { display: flex; flex-direction: column; gap: 3px; }
-.cl-dq-lead { display: flex; flex-direction: column; gap: 3px; padding: 8px 10px; border-radius: var(--radius-control); background: var(--surface-hover); color: var(--text-tertiary); line-height: 1.55; }
-.cl-dq-lead > .sidebar-micro { color: var(--text-muted); }
+.cl-dq-message { display: flex; flex-direction: column; gap: 8px; padding-bottom: 4px; }
+.cl-dq-history { color: var(--text-muted); line-height: 1.6; }
 .cl-dq-progress { display: flex; gap: 3px; }
 .cl-dq-seg { flex: 1; height: 4px; border-radius: 999px; background: var(--surface-hover); transition: background-color var(--duration-screen) ease-out; }
 .cl-decision-option.is-decided { background: color-mix(in srgb, var(--success) 14%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--success) 60%, transparent); }

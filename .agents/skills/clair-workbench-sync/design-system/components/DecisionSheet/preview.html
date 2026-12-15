@@ -9,22 +9,22 @@
   var queue=[{prompt:'スタックのタブ幅',status:'answered'},{prompt:'閉じる操作',current:true},{prompt:'スタックの並び順',status:'waiting'},{prompt:'既定の分割方向'}];
   var look=function(w){return h('div',{style:{padding:10,display:'flex',gap:6,background:'var(--canvas)'}},h(X.FileTab,{name:'PaneLayout.swift',selected:true,width:w}),h(X.FileTab,{name:'README.md',width:w}));};
   var bg='ペインのスタック(1つのペインに複数のタブを重ねる)を作っています。見出しとキーは実装済みで、いまは閉じ方と並び順を決めれば仕上げられます。';
-  var q1={prompt:'スタックの中のタブは、どうやって閉じられるようにしますか？',context:'1つのペインにタブを重ねられるようにしました。いまは重ねたタブを1枚だけ閉じる方法がなく、⌘W を押すとペインごと閉じてしまいます。',impact:'見出しのタブに × が付くかどうかが変わります。',kind:'single',reason:'エディタのタブと同じ操作で迷わないため。',
+  var q1={prompt:'重ねたタブは、ホバーで × を出して1枚ずつ閉じられるようにしていいですか？',context:'1つのペインにタブを重ねられるようにしましたが、いまは重ねたタブを1枚だけ閉じる方法がなく、⌘W を押すとペインごと閉じてしまうためです。',impact:'決めると、見出しのタブに × が付くかどうかが変わります。',kind:'single',reason:'エディタのタブと同じ操作で迷わないため。',
     material:h('pre',{className:'code',style:{margin:0,padding:12,color:'var(--text-secondary)'}},'// PaneStack.swift\nfunc close(_ tab: Tab) {\n  if tabs.count == 1 { closePane() } else { remove(tab) }\n}'),
     options:[{label:'タブにホバーで × を出す',detail:'エディタのタブと同じ',recommended:true,look:look('fixed')},{label:'× は出さず ⌘W だけ',look:look('icon')}]};
   var q1peek=Object.assign({},q1,{options:[q1.options[0],Object.assign({hovered:true},q1.options[1])]});
-  var q2={prompt:'⌘\\ で分割したとき、新しいペインはどちらに開きますか？',kicker:'相談して戻ってきた問',context:'⌘\\ でペインを分割できるようになりましたが、新しいペインを開く向きがまだ決まっていません。',kind:'single',options:[{label:'右',recommended:true},{label:'ウィンドウの長い辺に沿って'}],
+  var q2={prompt:'⌘\\ で分割したとき、新しいペインは右に開くことにしていいですか？',kicker:'相談して戻ってきた問',context:'⌘\\ でペインを分割できるようになりましたが、新しいペインを開く向きがまだ決まっていないためです。',kind:'single',options:[{label:'右',recommended:true},{label:'ウィンドウの長い辺に沿って'}],
     thread:[{owner:true,text:'長い辺に沿わせると何が困りますか？'},{text:'同じ操作で結果が変わるので、⌘\\ を続けて押したときに形が読めなくなります。'}]};
-  var q3={prompt:'重ねたタブは、どの順に並べますか？',context:'タブを重ねると見出しに名前が並びます。いまは順序の決まりがなく、開くたびに入れ替わります。',kind:'single',reason:'最近開いたものが手前に来るため。',options:[{label:'開いた順',recommended:true},{label:'名前順'}]};
+  var q3={prompt:'重ねたタブは、開いた順に並べていいですか？',context:'タブを重ねると見出しに名前が並びますが、いまは順序の決まりがなく、開くたびに入れ替わってしまうためです。',kind:'single',reason:'最近開いたものが手前に来るため。',options:[{label:'開いた順',recommended:true},{label:'名前順'}]};
   ReactDOM.createRoot(document.getElementById('root')).render(h(React.Fragment, null, [
-    h(X.DecisionSheet,{key:1,title:'pane-split の判断',background:bg,queue:queue,question:q1}),
-    h(X.DecisionSheet,{key:2,title:'pane-split の判断',queue:[{prompt:'閉じる操作',status:'answered'},{prompt:'既定の分割方向',status:'replied',current:true}],question:q2,mode:'consult',draft:'右なら縦長の画面でも同じですか？'}),
-    h(X.DecisionSheet,{key:3,title:'pane-split の判断',queue:[{prompt:'スタックの並び順',current:true}],question:q3,mode:'sendBack',reason:'選択肢が足りない',draft:'最近使った順も選べるようにしてください'}),
+    h(X.DecisionSheet,{key:1,title:'ペインのスタックの件について',background:bg,queue:queue,question:q1}),
+    h(X.DecisionSheet,{key:2,title:'ペインのスタックの件について',queue:[{prompt:'閉じる操作',status:'answered'},{prompt:'既定の分割方向',status:'replied',current:true}],question:q2,mode:'consult',draft:'右なら縦長の画面でも同じですか？'}),
+    h(X.DecisionSheet,{key:3,title:'ペインのスタックの件について',queue:[{prompt:'スタックの並び順',current:true}],question:q3,mode:'sendBack',reason:'選択肢が足りない',draft:'最近使った順も選べるようにしてください'}),
     h(X.DecisionSheet,{key:5,title:'pane-split の判断 — 2つ目の選択肢にホバー(下見)',background:bg,queue:queue,question:q1peek}),
     h(X.DecisionSheet,{key:6,title:'pane-split の判断 — これで決めた直後',background:bg,queue:queue,question:q1,decided:true}),
-    h(X.DecisionSheet,{key:7,title:'pane-split の判断',queue:[{prompt:'スタックのタブ幅',status:'answered'},{prompt:'閉じる操作',status:'answered'},{prompt:'スタックの並び順',status:'answered'},{prompt:'既定の分割方向',status:'delegated'}],finished:'answered',
+    h(X.DecisionSheet,{key:7,title:'ペインのスタックの件について',queue:[{prompt:'スタックのタブ幅',status:'answered'},{prompt:'閉じる操作',status:'answered'},{prompt:'スタックの並び順',status:'answered'},{prompt:'既定の分割方向',status:'delegated'}],finished:'answered',
       decisions:[{prompt:'スタックのタブ幅',choice:'中身に合わせる'},{prompt:'閉じる操作',choice:'タブにホバーで × を出す'},{prompt:'スタックの並び順',choice:'開いた順'},{prompt:'既定の分割方向',choice:'任せた'}]}),
-    h(X.DecisionSheet,{key:4,title:'pane-split の判断',queue:[{prompt:'閉じる操作',status:'answered'},{prompt:'既定の分割方向',status:'delegated'},{prompt:'スタックの並び順',status:'returned'}],finished:'rewriting'})]));
+    h(X.DecisionSheet,{key:4,title:'ペインのスタックの件について',queue:[{prompt:'閉じる操作',status:'answered'},{prompt:'既定の分割方向',status:'delegated'},{prompt:'スタックの並び順',status:'returned'}],finished:'rewriting'})]));
 </script>
 </body>
 </html>
