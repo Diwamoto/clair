@@ -465,7 +465,8 @@
           if changed != logRead {
             logRead = changed
             log = await Task.detached(priority: .utility) {
-              Array(AgentHistory.chatItems(AgentHistoryReader.transcript(file: file, provider: .claude)).dropFirst())  // the first is the card's opening
+              // `chat` keeps the tool calls (for 途中経過); the first item is the card's opening.
+              Array(AgentHistory.chatItems(AgentHistoryReader.chat(file: file)?.messages ?? []).dropFirst())
             }.value
           }
         }
@@ -511,7 +512,7 @@
           HStack(spacing: 6) {
             Image(systemName: "chevron.right").font(.system(size: 8, weight: .bold)).rotationEffect(.degrees(open ? 90 : 0))
             Text(tr("途中経過 %@ 件", steps.count))
-            if let last = tools.last { Text(verbatim: "· \(last.text)").lineLimit(1) }
+            if let last = tools.last { Text(verbatim: "· " + last.text.replacing("\t", with: " ")).lineLimit(1) }
           }.font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary).contentShape(Rectangle())
         }.buttonStyle(.plain)
         if open {
@@ -523,7 +524,7 @@
     private func step(_ m: AgentHistory.Message) -> some View {
       let tool = m.role == "tool"
       let ink: Color = m.role == "thinking" ? C.textMuted : C.textSecondary
-      return Text(verbatim: tool ? "› " + m.text : m.text).font(Typography.font(Typography.chrome, family: tool ? .mono : .sans))
+      return Text(verbatim: tool ? "› " + m.text.replacing("\t", with: " ") : m.text).font(Typography.font(Typography.chrome, family: tool ? .mono : .sans))
         .foregroundStyle(ink).lineLimit(4).textSelection(.enabled)
     }
 
