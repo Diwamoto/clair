@@ -20,6 +20,7 @@ export interface SearchFieldProps { placeholder?: string; shortcut?: string; sty
 export interface FileTabProps { name: string; path?: string; selected?: boolean; dirty?: boolean; hovered?: boolean; icon?: string; provider?: string; width?: "fixed" | "fill" | "icon" }
 export interface TabGroupProps { name: string; color: GroupColor; active?: boolean; folded?: boolean; waiting?: number; vertical?: boolean; tabs?: FileTabProps[] }
 export interface ScreenSwitchProps { board?: boolean; waiting?: boolean; compact?: boolean }
+/** The tab column (Titlebar is its old name, kept for the screens that mount it). */
 export interface TitlebarProps { groups: TabGroupProps[]; board?: boolean; waiting?: boolean; palette?: boolean; settings?: boolean; style?: CSSProperties }
 
 export interface ActivityBarProps { active: "folder" | "browser" | "tools" | "changes" | "agents" | "debug" }

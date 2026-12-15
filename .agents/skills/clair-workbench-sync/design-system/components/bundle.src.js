@@ -225,18 +225,24 @@ function TrafficLights() {
     h("i", { style: { background: "var(--close)" } }), h("i", { style: { background: "var(--minimize)" } }), h("i", { style: { background: "var(--zoom)" } }));
 };
 
-// titlebarStrip: 48 pt (+ the 10 pt reach to the panels). Lights, tab groups, +, then search · switch · palette · settings.
-C.Titlebar = function Titlebar(p) {
-  return h("header", { className: "cl-titlebar", style: p.style },
-    h(TrafficLights),
-    h("div", { className: "cl-titlebar-groups" }, (p.groups || []).map(function (g, i) { return h(C.TabGroup, Object.assign({ key: i }, g)); }),
+// tabColumn (the only layout since 2026-12-15, fa364cc2): Chrome's vertical tabs at the window's left edge, 240 pt wide,
+// left of the activity bar. The traffic lights sit in its 48 pt top; then search, the Project groups (vertical TabGroup)
+// and +, and at the bottom the screen switch, fold, palette and settings. No titlebar strip: the panels rise to the top.
+C.TabColumn = function TabColumn(p) {
+  return h("nav", { className: "cl-tabcolumn", "aria-label": "タブ", style: p.style },
+    h("div", { className: "cl-tabcolumn-top" }, h(TrafficLights)),
+    h(C.SearchField, { style: { width: "100%" } }),
+    h("div", { className: "cl-tabcolumn-groups" },
+      (p.groups || []).map(function (g, i) { return h(C.TabGroup, Object.assign({ key: i }, g, { vertical: true })); }),
       h(C.IconButton, { icon: "plus", label: "フォルダを開く", className: "is-bare" })),
-    h("div", { className: "cl-titlebar-tail" },
-      h(C.SearchField, { style: { width: 200 } }),
+    h("div", { className: "cl-tabcolumn-tail" },
       h(C.ScreenSwitch, { board: p.board, waiting: p.waiting }),
+      h(C.IconButton, { icon: "sidebar.left", label: "タブ列をたたむ" }),
       h(C.IconButton, { icon: "command", label: "コマンドパレット", on: p.palette }),
       h(C.IconButton, { icon: "gearshape", label: "設定", on: p.settings })));
 };
+// Screens mount `Clair.Titlebar` as the window chrome; it is the tab column now, so every screen draws it.
+C.Titlebar = C.TabColumn;
 
 // ---- Activity bar --------------------------------------------------------------------------------
 var ACTIVITY = [

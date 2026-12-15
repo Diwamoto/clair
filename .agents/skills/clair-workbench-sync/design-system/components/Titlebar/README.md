@@ -1,9 +1,13 @@
-# Titlebar
+# Titlebar (the tab column)
 
-The 48 pt strip across the window's top: traffic lights, the Project tab groups and `+`, then search, the screen switch, the palette and settings.
+Since 2026-12-15 (`fa364cc2`) Clair has no titlebar strip: the Project tab groups live in the tab column, the only layout.
+`Clair.Titlebar` is kept as the name screens mount, and draws `Clair.TabColumn`.
 
-- From `ClairAppShell.swift` `titlebarStrip`. 101 pt are kept clear for the native lights; groups sit 8 apart; the right side is 12 pt in from the edge with 4 pt gaps. It centres in the 48 pt strip plus the 10 pt reach down to the panels.
-- No rule under it: the panels below float 10 pt clear.
-- 48 pt plus the 10 pt glass reach, overlapping what follows by that reach (`ChromeBudget.titlebar + glassReach`, `.padding(.bottom, -glassReach)`), so the tabs centre between the window edge and the panels.
-- Props: `groups` (TabGroup props), `board`, `waiting`, `palette`, `settings` (the on state of those buttons).
-- With タブの配置 = 縦 there is no titlebar: the groups move to the left column and the panels rise to the window's top.
+- From `ClairAppShell.swift` `tabColumn` / `tabColumnSlot`. 240 pt wide at the window's left edge, left of the activity bar,
+  from the window's top down to the status bar (which spans the whole window). The traffic lights sit in its 48 pt top.
+- Top to bottom: the search field (`palette.search`), the Project groups as vertical `TabGroup`s 12 pt apart and `+`
+  (フォルダを開く), then at the bottom the screen switch (ボード ⇄ IDE), タブ列をたたむ, the palette and settings, 4 pt apart.
+- Mounted anywhere in a `Wallpaper.is-screen`, it takes the left 240 pt and moves the rest of the screen right of it;
+  the panels rise to the window's top (10 pt inset), since there is no strip above them.
+- Folded (an icon rail as wide as the activity bar) and the hover peek are not drawn here.
+- Props: `groups` (TabGroup props; `vertical` is forced), `board`, `waiting`, `palette`, `settings` (the on state of those buttons).

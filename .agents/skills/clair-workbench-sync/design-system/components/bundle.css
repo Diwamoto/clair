@@ -56,7 +56,17 @@
 .cl-search-text { flex: 1; text-align: left; color: var(--text-tertiary); white-space: nowrap; overflow: hidden; }
 .cl-search-key { color: var(--text-muted); white-space: nowrap; }
 
-/* Titlebar — titlebarStrip, projectGroup, FileTabButton, ScreenSwitch */
+/* Tab column — tabColumn (the window's left edge; the screen's other chrome moves right of it). The status bar spans the window. */
+.cl-tabcolumn { position: absolute; left: 0; top: 0; bottom: var(--chrome-status-bar); width: 240px; box-sizing: border-box; padding: 0 8px 8px; display: flex; flex-direction: column; gap: 8px; font-family: var(--font-sans); z-index: 1; }
+.cl-tabcolumn-top { height: var(--chrome-titlebar); flex: none; display: flex; align-items: center; margin: 0 -8px; }
+.cl-tabcolumn-groups { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+.cl-tabcolumn-groups > .cl-group { align-self: stretch; }
+.cl-group.is-vertical > .cl-chip { align-self: flex-start; }
+.cl-tabcolumn-tail { flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.cl-wallpaper.is-screen:has(.cl-tabcolumn) { padding-left: 240px; box-sizing: border-box; }
+.cl-wallpaper.is-screen:has(.cl-tabcolumn) .cl-statusbar { margin-left: -240px; }
+
+/* Titlebar — the old strip (unused by screens: Clair.Titlebar is the tab column), projectGroup, FileTabButton, ScreenSwitch */
 .cl-titlebar { box-sizing: border-box; height: calc(var(--chrome-titlebar) + var(--chrome-glass-reach)); margin-bottom: calc(-1 * var(--chrome-glass-reach)); display: flex; align-items: center; padding-right: 12px; gap: 4px; font-family: var(--font-sans); }
 .cl-lights { display: inline-flex; gap: 8px; width: 101px; padding-left: 18px; box-sizing: border-box; flex-shrink: 0; }
 .cl-lights i { width: 12px; height: 12px; border-radius: 999px; display: block; }
