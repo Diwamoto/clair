@@ -49,6 +49,13 @@ public enum Mate {
     public var cards: [TodoBoardCard]
   }
 
+  /// What the Mate screen lists (owner, 2026-12-15): only requests made to a Mate (`mate: true`), never the TODO list;
+  /// an archived one comes back only to a search.
+  public static func visible(_ cards: [TodoBoardCard], query: String) -> [TodoBoardCard] {
+    let searching = !query.allSatisfy(\.isWhitespace)
+    return cards.filter { $0.todo.mate && (searching || !$0.todo.archived) }
+  }
+
   /// The card needs the owner: a question, a stop, or an exit without a report.
   public static func needsYou(_ c: TodoBoardCard) -> Bool { c.state == .blocked || c.state == .failed || c.state == .unreported }
 

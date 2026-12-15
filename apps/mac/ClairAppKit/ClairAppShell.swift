@@ -2944,7 +2944,7 @@ import Observation
         Button("", action: closeMateAsk).keyboardShortcut(.cancelAction).opacity(0).frame(width: 0, height: 0)
         MateAskBar(
           projects: Array(st.projects.filter { $0.origin == nil }.map(\.name).reversed()), open: st.project, colors: mateColors,
-          cards: store.board(ui.todos).cards, selection: st.editorContext.flatMap { $0.path == file ? $0 : nil }, file: file,
+          cards: store.board(ui.todos).cards.filter(\.todo.mate), selection: st.editorContext.flatMap { $0.path == file ? $0 : nil }, file: file,
           preset: preset.isEmpty ? nil : preset, send: sendMateAsk,
           openCard: { closeMateAsk(); showMateThread($0) }, close: closeMateAsk)
           .sheetSurface(palette: true).padding(.top, 72)
@@ -2956,6 +2956,7 @@ import Observation
     private func sendMateAsk(_ project: String, _ body: String, _ title: String, _ openThread: Bool, _ images: [ClaudeChat.Image]) {
       var t = ClairTodo(path: ClairTodo.newPath(title: title), title: title)
       t.project = project
+      t.mate = true
       let pics = MateImages.save(images, card: t.path)
       do { try t.save(appendBody: pics.isEmpty ? body : body + "\n\n" + pics) } catch { return fileError(error) }
       closeMateAsk()
@@ -4391,7 +4392,7 @@ import Observation
             // ADR-0044: the Mate screen in the board's place — the list of requests and the open one's thread.
             let board = store.board(ui.todos)
             MateScreen(
-              cards: board.cards, archived: board.archived, agent: boardAgent,
+              cards: board.cards.filter(\.todo.mate), archived: board.archived.filter(\.todo.mate), agent: boardAgent,
               projects: Array(st.projects.filter { $0.origin == nil }.map(\.name).reversed()), colors: mateColors,
               run: { store.run($0, $1) }, confirm: { menus.ask($0) }, reload: { ui.todos = ClairTodo.list() },
               openAgent: focusConciergeChild,

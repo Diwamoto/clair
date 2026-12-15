@@ -1239,7 +1239,8 @@ extension CommandRegistry {
                  CommandParam("agent", .string, required: false), CommandParam("project", .string, required: false),
                  CommandParam("result", .string, required: false), CommandParam("note", .string, required: false),
                  CommandParam("checked", .string, required: false), CommandParam("output", .string, required: false),
-                 CommandParam("pending", .string, required: false), CommandParam("worktree", .string, required: false)],
+                 CommandParam("pending", .string, required: false), CommandParam("worktree", .string, required: false),
+                 CommandParam("archived", .bool, required: false)],
         palette: false,
         preflight: { s, i throws(CommandError) in
           if let why = ClairTodo.invalid(priority: nil, due: nil, result: i["result"]?.string) { throw CommandError(.invalidInput, why) }
@@ -1256,6 +1257,7 @@ extension CommandRegistry {
         if let v = i["priority"]?.int { t.priority = v }
         if let v = i["due"]?.string { t.due = v.isEmpty ? nil : v }  // due="" clears it
         if let v = i["done"]?.bool { t.done = v }
+        if let v = i["archived"]?.bool { t.archived = v }
         // "" clears a card key.
         func text(_ k: String) -> String?? { i[k]?.string.map { $0.isEmpty ? nil : $0 } }
         if let v = text("branch") { t.branch = v }

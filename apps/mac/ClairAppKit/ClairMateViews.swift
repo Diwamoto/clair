@@ -172,10 +172,12 @@
     // MARK: List
 
     private var list: some View {
-      let shown = Mate.filter(cards, project: only, query: query), past = Mate.filter(archived, project: only, query: query)
+      let shown = Mate.filter(Mate.visible(cards, query: query), project: only, query: query)
+      let past = Mate.filter(Mate.visible(archived, query: query), project: only, query: query)
       let sections = Mate.sections(tab, cards: shown, archived: past)
       let waiting = cards.filter(Mate.needsYou).count
-      let unreadCount = (cards + archived).filter(unread).count
+      let unreadCount = (cards + archived).filter { unread($0) && !$0.todo.archived }.count
+      let finished = (shown + past).filter { $0.state == .done && !$0.todo.archived }
       return VStack(alignment: .leading, spacing: 0) {
         HStack {
           Text(verbatim: "Mate").font(Typography.font(Typography.title)).foregroundStyle(C.textPrimary)
@@ -217,6 +219,13 @@
             if sections.isEmpty {
               Text(!query.isEmpty || only != nil ? tr("見つかりません") : tab == .forYou ? tr("いまあなた宛てのものはありません") : tr("まだありません"))
                 .font(Typography.font(Typography.sidebar)).foregroundStyle(C.textTertiary).padding(14)
+            }
+            if tab == .done, !finished.isEmpty {
+              HStack {
+                Spacer(minLength: 0)
+                Button { archive(finished, true) } label: { Label(tr("完了をすべてアーカイブ"), systemImage: "archivebox") }
+                  .buttonStyle(HoverWashStyle(radius: Radius.control)).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
+              }.padding(.horizontal, 8).padding(.top, 6)
             }
             ForEach(sections, id: \.title) { s in
               if !s.title.isEmpty {
@@ -325,7 +334,13 @@
       Button(tr("TODO を開く")) { openFile(c.todo.path) }
       ForEach(c.artifacts, id: \.self) { path in Button((path as NSString).lastPathComponent) { openFile(path) } }
       if let pr = c.todo.pr, let url = URL(string: pr), url.scheme == "https" { Button(tr("PR を開く")) { NSWorkspace.shared.open(url) } }
-      if c.state != .done {
+      if c.todo.archived {
+        Divider()
+        Button(tr("アーカイブから戻す")) { archive([c], false) }
+      } else if c.state == .done {
+        Divider()
+        Button(tr("アーカイブ")) { archive([c], true) }
+      } else {
         Divider()
         Button(tr("完了にする")) {
           if case .failure(let e) = run("todo.update", ["path": .string(c.todo.path), "done": .bool(true)]) {
@@ -716,6 +731,17 @@
         confirm(ClairDialog(title: tr("回答できません"), message: e.message) { _ in })
       }
       choice[c.todo.path] = nil; reload()
+    }
+
+    /// Puts finished requests away (or back): they leave the lists, and a search still finds them.
+    private func archive(_ list: [TodoBoardCard], _ on: Bool) {
+      for c in list {
+        if case .failure(let e) = run("todo.update", ["path": .string(c.todo.path), "archived": .bool(on)]) {
+          confirm(ClairDialog(title: tr("アーカイブできません"), message: e.message) { _ in })
+          break
+        }
+      }
+      reload()
     }
 
     private func delegate(_ c: TodoBoardCard, _ q: DecisionSheet.Question) {

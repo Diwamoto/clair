@@ -56,6 +56,24 @@ final class MateTests: XCTestCase {
     XCTAssertEqual(titles("clair", "日報"), [])
   }
 
+  func testVisibleAndKeys() {
+    func c(_ name: String, mate: Bool, archived: Bool = false) -> TodoBoardCard {
+      var t = ClairTodo(path: "/t/\(name).md", title: name); t.mate = mate; t.archived = archived
+      return TodoBoardCard(todo: t, project: "clair", pane: nil, state: .done)
+    }
+    let cards = [c("todo", mate: false), c("req", mate: true), c("put away", mate: true, archived: true)]
+    XCTAssertEqual(Mate.visible(cards, query: "").map(\.todo.title), ["req"])  // a plain TODO is never a Mate's
+    XCTAssertEqual(Mate.visible(cards, query: " ").map(\.todo.title), ["req"])
+    XCTAssertEqual(Mate.visible(cards, query: "put").map(\.todo.title), ["req", "put away"])  // a search finds archived ones
+    // The keys survive a save; a plain TODO's file gets neither.
+    var t = ClairTodo(path: "/t/a.md", title: "a"); t.mate = true; t.archived = true
+    let text = t.render(onto: "")
+    XCTAssertTrue(text.contains("mate: true\narchived: true"))
+    let back = ClairTodo.parse(path: t.path, text: text)
+    XCTAssertTrue(back.mate && back.archived)
+    XCTAssertFalse(ClairTodo(path: "/t/b.md", title: "b").render(onto: "").contains("mate"))
+  }
+
   func testTitle() {
     XCTAssertEqual(Mate.title("直して\n詳しくは…"), "直して")
     XCTAssertEqual(Mate.title(String(repeating: "あ", count: 70)).count, 60)

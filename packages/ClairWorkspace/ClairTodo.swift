@@ -34,6 +34,10 @@ public struct ClairTodo: Equatable, Sendable {
   /// ADR-0042: the worktree the card's agent works in, when it made one. Clair removes it once the PR merged or closed and
   /// nothing is left in it (`ClairPRStatus.sweep`); skill `clair-sweep` handles the rest.
   public var worktree: String?
+  /// ADR-0044: the card is a request made to a Mate (⌘⇧I). The Mate screen shows only these; a plain TODO is not a Mate's.
+  public var mate = false
+  /// The owner put the finished request away: the Mate screen leaves it out unless a search finds it.
+  public var archived = false
 
   public static let results = ["ok", "failed"]
   public static let noProject = "none"
@@ -61,6 +65,8 @@ public struct ClairTodo: Equatable, Sendable {
       case "priority": t.priority = Int(value) ?? 2
       case "due": t.due = value.isEmpty ? nil : value
       case "done": t.done = value == "true"
+      case "mate": t.mate = value == "true"
+      case "archived": t.archived = value == "true"
       case "title": break
       case "branch": t.branch = value.isEmpty ? nil : value
       case "pr": t.pr = value.isEmpty ? nil : value
@@ -83,7 +89,7 @@ public struct ClairTodo: Equatable, Sendable {
 
   public func with(_ change: (inout ClairTodo) -> Void) -> ClairTodo { var c = self; change(&c); return c }
 
-  static let keys: Set<String> = ["title", "priority", "due", "done", "branch", "pr", "agent", "project", "result", "note", "doneAt", "session", "checked", "output", "pending", "ci", "worktree"]
+  static let keys: Set<String> = ["title", "priority", "due", "done", "mate", "archived", "branch", "pr", "agent", "project", "result", "note", "doneAt", "session", "checked", "output", "pending", "ci", "worktree"]
 
   /// The workflow keys present, in file order.
   var workflow: [(String, String)] {
@@ -108,6 +114,8 @@ public struct ClairTodo: Equatable, Sendable {
     var out = ["---", "title: \"\(line)\"", "priority: \(priority)"]
     if let due { out.append("due: \(due)") }
     out.append("done: \(done)")
+    if mate { out.append("mate: true") }
+    if archived { out.append("archived: true") }
     // Quoted: a branch or PR URL can hold ` #`, which parse would read as a comment.
     out += workflow.map { k, v in "\(k): \"\(v.split(whereSeparator: \.isNewline).joined(separator: " ").replacingOccurrences(of: "\"", with: "'"))\"" }
     out += meta.filter { line in !Self.keys.contains(line.split(separator: ":").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? "") }.map(String.init)
@@ -147,6 +155,8 @@ public struct ClairTodo: Equatable, Sendable {
   public var json: [String: Any] {
     var o: [String: Any] = extra
     o["path"] = path; o["title"] = title; o["priority"] = priority; o["due"] = due ?? NSNull(); o["done"] = done
+    if mate { o["mate"] = true }
+    if archived { o["archived"] = true }
     for (k, v) in workflow { o[k] = v }
     return o
   }
