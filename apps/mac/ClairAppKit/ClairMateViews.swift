@@ -240,16 +240,16 @@
       }
     }
 
-    /// What the Mate is doing for the row's request, and its colour.
-    private func line(_ c: TodoBoardCard) -> (verb: String, summary: String?, color: Color) {
+    /// The row's line under the title: what the request is at, and its colour.
+    private func line(_ c: TodoBoardCard) -> (summary: String?, color: Color) {
       let q = c.asking > 0 ? DecisionSheet.load(card: c.todo.path)?.current?.prompt : nil
       switch c.state {
-      case .blocked: return (c.asking > 0 ? tr("があなたに聞いています") : tr("が確認を待っています"), q ?? tr("ターミナルで確認を待っています"), C.attention)
-      case .failed: return (tr("が止まっています"), c.note, C.danger)
-      case .unreported: return (tr("が止まっています"), c.note ?? tr("報告せずに止まりました"), C.danger)
-      case .done: return (tr("が終わりました"), [c.note, c.todo.checked].compactMap { $0 }.joined(separator: " · "), C.textSecondary)
-      case .running: return (tr("が進めています"), nil, C.textSecondary)
-      case .idle: return (tr("はまだ始めていません"), nil, C.textSecondary)
+      case .blocked: return (q ?? tr("ターミナルで確認を待っています"), C.attention)
+      case .failed: return (c.note, C.danger)
+      case .unreported: return (c.note ?? tr("報告せずに止まりました"), C.danger)
+      case .done: return ([c.note, c.todo.checked].compactMap { $0 }.joined(separator: " · "), C.textSecondary)
+      case .running: return (tr("進めています"), C.textSecondary)
+      case .idle: return (tr("まだ始めていません"), C.textSecondary)
       }
     }
 
@@ -264,18 +264,19 @@
       let shape = RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
       return HStack(alignment: .top, spacing: 10) {
         MateFace(project: c.project ?? "", color: color(c.project), face: Mate.face(c.state), size: 26)
-        VStack(alignment: .leading, spacing: 4) {
-          HStack(spacing: 0) {
-            Text(verbatim: Mate.name(c.project)).font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textPrimary)
-            Text(verbatim: " ").font(Typography.font(Typography.chrome))
-            Text(l.verb).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
+        VStack(alignment: .leading, spacing: 3) {
+          HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(verbatim: Mate.name(c.project)).font(Typography.font(Typography.sidebarStrong)).foregroundStyle(C.textPrimary).fixedSize()
+            Text(c.todo.title).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textSecondary).lineLimit(1)
             Spacer(minLength: 6)
-            if unread(c) { Circle().fill(C.textPrimary).frame(width: 5, height: 5).padding(.trailing, 5) }
-            Text(verbatim: mateAgo(when(c))).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
+            if unread(c) { Circle().fill(C.textPrimary).frame(width: 5, height: 5) }
+            Text(verbatim: mateAgo(when(c))).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted).fixedSize()
           }
-          (Text(c.todo.title).font(Typography.font(Typography.sidebarStrong)).foregroundStyle(C.textPrimary)
-            + Text(verbatim: l.summary.map { $0.isEmpty ? "" : " — \($0)" } ?? "").font(Typography.font(Typography.sidebar)).foregroundStyle(l.color))
-            .lineLimit(1)
+          if let summary = l.summary, !summary.isEmpty {
+            Text(verbatim: summary).font(Typography.font(Typography.sidebar)).foregroundStyle(l.color).lineLimit(2)
+          }
+          // The Mate's name alone does not say which Project it works in.
+          Text(verbatim: c.project ?? "").font(Typography.font(Typography.chrome)).fontWeight(.light).foregroundStyle(C.textMuted).lineLimit(1)
           chips(c)
         }
       }
