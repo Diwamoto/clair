@@ -8,7 +8,8 @@ final class MateTests: XCTestCase {
   }
 
   func testNameAndFace() {
-    XCTAssertEqual(Mate.name("clair"), "Clair Mate")
+    // The canvas's names (gen6 MATE): the Project name's hash into the same list.
+    XCTAssertEqual(["clair", "house", "life", "work", "homelab"].map { Mate.name($0) }, ["Sage", "Nova", "Nell", "Otto", "Fig"])
     XCTAssertEqual(Mate.name(nil), "Mate")
     XCTAssertEqual(Mate.name("none"), "Mate")
     // Same FNV-1a as the design system's nameHash (bundle.src.js): "Clair Mate" etc.
@@ -41,6 +42,7 @@ final class MateTests: XCTestCase {
     XCTAssertEqual(t["life"]?.waiting, 1)
     XCTAssertEqual(Mate.picks(projects: ["life", "clair", "house"], open: "clair", query: ""), ["clair", "life", "house"])
     XCTAssertEqual(Mate.picks(projects: ["life", "clair", "house"], open: "clair", query: "ho"), ["house"])
+    XCTAssertEqual(Mate.picks(projects: ["life", "clair", "house"], open: nil, query: "sag"), ["clair"])  // by the Mate's name too
     XCTAssertEqual(Mate.picks(projects: ["life"], open: "gone", query: ""), ["life"])
   }
 

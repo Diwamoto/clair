@@ -319,6 +319,7 @@
             HStack(spacing: 8) {
               MateFace(project: p, color: color(p), face: t.waiting > 0 ? .ask : t.working > 0 ? .work : .idle, size: 18)
               Text(verbatim: Mate.name(p)).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textPrimary)
+              Text(verbatim: p).foregroundStyle(C.textMuted).lineLimit(1)
               Spacer(minLength: 0)
               if t.working + t.waiting > 0 {
                 Circle().fill(t.waiting > 0 ? C.attention : C.success).frame(width: 5, height: 5)
@@ -729,6 +730,7 @@
                 HStack(spacing: 6) {
                   MateFace(project: p, color: colors[p], face: .idle, size: 18)
                   Text(verbatim: "@\(Mate.name(p))")
+                  Text(verbatim: p).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
                 }.font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textPrimary)
                   .padding(.horizontal, 8).frame(height: 28).background(p == open ? W.strongest : W.soft, in: Capsule())
               }.buttonStyle(.plain)

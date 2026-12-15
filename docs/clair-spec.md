@@ -548,7 +548,7 @@ adapter は追加層である([ADR-0002](decisions/0002-layered-agent-remote-con
 - Clair は起動時に Mate 画面を開く(Project の workspace は降りていく詳細画面)。タブ列の下端の切り替えボタン(Mate と IDE の
   2つのアイコンの上を選択の塗りが滑る。IDE 表示中に入力待ちの agent がいれば Mate 側に点)と ⌃⌘0(`board.toggle`)で、Mate 画面と Project の workspace を
   行き来する。Mate 画面では activity bar を出さない。
-  Mate([ADR-0044](decisions/0044-mate.md))は Project ごとの担当者で、名前は「<Project> Mate」(Project なしは「Mate」)、
+  Mate([ADR-0044](decisions/0044-mate.md))は Project ごとの担当者で、名前は Project 名のハッシュで英語の短い名前 20 個から自動で振る(clair → Sage。変えられない。同じ名前の Mate がいてもよく、Mate の列・`@` のチップ・候補には Project 名を並べ、`@` は Mate の名前でも Project 名でも引ける。Project なしは「Mate」。2026-12-15 オーナー決定)、
   顔は Project のタブグループの色(灰色なら Project 名の FNV-1a ハッシュで 5 色から)の丸に目だけを描き、目の形(丸・縦長・横長)も
   Project 名のハッシュで決める。目が状態を言う: 作業中は線(上下に揺れる)、聞いている・承認待ちは開いた目(傾く)、完了は ^ ^ と頬、
   止まったは ×、未着手・待機中は閉じた目(視差効果を減らす設定では動かさない)。Mate は常駐の process ではなく、依頼(カード)ごとに

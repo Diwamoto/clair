@@ -3,11 +3,16 @@ import Foundation
 /// ADR-0044: a Project's Mate — the name and face over the cards (requests) of that Project. Not a process: each request
 /// runs its own session, so a Mate can be working on several at once.
 public enum Mate {
-  /// "clair" → "Clair Mate"; a card with no Project belongs to a plain "Mate".
+  /// A Mate's name: a short English name picked from the Project name's hash (owner, 2026-12-15), so it never changes for a
+  /// Project; "clair" → "Sage". Two Projects can share a name, so the Project is shown beside it and `@` matches either.
+  /// A card with no Project belongs to a plain "Mate".
   public static func name(_ project: String?) -> String {
     guard let p = project, !p.isEmpty, p != ClairTodo.noProject else { return "Mate" }
-    return p.prefix(1).uppercased() + p.dropFirst() + " Mate"
+    return names[Int(hash(p) % UInt32(names.count))]
   }
+
+  static let names = ["Pip", "Juno", "Milo", "Nova", "Otto", "Remy", "Sage", "Tess", "Wren", "Ziggy",
+                      "Bea", "Cass", "Dot", "Fig", "Hugo", "Ivy", "Kit", "Lumi", "Moss", "Nell"]
 
   /// FNV-1a 32-bit over the UTF-16 units, as the design system's `nameHash` does, so a face matches the canvas.
   public static func hash(_ s: String) -> UInt32 {
