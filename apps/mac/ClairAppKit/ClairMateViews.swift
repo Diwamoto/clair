@@ -141,6 +141,11 @@
     @State private var choice: [String: String] = [:]
     /// A card whose terminal is asked for before its agent is back: opened once its pane shows up.
     @State private var openWhenLive: String?
+    /// The open thread's conversation as Claude Code recorded it (its session's transcript), and when the file was read.
+    @State private var log: [AgentHistory.ChatItem] = []
+    @State private var logRead: Date?
+    /// Messages past 140 characters the owner unfolded, and progress rows opened.
+    @State private var unfolded: Set<String> = []
 
     private var read: Set<String> { Set(readList.split(separator: "\n").map(String.init)) }
     private func unread(_ c: TodoBoardCard) -> Bool { c.state == .done && !read.contains(c.todo.path) }
@@ -379,14 +384,20 @@
         VStack(spacing: 0) {
           header(c, a)
           Rectangle().fill(L.hairline).frame(height: 1)
-          ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
-              ownerMessage(c)
-              mateMessages(c)
-            }.frame(maxWidth: 640, alignment: .leading).padding(.vertical, 24).padding(.horizontal, 24).frame(maxWidth: .infinity)
-          }.clairScroller()
+          ScrollViewReader { proxy in
+            ScrollView {
+              VStack(alignment: .leading, spacing: 22) {
+                ownerMessage(c)
+                conversation(c)
+                mateMessages(c, a)
+                Color.clear.frame(height: 1).id("end")
+              }.frame(maxWidth: 640, alignment: .leading).padding(.vertical, 24).padding(.horizontal, 24).frame(maxWidth: .infinity)
+            }.clairScroller()
+            .onChange(of: log.count) { proxy.scrollTo("end", anchor: .bottom) }
+          }
           composer(c, a)
         }.id(c.todo.path)
+        .task(id: c.todo.session) { await follow(c.todo.session) }
       } else {
         VStack(spacing: 10) {
           MateFace(project: projects.first ?? "", color: color(projects.first), face: .idle, size: 40)
@@ -442,6 +453,78 @@
       }
     }
 
+    /// Re-reads the thread's transcript every 2 seconds while it changes. Claude Code writes it; Clair only reads.
+    private func follow(_ session: String?) async {
+      log = []; logRead = nil
+      guard let session else { return }
+      while !Task.isCancelled {
+        if let file = AgentHistoryReader.claudeTranscript(session: session) {
+          let changed = modified(file.path)
+          if changed != logRead {
+            logRead = changed
+            log = await Task.detached(priority: .utility) {
+              Array(AgentHistory.chatItems(AgentHistoryReader.transcript(file: file, provider: .claude)).dropFirst())  // the first is the card's opening
+            }.value
+          }
+        }
+        try? await Task.sleep(for: .seconds(2))
+      }
+    }
+
+    /// What the Mate said and what the owner typed since the request, from the transcript.
+    @ViewBuilder private func conversation(_ c: TodoBoardCard) -> some View {
+      let p = c.project ?? ""
+      ForEach(log) { item in
+        switch item {
+        case .message(let m) where m.role == "user":
+          message(mate: nil, face: .idle, time: m.date) { folded(m.id, m.text, C.textPrimary) }
+        case .message(let m):
+          message(mate: p, face: .idle, time: m.date) { folded(m.id, m.text, C.textPrimary) }
+        case .progress(let steps):
+          progress(steps)
+        }
+      }
+    }
+
+    /// ADR-0044: a message reads in 140 characters; the rest waits behind 続きを表示.
+    private func folded(_ id: String, _ text: String, _ ink: Color) -> some View {
+      let long = text.count > 140, open = unfolded.contains(id)
+      return VStack(alignment: .leading, spacing: 4) {
+        Text(long && !open ? String(text.prefix(140)) + "…" : text).font(Typography.font(Typography.sidebar)).foregroundStyle(ink)
+          .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+        if long {
+          Button { if open { unfolded.remove(id) } else { unfolded.insert(id) } } label: {
+            Text(open ? tr("たたむ") : tr("続きを表示")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
+          }.buttonStyle(.plain)
+        }
+      }
+    }
+
+    /// The tools and narration before a reply, folded into one line.
+    private func progress(_ steps: [AgentHistory.Message]) -> some View {
+      let id = "progress:" + steps[0].id, open = unfolded.contains(id)
+      let tools = steps.filter { $0.role == "tool" }
+      return VStack(alignment: .leading, spacing: 4) {
+        Button { if open { unfolded.remove(id) } else { unfolded.insert(id) } } label: {
+          HStack(spacing: 6) {
+            Image(systemName: "chevron.right").font(.system(size: 8, weight: .bold)).rotationEffect(.degrees(open ? 90 : 0))
+            Text(tr("途中経過 %@ 件", steps.count))
+            if let last = tools.last { Text(verbatim: "· \(last.text)").lineLimit(1) }
+          }.font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary).contentShape(Rectangle())
+        }.buttonStyle(.plain)
+        if open {
+          ForEach(steps) { m in step(m) }.padding(.leading, 14)
+        }
+      }.padding(.leading, 38)
+    }
+
+    private func step(_ m: AgentHistory.Message) -> some View {
+      let tool = m.role == "tool"
+      let ink: Color = m.role == "thinking" ? C.textMuted : C.textSecondary
+      return Text(verbatim: tool ? "› " + m.text : m.text).font(Typography.font(Typography.chrome, family: tool ? .mono : .sans))
+        .foregroundStyle(ink).lineLimit(4).textSelection(.enabled)
+    }
+
     private func ownerMessage(_ c: TodoBoardCard) -> some View {
       message(mate: nil, face: .idle, time: created(c.todo.path)) {
         Text(c.body.isEmpty ? c.todo.title : c.body).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textPrimary)
@@ -449,21 +532,24 @@
       }
     }
 
-    @ViewBuilder private func mateMessages(_ c: TodoBoardCard) -> some View {
+    @ViewBuilder private func mateMessages(_ c: TodoBoardCard, _ a: BoardAgent?) -> some View {
       let p = c.project ?? ""
       switch c.state {
       case .idle:
         EmptyView()
       case .running:
-        message(mate: p, face: .work, time: nil) {
-          Text(tr("進めています。途中の様子はターミナルで見られます。")).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textSecondary)
-        }
+        HStack(spacing: 8) {
+          MateFace(project: p, color: color(p), face: .work, size: 18)
+          Text(tr("%@ が進めています", Mate.name(c.project))).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
+        }.padding(.leading, 4)
       case .blocked:
         let sheet = c.asking > 0 ? DecisionSheet.load(card: c.todo.path) : nil
         message(mate: p, face: .ask, time: c.asking > 0 ? modified(DecisionSheet.folder(card: c.todo.path) + "/ask.json") : nil) {
           if let sheet, let q = sheet.current {
             if let b = sheet.background, !b.isEmpty { Text(b).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textPrimary).fixedSize(horizontal: false, vertical: true) }
             decision(c, sheet, q)
+          } else if let a {
+            approval(a)
           } else {
             Text(tr("ターミナルで確認を待っています。")).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textPrimary)
           }
@@ -518,6 +604,30 @@
           } else {
             Button { _ = run("ask.open", ["card": .string(c.todo.path)]) } label: { Text(tr("判断シートを開く")).modifier(Pill(on: true)) }.buttonStyle(.plain)
           }
+        }
+      }
+      .padding(12).background(W.soft, in: RoundedRectangle(cornerRadius: Radius.overlay, style: .continuous))
+      .overlay(RoundedRectangle(cornerRadius: Radius.overlay, style: .continuous).strokeBorder(L.strong))
+    }
+
+    /// Claude Code asks in its terminal: the screen's last lines (what it wants to do) and the ⌥⌘Y / ⌥⌘N answers.
+    private func approval(_ a: BoardAgent) -> some View {
+      VStack(alignment: .leading, spacing: 8) {
+        Text(tr("これを実行してよいか聞いています。")).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textPrimary)
+        TimelineView(.periodic(from: .now, by: 1)) { _ in
+          Text(verbatim: CardScreen.tail(ClairGhosttySurfaceView.screenText(key: a.key) ?? "", lines: 12))
+            .font(.system(size: 11, design: .monospaced)).foregroundStyle(C.textSecondary).lineLimit(12)
+            .frame(maxWidth: .infinity, alignment: .leading).padding(10)
+            .background(C.panel, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+        }
+        HStack(spacing: 6) {
+          Button { ClairGhosttySurfaceView.pressEscape(key: a.key) } label: { Text(tr("拒否")).modifier(Pill()) }.buttonStyle(.plain)
+          Button { openAgent(a.session) } label: { Text(tr("ターミナルで開く")).modifier(Pill()) }.buttonStyle(.plain)
+          Spacer(minLength: 0)
+          Button { ClairGhosttySurfaceView.pressYes(key: a.key) } label: {
+            Text(tr("許可")).font(Typography.font(Typography.chromeStrong)).foregroundStyle(.black)
+              .padding(.horizontal, 14).frame(height: 26).background(Color.white.opacity(0.92), in: Capsule())
+          }.buttonStyle(.plain)
         }
       }
       .padding(12).background(W.soft, in: RoundedRectangle(cornerRadius: Radius.overlay, style: .continuous))
