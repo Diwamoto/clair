@@ -198,10 +198,14 @@ final class WorkbenchCommandTests: XCTestCase {
     XCTAssertEqual(state.tree.leaves.first { $0.id == state.tree.focused }?.kind, .terminal)
     _ = try r.execute("palette.find", state: &state).get()
     XCTAssertNil(state.palette)
-    // A preview pane has no find of its own.
+    // A Markdown preview pane has no find of its own; an HTML preview searches its page.
     state.tree.focus(state.tree.split(state.tree.focused, .horizontal, kind: .preview))
     _ = try r.execute("palette.find", state: &state).get()
     XCTAssertEqual(state.palette, .search)
+    state.palette = nil
+    state.previews[state.tree.focused] = "page.html"
+    _ = try r.execute("palette.find", state: &state).get()
+    XCTAssertNil(state.palette)
     // No file in the editor: falls back to the Project search.
     var empty = WorkbenchState()
     empty.active = nil

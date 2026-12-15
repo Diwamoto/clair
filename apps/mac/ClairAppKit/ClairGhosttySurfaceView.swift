@@ -463,9 +463,9 @@ import Foundation
         }
       }
       if e.bells > 0 || exit != nil { onFacts?(e.bells, exit, e.notification) }
-      if let found = ghosttyApp.takeSearch(), let pane, TerminalFind.shared.open[pane] != nil {
-        TerminalFind.shared.open[pane]?.total = found.total
-        TerminalFind.shared.open[pane]?.selected = found.selected
+      if let found = ghosttyApp.takeSearch(), let pane, PaneFind.shared.open[pane] != nil {
+        PaneFind.shared.open[pane]?.total = found.total
+        PaneFind.shared.open[pane]?.selected = found.selected
       }
       if let bar = ghosttyApp.takeScrollbar() { updateScrollbar(total: bar.total, offset: bar.offset, len: bar.len) }
       hideIdleScrollbar()

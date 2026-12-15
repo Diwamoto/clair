@@ -753,7 +753,9 @@ import Observation
         if (id == "palette.find" && state.findTargetsFocusedPane) || id == "editor.replace" {
           let pane = state.tree.focused
           if state.tree.leaves.first(where: { $0.id == pane })?.kind == .terminal {
-            TerminalFind.shared.show(pane: pane, seed: ClairGhosttySurfaceView.selectedText(inPane: pane))
+            PaneFind.shared.show(pane: pane, seed: ClairGhosttySurfaceView.selectedText(inPane: pane))
+          } else if state.focusedHTMLPreview == pane {
+            PaneFind.shared.show(pane: pane, seed: nil)
           } else if let p = state.active {
             buffers.showFind(p, replace: id == "editor.replace")
           }
@@ -6393,12 +6395,13 @@ import Observation
             else if kind == .graph { CommitGraphPane(root: project) }
             else if kind == .chat { chat(id) }
             else if kind == .preview, let path = editor.previews[id] ?? editor.path, TableFile.separator(path) != nil { TablePane(buffers: editor.buffers, path: path, onEdit: editor.onEdit) }
-            else if kind == .preview, let path = editor.previews[id] ?? editor.path, path.lowercased().hasSuffix(".html") || path.lowercased().hasSuffix(".htm") { HTMLPreviewPane(buffers: editor.buffers, root: editor.root, path: path, reload: editor.previewReloads[id] ?? 0, onFocus: { if id != focused { onFocus(id) } }) }
+            else if kind == .preview, let path = editor.previews[id] ?? editor.path, path.lowercased().hasSuffix(".html") || path.lowercased().hasSuffix(".htm") { HTMLPreviewPane(buffers: editor.buffers, root: editor.root, path: path, pane: id, reload: editor.previewReloads[id] ?? 0, onFocus: { if id != focused { onFocus(id) } }) }
             else if kind == .preview { MarkdownPreviewPane(buffers: editor.buffers, root: editor.root, path: editor.previews[id] ?? editor.path,
               fontSize: editor.previewFontSize) }
             else if let diff, diff.pane == id { diff.view }
             else { editor.inPane(id, focused: id == focused, onFocus: { if id != focused { onFocus(id) } }) }
             if kind == .terminal { TerminalFindBar(pane: id).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing) }
+            if kind == .preview { WebFindBar(pane: id).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing) }
             // A tab dragged out of this pane's own stack splits it beside its stack mates (no stacking onto itself).
             let mate = stack.flatMap { s in s.contains { $0.id == dragging } ? s.first { $0.id != dragging }?.id : nil }
             if let from = dragging, from != id || mate != nil {

@@ -13,6 +13,8 @@
     let buffers: EditorBuffers
     let root: String?
     let path: String
+    /// The pane it is shown in (⌘F's `WebFindBar` finds its web view by it); nil elsewhere.
+    var pane: Int? = nil
     /// `WorkbenchState.previewReloads` for this pane: a bump loads the page (and its sibling files) again.
     var reload = 0
     var onFocus: () -> Void = {}
@@ -41,7 +43,7 @@
 
     private func web(_ html: String) -> some View {
       HTMLWebView(html: html, directory: HTMLPreviewPane.directory(root: root, path: path), reload: reload, onFocus: onFocus,
-        phone: phone, onPhone: { phone.toggle() })
+        phone: phone, onPhone: { phone.toggle() }, pane: pane)
         .onGeometryChange(for: CGSize.self, of: { $0.size }) { size in
           // Only a change from a laid-out size: opening the pane is not a resize.
           if let m = measured, m.width > 0, m.height > 0, m != size { flash = size }
@@ -130,6 +132,9 @@
     var phone = false
     /// Set: the right-click menu gets a スマホ表示 toggle (the preview pane only, not cards or sheets).
     var onPhone: (() -> Void)? = nil
+    /// Set: registered in `byPane` for the pane's ⌘F.
+    var pane: Int? = nil
+    @MainActor static let byPane = NSMapTable<NSNumber, WKWebView>.strongToWeakObjects()
 
     /// The web view takes the mouse, so the pane's SwiftUI tap never sees a click inside it.
     final class FocusingWebView: WKWebView {
@@ -168,6 +173,7 @@
     }
 
     func updateNSView(_ webView: FocusingWebView, context: Context) {
+      if let pane { Self.byPane.setObject(webView, forKey: pane as NSNumber) }
       webView.onFocus = onFocus
       webView.phone = phone
       webView.onPhone = onPhone

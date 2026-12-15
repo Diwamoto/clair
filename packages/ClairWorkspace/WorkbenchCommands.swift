@@ -167,11 +167,13 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
     if stacked { tree.stackLeaf(tree.focused, onto: from) }
     autoEqualize()
   }
-  /// ⌘F belongs to the focused pane: a terminal, or an editor showing a file (not a chat, browser or proposal tab, or the home screen).
+  /// ⌘F belongs to the focused pane: a terminal, an HTML preview, or an editor showing a file (not a chat, browser or
+  /// proposal tab, or the home screen).
   public var findTargetsFocusedPane: Bool {
     guard !panesClosed else { return false }
     switch tree.leaves.first(where: { $0.id == tree.focused })?.kind {
     case .terminal: return true
+    case .preview: return focusedHTMLPreview != nil
     case .editor: return active.map { !FileBrowser.isVirtualTab($0) } ?? false
     default: return false
     }
@@ -391,7 +393,7 @@ extension WorkbenchState {
   }
 
   /// The focused pane when it is an HTML preview (`preview.reload`), else nil.
-  var focusedHTMLPreview: Int? {
+  public var focusedHTMLPreview: Int? {
     let pane = tree.focused
     guard !panesClosed, tree.leaves.first(where: { $0.id == pane })?.kind == .preview,
       let path = previews[pane] ?? active, HTMLTools.isHTML(path) else { return nil }
@@ -1950,7 +1952,7 @@ extension CommandRegistry {
     cmd("palette.commandsAlt", "コマンドパレット", .read, ai: false, shortcut: "⌘⇧P", palette: false) { s, _ in s.palette = .commands; return .ok },
     cmd("palette.files", "ファイルへ移動", .read, ai: false, shortcut: "⌘P", palette: false) { s, _ in s.palette = .files; return .ok },
     cmd("palette.search", "Project を検索", .read, ai: false, shortcut: "⌘⇧F", palette: false) { s, _ in s.palette = .search; return .ok },
-    // ⌘F searches the focused pane: the GUI opens the editor's find bar or the terminal's search. Any other
+    // ⌘F searches the focused pane: the GUI opens the editor's find bar, the terminal's or the HTML preview's search. Any other
     // pane kind falls back to the Project search panel.
     cmd("palette.find", "検索", .read, ai: false, shortcut: "⌘F", palette: false) { s, _ in
       if !s.findTargetsFocusedPane { s.palette = .search }
