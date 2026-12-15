@@ -636,7 +636,8 @@ C.DecisionSheet = function DecisionSheet(p) {
               h("span", { className: "chrome", style: { color: "var(--text-primary)" } }, d.choice)));
         })) : null];
   } else {
-    var why = [["なぜいま", q.context], ["変わること", q.impact]].filter(function (r) { return r[1]; });
+    // The order a question is understood in (owner, 2026-12-15): what is happening, then the question itself, then what
+    // deciding it changes, then the options. The sheet's そもそも leads the column in a muted line.
     // The recommendation's reason sits under the first recommended option, where the choice is made.
     var recIdx = q.kind === "text" || !q.reason ? -1 : (q.options || []).findIndex(function (o) { return o.recommended; });
     var peek = mode ? null : (q.options || []).filter(function (o) { return o.hovered && o.look; })[0];
@@ -648,9 +649,15 @@ C.DecisionSheet = function DecisionSheet(p) {
     if (q.material || looks.length) pictures = [
       q.material ? section("資料", "m", q.material, 520) : null,
       looks.map(function (o, j) { return section("「" + o.label + "」の見た目", "l" + j, o.look, 320); })];
-    body = [q.kicker ? h("div", { key: "k", className: "chrome", style: { color: "var(--text-muted)" } }, q.kicker) : null,
-      h("div", { key: "p", className: "title", style: { fontWeight: 600, color: "var(--text-primary)" } }, q.prompt),
-      why.length ? h("div", { key: "w", className: "cl-dq-why" }, why.map(function (r) { return note(r[0], r[1]); })) : null,
+    function para(k, label, text, strong) {
+      return text ? h("div", { key: k, className: "cl-dq-para" }, h("div", { className: "sidebar-micro", style: { color: "var(--text-muted)" } }, label),
+        h("div", { className: strong ? "title" : "chrome", style: strong ? { fontWeight: 600, color: "var(--text-primary)" } : { color: "var(--text-secondary)", lineHeight: 1.6 } }, text)) : null;
+    }
+    body = [p.background ? h("div", { key: "bg", className: "cl-dq-lead chrome" }, h("span", { className: "sidebar-micro" }, "そもそも"), p.background) : null,
+      q.kicker ? h("div", { key: "k", className: "chrome", style: { color: "var(--text-muted)" } }, q.kicker) : null,
+      para("c", "いま起きていること", q.context),
+      para("p", "決めたいこと", q.prompt, true),
+      para("i", "決めると変わること", q.impact),
       q.kind === "text" ? h("div", { key: "t", className: cx("cl-decision-field chrome", mode && "is-shaded") }, "任意(空なら agent が決める)") :
         (q.options || []).map(function (o, j) {
           var on = !mode && (o.picked != null ? o.picked : !!o.recommended);
@@ -689,7 +696,6 @@ C.DecisionSheet = function DecisionSheet(p) {
         p.finished ? null : h("span", { className: "chrome", style: { color: "var(--text-tertiary)", padding: "0 6px" } }, "見送る"),
         h("span", { style: { color: "var(--text-tertiary)" } }, h(C.Icon, { name: "xmark", size: 11 }))),
       qs.length ? h("div", { className: "cl-dq-progress" }, qs.map(seg)) : null,
-      p.background ? h("div", { className: "chrome", style: { color: "var(--text-secondary)", lineHeight: 1.55 } }, p.background) : null,
       qs.length ? h("div", { className: "cl-dq-queue" }, qs.map(chip)) : null),
     h("div", { className: "cl-decision-row" },
       h("div", { className: "cl-decision-main" },
