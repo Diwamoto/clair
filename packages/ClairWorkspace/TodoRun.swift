@@ -5,14 +5,24 @@ extension WorkbenchState {
   public static var workdir: String { URL.homeDirectory.appending(path: "Projects").path }
 
   /// #82: the card agent's first message. The third line is the card's fixed identity (`cardAgent`).
-  static func cardPrompt(_ t: ClairTodo, body: String) -> String {
+  /// ADR-0044: what a Project's Mate keeps between requests, `~/.clair/mate/<Project>.md`.
+  public static func mateNotes(_ project: String, home: URL = .homeDirectory) -> String {
+    home.appending(path: ".clair/mate/\(project.replacingOccurrences(of: "/", with: "-")).md").path
+  }
+
+  /// `busy`: another request of the same Project is running, so this one works in its own worktree.
+  static func cardPrompt(_ t: ClairTodo, body: String, busy: Bool = false) -> String {
     let dir = (t.path as NSString).deletingPathExtension
+    let notes = t.project.flatMap { $0 == ClairTodo.noProject ? nil : mateNotes($0) }
     return [
       "あなたは Clair の看板のカード1枚の担当(部下)で、ユーザーは上司です。skill `\(ClairCardSkill.name)` に従い、着手前の確認から自己レビュー・PR まで自律的に最後まで進めてください。", "",
       "カード: \(t.path)", "成果物の置き場: \(dir)/", "", "# \(t.title)", body, "",
       "ユーザーに確認したいことは文章で聞かず `clair ask post card=\(t.path) questions='<JSON>' --compact` の判断シートで聞き、ターンを終えて回答を待ってください。",
-      "上司の意図を満たしたら `clair todo update path=\(t.path) result=ok|failed note=\"<結果>\" checked=\"<確認>\" output=\"<成果物>\" pending=\"<未了>\" [pr=<URL>] --compact` で skill の 4 行の完了報告を出し、ペインにも同じ 4 行だけを書いてください。|failed note=\"<1行>\" [pr=<URL>] --compact` で報告し、ペインには skill の 4 行の完了報告だけを書いてください。",
-    ].joined(separator: "\n")
+      "上司の意図を満たしたら `clair todo update path=\(t.path) result=ok|failed note=\"<結果>\" checked=\"<確認>\" output=\"<成果物>\" pending=\"<未了>\" [pr=<URL>] --compact` で skill の 4 行の完了報告を出し、ペインにも同じ 4 行だけを書いてください。",
+      "ペインの返答は 1 つ 140 字以内にしてください(上司は Mate 画面でスレッドとして読みます)。超える説明・調査結果・一覧はカードのフォルダにファイルで置き、返答には要点とパスだけを書いてください。",
+      notes.map { "この Project のメモ \($0) があれば最初に読み、完了したら次の依頼で役立つこと(この Project の決まりごと・上司の好み)だけを 1〜3 行追記してください。" },
+      busy ? "同じ Project で別の依頼が動いています。リポジトリを変えるなら `git worktree add` で自分の worktree を作ってそこで作業し、`clair todo update path=\(t.path) worktree=<パス> --compact` で記録してください。" : nil,
+    ].compactMap { $0 }.joined(separator: "\n")
   }
 
   /// `key` is a live pane `todo.run` started for the card at `path`. Older cards' agents carry the card only in
@@ -54,7 +64,10 @@ extension WorkbenchState {
       input["resume"] = .string(session)
       if let message, !message.isEmpty { input["opening"] = .string(message) }
     } else {
-      input["opening"] = .string(Self.cardPrompt(t, body: ClairTodo.split(text).body.trimmingCharacters(in: .whitespacesAndNewlines)))
+      let busy = withLayoutCopy(launchProject.name).launches.contains { pane, l in
+        l.card != nil && l.card != path && agentSessions.contains { $0.project == launchProject.name && $0.pane == pane && !$0.status.isExited }
+      }
+      input["opening"] = .string(Self.cardPrompt(t, body: ClairTodo.split(text).body.trimmingCharacters(in: .whitespacesAndNewlines), busy: busy))
     }
     if case .failure(let e) = CommandRegistry.workbench.preflight("agent.launch", input, self) { projects = before; throw e }
     let result = CommandRegistry.workbench.execute("agent.launch", input, confirmed: true, state: &self)

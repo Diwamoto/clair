@@ -84,6 +84,21 @@ import Testing
     #expect(l.command.hasPrefix("claude --resume \(session) '続けて: テストも足して'"))
   }
 
+  /// ADR-0044: the Project's notes in every opening; a second request running in the same Project gets a worktree.
+  @Test func aSecondRequestInTheProjectWorksInAWorktree() throws {
+    let home = try Self.home()
+    var s = try Self.state(home)
+    let first = try Self.card(home, "first", project: "p"), second = try Self.card(home, "second", project: "p")
+    try s.runTodo(path: first, home: home)
+    let keyA = try #require(try Self.read(first).agent)
+    let a = try #require(Self.launch(s, keyA)?.opening)
+    #expect(a.contains(WorkbenchState.mateNotes("p")) && !a.contains("git worktree add"))
+    try s.runTodo(path: second, home: home)
+    let keyB = try #require(try Self.read(second).agent)
+    let b = try #require(Self.launch(s, keyB)?.opening)
+    #expect(b.contains("git worktree add"))
+  }
+
   @Test func oldWorkflowKeysLoadAndStayInTheFile() throws {
     let text = "---\ntitle: \"old\"\npriority: 2\ndone: false\nstage: \"impl\"\nlane: \"code\"\nretry: \"1\"\ndifficulty: \"complex\"\nresult: \"ok\"\n---\nbody\n"
     let t = ClairTodo.parse(path: "/x.md", text: text)
