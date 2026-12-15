@@ -132,6 +132,9 @@
     let ask: (String?) -> Void
     @Binding var selected: String?
     @State private var tab = Mate.Tab.forYou
+    /// The Mate (its Project) the list is narrowed to, and the search words.
+    @State private var only: String?
+    @State private var query = ""
     /// Finished threads the owner has opened (the 完了 dot).
     @AppStorage("clair.mateRead") private var readList = ""
     @State private var draft = ""
@@ -162,13 +165,23 @@
     // MARK: List
 
     private var list: some View {
-      let sections = Mate.sections(tab, cards: cards, archived: archived)
+      let shown = Mate.filter(cards, project: only, query: query), past = Mate.filter(archived, project: only, query: query)
+      let sections = Mate.sections(tab, cards: shown, archived: past)
       let waiting = cards.filter(Mate.needsYou).count
       let unreadCount = (cards + archived).filter(unread).count
       return VStack(alignment: .leading, spacing: 0) {
         HStack {
           Text(verbatim: "Mate").font(Typography.font(Typography.title)).foregroundStyle(C.textPrimary)
-          Spacer(minLength: 0)
+          HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass").font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
+            TextField(tr("依頼・Mate・Project で検索"), text: $query).textFieldStyle(.plain)
+              .font(Typography.font(Typography.chrome)).foregroundStyle(C.textPrimary)
+              .onExitCommand { query = "" }.accessibilityLabel(tr("依頼・Mate・Project で検索"))
+            if !query.isEmpty {
+              Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(C.textMuted) }
+                .buttonStyle(.plain).accessibilityLabel(tr("検索を消す"))
+            }
+          }.padding(.horizontal, 10).frame(height: 28).fieldWell().padding(.leading, 6)
           Button { ask(nil) } label: {
             Image(systemName: "plus").font(Typography.font(Typography.chrome)).frame(width: 28, height: 28).background(W.soft, in: Circle())
           }.buttonStyle(HoverWashStyle(radius: 14)).foregroundStyle(C.textSecondary).help(tr("Mate に頼む")).accessibilityLabel(tr("Mate に頼む"))
@@ -177,11 +190,25 @@
           tabButton(.forYou, tr("あなた宛て"), waiting > 0 ? "\(waiting)" : nil)
           tabButton(.done, tr("完了"), unreadCount > 0 ? "• \(unreadCount)" : nil)
           tabButton(.all, tr("すべて"), nil)
-        }.padding(2).background(W.soft, in: Capsule()).padding(.horizontal, 14).padding(.bottom, 10)
+        }.padding(2).background(W.soft, in: Capsule()).padding(.leading, 14).padding(.bottom, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay(alignment: .trailing) {
+          if let p = only {
+            Button { only = nil } label: {
+              HStack(spacing: 5) {
+                MateFace(project: p, color: color(p), face: .idle, size: 16)
+                Text(verbatim: Mate.name(p)).font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textPrimary)
+                Text(verbatim: p).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted).lineLimit(1)
+                Image(systemName: "xmark").font(.system(size: 8, weight: .bold)).foregroundStyle(C.textTertiary)
+              }.padding(.leading, 4).padding(.trailing, 8).frame(height: 26).background(W.strongest, in: Capsule())
+            }.buttonStyle(.plain).padding(.trailing, 14).padding(.bottom, 10)
+              .help(tr("絞り込みを外す")).accessibilityLabel(tr("%@ の絞り込みを外す", Mate.name(p)))
+          }
+        }
         ScrollView {
           LazyVStack(alignment: .leading, spacing: 2) {
             if sections.isEmpty {
-              Text(tab == .forYou ? tr("いまあなた宛てのものはありません") : tr("まだありません"))
+              Text(!query.isEmpty || only != nil ? tr("見つかりません") : tab == .forYou ? tr("いまあなた宛てのものはありません") : tr("まだありません"))
                 .font(Typography.font(Typography.sidebar)).foregroundStyle(C.textTertiary).padding(14)
             }
             ForEach(sections, id: \.title) { s in
@@ -315,7 +342,7 @@
         }.padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 4)
         ForEach(names.prefix(6), id: \.self) { p in
           let t = totals[p] ?? (0, 0)
-          Button { ask(p) } label: {
+          Button { only = only == p ? nil : p } label: {
             HStack(spacing: 8) {
               MateFace(project: p, color: color(p), face: t.waiting > 0 ? .ask : t.working > 0 ? .work : .idle, size: 18)
               Text(verbatim: Mate.name(p)).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textPrimary)
@@ -330,8 +357,12 @@
               }
             }
             .font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
-            .padding(.horizontal, 12).frame(height: 28).contentShape(Rectangle())
-          }.buttonStyle(HoverWashStyle(radius: Radius.control)).help(tr("%@ に頼む", Mate.name(p)))
+            .padding(.horizontal, 10).frame(height: 28)
+            .background(only == p ? W.strongest : .clear, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+            .contentShape(Rectangle())
+          }.buttonStyle(HoverWashStyle(radius: Radius.control)).help(tr("%@ の依頼だけ表示", Mate.name(p)))
+          .accessibilityAddTraits(only == p ? .isSelected : [])
+          .contextMenu { Button(tr("%@ に頼む", Mate.name(p))) { ask(p) } }
         }
       }.padding(.horizontal, 2)
     }

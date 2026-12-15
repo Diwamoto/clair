@@ -70,6 +70,19 @@ public enum Mate {
     return sections.filter { !$0.cards.isEmpty }
   }
 
+  /// The Mate screen's narrowing: one Mate's Project, then every word of `query` in the request (title, body, the card
+  /// folder's notes, note, branch, PR) or in the Mate's name or Project name.
+  public static func filter(_ cards: [TodoBoardCard], project: String?, query: String) -> [TodoBoardCard] {
+    let mine = project.map { p in cards.filter { $0.project == p } } ?? cards
+    let words = query.lowercased().split(whereSeparator: \.isWhitespace)
+    guard !words.isEmpty else { return mine }
+    return mine.filter { c in
+      let who = "\(c.project ?? "") \(name(c.project))".lowercased()
+      let rest = words.filter { !who.contains($0) }
+      return rest.isEmpty || !TodoBoardCard.search([c], rest.joined(separator: " ")).isEmpty
+    }
+  }
+
   /// Per Project: how many of its requests are working and how many wait on the owner (the Mate list's 「作業中 1 · あなた待ち 2」).
   public static func totals(_ cards: [TodoBoardCard]) -> [String: (working: Int, waiting: Int)] {
     var out: [String: (working: Int, waiting: Int)] = [:]

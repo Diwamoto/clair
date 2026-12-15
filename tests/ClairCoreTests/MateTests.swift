@@ -46,6 +46,16 @@ final class MateTests: XCTestCase {
     XCTAssertEqual(Mate.picks(projects: ["life"], open: "gone", query: ""), ["life"])
   }
 
+  func testFilter() {
+    let cards = [card("タブを並べ替え", .done), card("日報", .done, project: "life"), card("タブ列の幅", .running, project: "life")]
+    func titles(_ p: String?, _ q: String) -> [String] { Mate.filter(cards, project: p, query: q).map(\.todo.title) }
+    XCTAssertEqual(titles("life", ""), ["日報", "タブ列の幅"])
+    XCTAssertEqual(titles(nil, "タブ"), ["タブを並べ替え", "タブ列の幅"])
+    XCTAssertEqual(titles(nil, "life タブ"), ["タブ列の幅"])  // Project name and title together
+    XCTAssertEqual(titles(nil, "sage"), ["タブを並べ替え"])  // the Mate's name: clair's Sage
+    XCTAssertEqual(titles("clair", "日報"), [])
+  }
+
   func testTitle() {
     XCTAssertEqual(Mate.title("直して\n詳しくは…"), "直して")
     XCTAssertEqual(Mate.title(String(repeating: "あ", count: 70)).count, 60)

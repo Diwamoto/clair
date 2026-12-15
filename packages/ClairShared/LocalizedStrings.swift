@@ -1075,6 +1075,8 @@ extension LocalizedStrings {
     "選ぶ": "Move", "選んだ %@〜%@ 行": "Selected lines %@–%@", "選んだ行: %@:%@-%@": "Selected lines: %@:%@-%@",
     "開いている Project の Mate が先頭": "The open Project's Mate comes first", "頼む": "Ask", "頼むことを書く": "Write what you need",
     "頼む内容を足して始める": "Add to the request and start", "頼んでスレッドを開く": "Ask and open the thread",
+    "依頼・Mate・Project で検索": "Search requests, Mates, Projects", "検索を消す": "Clear search",
+    "絞り込みを外す": "Clear the filter", "%@ の絞り込みを外す": "Stop showing only %@", "%@ の依頼だけ表示": "Show only %@'s requests",
   ]
 
   static let japanese: [String: String] = [
