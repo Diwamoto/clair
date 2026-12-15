@@ -203,10 +203,6 @@
                 .buttonStyle(.plain).accessibilityLabel(tr("検索を消す"))
             }
           }.padding(.horizontal, 10).frame(height: 28).fieldWell().padding(.leading, 6)
-          Button { ask(only) } label: {
-            Label(tr("新しい依頼"), systemImage: "plus").font(Typography.font(Typography.chromeStrong))
-              .padding(.horizontal, 10).frame(height: RowHeight.default).controlFill()
-          }.buttonStyle(HoverWashStyle(radius: RowHeight.default / 2)).foregroundStyle(C.textPrimary).help(tr("Mate に頼む ⌘⇧I"))
         }.padding(.horizontal, 14).frame(height: 52)
         if let p = only {
           Button { only = nil } label: {
@@ -226,8 +222,21 @@
                 .font(Typography.font(Typography.sidebar)).foregroundStyle(C.textTertiary).padding(14)
             }
             ForEach(shown, id: \.todo.path) { row($0) }
-          }.padding(.horizontal, 8).padding(.bottom, 8)
+          }.padding(.horizontal, 8).padding(.bottom, 60)  // room to scroll the last row clear of 新しい依頼
         }.clairScroller()
+        .overlay(alignment: .bottomTrailing) {
+          // Where the eye ends up, as a mail app's compose button (owner, 2026-12-15).
+          Button { ask(only) } label: {
+            HStack(spacing: 7) {
+              Image(systemName: "plus").font(.system(size: 12, weight: .semibold))
+              Text(tr("新しい依頼"))
+              Text(verbatim: "⌘⇧I").font(Typography.font(Typography.chrome)).foregroundStyle(Color.black.opacity(0.45))
+            }
+            .font(Typography.font(Typography.sidebarStrong)).foregroundStyle(.black)
+            .padding(.leading, 12).padding(.trailing, 16).frame(height: RowHeight.control)
+            .background(Color.white.opacity(0.92), in: Capsule()).shadow(color: .black.opacity(0.45), radius: 10, y: 6)
+          }.buttonStyle(.plain).padding(14).help(tr("Mate に頼む ⌘⇧I"))
+        }
         Rectangle().fill(L.hairline).frame(height: 1)
         mates
         HStack {
