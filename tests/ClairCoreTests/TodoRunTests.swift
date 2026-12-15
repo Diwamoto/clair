@@ -59,6 +59,18 @@ import Testing
     #expect(l.cwd == s.projects[0].path, "in the Project itself, no worktree")
   }
 
+  @Test func archivingEndsTheCardsAgent() throws {
+    let home = try Self.home()
+    var s = try Self.state(home)
+    let path = try Self.card(home, "archive me", project: "p")
+    #expect(s.archivedAgent(path: path) == nil, "no agent yet")
+    try s.runTodo(path: path, home: home)
+    let key = try #require(try Self.read(path).agent)
+    #expect(s.archivedAgent(path: path) == key)
+    s.closeTerminal(key)
+    #expect(s.terminal(key) == nil && s.archivedAgent(path: path) == nil, "its pane is gone")
+  }
+
   @Test func aCardWithAConversationResumesIt() throws {
     let home = try Self.home()
     var s = try Self.state(home)

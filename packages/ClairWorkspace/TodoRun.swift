@@ -27,6 +27,13 @@ extension WorkbenchState {
 
   /// `key` is a live pane `todo.run` started for the card at `path`. Older cards' agents carry the card only in
   /// their opening's fixed third line, never in a substring a card body could forge.
+  /// The agent pane a card's archive ends: the card's own agent while its pane is still open.
+  public func archivedAgent(path: String, text: String? = nil) -> String? {
+    guard let text = text ?? (try? String(contentsOfFile: path, encoding: .utf8)),
+          let key = ClairTodo.parse(path: path, text: text).agent, terminal(key) != nil, cardAgent(key, path: path) else { return nil }
+    return key
+  }
+
   func cardAgent(_ key: String, path: String) -> Bool {
     if attachedCards[key] == path, terminal(key) != nil || chat(key) != nil { return true }  // ADR-0042: `todo.attach`
     guard let t = terminal(key) else { return false }

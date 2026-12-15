@@ -653,7 +653,11 @@ import Observation
       }
       let closing =
         id == "pane.close" ? Self.terminalKey(root: activeRoot ?? state.project, pane: state.tree.focused)
-        : { () -> String? in if id == "agent.close", case .string(let key)? = input["key"] { key } else { nil } }()
+        : { () -> String? in
+          if id == "agent.close", case .string(let key)? = input["key"] { return key }
+          if id == "todo.update", input["archived"] == .bool(true), case .string(let path)? = input["path"] { return state.archivedAgent(path: path) }
+          return nil
+        }()
       let launchedBefore = Set(launchCommands().keys)
       let r: Result<CommandResult, CommandError>
       if id == "project.open", input.count == 1, case .string(let raw)? = input["path"],
@@ -785,7 +789,7 @@ import Observation
         if id == "diff.close", case .string(let proposal)? = input["proposal"], proposals[proposal] != nil { closeProposal(proposal) }
         if id.hasPrefix("project.") { refreshClaudeLock() }
         if let closing { ClairDaemonLauncher.closeSession(key: closing); ClairGhosttySurfaceView.discard(key: closing) }  // T09: closing a pane ends its shell; closing a window does not
-        if id == "agent.launch" || id == "pane.close" || id == "agent.close"
+        if id == "agent.launch" || closing != nil
           || (id == "settings.set" && input["key"] == .string("preventSleepOnBattery"))
         { refreshSleepAssertion() }
         if id == "window.restart" { windowGeneration += 1 }
@@ -2949,21 +2953,29 @@ import Observation
 
     /// The bar's request: a card in the Mate's Project with the whole request as its body, and its agent started.
     private func sendMateAsk(_ project: String, _ body: String, _ title: String, _ openThread: Bool, _ images: [ClaudeChat.Image]) {
-      var t = ClairTodo(path: ClairTodo.newPath(title: title), title: title)
-      t.project = project
-      t.mate = true
-      let pics = MateImages.save(images, card: t.path)
-      do { try t.save(appendBody: pics.isEmpty ? body : body + "\n\n" + pics) } catch { return fileError(error) }
+      guard let path = makeMateRequest(project, body, title, images) else { return }
       closeMateAsk()
-      if case .failure(let e) = store.run("todo.run", ["path": .string(t.path)]) {
-        menus.ask(ClairDialog(title: tr("agent を起動できません"), message: e.message) { _ in })
-      }
-      ui.todos = ClairTodo.list()
+      let t = (path: path, title: title)
       if openThread { return showMateThread(t.path) }
       withAnimation(reduceMotion ? nil : .easeOut(duration: Motion.overlayDuration)) { ui.mateSent = (project, title, t.path) }
       DispatchQueue.main.asyncAfter(deadline: .now() + 8) {
         withAnimation(reduceMotion ? nil : .easeOut(duration: Motion.overlayDuration)) { if ui.mateSent?.path == t.path { ui.mateSent = nil } }
       }
+    }
+
+    /// A request to a Mate: a card in its Project with the whole request as its body, its agent started. The card's path.
+    @discardableResult
+    private func makeMateRequest(_ project: String, _ body: String, _ title: String, _ images: [ClaudeChat.Image]) -> String? {
+      var t = ClairTodo(path: ClairTodo.newPath(title: title), title: title)
+      t.project = project
+      t.mate = true
+      let pics = MateImages.save(images, card: t.path)
+      do { try t.save(appendBody: pics.isEmpty ? body : body + "\n\n" + pics) } catch { fileError(error); return nil }
+      if case .failure(let e) = store.run("todo.run", ["path": .string(t.path)]) {
+        menus.ask(ClairDialog(title: tr("agent を起動できません"), message: e.message) { _ in })
+      }
+      ui.todos = ClairTodo.list()
+      return t.path
     }
 
     /// 取り消す: the request just sent goes away — its agent pane closes and the card goes to the Trash.
@@ -4392,7 +4404,7 @@ import Observation
               run: { store.run($0, $1) }, confirm: { menus.ask($0) }, reload: { ui.todos = ClairTodo.list() },
               openAgent: focusConciergeChild,
               openFile: { path in store.run("file.open", ["path": .string(path)]) },
-              ask: openMateAsk,
+              request: { makeMateRequest($0, $1, Mate.title($1), $2) },
               selected: bind.boardSelected)
             if !store.conciergeFiles.isEmpty {
               conciergeGap

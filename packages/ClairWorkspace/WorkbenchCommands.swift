@@ -1249,9 +1249,11 @@ extension CommandRegistry {
           if let title = i["title"]?.string { try require(!title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, "title is empty") }
           if let why = ClairTodo.invalid(priority: i["priority"]?.int, due: i["due"]?.string) { throw CommandError(.invalidInput, why) }
           return .write
-        }) { _, i throws(CommandError) in
+        }) { s, i throws(CommandError) in
       let path = i["path"]!.string!
       guard let text = try? String(contentsOf: URL(fileURLWithPath: path), encoding: .utf8) else { throw CommandError(.preconditionFailed, "cannot read \(path)") }
+      // Archiving a card ends the agent Clair started for it (owner, 2026-12-15): its pane closes, the GUI ends the shell.
+      if i["archived"]?.bool == true, let key = s.archivedAgent(path: path, text: text) { s.closeTerminal(key) }
       let t = ClairTodo.parse(path: path, text: text).with { t in
         if let v = i["title"]?.string { t.title = v }
         if let v = i["priority"]?.int { t.priority = v }
