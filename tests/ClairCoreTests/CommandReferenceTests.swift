@@ -25,7 +25,7 @@ final class CommandReferenceTests: XCTestCase {
     XCTAssertTrue(ids("settings set soft_wrap").contains { $0.hasPrefix("settings set soft_wrap ") })
     XCTAssertTrue(ids("soft wrap").contains { $0.hasPrefix("settings set soft_wrap ") })
     XCTAssertTrue(ids("open general").contains("settings open general"))
-    XCTAssertTrue(ids("tab layout vertical").contains("settings choose tab_layout vertical"))
+    XCTAssertTrue(ids("agent tab preview always").contains("settings choose agent_tab_preview always"))
     XCTAssertTrue(ids("agent launch claude").contains("agent launch claude"))
     XCTAssertTrue(ids("pane split_right").contains("pane split_right"))
     XCTAssertTrue(ids("ペインを右に分割").contains("pane split_right"))

@@ -214,7 +214,7 @@ Clair の操作はすべて Command Registry (ADR-0007) のコマンドです。
 | `settings open` | `settings.open` | Settings: Open | 設定を開く | ⌘, | read | ✓ | ✓ | `section?`: string (8 種) |
 | `settings close` | `settings.close` | Settings: Close | 設定を閉じる |  | read | ✓ | ✓ |  |
 | `settings set` | `settings.set` | Settings: Set | 設定を変更 |  | write |  |  | `key`: string (37 種)<br>`value`: bool |
-| `settings choose` | `settings.choose` | Settings: Choose | 設定の選択肢を変更 |  | write |  |  | `key`: string (16 種)<br>`value`: string |
+| `settings choose` | `settings.choose` | Settings: Choose | 設定の選択肢を変更 |  | write |  |  | `key`: string (15 種)<br>`value`: string |
 | `settings font` | `settings.font` | Settings: Font | フォントを変更 |  | write |  |  | `key`: string (editor / terminal)<br>`value`: string |
 | `settings file_associations` | `settings.fileAssociations` | Settings: File Associations | 拡張子の言語を設定 |  | write |  |  | `value`: string |
 | `settings language_server` | `settings.languageServer` | Settings: Language Server | 言語サーバーを設定 |  | write |  |  | `language`: string<br>`value`: string |
@@ -444,7 +444,6 @@ Clair の操作はすべて Command Registry (ADR-0007) のコマンドです。
 | `preview_font_size` | `previewFontSize` | Markdown プレビューの文字サイズ | `11`, `12`, `13`, `14`, `16`, `18` |
 | `project_layout` | `projectLayout` | 新しい Project のレイアウト | `recommended`, `empty` |
 | `scrollback_lines` | `scrollbackLines` | スクロールバック | `10000`, `1000`, `5000`, `100000` |
-| `tab_layout` | `tabLayout` | タブの配置 | `horizontal`, `vertical` |
 | `tab_width` | `tabWidth` | タブ幅 | `2`, `4`, `8` |
 | `terminal_cursor_style` | `terminalCursorStyle` | ターミナルのカーソルの形 | `block`, `bar`, `underline` |
 | `terminal_font_size` | `terminalFontSize` | ターミナルの文字サイズ | `11`, `12`, `13`, `14`, `16`, `18` |

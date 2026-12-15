@@ -37,8 +37,7 @@
       store.run("tab.open", ["path": .string("apple/ClairApp/ProjectWorkspace.swift")])
       store.edited("apple/ClairApp/ProjectWorkspace.swift")
       var mode = "folder"
-      let vertical = { (on: Bool) in store.run("settings.choose", ["key": .string("tabLayout"), "value": .string(on ? "縦" : "横")], confirmed: true) }
-      for (name, prep) in [("native", {}), ("vertical", { vertical(true); for f in ["README.md", "AGENTS.md", "THIRD_PARTY_NOTICES.md"] { store.run("tab.open", ["path": .string(f)]) } }), ("vertical-folded", { UserDefaults.standard.set(true, forKey: "clair.tabColumnCollapsed") }), ("vertical-narrow", { UserDefaults.standard.set(false, forKey: "clair.tabColumnCollapsed"); UserDefaults.standard.set(130.0, forKey: "clair.tabColumnWidth") }), ("native-again", { vertical(false); UserDefaults.standard.removeObject(forKey: "clair.tabColumnWidth") }), ("palette", { store.run("palette.commands") }), ("quickopen", { store.run("palette.files") }), ("search", { store.run("palette.search") }),
+      for (name, prep) in [("native", {}), ("vertical", { for f in ["README.md", "AGENTS.md", "THIRD_PARTY_NOTICES.md"] { store.run("tab.open", ["path": .string(f)]) } }), ("vertical-folded", { UserDefaults.standard.set(true, forKey: "clair.tabColumnCollapsed") }), ("vertical-narrow", { UserDefaults.standard.set(false, forKey: "clair.tabColumnCollapsed"); UserDefaults.standard.set(130.0, forKey: "clair.tabColumnWidth") }), ("native-again", { UserDefaults.standard.removeObject(forKey: "clair.tabColumnWidth") }), ("palette", { store.run("palette.commands") }), ("quickopen", { store.run("palette.files") }), ("search", { store.run("palette.search") }),
                            ("split", { store.run("pane.splitRight"); store.run("pane.splitDown") }),
                            ("chat", { store.run("agent.chat", [:], confirmed: true) }),
                            ("debug", { mode = "ladybug" }), ("agents", { mode = "terminal" }),
@@ -125,10 +124,6 @@
       try shot("CurrentHome")
       store.run("tab.open", ["path": .string("apps/mac/ProjectWorkspace.swift")]); settle()
       try shot("CurrentEditor")
-      try shot("CurrentVerticalTabs") {
-        store.run("settings.choose", ["key": .string("tabLayout"), "value": .string("縦")], confirmed: true)
-      }
-      store.run("settings.choose", ["key": .string("tabLayout"), "value": .string("横")], confirmed: true)
       try shot("CurrentFind") { store.run("palette.find") }
       store.buffers.find = nil
       try shot("CurrentPalette") { store.run("palette.commands") }

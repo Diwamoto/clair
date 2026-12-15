@@ -65,7 +65,7 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
     "preventSleepOnBattery": "バッテリー駆動中もエージェント実行中はスリープさせない", "formatOnSave": "保存時に整形",
     "showWhitespace": "空白文字を表示", "softWrap": "行の折り返し", "terminalApprovals": "コマンド実行前に確認",
     "defaultAgent": "既定のAgent", "approvalPolicy": "承認ポリシー", "tabWidth": "タブ幅", "defaultShell": "デフォルトシェル",
-    "scrollbackLines": "スクロールバック", "tabLayout": "タブの配置", "agentTabPreview": "エージェントタブの画面",
+    "scrollbackLines": "スクロールバック", "agentTabPreview": "エージェントタブの画面",
     "lineNumbers": "行番号を表示", "minimap": "ミニマップを表示", "terminalCursorBlink": "ターミナルのカーソルを点滅", "editorFontSize": "エディタの文字サイズ",
     "terminalFontSize": "ターミナルの文字サイズ", "terminalCursorStyle": "ターミナルのカーソルの形",
     "notifyEnabled": "通知を有効にする", "notifyOnBell": "入力待ち・通知要求で通知", "notifyOnExit": "終了で通知",
@@ -85,8 +85,7 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
     // Any line count in `scrollbackRange`; these are the palette's presets. Renamed from `scrollback`, which never
     // reached Ghostty, so its stored "1000" does not now cut everyone's history.
     "scrollbackLines": ["10000", "1000", "5000", "100000"],
-    "tabLayout": ["横", "縦"],  // 縦: the tab groups leave the titlebar for a column left of the activity bar
-    "agentTabPreview": ["ホバーで表示", "常に表示", "表示しない"],  // the vertical tab column's agent tabs
+    "agentTabPreview": ["ホバーで表示", "常に表示", "表示しない"],  // the tab column's agent tabs
     "editorFontSize": ["11", "12", "13", "14", "16", "18"],
     "terminalFontSize": ["11", "12", "13", "14", "16", "18"],
     "terminalCursorStyle": ["ブロック", "バー", "下線"],

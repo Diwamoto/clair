@@ -1949,7 +1949,7 @@ import Observation
             region { titlebar }
             HStack(spacing: 0) {
               // zIndex outside the region: the peek floats over the activity bar and sidebar, which are HStack siblings of the region.
-              if verticalTabs { region { tabColumnSlot }.zIndex(1) }
+              region { tabColumnSlot }.zIndex(1)
               if ui.sidebarMode != "concierge" { region { activityBar } }
               // The concierge is its own screen (the control plane), not a panel of a Project's workspace.
               let sidebarShown = !st.sidebarHidden && ui.sidebarMode != "concierge"
@@ -1973,7 +1973,7 @@ import Observation
               // A ZStack child being removed loses its place on top, so closing played behind the workbench (unseen).
             SettingsModeBadge()
               .frame(maxWidth: .infinity)
-              .padding(.top, (verticalTabs ? DesignTokens.Glass.inset : ChromeBudget.titlebar + 4) + 10)
+              .padding(.top, DesignTokens.Glass.inset + 10)
               .padding(.trailing, Self.settingsInspectorWidth + 20)
               .transition(.move(edge: .top).combined(with: .opacity))
               .zIndex(1)
@@ -2071,10 +2071,10 @@ import Observation
       .animation(.easeOut(duration: 0.18), value: store.mcpApproval?.id)
     }
 
-    /// Mock `AppTitlebar`: traffic lights, one tab group per Project (dot + name chip, then its file tabs), then the search field and window actions.
+    /// No titlebar strip: the tabs live in the column at the window's left edge (owner, 2026-12-15, vertical tabs
+    /// only). This zero-height view stays because the screen's tasks and observers below hang off it.
     private var titlebar: some View {
-      // Kept mounted with no height while hidden: the screen's tasks and observers below hang off it.
-      Group { if titlebarHidden { Color.clear.frame(height: 0) } else { titlebarStrip } }
+      Color.clear.frame(height: 0)
       // #78: here, not on the body's chain (at the type checker's limit). The titlebar stays mounted on both screens.
       // Also #78. A file opened while the concierge chat covers the panes would land hidden behind it.
       .onChange(of: ui.sidebarMode, initial: true) { _, mode in store.conciergeShown = mode == "concierge" }
@@ -2111,49 +2111,12 @@ import Observation
       } }
     }
 
-    /// タブの配置 = 縦 (owner, 2026-11-26): the strip has nothing left to hold, so the sidebar and panels rise to the
-    /// window's top and the traffic lights sit over the tab column / activity bar. The board rises too (owner,
-    /// 2026-11-30), folded rail included.
-    private var titlebarHidden: Bool { verticalTabs }
-
-    private var titlebarStrip: some View {
-      HStack(spacing: 0) {
-        Color.clear.frame(width: 76 + 25)  // room for the native traffic lights (inset 5pt by AppDelegate)
-        // The scroll view swallows clicks on its empty tail, so the strip itself spans the viewport and carries the titlebar area.
-        if verticalTabs { Spacer(minLength: 0) } else {
-          GeometryReader { g in
-            ScrollView(.horizontal, showsIndicators: false) {
-              HStack(spacing: 8) {
-                ForEach(Array(tabGroups.enumerated()), id: \.element.0.name) { n, g in
-                  projectGroup(g.0, colorKey: g.1)
-                }
-                openFolderButton
-              }
-              .frame(minWidth: g.size.width, minHeight: g.size.height, alignment: .leading)
-              .background(TitlebarArea(wheelScrollsStrip: true))
-            }
-          }
-        }
-        HStack(spacing: 4) {
-          if !verticalTabs { searchField().frame(width: 200) }
-          if !verticalTabs { screenSwitch(compact: false); titlebarActions }
-        }.padding(.horizontal, 12)
-      }
-      // Centred in the strip down to the panels' top edge (the native lights follow, see AppDelegate).
-      .frame(height: ChromeBudget.titlebar + ChromeBudget.glassReach).padding(.bottom, -ChromeBudget.glassReach)
-      .background(TitlebarArea())
-      .dropDestination(for: URL.self) { urls, _ in openDropped(urls) }
-    }
-
-    /// A Finder folder dropped on the tab strip / column opens as a Project, a file in the editor (owner, 2026-12-01).
+    /// A Finder folder dropped on the tab column opens as a Project, a file in the editor (owner, 2026-12-01).
     private func openDropped(_ urls: [URL]) -> Bool {
       let paths = urls.filter(\.isFileURL).map(\.path)
       store.open(paths: paths)
       return !paths.isEmpty
     }
-
-    /// 設定 › 一般 › タブの配置.
-    private var verticalTabs: Bool { st.choices["tabLayout"] == "縦" }
 
     /// Top-level tab groups with their colour key. A managed worktree of an open Project nests inside its origin's
     /// group (canvas Main), not as a group of its own.
@@ -2227,7 +2190,7 @@ import Observation
       titlebarAction("gearshape", tr("設定"), on: st.settingsOpen) { store.run(st.settingsOpen ? "settings.close" : "settings.open") }
     }
 
-    /// タブの配置 = 縦 (owner, 2026-11-24/25; Chrome's vertical tabs): the titlebar's tab groups stack in a column at the
+    /// The tab column (owner, 2026-11-24/25; Chrome's vertical tabs; the only layout since 2026-12-15): Project tab groups stack at the
     /// window's left edge, left of the activity bar — search on top, fold / command palette / settings stacked at the
     /// bottom. The column is resizable; folded it is an icon rail as wide as the activity bar, and hovering the rail
     /// floats the full column over the workbench until the pointer leaves.
@@ -2269,7 +2232,7 @@ import Observation
         ScrollView(.vertical, showsIndicators: false) {
           // Folded or open, every row keeps its height and its leading x, so folding only changes the width.
           VStack(alignment: .leading, spacing: 12) {
-            ForEach(tabGroups, id: \.0.name) { p, key in projectGroup(p, colorKey: key, vertical: true, compact: compact) }
+            ForEach(tabGroups, id: \.0.name) { p, key in projectGroup(p, colorKey: key, compact: compact) }
             openFolderButton
           }.frame(maxWidth: .infinity, alignment: .leading)
           // Inside the scroll view, so a folded group's colour line in the gutter is not clipped away.
@@ -2286,8 +2249,8 @@ import Observation
       }
       // 8 + 32 + 8 = the 48pt rail, so folded every control sits centred in it.
       .padding(.vertical, 8)
-      .padding(.top, titlebarHidden ? ChromeBudget.titlebar : 0)
-      .background(alignment: .top) { if titlebarHidden { TitlebarArea().frame(height: ChromeBudget.titlebar) } }
+      .padding(.top, ChromeBudget.titlebar)
+      .background(alignment: .top) { TitlebarArea().frame(height: ChromeBudget.titlebar) }
       .frame(maxHeight: .infinity)
       .environment(\.clairTabWidth, compact ? .icon : .fill)
       .clipped()
@@ -2308,7 +2271,7 @@ import Observation
 
     /// A chip toggles its group's tab strip (GUI-local), active or not — opening one of its tabs switches Project.
     /// An inactive group with no tabs has nothing to fold, so its chip switches to that Project instead.
-    private func projectGroup(_ p: WorkbenchProject, colorKey: String, vertical: Bool = false, compact: Bool = false) -> some View {
+    private func projectGroup(_ p: WorkbenchProject, colorKey: String, compact: Bool = false) -> some View {
       let color = DesignTokens.GroupColor.resolve(colorKey) ?? DesignTokens.GroupColor.gray.color
       let active = st.project == p.name
       let tabs = active ? st.titlebarTabs : (st.layouts[p.name]?.titlebarTabs ?? [])
@@ -2326,23 +2289,17 @@ import Observation
           }
         }
       }
-      let stack = vertical ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 0))
-      return stack {
+      return VStack(alignment: .leading, spacing: 4) {
         // Not a Button: a Button's press tracking swallows the drag, so the chip taps like a file tab does.
         Group {
-          // The chip carries its group colour as its own fill/border (mock
-          // review feedback: a small dot beside the label read as an
-          // afterthought), not a separate dot — active groups get the
-          // stronger alpha pair, matching the titlebar's active tab group.
-          // Vertical: the name truncates to the column ("…"); the icon rail shows its first letter.
+          // Chrome's vertical tabs: a coloured label (its own fill/border, active groups stronger) and a coloured line
+          // down the tabs. The name truncates to the column ("…"); the icon rail shows its first letter.
           Text(compact ? String(p.displayName.prefix(1)) : p.displayName)
             .font(Typography.font(Typography.chromeStrong)).foregroundStyle(active ? C.textPrimary : C.textSecondary)
-            .lineLimit(1).truncationMode(.tail).fixedSize(horizontal: !vertical, vertical: false)
+            .lineLimit(1).truncationMode(.tail)
             .padding(.horizontal, compact ? 0 : 10).frame(width: compact ? RowHeight.control : nil).frame(height: RowHeight.default)
-            // The vessel around the whole group carries the colour, so the chip itself is bare. Vertical groups
-            // have no vessel (Chrome: a coloured label and a coloured line down the tabs), so the chip keeps its colour.
-            .background(vertical ? color.opacity(active ? 0.22 : 0.1) : .clear, in: RoundedRectangle(cornerRadius: Radius.card))
-            .overlay(RoundedRectangle(cornerRadius: Radius.card).stroke(vertical ? color.opacity(active ? 0.55 : 0.28) : .clear))
+            .background(color.opacity(active ? 0.22 : 0.1), in: RoundedRectangle(cornerRadius: Radius.card))
+            .overlay(RoundedRectangle(cornerRadius: Radius.card).stroke(color.opacity(active ? 0.55 : 0.28)))
           .overlay(alignment: .topTrailing) {
             // Only agents waiting for input badge the chip; plain bells / exits stay in the notification popover.
             let waiting = st.agentSessions.filter { $0.project == p.name && $0.status == .attention }.count
@@ -2374,7 +2331,7 @@ import Observation
         }
         .clairContextMenu(menus) { projectMenu(p, colorKey: colorKey, folded: folded) }
         if !folded {
-          (vertical ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 4))) {
+          VStack(spacing: 4) {
             ForEach(Array(orderedTabs.enumerated()), id: \.element) { i, tab in
               switch tab {
               case .file(let path):
@@ -2399,7 +2356,7 @@ import Observation
                   providerIcon: tab == .terminal(id) ? agent?.title : nil,
                   onMove: active ? { from in store.run("tab.reorder", ["source": .string(from), "target": .string(tab.dragID)]) } : nil)
                 .help(title)
-                .modifier(agentTabScreen(vertical && tab == .terminal(id) ? agent.map { a in
+                .modifier(agentTabScreen(tab == .terminal(id) ? agent.map { a in
                   (session: a, title: title, key: ClairWorkbenchStore.terminalKey(root: p.path, pane: id)) } : nil,
                   compact: compact, selected: selectedTab == tab, activate: focus))
                 .clairContextMenu(tab == .terminal(id) ? .terminal(title, key: ClairWorkbenchStore.terminalKey(root: p.path, pane: id)) : nil)
@@ -2439,17 +2396,13 @@ import Observation
                 .help(target.path)
               }
             }
-          }.padding(.leading, vertical ? (compact ? 0 : 8) : 4)
-          .overlay(alignment: .leading) { if vertical { Capsule().fill(color.opacity(0.6)).frame(width: 2).offset(x: compact ? -5 : 0) } }
-          .transition(reduceMotion ? .opacity : .scale(scale: 0.05, anchor: vertical ? .top : .leading).combined(with: .opacity))
-          worktreeChip(p, colorKey: colorKey, color: color, vertical: vertical, compact: compact)
+          }.padding(.leading, compact ? 0 : 8)
+          .overlay(alignment: .leading) { Capsule().fill(color.opacity(0.6)).frame(width: 2).offset(x: compact ? -5 : 0) }
+          .transition(reduceMotion ? .opacity : .scale(scale: 0.05, anchor: .top).combined(with: .opacity))
+          worktreeChip(p, colorKey: colorKey, color: color, compact: compact)
         }
       }
-      .frame(maxWidth: vertical ? .infinity : nil, alignment: .leading)
-      // One tinted vessel holds the chip and its tabs (canvas Tokens `GLASS の中身`). Horizontal only.
-      .padding(.horizontal, vertical ? 0 : 4).frame(height: vertical ? nil : 36)
-      .background(vertical ? .clear : color.opacity(active ? 0.16 : 0.07), in: Capsule())
-      .overlay(Capsule().stroke(vertical ? .clear : color.opacity(active ? 0.5 : 0.24)))
+      .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func isNestedWorktree(_ p: WorkbenchProject) -> Bool {
@@ -2458,7 +2411,7 @@ import Observation
 
     /// The origin's managed worktrees: one folded chip (branch glyph + count) that unfolds them into sub-groups.
     /// A worktree that is the active Project is always shown, so the user never loses where they are.
-    @ViewBuilder private func worktreeChip(_ p: WorkbenchProject, colorKey: String, color: Color, vertical: Bool = false, compact: Bool = false) -> some View {
+    @ViewBuilder private func worktreeChip(_ p: WorkbenchProject, colorKey: String, color: Color, compact: Bool = false) -> some View {
       let worktrees = p.origin == nil ? st.projects.filter { $0.origin == p.path } : []
       if !worktrees.isEmpty {
         let open = ui.openWorktrees.contains(p.name) || worktrees.contains { $0.name == st.project }
@@ -2479,7 +2432,7 @@ import Observation
         .help(tr("worktree %d 件: %@", worktrees.count, worktrees.compactMap(\.branch).joined(separator: ", ")))
         .padding(.leading, compact ? 0 : 6)
         if open {
-          ForEach(worktrees, id: \.name) { wt in AnyView(projectGroup(wt, colorKey: colorKey, vertical: vertical, compact: compact)).padding(.leading, compact ? 0 : 4) }
+          ForEach(worktrees, id: \.name) { wt in AnyView(projectGroup(wt, colorKey: colorKey, compact: compact)).padding(.leading, compact ? 0 : 4) }
         }
       }
     }
@@ -2539,7 +2492,7 @@ import Observation
       return "Clair Agent"
     }
 
-    /// The vertical column's agent tab shows the end of its screen: below the tab always, or beside it on hover.
+    /// The tab column's agent tab shows the end of its screen: below the tab always, or beside it on hover.
     private func agentTabScreen(_ agent: BoardAgent?, compact: Bool, selected: Bool, activate: @escaping () -> Void) -> AgentTabScreen {
       let mode = st.choices["agentTabPreview"] ?? "ホバーで表示"
       let key = agent?.key
@@ -2655,9 +2608,9 @@ import Observation
         Spacer(minLength: 0)
       }
       .padding(.vertical, DesignTokens.Glass.inset)
-      // Vertical tabs: the traffic lights can reach over the activity bar once the strip is gone.
-      .padding(.top, titlebarHidden ? ChromeBudget.titlebar : 0)
-      .background(alignment: .top) { if titlebarHidden { TitlebarArea().frame(height: ChromeBudget.titlebar) } }
+      // The traffic lights reach over the activity bar: there is no titlebar strip.
+      .padding(.top, ChromeBudget.titlebar)
+      .background(alignment: .top) { TitlebarArea().frame(height: ChromeBudget.titlebar) }
       .frame(width: ChromeBudget.activityBarWidth).frame(maxHeight: .infinity)
       // ⌥⌘B shows the browser's panel. Here, not on the body's modifier chain (already at the type checker's limit);
       // the activity bar is on screen even while ⌘B hides the sidebar.
@@ -2808,7 +2761,7 @@ import Observation
       .frame(width: Self.settingsInspectorWidth)
       .sheetSurface(palette: true)
       .overlayShadow()
-      .padding(.top, verticalTabs ? DesignTokens.Glass.inset : ChromeBudget.titlebar + 4)
+      .padding(.top, DesignTokens.Glass.inset)
       .padding(.trailing, 20).padding(.bottom, DesignTokens.Glass.inset)
       .onChange(of: st.settingsOpen) { _, open in if !open { ui.settingsQuery = ""; ui.settingsInspect = nil } }
     }
@@ -4406,8 +4359,8 @@ import Observation
             }
           }
           // Folded rail: the traffic lights reach past it, so the cards start under the titlebar, as the rail's icons do.
-          .padding(.top, titlebarHidden && tabColumnCollapsed ? ChromeBudget.titlebar : 0)
-          .background(alignment: .top) { if titlebarHidden && tabColumnCollapsed { TitlebarArea().frame(height: ChromeBudget.titlebar) } }
+          .padding(.top, tabColumnCollapsed ? ChromeBudget.titlebar : 0)
+          .background(alignment: .top) { if tabColumnCollapsed { TitlebarArea().frame(height: ChromeBudget.titlebar) } }
           .frame(maxHeight: .infinity)
           .safeAreaInset(edge: .bottom, spacing: 0) {
             // Unmounted when closed; the shell lives on in the daemon under its key, so ⌘J reattaches with its scrollback.
@@ -4553,8 +4506,7 @@ import Observation
               }
             }
             SettingsCard(title: tr("インターフェース")) {
-              choiceRow(tr("タブの配置"), "tabLayout", note: tr("縦にすると、タブを titlebar から左端の列へ移します。列は幅を変えられ、たたむとアイコンだけになります。"))
-              if verticalTabs { choiceRow(tr("エージェントタブの画面"), "agentTabPreview", note: tr("縦のタブ列で、エージェントのタブにその画面の最後の数行を出します。")) }
+              choiceRow(tr("エージェントタブの画面"), "agentTabPreview", note: tr("タブ列で、エージェントのタブにその画面の最後の数行を出します。"))
               choiceRow(tr("言語"), "language")
               switchRow(tr("ステータスバーの利用枠を隠す"), "hideQuota")
             }
@@ -5705,10 +5657,7 @@ import Observation
   /// Our SwiftUI titlebar covers AppKit's, so its empty areas re-implement the native titlebar: drag moves the window and
   /// a double-click does what System Settings › Desktop & Dock › "Double-click a window's title bar to" says.
   private struct TitlebarArea: NSViewRepresentable {
-    /// Only the tab strip's own area turns the wheel sideways; the others would swallow scrolls of whatever encloses them.
-    var wheelScrollsStrip = false
     final class Area: NSView {
-      var wheelScrollsStrip = false
       // Only this view's mouseDown should move the window; a tab above it owns its own drag.
       override var mouseDownCanMoveWindow: Bool { false }
       override func mouseDown(with event: NSEvent) {
@@ -5720,27 +5669,8 @@ import Observation
         default: w.zoom(nil)  // "Maximize" / "Fill" / unset
         }
       }
-      // A plain wheel / trackball only sends vertical deltas, which a horizontal scroll view ignores:
-      // inside the tab strip, turn them into sideways scrolling (Shift and trackpads already work).
-      private var wheelMonitor: Any?
-      override func viewDidMoveToWindow() {
-        wheelMonitor.map(NSEvent.removeMonitor); wheelMonitor = nil
-        guard window != nil, wheelScrollsStrip else { return }
-        wheelMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] e in
-          // Mouse utilities (trackball drivers) post wheel events with no window, so hit-test the pointer instead.
-          guard let self, let sv = self.enclosingScrollView, let w = self.window, e.window == nil || e.window === w,
-                abs(e.scrollingDeltaY) > abs(e.scrollingDeltaX),
-                sv.bounds.contains(sv.convert(w.mouseLocationOutsideOfEventStream, from: nil)) else { return e }
-          let clip = sv.contentView, maxX = max(0, (sv.documentView?.frame.width ?? 0) - clip.bounds.width)
-          guard maxX > 0 else { return e }  // nothing to scroll: leave the event alone
-          let step = e.hasPreciseScrollingDeltas ? e.scrollingDeltaY : e.scrollingDeltaY * 10
-          clip.scroll(to: NSPoint(x: min(max(0, clip.bounds.origin.x + step), maxX), y: clip.bounds.origin.y))
-          sv.reflectScrolledClipView(clip)
-          return nil
-        }
-      }
     }
-    func makeNSView(context: Context) -> Area { let a = Area(); a.wheelScrollsStrip = wheelScrollsStrip; return a }
+    func makeNSView(context: Context) -> Area { Area() }
     func updateNSView(_ nsView: Area, context: Context) {}
   }
 
@@ -6490,7 +6420,7 @@ import Observation
   }
 #endif
 
-/// Titlebar tabs are 200pt wide; the vertical tab column fills its width with them, or shows icons only while folded.
+/// The board's editor-column tabs are 200pt wide; the tab column fills its width with them, or shows icons only while folded.
 enum TabWidth { case fixed, fill, icon }
 private struct TabWidthKey: EnvironmentKey { static let defaultValue = TabWidth.fixed }
 extension EnvironmentValues {
