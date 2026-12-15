@@ -12,7 +12,7 @@ extension LocalizedStrings {
     "任意(空なら agent が決める)": "Optional (left empty, the agent decides)",
     // Decision sheet, one question at a time (ADR-0041)
     "任せた": "Delegated", "書き直し中": "Being rewritten", "相談中": "Asked", "返事あり": "Replied",
-    "そもそも": "Background", "なぜいま": "Why now", "変わること": "What changes", "補足(任意)": "Note (optional)",
+    "なぜいま": "Why now", "変わること": "What changes", "補足(任意)": "Note (optional)",
     "agent が返事を書いています": "The agent is replying", "書き直した問": "Rewritten question",
     "相談して戻ってきた問": "Back after your question", "推奨の理由": "Why recommended", "資料": "Material", "「%@」の見た目": "How “%@” looks", "実際の見た目": "Actual look",
     "あなた": "You", "この問について agent に聞く(送ると列の最後に回ります)": "Ask the agent about this question (it moves to the end of the queue)",
@@ -26,7 +26,7 @@ extension LocalizedStrings {
     "書き直した問が届くと、この窓の列に戻ります。答えた問は1問ずつ agent に届いています。": "Rewritten questions come back to this queue. Each answer has already gone to the agent.",
     "推奨": "Recommended",
     "判断する(%@ 問)": "Decide (%@ questions)",
-    "判断シートを開く": "Open the decision sheet", "クリックで判断シートを開く": "Click to open the decision sheet", "推奨: %@": "Recommended: %@",
+    "判断シートを開く": "Open the decision sheet", "クリックで判断シートを開く": "Click to open the decision sheet", "推奨の理由: %@": "Why recommended: %@",
     // Concierge (ADR-0020)
     "ツールを %@ 回実行": "Ran %@ tools", "圧縮 (/compact)": "Compact (/compact)", "新しい会話": "New conversation", "会話を閉じる": "Close conversation", "会話の一覧": "All conversations", "履歴": "History",
     "エフォート": "Effort", "コンシェルジュのエフォートを切り替え": "Switch the concierge's effort",

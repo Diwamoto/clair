@@ -61,7 +61,7 @@ export interface PopoverSectionProps { label: string; icon?: string; count?: num
 export interface PopoverRowProps { icon?: string; tint?: "attention" | "danger" | "success"; lead?: string; trail?: string; children?: ReactNode }
 export interface ApprovalCardProps { id: string; input?: Record<string, string | number | boolean>; risk?: string; destructive?: boolean; seconds?: number }
 export interface PermissionCardProps { tool?: string; detail: string; verdict?: string; canAlways?: boolean }
-export interface DecisionSheetProps { title?: string; style?: CSSProperties;
+export interface DecisionSheetProps { title?: string; background?: string; style?: CSSProperties;
   queue?: { prompt: string; status?: "open" | "waiting" | "replied" | "returned" | "answered" | "delegated"; current?: boolean }[];
   question?: { prompt: string; kicker?: string; context?: string; impact?: string; kind?: "single" | "multi" | "text"; reason?: string;
     options?: { label: string; detail?: string; recommended?: boolean; picked?: boolean; hovered?: boolean; look?: ReactNode }[]; thread?: { owner?: boolean; text: string }[] };

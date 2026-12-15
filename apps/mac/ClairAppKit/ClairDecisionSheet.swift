@@ -9,10 +9,11 @@
   private typealias L = DesignTokens.Line
 
   /// ADR-0041 (DecisionSheet / DecisionSheetStates artboards): an agent's questions about a card, one at a time, in a panel
-  /// floating in the window's bottom-right corner. The explanation — why now, what it changes, why the recommendation, the
-  /// question's material and the picked option's real look — takes the wide left side; the question itself, its options
-  /// and the buttons stay in a narrow right column (owner, 2026-12-06). The owner decides it, asks about it (it goes to the
-  /// end of the queue until the agent replies), or sends it back with a reason.
+  /// floating in the window's bottom-right corner. It reads top to bottom in the order a question is understood (owner,
+  /// 2026-12-15): what the work is (そもそも) and where in the queue, then the question, why now and what it changes, the
+  /// options with the recommendation's reason on the recommended one, then the answer. Pictures — the question's material
+  /// and the picked option's real look — sit beside that column on the wide right. The owner decides it, asks about it (it
+  /// goes to the end of the queue until the agent replies), or sends it back with a reason.
   struct DecisionSheetView: View {
     enum Mode { case consult, sendBack }
     static let reasons = ["前提が違う", "選択肢が足りない", "何を決めたいか分からない"]
@@ -49,9 +50,9 @@
     /// Still to be taken in turn: not settled and not away being rewritten.
     private static func inQueue(_ q: DecisionSheet.Question) -> Bool { !q.settled && q.status != .returned }
 
-    /// The right column: the question and what answers it.
-    static let mainWidth: CGFloat = 400
-    /// The whole sheet at most; the explanation side takes the width the question column leaves (owner, 2026-12-06).
+    /// The reading column: the question, why, the options and the answer — about 30 Japanese characters a line.
+    static let mainWidth: CGFloat = 440
+    /// The whole sheet at most; the pictures take the width the reading column leaves (owner, 2026-12-06).
     static let maxWidth: CGFloat = 1120
 
     private var left: Int { sheet.questions.filter(Self.inQueue).count }
@@ -73,22 +74,30 @@
     }
 
     private var full: some View {
-      HStack(spacing: 0) {
-        if let q = current, hasExplanation(q) {
-          ScrollView {
-            explanation(q).padding(16).frame(maxWidth: .infinity, alignment: .leading).clairScroller()
+      VStack(alignment: .leading, spacing: 0) {
+        // Without pictures the sheet is the reading column alone, so a long そもそも wraps instead of widening it.
+        header.frame(width: current.map(hasPictures) == true ? nil : Self.mainWidth, alignment: .leading)
+        Rectangle().fill(L.hairlineFaint).frame(height: 1)
+        HStack(spacing: 0) {
+          main.frame(width: Self.mainWidth)
+          if let q = current, hasPictures(q) {
+            Rectangle().fill(L.hairlineFaint).frame(width: 1)
+            ScrollView {
+              pictures(q).padding(16).frame(maxWidth: .infinity, alignment: .leading).clairScroller()
+            }
+            .frame(maxWidth: Self.maxWidth - Self.mainWidth - 1).background(C.panel)
           }
-          .frame(maxWidth: Self.maxWidth - Self.mainWidth - 1).background(C.panel)
-          Rectangle().fill(L.hairlineFaint).frame(width: 1)
         }
-        main.frame(width: Self.mainWidth)
       }
       .background(C.canvas)
+      // The next question crosses in on the screen budget; the consult / send-back form opens on the overlay one.
+      .animation(ease(Motion.screenDuration), value: current?.id)
+      .animation(ease(Motion.overlayDuration), value: mode)
     }
 
-    private var main: some View {
-      VStack(alignment: .leading, spacing: 0) {
-        VStack(alignment: .leading, spacing: 8) {
+    /// The whole sheet first: what it is about, what the work is, and where this question sits in the queue.
+    private var header: some View {
+      VStack(alignment: .leading, spacing: 8) {
           HStack(spacing: 8) {
             Circle().fill(sheet.owed > 0 ? C.attention : C.textMuted).frame(width: 6, height: 6)
             Text(sheet.title ?? tr("判断")).font(Typography.font(Typography.title)).foregroundStyle(C.textPrimary).lineLimit(2)
@@ -104,9 +113,17 @@
             Button(action: close) { Image(systemName: "xmark").foregroundStyle(C.textTertiary).frame(width: 22, height: 22) }
               .buttonStyle(HoverWashStyle(radius: Radius.control)).keyboardShortcut(mode == nil ? .cancelAction : nil).accessibilityLabel(tr("閉じる"))
           }
+          // そもそも何の仕事で、なぜこのシートか — before any question, so it reads after hours away (owner, 2026-12-07).
+          if let b = background {
+            Text(b).font(Typography.font(Typography.chrome)).foregroundStyle(C.textSecondary).lineSpacing(3)
+              .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+          }
           queue
-        }.padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 10)
-        Rectangle().fill(L.hairlineFaint).frame(height: 1)
+      }.padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 10)
+    }
+
+    private var main: some View {
+      VStack(alignment: .leading, spacing: 0) {
         // The buttons sit right under the question; only a question taller than the panel scrolls.
         ViewThatFits(in: .vertical) {
           content
@@ -118,9 +135,6 @@
         }
         Spacer(minLength: 0)
       }
-      // The next question crosses in on the screen budget; the consult / send-back form opens on the overlay one.
-      .animation(ease(Motion.screenDuration), value: current?.id)
-      .animation(ease(Motion.overlayDuration), value: mode)
     }
 
     private var content: some View {
@@ -130,12 +144,7 @@
         .id(current?.id).transition(.opacity)
     }
 
-    // MARK: the explanation
-
-    private func why(_ q: DecisionSheet.Question) -> [(String, String)] {
-      [(tr("なぜいま"), q.context), (tr("変わること"), q.impact), (tr("推奨の理由"), q.reason)]
-        .compactMap { k, v in v.flatMap { $0.isEmpty ? nil : (k, $0) } }
-    }
+    // MARK: the pictures
 
     /// The hovered option's look while it has one, else the picked options that carry a real look.
     private func looks(_ q: DecisionSheet.Question) -> [DecisionSheet.Option] {
@@ -146,55 +155,14 @@
 
     private var background: String? { sheet.background.flatMap { $0.isEmpty ? nil : $0 } }
 
-    private func hasExplanation(_ q: DecisionSheet.Question) -> Bool {
-      background != nil || !why(q).isEmpty || q.html != nil || q.options?.contains { $0.html != nil } == true
-    }
+    private func hasPictures(_ q: DecisionSheet.Question) -> Bool { q.html != nil || q.options?.contains { $0.html != nil } == true }
 
-    @ViewBuilder private func explanation(_ q: DecisionSheet.Question) -> some View {
+    /// 資料 grounds the question, so it comes first; the look follows the option being picked or hovered.
+    @ViewBuilder private func pictures(_ q: DecisionSheet.Question) -> some View {
       VStack(alignment: .leading, spacing: 16) {
-        // そもそも何の仕事で、なぜこのシートか — above every question, so it reads after hours away (owner, 2026-12-07).
-        if let b = background { reasonCard("doc.text", tr("そもそも"), b) }
-        // The wide side reads as cards (owner, 2026-12-07): なぜいま and 変わること side by side while there is room,
-        // 推奨の理由 across the width under them with the option it recommends.
-        let pair = [
-          q.context.flatMap { $0.isEmpty ? nil : reasonCard("clock", tr("なぜいま"), $0) },
-          q.impact.flatMap { $0.isEmpty ? nil : reasonCard("arrow.triangle.branch", tr("変わること"), $0) },
-        ].compactMap { $0 }
-        if !pair.isEmpty {
-          ViewThatFits(in: .horizontal) {
-            HStack(alignment: .top, spacing: 12) { ForEach(pair.indices, id: \.self) { pair[$0] } }
-              .fixedSize(horizontal: false, vertical: true).frame(minWidth: 480, idealWidth: 480, maxWidth: .infinity)
-            VStack(spacing: 12) { ForEach(pair.indices, id: \.self) { pair[$0] } }
-          }
-        }
-        if let r = q.reason, !r.isEmpty {
-          let picks = (q.options ?? []).filter { q.recommended?.contains($0.id) == true }.map(\.label)
-          reasonCard("checkmark.seal", tr("推奨の理由"), r, tint: C.success,
-                     badge: picks.isEmpty ? nil : tr("推奨: %@", picks.joined(separator: "、")))
-        }
         if let path = q.html { section(tr("資料")) { look(path, height: 520) } }
         ForEach(looks(q), id: \.id) { o in section(tr("「%@」の見た目", o.label)) { look(o.html!, height: 320) } }
       }
-    }
-
-    private func reasonCard(_ icon: String, _ title: String, _ text: String, tint: Color? = nil, badge: String? = nil) -> AnyView {
-      AnyView(
-        VStack(alignment: .leading, spacing: 8) {
-          HStack(spacing: 6) {
-            Image(systemName: icon).font(Typography.font(Typography.sidebar))
-            Text(title).font(Typography.font(Typography.sidebarStrong))
-            if let badge {
-              Text(badge).font(Typography.font(Typography.sidebarMicro)).foregroundStyle(C.success).lineLimit(1)
-                .padding(.horizontal, 6).background(C.success.opacity(0.16), in: Capsule())
-            }
-          }.foregroundStyle(tint ?? C.textSecondary)
-          Text(text).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textPrimary).lineSpacing(4)
-            .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
-        }
-        .padding(14).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(tint.map { $0.opacity(0.08) } ?? C.canvas, in: RoundedRectangle(cornerRadius: Radius.card))
-        .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(tint.map { $0.opacity(0.35) } ?? L.hairlineFaint))
-      )
     }
 
     private func section(_ title: String, @ViewBuilder _ content: () -> some View) -> some View {
@@ -247,6 +215,11 @@
       if let k = kicker(q) { Text(k).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted) }
       Text(q.prompt).font(Typography.font(Typography.title)).fontWeight(.semibold).foregroundStyle(C.textPrimary)
         .fixedSize(horizontal: false, vertical: true)
+      // Why it is asked and what hangs on it, before the options: the stakes frame the choice.
+      let why = [(tr("なぜいま"), q.context), (tr("変わること"), q.impact)].compactMap { k, v in v.flatMap { $0.isEmpty ? nil : (k, $0) } }
+      if !why.isEmpty {
+        VStack(alignment: .leading, spacing: 6) { ForEach(why, id: \.0) { note($0.0, $0.1) } }.padding(.bottom, 4)
+      }
       // Asking about or sending back the question is not an answer: the answer controls are shaded and can't be picked.
       Group {
         if q.kind == .text {
@@ -261,10 +234,32 @@
           .onHover { if !$0 { peek = nil } }
           field(tr("補足(任意)"), text: Binding(get: { notes[q.id] ?? "" }, set: { notes[q.id] = $0 }))
         }
+        // A reason with no recommended option to sit under still reads before the answer.
+        if let r = unplacedReason(q) { note(tr("推奨の理由"), r, tint: C.success) }
       }
       .disabled(mode != nil).opacity(mode != nil ? 0.4 : 1)
       if !q.thread.isEmpty { thread(q) }
       if let mode { form(mode) }
+    }
+
+    /// A labelled line of the explanation: the label in a narrow column, the text beside it.
+    private func note(_ label: String, _ text: String, tint: Color? = nil) -> some View {
+      HStack(alignment: .firstTextBaseline, spacing: 10) {
+        Text(label).font(Typography.font(Typography.sidebarMicro)).foregroundStyle(tint ?? C.textMuted).frame(width: 64, alignment: .leading)
+        Text(text).font(Typography.font(Typography.chrome)).foregroundStyle(tint ?? C.textSecondary).lineSpacing(3)
+          .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+      }
+    }
+
+    /// The recommendation's reason goes under the first recommended option, where the choice is made.
+    private func reasonOption(_ q: DecisionSheet.Question) -> String? {
+      guard let r = q.reason, !r.isEmpty, q.kind != .text else { return nil }
+      return q.options?.first { q.recommended?.contains($0.id) == true }?.id
+    }
+
+    private func unplacedReason(_ q: DecisionSheet.Question) -> String? {
+      guard let r = q.reason, !r.isEmpty, reasonOption(q) == nil else { return nil }
+      return r
     }
 
     private func kicker(_ q: DecisionSheet.Question) -> String? {
@@ -302,6 +297,10 @@
             }
             if let d = o.detail, !d.isEmpty {
               Text(d).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            if reasonOption(q) == o.id, let r = q.reason {
+              Text(tr("推奨の理由: %@", r)).font(Typography.font(Typography.chrome)).foregroundStyle(C.success)
                 .fixedSize(horizontal: false, vertical: true)
             }
           }

@@ -258,27 +258,25 @@
   color: var(--tint); background: color-mix(in srgb, var(--tint) 14%, transparent); }
 
 /* Decision sheet — ClairDecisionSheet.swift */
-.cl-decision { width: 400px; max-width: 100%; height: 100%; display: flex; background: var(--canvas); border-radius: var(--radius-card); overflow: hidden;
+.cl-decision { width: 440px; max-width: 100%; height: 100%; display: flex; flex-direction: column; background: var(--canvas); border-radius: var(--radius-card); overflow: hidden;
   box-shadow: inset 0 0 0 1px var(--line-strong), 0 6px 16px rgba(0,0,0,.25); font-family: var(--font-sans); }
-.cl-decision.has-explain { width: 1120px; }
-.cl-decision-explain { flex: 1; min-width: 0; padding: 16px; display: flex; flex-direction: column; gap: 14px; overflow: auto; background: var(--panel); box-shadow: inset -1px 0 0 var(--line-hairline-faint); }
-.cl-decision-main { width: 400px; flex-shrink: 0; display: flex; flex-direction: column; min-height: 0; }
+.cl-decision.has-pictures { width: 1120px; }
+.cl-decision-row { flex: 1; min-height: 0; display: flex; }
+.cl-decision-pictures { flex: 1; min-width: 0; padding: 16px; display: flex; flex-direction: column; gap: 16px; overflow: auto; background: var(--panel); box-shadow: inset 1px 0 0 var(--line-hairline-faint); }
+.cl-decision-main { width: 440px; flex-shrink: 0; display: flex; flex-direction: column; min-height: 0; }
 .cl-dq-section { display: flex; flex-direction: column; gap: 6px; }
 .cl-decision-head { padding: 14px 16px 10px; display: flex; flex-direction: column; gap: 8px; box-shadow: inset 0 -1px 0 var(--line-hairline-faint); }
 .cl-decision-body { padding: 16px; display: flex; flex-direction: column; gap: 10px; overflow: auto; flex: 0 1 auto; min-height: 0; }
 .cl-decision-option { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border-radius: var(--radius-control); box-shadow: inset 0 0 0 1px var(--line-hairline-faint); }
 .cl-decision-option.is-on { background: var(--surface-active); box-shadow: inset 0 0 0 1px var(--line-ring); }
 .cl-decision .is-shaded { opacity: .4; pointer-events: none; }
-.cl-dq-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(234px, 1fr)); gap: 12px; }
-.cl-dq-card { padding: 14px; display: flex; flex-direction: column; gap: 8px; border-radius: var(--radius-card); background: var(--canvas); box-shadow: inset 0 0 0 1px var(--line-hairline-faint); color: var(--text-secondary); }
-.cl-dq-card.is-rec { color: var(--success); background: color-mix(in srgb, var(--success) 8%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--success) 35%, transparent); }
 .cl-recommend { font: 500 12px/1.35 var(--font-sans); color: var(--success); padding: 0 6px; border-radius: 999px; background: color-mix(in srgb, var(--success) 16%, transparent); }
 .cl-decision-field { padding: 8px 10px; border-radius: var(--radius-control); box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--text-muted); }
 .cl-decision-foot { height: 52px; flex-shrink: 0; padding: 0 16px; display: flex; align-items: center; gap: 8px; box-shadow: inset 0 1px 0 var(--line-hairline-faint); }
 .cl-dq-queue { display: flex; gap: 6px; overflow: hidden; }
 .cl-dq-chip { flex-shrink: 0; max-width: 180px; height: 20px; padding: 0 8px; border-radius: 999px; display: inline-flex; align-items: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cl-dq-chip.is-now { box-shadow: inset 0 0 0 1px var(--line-ring); }
-.cl-dq-why { display: grid; grid-template-columns: max-content 1fr; gap: 8px 12px; }
+.cl-dq-why { display: grid; grid-template-columns: 64px 1fr; gap: 6px 10px; align-items: baseline; padding-bottom: 4px; }
 .cl-dq-look { border-radius: var(--radius-control); background: var(--panel); box-shadow: inset 0 0 0 1px var(--line-strong); overflow: hidden; }
 .cl-dq-thread { display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: var(--radius-control); box-shadow: inset 0 0 0 1px var(--line-hairline-faint); }
 .cl-dq-msg { align-self: flex-start; max-width: 88%; padding: 6px 9px; border-radius: var(--radius-control); background: var(--surface-hover); display: flex; flex-direction: column; gap: 1px; }
