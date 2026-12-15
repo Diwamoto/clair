@@ -183,11 +183,12 @@ public struct PaneTree: Sendable, Equatable, Codable {
   }
 
   /// An editor opens on the left edge; once open it moves and stacks like any pane (2026-12-07 owner request).
+  /// It takes one column's share, as wide as each column beside it, not 62% (2026-12-15 owner: too large).
   public mutating func ensureEditorAtLeft() {
     guard mainEditor == nil else { return }
     let editor = nextID
     nextID += 1
-    root = .split(axis: .horizontal, ratio: 0.62, first: .leaf(id: editor, kind: .editor), second: root)
+    root = .split(axis: .horizontal, ratio: 1 / Double(Self.columns(root) + 1), first: .leaf(id: editor, kind: .editor), second: root)
     focused = editor
     maximized = nil
   }

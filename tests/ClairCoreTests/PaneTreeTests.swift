@@ -262,6 +262,14 @@ final class PaneTreeTests: XCTestCase {
     XCTAssertNil(t.mainEditor)
     t.ensureEditorAtLeft()
     XCTAssertEqual(t.leaves.first?.kind, .editor)
+    // One column's share, not 62%: half beside the one stack, a third beside two columns.
+    guard case .split(_, let ratio, _, _) = t.root else { return XCTFail() }
+    XCTAssertEqual(ratio, 0.5, accuracy: 1e-9)
+    var two = PaneTree(single: .terminal)
+    two.split(1, .horizontal)
+    two.ensureEditorAtLeft()
+    guard case .split(_, let third, _, _) = two.root else { return XCTFail() }
+    XCTAssertEqual(third, 1.0 / 3, accuracy: 1e-9)
   }
 
   /// Closing or moving focus across other panes never switches a stack's tab (2026-12-07 owner report: it jumped to the last).
