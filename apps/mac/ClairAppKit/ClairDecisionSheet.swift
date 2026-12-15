@@ -9,10 +9,11 @@
   private typealias L = DesignTokens.Line
 
   /// ADR-0041 (DecisionSheet / DecisionSheetStates artboards): an agent's questions about a card, one at a time, in a panel
-  /// floating in the window's bottom-right corner. It reads top to bottom in the order a question is understood (owner,
-  /// 2026-12-15): what the work is (そもそも) and where in the queue, then the question, why now and what it changes, the
-  /// options with the recommendation's reason on the recommended one, then the answer. Pictures — the question's material
-  /// and the picked option's real look — sit beside that column on the wide right. The owner decides it, asks about it (it
+  /// floating in the window's bottom-right corner. A question reads like a message to a colleague (owner, 2026-12-15):
+  /// 「〇〇の件について」, 「質問です。〇〇は××していいですか？」, then why — the situation and what deciding changes — in one
+  /// paragraph, then the options with the recommendation's reason on the recommended one. Pictures — the question's material
+  /// and the picked option's real look — sit beside that column on the wide right, like an attachment. A progress bar, a beat
+  /// after deciding and a list of every decision at the end make the progress felt. The owner decides it, asks about it (it
   /// goes to the end of the queue until the agent replies), or sends it back with a reason.
   struct DecisionSheetView: View {
     enum Mode { case consult, sendBack }
@@ -37,6 +38,8 @@
     @State private var focus: String?
     /// "<question>/<option>" under the pointer: its look stands in for the picked one's on the wide side (下見).
     @State private var peek: String?
+    /// The question just decided: its row and segment show success for a beat before the answer goes and the next one crosses in.
+    @State private var decided: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// The design system's motion (README, States and motion): `ms` long, or nothing with reduced motion.
@@ -56,6 +59,7 @@
     static let maxWidth: CGFloat = 1120
 
     private var left: Int { sheet.questions.filter(Self.inQueue).count }
+    private var done: Int { sheet.questions.filter(\.settled).count + (decided == nil ? 0 : 1) }
 
     var body: some View {
       if folded { pill } else { full }
@@ -75,7 +79,7 @@
 
     private var full: some View {
       VStack(alignment: .leading, spacing: 0) {
-        // Without pictures the sheet is the reading column alone, so a long そもそも wraps instead of widening it.
+        // Without pictures the sheet is the reading column alone, so the queue scrolls instead of widening it.
         header.frame(width: current.map(hasPictures) == true ? nil : Self.mainWidth, alignment: .leading)
         Rectangle().fill(L.hairlineFaint).frame(height: 1)
         HStack(spacing: 0) {
@@ -95,17 +99,16 @@
       .animation(ease(Motion.overlayDuration), value: mode)
     }
 
-    /// The whole sheet first: what it is about, what the work is, and where this question sits in the queue.
+    /// Where the sheet stands: 「N / M 決めた」, a segment per question, and the queue. The title opens the message below.
     private var header: some View {
       VStack(alignment: .leading, spacing: 8) {
           HStack(spacing: 8) {
             Circle().fill(sheet.owed > 0 ? C.attention : C.textMuted).frame(width: 6, height: 6)
-            Text(sheet.title ?? tr("判断")).font(Typography.font(Typography.title)).foregroundStyle(C.textPrimary).lineLimit(2)
+            Text(tr("%@ / %@ 決めた", done, sheet.questions.count)).font(Typography.font(Typography.chrome)).monospacedDigit()
+              .foregroundStyle(C.textTertiary).contentTransition(.numericText())
             Spacer(minLength: 0)
-            Text(tr("残り %@ 問", left))
-              .font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
             // 見送る: the asking chat is over, so answering is pointless — the whole sheet stops waiting (owner, 2026-12-14).
-            if sheet.state == .pending {
+            if sheet.state == .pending, decided == nil {
               Button { run("ask.dismiss", [:]) } label: {
                 Text(tr("見送る")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary).padding(.horizontal, 6).frame(height: 22)
               }.buttonStyle(HoverWashStyle(radius: Radius.control)).help(tr("答えずにシートを片付ける(agent には何も送らない)"))
@@ -113,11 +116,7 @@
             Button(action: close) { Image(systemName: "xmark").foregroundStyle(C.textTertiary).frame(width: 22, height: 22) }
               .buttonStyle(HoverWashStyle(radius: Radius.control)).keyboardShortcut(mode == nil ? .cancelAction : nil).accessibilityLabel(tr("閉じる"))
           }
-          // そもそも何の仕事で、なぜこのシートか — before any question, so it reads after hours away (owner, 2026-12-07).
-          if let b = background {
-            Text(b).font(Typography.font(Typography.chrome)).foregroundStyle(C.textSecondary).lineSpacing(3)
-              .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
-          }
+          progress
           queue
       }.padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 10)
     }
@@ -172,7 +171,27 @@
       }
     }
 
-    // MARK: queue
+    // MARK: progress and queue
+
+    /// One segment per question in sheet order: settled success, the current one text-primary (success in the decided
+    /// beat), 相談中 attention, 書き直し中 danger, the rest faint.
+    private var progress: some View {
+      HStack(spacing: 3) {
+        ForEach(sheet.questions, id: \.id) { q in
+          let fill: Color = switch q.status {
+          case _ where q.id == decided, .answered, .delegated: C.success
+          case .waiting: C.attention
+          case .returned: C.danger
+          case _ where q.id == current?.id: C.textPrimary
+          default: C.surfaceHover
+          }
+          Capsule().fill(fill).frame(height: 4)
+        }
+      }
+      .animation(ease(Motion.screenDuration), value: done)
+      .accessibilityElement().accessibilityLabel(tr("%@ / %@ 決めた", done, sheet.questions.count))
+    }
+
 
     /// Settled and sent-back questions first, then the open ones in the order the panel takes them.
     private var queue: some View {
@@ -212,14 +231,25 @@
     // MARK: the current question
 
     @ViewBuilder private func question(_ q: DecisionSheet.Question) -> some View {
-      if let k = kicker(q) { Text(k).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted) }
-      Text(q.prompt).font(Typography.font(Typography.title)).fontWeight(.semibold).foregroundStyle(C.textPrimary)
-        .fixedSize(horizontal: false, vertical: true)
-      // Why it is asked and what hangs on it, before the options: the stakes frame the choice.
-      let why = [(tr("なぜいま"), q.context), (tr("変わること"), q.impact)].compactMap { k, v in v.flatMap { $0.isEmpty ? nil : (k, $0) } }
-      if !why.isEmpty {
-        VStack(alignment: .leading, spacing: 6) { ForEach(why, id: \.0) { note($0.0, $0.1) } }.padding(.bottom, 4)
-      }
+      // A message to a colleague (owner, 2026-12-15): the subject, 「質問です。」 and the proposal as a question, why, then 経緯.
+      VStack(alignment: .leading, spacing: 8) {
+        if let k = kicker(q) { Text(k).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted) }
+        if let t = sheet.title, !t.isEmpty {
+          Text(t).font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textSecondary).fixedSize(horizontal: false, vertical: true)
+        }
+        (Text(tr("質問です。")).fontWeight(.regular).foregroundColor(C.textTertiary) + Text(q.prompt).foregroundColor(C.textPrimary))
+          .font(Typography.font(Typography.title)).fontWeight(.semibold).lineSpacing(3)
+          .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+        let because = [q.context, q.impact].compactMap { $0 }.filter { !$0.isEmpty }.joined()
+        if !because.isEmpty {
+          Text(because).font(Typography.font(Typography.chrome)).foregroundStyle(C.textSecondary).lineSpacing(5)
+            .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+        }
+        if let b = background {
+          Text(tr("経緯: %@", b)).font(Typography.font(Typography.sidebarMicro)).foregroundStyle(C.textMuted).lineSpacing(3)
+            .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+        }
+      }.padding(.bottom, 4)
       // Asking about or sending back the question is not an answer: the answer controls are shaded and can't be picked.
       Group {
         if q.kind == .text {
@@ -237,7 +267,7 @@
         // A reason with no recommended option to sit under still reads before the answer.
         if let r = unplacedReason(q) { note(tr("推奨の理由"), r, tint: C.success) }
       }
-      .disabled(mode != nil).opacity(mode != nil ? 0.4 : 1)
+      .disabled(mode != nil || decided != nil).opacity(mode != nil ? 0.4 : 1)
       if !q.thread.isEmpty { thread(q) }
       if let mode { form(mode) }
     }
@@ -277,6 +307,7 @@
     /// ⌥⌘1–9 picks the nth option.
     private func option(_ q: DecisionSheet.Question, _ o: DecisionSheet.Option, _ i: Int) -> some View {
       let on = mode == nil && choice(q).contains(o.id)
+      let sealed = on && decided == q.id
       let recommended = q.recommended?.contains(o.id) == true
       return Button {
         var set = choice(q)
@@ -284,8 +315,8 @@
         withAnimation(ease(Motion.overlayDuration)) { picked[q.id] = set }
       } label: {
         HStack(alignment: .top, spacing: 8) {
-          Image(systemName: q.kind == .multi ? (on ? "checkmark.square.fill" : "square") : (on ? "largecircle.fill.circle" : "circle"))
-            .font(Typography.font(Typography.chrome)).foregroundStyle(on ? C.textPrimary : C.textMuted).padding(.top, 1)
+          Image(systemName: sealed ? "checkmark" : q.kind == .multi ? (on ? "checkmark.square.fill" : "square") : (on ? "largecircle.fill.circle" : "circle"))
+            .font(Typography.font(Typography.chrome)).fontWeight(sealed ? .bold : nil).foregroundStyle(sealed ? C.success : on ? C.textPrimary : C.textMuted).padding(.top, 1)
             .contentTransition(.symbolEffect(.replace))
           VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
@@ -307,8 +338,9 @@
           Spacer(minLength: 0)
         }
         .padding(.horizontal, 10).padding(.vertical, 8).contentShape(Rectangle())
-        .background(on ? C.surfaceActive : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
-        .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(on ? L.ring : L.hairlineFaint))
+        .background(sealed ? C.success.opacity(0.14) : on ? C.surfaceActive : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
+        .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(sealed ? C.success.opacity(0.6) : on ? L.ring : L.hairlineFaint))
+        .opacity(decided == q.id && !on ? 0.4 : 1)
       }
       .buttonStyle(HoverWashStyle(radius: Radius.control))
       .keyboardShortcut(i < 9 ? KeyboardShortcut(KeyEquivalent(Character(String(i + 1))), modifiers: [.option, .command]) : nil)
@@ -379,11 +411,15 @@
     @ViewBuilder private func footer(_ q: DecisionSheet.Question) -> some View {
       HStack(spacing: 8) {
         switch mode {
+        case nil where decided == q.id:
+          Spacer(minLength: 0)
+          Label(tr("決めました"), systemImage: "checkmark").font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.canvas)
+            .padding(.horizontal, 12).frame(height: RowHeight.default).background(C.success, in: RoundedRectangle(cornerRadius: Radius.control))
         case nil:
           button(tr("この問について聞く")) { mode = .consult }.keyboardShortcut("a", modifiers: [.option, .command]).help("⌥⌘A")
           button(tr("突き返す")) { mode = .sendBack }.keyboardShortcut("r", modifiers: [.option, .command]).help("⌥⌘R")
           Spacer(minLength: 0)
-          button(tr("これで決める"), fill: C.textPrimary) { decide(q) }.keyboardShortcut(.return, modifiers: .command).help("⌘Return")
+          button(tr("これで決める"), key: "⌘↩", fill: C.textPrimary) { decide(q) }.keyboardShortcut(.return, modifiers: .command).help("⌘Return")
         case .consult?:
           button(tr("やめる")) { reset() }.keyboardShortcut(.cancelAction)
           Spacer(minLength: 0)
@@ -406,7 +442,18 @@
 
     private func reset() { mode = nil; draft = ""; reason = nil }
 
+    /// The decided beat: the picked row and its segment turn success and the button reads 決めました, then the answer goes and
+    /// the next question crosses in (owner, 2026-12-15).
     private func decide(_ q: DecisionSheet.Question) {
+      guard decided == nil else { return }
+      withAnimation(ease(Motion.overlayDuration)) { decided = q.id }
+      DispatchQueue.main.asyncAfter(deadline: .now() + Self.beat) { send(q); decided = nil }
+    }
+
+    /// How long the decided beat holds before the answer goes.
+    static let beat: TimeInterval = 0.45
+
+    private func send(_ q: DecisionSheet.Question) {
       let answer = q.kind == .text ? [texts[q.id] ?? ""] : q.options?.map(\.id).filter(choice(q).contains) ?? []
       let enc = JSONEncoder()
       let a = String(decoding: (try? enc.encode([q.id: answer])) ?? Data("{}".utf8), as: UTF8.self)
@@ -414,20 +461,51 @@
       run("ask.answer", ["answers": .string(a), "notes": .string(n)])
     }
 
-    private var finished: some View {
-      let rewriting = sheet.questions.contains { $0.status == .returned }
-      return VStack(alignment: .leading, spacing: 8) {
-        Text(rewriting ? tr("agent が問を書き直しています") : tr("回答済み")).font(Typography.font(Typography.title)).fontWeight(.semibold)
-          .foregroundStyle(C.textPrimary)
-        Text(rewriting ? tr("書き直した問が届くと、この窓の列に戻ります。答えた問は1問ずつ agent に届いています。") : sheet.summary)
-          .font(Typography.font(Typography.chrome)).foregroundStyle(C.textSecondary).fixedSize(horizontal: false, vertical: true)
-          .textSelection(.enabled)
+    @ViewBuilder private var finished: some View {
+      if sheet.questions.contains(where: { $0.status == .returned }) {
+        VStack(alignment: .leading, spacing: 8) {
+          Text(tr("agent が問を書き直しています")).font(Typography.font(Typography.title)).fontWeight(.semibold).foregroundStyle(C.textPrimary)
+          Text(tr("書き直した問が届くと、この窓の列に戻ります。答えた問は1問ずつ agent に届いています。"))
+            .font(Typography.font(Typography.chrome)).foregroundStyle(C.textSecondary).fixedSize(horizontal: false, vertical: true)
+        }
+      } else {
+        // The payoff: every question settled, and what was decided (owner, 2026-12-15). It stays until closed.
+        VStack(alignment: .leading, spacing: 8) {
+          Image(systemName: "checkmark").font(.system(size: 20, weight: .bold)).foregroundStyle(C.success)
+            .frame(width: 44, height: 44).background(C.success.opacity(0.16), in: Circle())
+            .overlay(Circle().strokeBorder(C.success.opacity(0.5))).padding(.bottom, 4)
+            .transition(.scale(scale: 0.97).combined(with: .opacity))
+          Text(tr("%@ 問すべて決めました", sheet.questions.count)).font(Typography.font(Typography.title)).fontWeight(.semibold).foregroundStyle(C.textPrimary)
+          Text(tr("agent が続きを進めています。")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textSecondary)
+          VStack(alignment: .leading, spacing: 10) {
+            ForEach(sheet.questions, id: \.id) { q in
+              HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Image(systemName: "checkmark").font(Typography.font(Typography.sidebarMicro)).fontWeight(.bold).foregroundStyle(C.success)
+                VStack(alignment: .leading, spacing: 2) {
+                  Text(q.prompt).font(Typography.font(Typography.sidebarMicro)).foregroundStyle(C.textMuted).fixedSize(horizontal: false, vertical: true)
+                  Text(choiceLabel(q)).font(Typography.font(Typography.chrome)).foregroundStyle(C.textPrimary).fixedSize(horizontal: false, vertical: true)
+                }
+              }
+            }
+          }.padding(.top, 6)
+        }
       }
     }
 
-    private func button(_ title: String, fill: Color? = nil, action: @escaping () -> Void) -> some View {
+    /// What the owner chose for a settled question, as the payoff lists it.
+    private func choiceLabel(_ q: DecisionSheet.Question) -> String {
+      if q.status == .delegated { return tr("任せた") }
+      let picked = sheet.answers[q.id] ?? []
+      let value = q.kind == .text ? picked.first ?? "" : picked.compactMap { p in q.options?.first { $0.id == p }?.label }.joined(separator: " / ")
+      return value.isEmpty ? tr("任せた") : value
+    }
+
+    private func button(_ title: String, key: String? = nil, fill: Color? = nil, action: @escaping () -> Void) -> some View {
       Button(action: action) {
-        Text(title).font(Typography.font(fill == nil ? Typography.chrome : Typography.chromeStrong))
+        HStack(spacing: 8) {
+          Text(title)
+          if let key { Text(verbatim: key).fontWeight(.regular).opacity(0.45) }
+        }.font(Typography.font(fill == nil ? Typography.chrome : Typography.chromeStrong))
           .foregroundStyle(fill == nil ? C.textSecondary : C.canvas)
           .padding(.horizontal, 12).frame(height: RowHeight.default)
           .background(fill ?? .clear, in: RoundedRectangle(cornerRadius: Radius.control))

@@ -35,7 +35,7 @@ import Testing
     #expect(DecisionSheet.load(card: card)?.background == "そもそも")
   }
 
-  @Test func openShowsThePanelAndAnsweringClosesIt() throws {
+  @Test func openShowsThePanelAndAnsweringKeepsItForThePayoff() throws {
     let card = try Self.card(), r = CommandRegistry.workbench
     try DecisionSheet.validate(#"{"questions":[{"id":"q","kind":"text","prompt":"?"}]}"#, card: card).save(card: card)
     var s = WorkbenchState(); let tabs = s.tabs
@@ -46,7 +46,7 @@ import Testing
     }
     _ = try r.execute("ask.answer", ["card": .string(card), "answers": .string("{}"), "notes": .string(#"{"q":" 理由 "}"#)],
                       confirmed: true, state: &s).get()
-    #expect(s.decisionSheet == nil)
+    #expect(s.decisionSheet == card, "the last answer shows the payoff; the owner closes it")
     #expect(try #require(DecisionSheet.load(card: card)).summary.contains("— 補足: 理由"))
   }
 

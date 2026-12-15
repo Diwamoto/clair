@@ -194,14 +194,15 @@
       try fixture(DecisionSheet.folder(card: card), ["material.html": "<pre style='color:#ccc;font:12px monospace'>func close(_ tab: Tab) {\n  if tabs.count == 1 { closePane() } else { remove(tab) }\n}</pre>"])
       let material = DecisionSheet.folder(card: card) + "/material.html"
       let json = """
-        {"title":"pane-split の判断","background":"ペインのスタック(1つのペインに複数のタブを重ねる)を作っています。見出しとキーは実装済みで、いまは閉じ方と並び順を決めれば仕上げられます。","questions":[
-        {"id":"a","kind":"single","prompt":"スタックの見出しでタブをどう閉じるか","context":"⌘W がペインを閉じるのかタブを閉じるのか、いまは決まっていません。","impact":"見出しのタブに × を出すかどうかが変わります。","html":"\(material)",
+        {"title":"ペインのスタックの件について","background":"ペインのスタック(1つのペインに複数のタブを重ねる)を作っています。見出しとキーは実装済みで、いまは閉じ方と並び順を決めれば仕上げられます。","questions":[
+        {"id":"a","kind":"single","prompt":"重ねたタブは、ホバーで × を出して1枚ずつ閉じられるようにしていいですか？","context":"いまは重ねたタブを1枚だけ閉じる方法がなく、⌘W を押すとペインごと閉じてしまうためです。","impact":"決めると、見出しのタブに × が付くかどうかが変わります。","html":"\(material)",
          "options":[{"id":"x","label":"タブにホバーで × を出す","detail":"エディタのタブと同じ"},{"id":"w","label":"× は出さず ⌘W だけ","detail":"見出しが静かになる"}],"recommended":["x"],"reason":"エディタのタブと同じ操作で迷わないため。"},
-        {"id":"b","kind":"single","prompt":"スタックの並び順","context":"開いた順か、名前順か。","options":[{"id":"o","label":"開いた順"},{"id":"n","label":"名前順"}],"recommended":["o"],"reason":"最近開いたものが手前に来るため。"}]}
+        {"id":"b","kind":"single","prompt":"重ねたタブは、開いた順に並べていいですか？","context":"いまは順序の決まりがなく、開くたびに入れ替わってしまうためです。","options":[{"id":"o","label":"開いた順"},{"id":"n","label":"名前順"}],"recommended":["o"],"reason":"最近開いたものが手前に来るため。"}]}
         """
       let sheet = try JSONDecoder().decode(DecisionSheet.self, from: Data(json.utf8))
-      var textOnly = sheet; textOnly.questions[0].status = .answered
-      for (name, s) in [("sheet-pictures", sheet), ("sheet-text", textOnly)] {
+      var textOnly = sheet; textOnly.questions[0].status = .answered; textOnly.answers["a"] = ["x"]
+      var done = textOnly; done.questions[1].status = .delegated; done.state = .answered
+      for (name, s) in [("sheet-pictures", sheet), ("sheet-text", textOnly), ("sheet-done", done)] {
         let view = DecisionSheetView(sheet: s, card: card, close: {}) { _, _ in }.frame(height: 760).environment(\.colorScheme, .dark)
         let host = NSHostingView(rootView: view)
         host.setFrameSize(host.fittingSize)

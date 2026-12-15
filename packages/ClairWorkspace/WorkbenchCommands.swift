@@ -1771,7 +1771,6 @@ extension CommandRegistry {
       var sheet = DecisionSheet.load(card: card)!
       let line = try sheet.sendBack(i["question"]!.string!, reason: i["reason"]?.string ?? "", delegate: i["delegate"]?.bool == true, card: card)
       s.decisionSheetVersion += 1
-      if sheet.state == .answered, s.decisionSheet == card { s.decisionSheet = nil }
       let sent = sheet.asker.map { WorkbenchState.keyInput($0, line) } ?? false
       return .text(sent ? "ok" : "記録しました(質問した agent のペインが無いため、届けていません)")
     },
@@ -1814,7 +1813,6 @@ extension CommandRegistry {
       let notes = i["notes"]?.string.flatMap { try? JSONDecoder().decode([String: String].self, from: Data($0.utf8)) } ?? [:]
       try sheet.answer(answers, comment: i["comment"]?.string, notes: notes, card: card)
       s.decisionSheetVersion += 1
-      if sheet.state == .answered, s.decisionSheet == card { s.decisionSheet = nil }
       let ids = DecisionSheet.whole(Set(answers.keys).union(notes.keys), of: sheet)
       let sent = sheet.asker.map { WorkbenchState.keyInput($0, sheet.reply(card: card, of: ids)) } ?? false
       return .text(sent ? "ok" : "回答を記録しました(質問した agent のペインが無いため、届けていません)")
