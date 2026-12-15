@@ -3898,6 +3898,10 @@ import Observation
             // The panel's buttons are the owner's own answer, consult or send-back.
             let r = store.run(id, input, confirmed: true)
             if case .failure(let e) = r { menus.ask(ClairDialog(title: tr("判断シートに送れませんでした"), message: e.message) { _ in }) }
+            // 見送る with other sheets still waiting moves on to the next one instead of closing the panel (owner, 2026-12-15).
+            else if id == "ask.dismiss", let next = ui.asking.first(where: { $0.card != card }) {
+              store.run("ask.open", ["card": .string(next.card)])
+            }
             ui.todos = ClairTodo.list()
           }.id(card)
         } else {
