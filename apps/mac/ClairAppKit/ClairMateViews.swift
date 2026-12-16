@@ -246,10 +246,11 @@
 
     // MARK: List
 
-    /// Every request, the latest activity first; what waits on the owner is framed in amber.
+    /// Every request, the latest activity last (at the foot, as in Slack); what waits on the owner is framed in amber.
     private var list: some View {
       let pool = showArchived ? archived.filter(\.todo.mate) : Mate.visible(cards + archived, query: query)
-      let shown = Mate.recent(Mate.filter(pool, project: nil, query: query), when: when)
+      // Slack: the latest activity at the foot, by the box (owner, 2026-12-16).
+      let shown = Array(Mate.recent(Mate.filter(pool, project: nil, query: query), when: when).reversed())
       let finished = shown.filter { $0.state == .done && !$0.todo.archived }
       return VStack(alignment: .leading, spacing: 0) {
         HStack(spacing: 8) {
@@ -275,7 +276,7 @@
               .help(tr("アーカイブした依頼は検索で出ます"))
           }
         }.padding(.horizontal, 14).frame(height: 52)
-        ScrollView {
+        bottomUp {
           LazyVStack(alignment: .leading, spacing: 4) {
             if shown.isEmpty {
               Text(!query.isEmpty ? tr("見つかりません") : tr("まだありません"))
@@ -283,7 +284,7 @@
             }
             ForEach(shown, id: \.todo.path) { row($0) }
           }.padding(.horizontal, 8).padding(.bottom, 8)
-        }.clairScroller()
+        }
         newRequest(to: nil)
       }
     }
@@ -360,7 +361,7 @@
           Spacer(minLength: 0)
         }.padding(.horizontal, 20).frame(height: 52)
         Rectangle().fill(L.hairline).frame(height: 1)
-        ScrollView {
+        bottomUp {
           VStack(alignment: .leading, spacing: 0) {
             if list.isEmpty {
               Text(tr("%@ にまだ頼んでいません。下に書いて頼めます", Mate.name(p))).font(Typography.font(Typography.sidebar))
@@ -372,8 +373,17 @@
               post(c)
             }
           }.padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
-        }.defaultScrollAnchor(.bottom).clairScroller()
+        }
         newRequest(to: p)
+      }
+    }
+
+    /// Slack's message list: opens at the foot, and a short one sits on the box below it instead of hanging from the top.
+    private func bottomUp<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+      let content = content()
+      return GeometryReader { geo in
+        ScrollView { content.frame(minHeight: geo.size.height, alignment: .bottom) }
+          .defaultScrollAnchor(.bottom).clairScroller()
       }
     }
 
