@@ -103,10 +103,23 @@
   /// A small capsule: list-row choices, the composer's chips, attachments.
   private struct Pill: ViewModifier {
     var on = false
+    @State private var hover = false
     func body(content: Content) -> some View {
-      content.font(Typography.font(Typography.chromeStrong)).foregroundStyle(on ? C.textPrimary : C.textSecondary).lineLimit(1)
+      content.font(Typography.font(Typography.chromeStrong)).foregroundStyle(on || hover ? C.textPrimary : C.textSecondary).lineLimit(1)
         .padding(.horizontal, 10).frame(height: RowHeight.compact)
-        .background(on ? W.strongest : W.soft, in: Capsule())
+        .background(on ? W.strongest : hover ? W.strong : W.soft, in: Capsule())
+        .contentShape(Capsule()).onHover { hover = $0 }
+        .animation(.easeOut(duration: Motion.overlayDuration), value: hover)
+    }
+  }
+
+  /// `.plain` with a press: Mate's pills and icons sink and dim under the click, so it reads as taken.
+  private struct Press: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    func makeBody(configuration: Configuration) -> some View {
+      configuration.label.opacity(configuration.isPressed ? 0.7 : 1)
+        .scaleEffect(configuration.isPressed && !reduceMotion ? CGFloat(Motion.pressScale) : 1)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.08), value: configuration.isPressed)
     }
   }
 
@@ -122,8 +135,12 @@
 
   /// A wash while the pointer is on a thread's message, as in Slack.
   private struct HoverWash: ViewModifier {
+    var radius: CGFloat = 0
     @State private var on = false
-    func body(content: Content) -> some View { content.background(on ? W.faint : .clear).onHover { on = $0 } }
+    func body(content: Content) -> some View {
+      content.background(on ? W.faint : .clear, in: RoundedRectangle(cornerRadius: radius, style: .continuous)).onHover { on = $0 }
+        .animation(.easeOut(duration: Motion.overlayDuration), value: on)
+    }
   }
 
   /// The box around a post's 「スレッドを見る」 row: drawn while its thread is open, and fainter under the pointer, as in Slack.
@@ -297,7 +314,7 @@
               .onExitCommand { query = "" }.accessibilityLabel(tr("依頼・Mate・Project で検索"))
             if !query.isEmpty {
               Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(C.textMuted) }
-                .buttonStyle(.plain).accessibilityLabel(tr("検索を消す"))
+                .buttonStyle(Press()).accessibilityLabel(tr("検索を消す"))
             }
           }.padding(.horizontal, 10).frame(height: 28).fieldWell()
           if !finished.isEmpty {
@@ -452,6 +469,7 @@
         .modifier(ThreadLinkBox(on: on))
       }
       .background(waits ? C.attention.opacity(0.06) : on ? W.soft : .clear)
+      .modifier(HoverWash())
       .overlay(alignment: .leading) { if waits { Rectangle().fill(C.attention.opacity(0.8)).frame(width: 3) } }
       .contentShape(Rectangle())
       .onTapGesture { selected = c.todo.path }
@@ -496,7 +514,7 @@
                 .padding(.horizontal, 10).frame(height: 32)
                 .background(i == pickAt ? W.strongest : .clear, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
                 .contentShape(Rectangle())
-              }.buttonStyle(.plain)
+              }.buttonStyle(Press())
             }
             if picks.isEmpty { Text(tr("その名前の Mate はいません")).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textTertiary).padding(10) }
           }
@@ -521,7 +539,7 @@
               HStack(spacing: 5) {
                 if let to { MateFace(project: to, color: color(to), face: .idle, size: 18); Text(verbatim: Mate.name(to)) } else { Text(tr("@ 宛先")) }
               }.modifier(Pill(on: to != nil))
-            }.menuStyle(.button).buttonStyle(.plain).fixedSize().accessibilityLabel(tr("宛先"))
+            }.menuStyle(.button).buttonStyle(Press()).fixedSize().accessibilityLabel(tr("宛先"))
           }
         }
         .onKeyPress(.downArrow) { guard count > 0 else { return .ignored }; pickAt = min(pickAt + 1, count - 1); return .handled }
@@ -597,6 +615,8 @@
       .padding(10).frame(maxWidth: .infinity, alignment: .leading)
       .background(on ? W.strongest : waits ? C.attention.opacity(0.06) : .clear, in: shape)
       .overlay(shape.strokeBorder(waits ? C.attention.opacity(0.7) : .clear, lineWidth: 1.5))
+      .modifier(HoverWash(radius: Radius.card))
+      .animation(.easeOut(duration: Motion.overlayDuration), value: on)
       .opacity(c.todo.archived ? 0.6 : 1)
       .contentShape(Rectangle())
       .onTapGesture { selected = c.todo.path }
@@ -615,13 +635,13 @@
                 if q.recommended?.contains(o.id) == true { Circle().fill(C.success).frame(width: 5, height: 5) }
                 Text(verbatim: o.label)
               }.modifier(Pill())
-            }.buttonStyle(.plain)
+            }.buttonStyle(Press())
           }
-          Button { delegate(c, q) } label: { Text(tr("任せる")).modifier(Pill()) }.buttonStyle(.plain)
+          Button { delegate(c, q) } label: { Text(tr("任せる")).modifier(Pill()) }.buttonStyle(Press())
         }.padding(.top, 4)
       } else if c.state == .failed || c.state == .unreported {
         HStack(spacing: 6) {
-          Button { resume(c, message: nil) } label: { Text(tr("再開する")).modifier(Pill()) }.buttonStyle(.plain)
+          Button { resume(c, message: nil) } label: { Text(tr("再開する")).modifier(Pill()) }.buttonStyle(Press())
         }.padding(.top, 4)
       }
     }
@@ -818,7 +838,7 @@
         if long {
           Button { if open { unfolded.remove(id) } else { unfolded.insert(id) } } label: {
             Text(open ? tr("たたむ") : tr("続きを表示")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
-          }.buttonStyle(.plain)
+          }.buttonStyle(Press())
         }
       }
     }
@@ -834,7 +854,7 @@
             Text(tr("途中経過 %@ 件", steps.count))
             if let last = tools.last { Text(verbatim: "· " + last.text.replacing("\t", with: " ")).lineLimit(1) }
           }.font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary).contentShape(Rectangle())
-        }.buttonStyle(.plain)
+        }.buttonStyle(Press())
         if open {
           ForEach(steps) { m in step(m) }.padding(.leading, 14)
         }
@@ -915,7 +935,7 @@
         let why = [q.context, q.impact].compactMap { $0 }.joined(separator: " ")
         if !why.isEmpty { Text(why).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary).fixedSize(horizontal: false, vertical: true) }
         if let html = q.html {
-          Button { openPreview(html, c.todo.path) } label: { Label(tr("資料を開く"), systemImage: MateArtifactView.icon(html)).modifier(Pill(on: previewing == html)) }.buttonStyle(.plain)
+          Button { openPreview(html, c.todo.path) } label: { Label(tr("資料を開く"), systemImage: MateArtifactView.icon(html)).modifier(Pill(on: previewing == html)) }.buttonStyle(Press())
         }
         ForEach(q.options ?? [], id: \.id) { o in
           let on = picked.contains(o.id)
@@ -940,7 +960,7 @@
             .background(on ? W.strongest : .clear, in: card)
             .overlay(card.strokeBorder(on ? L.ring : .clear))
             .contentShape(Rectangle())
-          }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+          }.buttonStyle(Press()).accessibilityAddTraits(on ? .isSelected : [])
           // A choice's look opens beside the thread, as an attachment does.
           .overlay(alignment: .topTrailing) {
             if let html = o.html {
@@ -969,19 +989,19 @@
               .lineLimit(1...6).textFieldStyle(.plain).font(Typography.font(Typography.chrome)).foregroundStyle(C.textPrimary)
               .padding(.horizontal, 10).padding(.vertical, 8).overlay(card.strokeBorder(L.ring))
               .onSubmit { consult(c, q) }
-            Button { consult(c, q) } label: { Text(tr("送る")).modifier(Pill(on: true)) }.buttonStyle(.plain)
+            Button { consult(c, q) } label: { Text(tr("送る")).modifier(Pill(on: true)) }.buttonStyle(Press())
               .disabled(consultText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
           }
         }
         HStack(spacing: 6) {
-          Button { consulting = consulting == key ? nil : key } label: { Text(tr("この問について聞く")).modifier(Pill(on: consulting == key)) }.buttonStyle(.plain)
-          Button { delegate(c, q) } label: { Text(tr("任せる")).modifier(Pill()) }.buttonStyle(.plain)
+          Button { consulting = consulting == key ? nil : key } label: { Text(tr("この問について聞く")).modifier(Pill(on: consulting == key)) }.buttonStyle(Press())
+          Button { delegate(c, q) } label: { Text(tr("任せる")).modifier(Pill()) }.buttonStyle(Press())
           Spacer(minLength: 0)
           Button { answer(c, q, q.kind == .text ? [typed] : picked) } label: {
             HStack(spacing: 6) { Text(tr("これで決める")); Text(verbatim: "⌘↩").foregroundStyle(Color.black.opacity(0.45)) }
               .font(Typography.font(Typography.chromeStrong)).foregroundStyle(.black)
               .padding(.horizontal, 12).frame(height: 26).background(Color.white.opacity(ready ? 0.92 : 0.4), in: Capsule())
-          }.buttonStyle(.plain).keyboardShortcut(.return, modifiers: .command).disabled(!ready)
+          }.buttonStyle(Press()).keyboardShortcut(.return, modifiers: .command).disabled(!ready)
         }
       }
       .padding(12).background(W.soft, in: RoundedRectangle(cornerRadius: Radius.overlay, style: .continuous))
@@ -999,13 +1019,13 @@
             .background(C.panel, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
         }
         HStack(spacing: 6) {
-          Button { ClairGhosttySurfaceView.pressEscape(key: a.key) } label: { Text(tr("拒否")).modifier(Pill()) }.buttonStyle(.plain)
-          Button { openAgent(a.session) } label: { Text(tr("ターミナルで開く")).modifier(Pill()) }.buttonStyle(.plain)
+          Button { ClairGhosttySurfaceView.pressEscape(key: a.key) } label: { Text(tr("拒否")).modifier(Pill()) }.buttonStyle(Press())
+          Button { openAgent(a.session) } label: { Text(tr("ターミナルで開く")).modifier(Pill()) }.buttonStyle(Press())
           Spacer(minLength: 0)
           Button { ClairGhosttySurfaceView.pressYes(key: a.key) } label: {
             Text(tr("許可")).font(Typography.font(Typography.chromeStrong)).foregroundStyle(.black)
               .padding(.horizontal, 14).frame(height: 26).background(Color.white.opacity(0.92), in: Capsule())
-          }.buttonStyle(.plain)
+          }.buttonStyle(Press())
         }
       }
       .padding(12).background(W.soft, in: RoundedRectangle(cornerRadius: Radius.overlay, style: .continuous))
@@ -1042,11 +1062,11 @@
       let pr = c.todo.pr.flatMap(URL.init(string:)).flatMap { $0.scheme == "https" ? $0 : nil }
       if !c.artifacts.isEmpty || pr != nil {
         HStack(spacing: 6) {
-          if let pr { Button { NSWorkspace.shared.open(pr) } label: { Label(tr("PR を開く"), systemImage: "arrow.triangle.pull").modifier(Pill()) }.buttonStyle(.plain) }
+          if let pr { Button { NSWorkspace.shared.open(pr) } label: { Label(tr("PR を開く"), systemImage: "arrow.triangle.pull").modifier(Pill()) }.buttonStyle(Press()) }
           ForEach(c.artifacts, id: \.self) { path in
             Button { openPreview(path, c.todo.path) } label: {
               Label((path as NSString).lastPathComponent, systemImage: MateArtifactView.icon(path)).modifier(Pill(on: previewing == path))
-            }.buttonStyle(.plain).help(tr("右に開く"))
+            }.buttonStyle(Press()).help(tr("右に開く"))
           }
         }
       }
@@ -1348,7 +1368,7 @@
             .padding(.horizontal, 10).frame(height: 36)
             .background(i == highlight ? W.strongest : .clear, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
             .contentShape(Rectangle())
-          }.buttonStyle(.plain)
+          }.buttonStyle(Press())
         }
         if picks.isEmpty { Text(tr("その名前の Mate はいません")).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textTertiary).padding(16) }
       }.padding(.horizontal, 6).padding(.bottom, 8)
@@ -1368,7 +1388,7 @@
                   Text(verbatim: p).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
                 }.font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textPrimary)
                   .padding(.horizontal, 8).frame(height: 28).background(p == open ? W.strongest : W.soft, in: Capsule())
-              }.buttonStyle(.plain)
+              }.buttonStyle(Press())
             }
           }.padding(.horizontal, 14)
         }
@@ -1449,7 +1469,7 @@
             .padding(.horizontal, 10).frame(height: 32)
             .background(i == highlight ? W.strongest : .clear, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
             .contentShape(Rectangle())
-          }.buttonStyle(.plain).help(s.description)
+          }.buttonStyle(Press()).help(s.description)
         }
       }
     }
@@ -1474,8 +1494,8 @@
           }
           Text(verbatim: "\(project) · \(title) · \(tr("新しいセッション"))").font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary).lineLimit(1)
           HStack(spacing: 6) {
-            Button(action: show) { Text(tr("Mate で見る")).modifier(Pill(on: true)) }.buttonStyle(.plain)
-            Button(action: undo) { Text(tr("取り消す")).modifier(Pill()) }.buttonStyle(.plain)
+            Button(action: show) { Text(tr("Mate で見る")).modifier(Pill(on: true)) }.buttonStyle(Press())
+            Button(action: undo) { Text(tr("取り消す")).modifier(Pill()) }.buttonStyle(Press())
           }.padding(.top, 2)
         }
       }
@@ -1550,13 +1570,13 @@
             Button(action: stop) {
               Image(systemName: "stop.fill").font(.system(size: 11, weight: .bold)).frame(width: 30, height: 28)
                 .background(W.medium, in: RoundedRectangle(cornerRadius: 8, style: .continuous)).foregroundStyle(C.textPrimary)
-            }.buttonStyle(.plain).help(tr("止める")).accessibilityLabel(tr("止める"))
+            }.buttonStyle(Press()).help(tr("止める")).accessibilityLabel(tr("止める"))
           }
           Button(action: send) {
             Image(systemName: "arrow.up").font(.system(size: 13, weight: .bold)).frame(width: 30, height: 28)
               .background(canSend ? Color.white.opacity(0.92) : W.medium, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
               .foregroundStyle(canSend ? Color.black : C.textMuted)
-          }.buttonStyle(.plain).disabled(!canSend).help(tr("送る") + " ⌘↩").accessibilityLabel(tr("送る"))
+          }.buttonStyle(Press()).disabled(!canSend).help(tr("送る") + " ⌘↩").accessibilityLabel(tr("送る"))
         }.padding(6)
       }
       .modifier(MateImageInput(images: $images, text: $text, active: focus.wrappedValue, tray: false))
