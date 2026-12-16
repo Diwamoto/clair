@@ -181,12 +181,11 @@
     @Binding var selected: String?
     /// ⌘J's scratch shell, docked under the thread (or in its place when none is open). 2026-12-16 owner.
     let terminal: AnyView?
-    /// The open channel (a Mate's Project); nil is すべての依頼. And the search words.
-    @State private var channel: String?
+    /// The search words.
     @State private var query = ""
     /// The list shows the archived requests instead, to read or bring back.
     @State private var showArchived = false
-    /// The box at the foot of the list or a channel that asks a Mate: the words, pictures, and (in すべての依頼) who, picked with @.
+    /// The box at the foot of the channel that asks a Mate: the words, pictures, and who, picked with @.
     @State private var newText = ""
     @State private var newImages: [ClaudeChat.Image] = []
     @State private var to: String?
@@ -245,27 +244,18 @@
     /// A finished report the owner has not opened: a red dot, as an unread badge (2026-12-16 owner).
     private var unreadDot: some View { Circle().fill(C.danger).frame(width: 8, height: 8).accessibilityLabel(tr("未読")) }
 
-    /// The channel column's width and the thread's share of the room beside it, dragged at the gaps (2026-12-16 owner).
-    @AppStorage("clair.mateNavWidth") private var navWidth = 236.0
+    /// The thread's share of the room beside the list, dragged at the gap (2026-12-16 owner).
     @AppStorage("clair.mateThreadShare") private var threadShare = 0.5
     /// The thread's share of the right column's height when ⌘J's shell sits under it (2026-12-16 owner).
     @AppStorage("clair.mateThreadHeight") private var threadHeight = 0.5
 
     var body: some View {
-      // Slack's three columns (canvas MateChannel / MateThreads): channels, a channel's timeline or every request, the open thread.
-      // The gap between two columns is a SplitHandle, as at the sidebar.
+      // One Slack channel holding every request, no per-Mate channels (owner, 2026-12-16), and the open thread.
       GeometryReader { geo in
         let gap = DesignTokens.Glass.inset
-        let room = max(geo.size.width - navWidth - gap * 2, 1)
+        let room = max(geo.size.width - gap, 1)
         HStack(spacing: gap) {
-          nav.frame(width: navWidth).paneCard(focused: false)
-            .overlay(alignment: .trailing) {
-              SplitHandle(horizontal: true, ratio: navWidth, total: 1, onRatio: { navWidth = min(max($0, 180), 420) })
-                .frame(width: gap).offset(x: gap)
-            }
-          Group {
-            if let p = channel { timeline(p) } else { list }
-          }.frame(maxWidth: .infinity).paneCard(focused: false)
+          list.frame(maxWidth: .infinity).paneCard(focused: false)
           if current != nil || terminal != nil {
             threadColumn.frame(width: room * threadShare)
               .overlay(alignment: .leading) {
@@ -276,7 +266,6 @@
           }
         }
       }
-      .onChange(of: channel) { newText = ""; pickAt = 0 }
       .onAppear {
         if selected == nil { selected = Mate.recent(cards.filter(Mate.needsYou), when: when).first?.todo.path }
       }
@@ -329,13 +318,17 @@
           }
         }.padding(.horizontal, 14).frame(height: 52)
         bottomUp {
-          LazyVStack(alignment: .leading, spacing: 4) {
+          LazyVStack(alignment: .leading, spacing: 0) {
             if shown.isEmpty {
               Text(!query.isEmpty ? tr("見つかりません") : tr("まだありません"))
                 .font(Typography.font(Typography.sidebar)).foregroundStyle(C.textTertiary).padding(14)
             }
-            ForEach(shown, id: \.todo.path) { row($0) }
-          }.padding(.horizontal, 8).padding(.bottom, 8)
+            ForEach(Array(shown.enumerated()), id: \.element.todo.path) { i, c in
+              let d = when(c)
+              if i == 0 || !Calendar.current.isDate(d ?? .distantPast, inSameDayAs: when(shown[i - 1]) ?? .distantPast) { day(d) }
+              post(c)
+            }
+          }.padding(.bottom, 8)
         }
         newRequest(to: nil)
       }
@@ -344,103 +337,6 @@
     // MARK: Channels
 
     private var channels: [String] { projects + Set(cards.compactMap(\.project)).subtracting(projects).sorted() }
-
-    /// すべての依頼, then one channel per Mate: the number waiting on you, or a dot for an unread report.
-    private var nav: some View {
-      let totals = Mate.totals(cards)
-      return VStack(alignment: .leading, spacing: 2) {
-        Text(verbatim: "Mate").font(Typography.font(Typography.title)).foregroundStyle(C.textPrimary)
-          .padding(.horizontal, 16).frame(height: 52, alignment: .leading)
-        navRow(on: channel == nil, waiting: cards.filter(Mate.needsYou).count, unread: cards.contains(where: unread), { channel = nil }) {
-          Image(systemName: "bubble.left.and.bubble.right").font(Typography.font(Typography.chrome)).foregroundStyle(C.textSecondary).frame(width: 18)
-          Text(tr("すべての依頼")).font(Typography.font(channel == nil ? Typography.sidebarStrong : Typography.sidebar)).foregroundStyle(C.textPrimary)
-        }
-        HStack {
-          Text(tr("チャンネル")).font(Typography.font(Typography.micro)).foregroundStyle(C.textTertiary)
-          Spacer()
-          // A new Mate = a new open Project: pick a folder here, without leaving for the IDE (2026-12-16 owner).
-          Button(action: addMate) {
-            Image(systemName: "plus").font(Typography.font(Typography.micro)).foregroundStyle(C.textSecondary)
-              .frame(width: 18, height: 18).contentShape(Rectangle())
-          }.buttonStyle(.plain).help(tr("Mate を追加（フォルダを Project として開く）"))
-            .accessibilityLabel(tr("Mate を追加（フォルダを Project として開く）"))
-        }
-        .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 4)
-        ScrollView {
-          VStack(alignment: .leading, spacing: 2) {
-            ForEach(channels, id: \.self) { p in
-              let t = totals[p] ?? (0, 0)
-              let fresh = cards.contains { $0.project == p && unread($0) }
-              navRow(on: channel == p, waiting: t.waiting, unread: fresh, { channel = p }) {
-                MateFace(project: p, color: color(p), face: t.waiting > 0 ? .ask : t.working > 0 ? .work : .idle, size: 24)
-                Text(verbatim: Mate.name(p)).font(Typography.font(channel == p || t.waiting > 0 || fresh ? Typography.sidebarStrong : Typography.sidebar))
-                  .foregroundStyle(C.textPrimary)
-                Text(verbatim: p).font(Typography.font(Typography.chrome)).fontWeight(.light).foregroundStyle(C.textMuted).lineLimit(1)
-              }
-            }
-          }
-        }.clairScroller()
-        Text(tr("Mate は開いている Project ごとに 1 人")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
-          .padding(.horizontal, 16).padding(.vertical, 12)
-      }
-    }
-
-    private func addMate() {
-      let panel = NSOpenPanel()
-      panel.canChooseFiles = false; panel.canChooseDirectories = true
-      guard panel.runModal() == .OK, let url = panel.url,
-        case .success = run("project.open", ["path": .string(url.path)]) else { return }
-      channel = url.standardizedFileURL.lastPathComponent
-    }
-
-    private func navRow<Label: View>(on: Bool, waiting: Int, unread: Bool, _ open: @escaping () -> Void, @ViewBuilder _ label: () -> Label) -> some View {
-      Button(action: open) {
-        HStack(spacing: 8) {
-          label()
-          Spacer(minLength: 4)
-          if waiting > 0 {
-            Text(verbatim: "\(waiting)").font(Typography.font(Typography.micro).weight(.bold)).foregroundStyle(Color.black.opacity(0.85))
-              .padding(.horizontal, 5).frame(minWidth: 18, minHeight: 18).background(C.attention, in: Capsule())
-          } else if unread {
-            unreadDot
-          }
-        }
-        .padding(.horizontal, 10).frame(height: 36)
-        .background(on ? W.strongest : .clear, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
-        .contentShape(Rectangle())
-      }.buttonStyle(HoverWashStyle(radius: Radius.control)).padding(.horizontal, 6)
-      .accessibilityAddTraits(on ? .isSelected : [])
-    }
-
-    /// A channel's timeline: each request as the owner's first message, oldest at the top, with a Slack replies row.
-    private func timeline(_ p: String) -> some View {
-      let list = cards.filter { $0.project == p }.sorted { (created($0.todo.path) ?? .distantPast) < (created($1.todo.path) ?? .distantPast) }
-      let waiting = Mate.totals(cards)[p]?.waiting ?? 0
-      return VStack(spacing: 0) {
-        HStack(spacing: 8) {
-          MateFace(project: p, color: color(p), face: waiting > 0 ? .ask : .idle, size: 30)
-          Text(verbatim: Mate.name(p)).font(Typography.font(Typography.title)).foregroundStyle(C.textPrimary)
-          Text(verbatim: [p, tr("依頼 %@ 件", list.count), waiting > 0 ? tr("あなた待ち %@", waiting) : nil].compactMap { $0 }.joined(separator: " · "))
-            .font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary).lineLimit(1)
-          Spacer(minLength: 0)
-        }.padding(.horizontal, 20).frame(height: 52)
-        Rectangle().fill(L.hairline).frame(height: 1)
-        bottomUp {
-          VStack(alignment: .leading, spacing: 0) {
-            if list.isEmpty {
-              Text(tr("%@ にまだ頼んでいません。下に書いて頼めます", Mate.name(p))).font(Typography.font(Typography.sidebar))
-                .foregroundStyle(C.textTertiary).padding(20)
-            }
-            ForEach(Array(list.enumerated()), id: \.element.todo.path) { i, c in
-              let d = created(c.todo.path)
-              if i == 0 || !Calendar.current.isDate(d ?? .distantPast, inSameDayAs: created(list[i - 1].todo.path) ?? .distantPast) { day(d) }
-              post(c)
-            }
-          }.padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
-        }
-        newRequest(to: p)
-      }
-    }
 
     /// Slack's message list: opens at the foot, and a short one sits on the box below it instead of hanging from the top.
     private func bottomUp<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
@@ -460,7 +356,7 @@
       }.padding(.vertical, 6)
     }
 
-    /// A request in a channel: what the owner asked, the files the Mate made, and the way into its thread.
+    /// A request in the channel: what the owner asked, the files the Mate made, and the way into its thread.
     private func post(_ c: TodoBoardCard) -> some View {
       let on = selected == c.todo.path, waits = Mate.needsYou(c)
       let (label, tint): (String, Color) = switch c.state {
@@ -473,6 +369,11 @@
       return message(mate: nil, face: .idle, time: created(c.todo.path)) {
         words(c.todo.title).lineLimit(1)
         attachments(c)
+        // What waits on the owner or stopped, and the answers right here (kept from the old row).
+        if [.blocked, .failed, .unreported].contains(c.state), let l = line(c).summary, !l.isEmpty {
+          Text(verbatim: l).font(Typography.font(Typography.chrome)).foregroundStyle(line(c).color).lineLimit(2)
+        }
+        chips(c)
         HStack(spacing: 8) {
           MateFace(project: c.project ?? "", color: color(c.project), face: Mate.face(c.state), size: 24)
           Text(tr("スレッドを見る")).font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.debugBlueText)
@@ -606,43 +507,6 @@
     private func when(_ c: TodoBoardCard) -> Date? {
       c.doneAt ?? (c.asking > 0 ? modified(DecisionSheet.folder(card: c.todo.path) + "/ask.json") : nil) ?? modified(c.todo.path)
     }
-
-    private func row(_ c: TodoBoardCard) -> some View {
-      let l = line(c)
-      let on = selected == c.todo.path, waits = Mate.needsYou(c), fresh = unread(c)
-      let shape = RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
-      return HStack(alignment: .top, spacing: 10) {
-        MateFace(project: c.project ?? "", color: color(c.project), face: Mate.face(c.state), size: 36)
-        VStack(alignment: .leading, spacing: 3) {
-          HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(verbatim: Mate.name(c.project)).font(Typography.font(Typography.sidebarStrong)).foregroundStyle(C.textPrimary).fixedSize()
-            Text(c.todo.title).font(Typography.font(fresh ? Typography.sidebarStrong : Typography.sidebar)).foregroundStyle(fresh ? C.textPrimary : C.textSecondary).lineLimit(1)
-            Spacer(minLength: 6)
-            if fresh { unreadDot }
-            Text(verbatim: mateAgo(when(c))).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted).fixedSize()
-          }
-          if let summary = l.summary, !summary.isEmpty {
-            Text(verbatim: summary).font(Typography.font(Typography.sidebar)).foregroundStyle(l.color).lineLimit(2)
-          }
-          // The Mate's name alone does not say which Project it works in.
-          Text(verbatim: c.project ?? "").font(Typography.font(Typography.chrome)).fontWeight(.light).foregroundStyle(C.textMuted).lineLimit(1)
-          chips(c)
-        }
-      }
-      .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-      .background(on ? W.strongest : waits ? C.attention.opacity(0.06) : .clear, in: shape)
-      .overlay(shape.strokeBorder(waits ? C.attention.opacity(0.7) : .clear, lineWidth: 1.5))
-      .modifier(HoverWash(radius: Radius.card))
-      .animation(.easeOut(duration: Motion.overlayDuration), value: on)
-      // A finished, already-read request steps back so the ones still in conversation stand out (2026-12-16 owner).
-      .opacity(c.todo.archived ? 0.6 : c.state == .done && !fresh && !on ? 0.7 : 1)
-      .contentShape(Rectangle())
-      .onTapGesture { selected = c.todo.path }
-      .contextMenu { menu(c) }
-      .accessibilityElement(children: .contain).accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
-      .accessibilityHint(waits ? tr("あなた待ち") : "")
-    }
-
     /// Answers right on the row: a single-choice question's options and 任せる; a stopped request's 再開する.
     @ViewBuilder private func chips(_ c: TodoBoardCard) -> some View {
       if c.asking > 0, let sheet = DecisionSheet.load(card: c.todo.path), let q = sheet.current, q.kind == .single, let options = q.options {
