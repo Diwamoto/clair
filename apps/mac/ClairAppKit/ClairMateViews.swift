@@ -437,7 +437,7 @@
       case .idle: (tr("未着手"), C.textMuted)
       }
       return message(mate: nil, face: .idle, time: created(c.todo.path)) {
-        words(c.body.isEmpty ? c.todo.title : c.body).lineLimit(4)
+        words(c.todo.title).lineLimit(1)
         attachments(c)
         HStack(spacing: 8) {
           MateFace(project: c.project ?? "", color: color(c.project), face: Mate.face(c.state), size: 24)
