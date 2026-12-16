@@ -188,14 +188,34 @@
     private func unread(_ c: TodoBoardCard) -> Bool { c.state == .done && !c.todo.archived && !read.contains(c.todo.path) }
     private func color(_ p: String?) -> Color? { p.flatMap { colors[$0] } }
 
+    /// The channel column's width and the thread's share of the room beside it, dragged at the gaps (2026-12-16 owner).
+    @AppStorage("clair.mateNavWidth") private var navWidth = 236.0
+    @AppStorage("clair.mateThreadShare") private var threadShare = 0.5
+
     var body: some View {
       // Slack's three columns (canvas MateChannel / MateThreads): channels, a channel's timeline or every request, the open thread.
-      HStack(spacing: DesignTokens.Glass.inset) {
-        nav.frame(width: 236).paneCard(focused: false)
-        Group {
-          if let path = preview, let c = current { artifact(path, c) } else if let p = channel { timeline(p) } else { list }
-        }.frame(maxWidth: .infinity).paneCard(focused: false)
-        if current != nil { thread.frame(maxWidth: .infinity).paneCard(focused: false) }
+      // The gap between two columns is a SplitHandle, as at the sidebar.
+      GeometryReader { geo in
+        let gap = DesignTokens.Glass.inset
+        let room = max(geo.size.width - navWidth - gap * 2, 1)
+        HStack(spacing: gap) {
+          nav.frame(width: navWidth).paneCard(focused: false)
+            .overlay(alignment: .trailing) {
+              SplitHandle(horizontal: true, ratio: navWidth, total: 1, onRatio: { navWidth = min(max($0, 180), 420) })
+                .frame(width: gap).offset(x: gap)
+            }
+          Group {
+            if let path = preview, let c = current { artifact(path, c) } else if let p = channel { timeline(p) } else { list }
+          }.frame(maxWidth: .infinity).paneCard(focused: false)
+          if current != nil {
+            thread.frame(width: room * threadShare).paneCard(focused: false)
+              .overlay(alignment: .leading) {
+                SplitHandle(horizontal: true, ratio: -threadShare, total: room, onRatio: { threadShare = min(max(-$0, 360 / room), 1 - 360 / room) },
+                            onDoubleClick: { threadShare = 0.5 })
+                  .frame(width: gap).offset(x: -gap)
+              }
+          }
+        }
       }
       .onChange(of: selected) { preview = nil }
       .onChange(of: channel) { preview = nil; newText = ""; pickAt = 0 }
