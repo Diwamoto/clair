@@ -4546,6 +4546,8 @@ import Observation
     static let scratchKey = "concierge-scratch"
 
     /// The Mate screen's docked shells, side by side, each under a pane header with its close button.
+    @AppStorage("clair.mateTerminalBeside") private var mateTerminalBeside = false
+
     private var conciergeShells: some View {
       HStack(spacing: 0) {
         ForEach(Array(store.conciergeShells.enumerated()), id: \.element) { i, key in
@@ -4553,7 +4555,9 @@ import Observation
           let focused = store.conciergeShellFocus == key
           VStack(spacing: 0) {
             PaneHeaderView(id: -1 - i, label: tr("ターミナル"), symbol: "terminal", focused: focused, terminalKey: key,
-                           onSwap: { _, _ in }, onDragStart: {}, onClose: { store.closeConciergeShell(key) })
+                           onSwap: { _, _ in }, onDragStart: {}, onClose: { store.closeConciergeShell(key) },
+                           action: (mateTerminalBeside ? "rectangle.bottomhalf.inset.filled" : "rectangle.righthalf.inset.filled",
+                                    mateTerminalBeside ? tr("スレッドの下に移す") : tr("スレッドの隣に移す"), { mateTerminalBeside.toggle() }))
             // A plain shell: the command stays empty, since `ClairGhosttySurface` wraps it in `clair attach` itself.
             ClairGhosttySurface(launch: ("", NSHomeDirectory()), sessionKey: key, focused: focused,
                                 onFocus: { store.conciergeShellFocus = key })
@@ -6144,6 +6148,8 @@ import Observation
     let onDragStart: () -> Void
     var onDragEnd: () -> Void = {}
     let onClose: () -> Void
+    /// A button before ✕ (symbol, tooltip, action): the Mate screen's shell moves under / beside the thread with it.
+    var action: (symbol: String, help: String, run: () -> Void)? = nil
     @State private var isHovered = false
     @State private var isDropTarget = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -6160,6 +6166,11 @@ import Observation
         Text(label).font(Typography.font(Typography.chrome)).fontWeight(focused ? .medium : .regular)
           .foregroundStyle(focused ? C.textSecondary : C.textMuted)
           .lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
+        if let action {
+          Button(action: action.run) { Image(systemName: action.symbol).font(Typography.font(Typography.micro)).frame(width: 20, height: 20) }
+            .buttonStyle(HoverWashStyle(radius: 10)).foregroundStyle(C.textMuted)
+            .help(action.help).accessibilityLabel(action.help).opacity((isHovered || focused) ? 1 : 0)
+        }
         Button(action: onClose) {
           Image(systemName: "xmark").font(.system(size: Typography.chromeSize(8.5), weight: .bold))
             .frame(width: 20, height: 20)

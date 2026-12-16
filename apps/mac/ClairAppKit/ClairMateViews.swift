@@ -215,22 +215,27 @@
     /// What the owner sent into a thread, shown as on its way until the transcript has it (owner, 2026-12-15).
     @State private var sent: [String: [(text: String, at: Date)]] = [:]
 
-    /// The open thread over ⌘J's shell, with a gap to drag between them; either alone fills the column.
+    /// The open thread and ⌘J's shell, under it or beside it (the shell header's dock button); either alone fills the column.
     private var threadColumn: some View {
       GeometryReader { geo in
         let gap = DesignTokens.Glass.inset
-        let h = max(geo.size.height - gap, 1)
-        VStack(spacing: gap) {
+        let beside = terminalBeside
+        let total = max((beside ? geo.size.width : geo.size.height) - gap, 1)
+        let size = terminal == nil ? total + gap : total * threadHeight
+        let layout = beside ? AnyLayout(HStackLayout(spacing: gap)) : AnyLayout(VStackLayout(spacing: gap))
+        layout {
           if current != nil {
-            thread.frame(height: terminal == nil ? geo.size.height : h * threadHeight).paneCard(focused: false)
+            thread.frame(width: beside ? size : nil, height: beside ? nil : size).paneCard(focused: false)
           }
           if let terminal {
-            terminal.frame(maxHeight: .infinity).paneCard(focused: false)
-              .overlay(alignment: .top) {
+            terminal.frame(maxWidth: .infinity, maxHeight: .infinity).paneCard(focused: false)
+              .overlay(alignment: beside ? .leading : .top) {
                 if current != nil {
-                  SplitHandle(horizontal: false, ratio: threadHeight, total: h,
-                              onRatio: { threadHeight = min(max($0, 160 / h), 1 - 120 / h) }, onDoubleClick: { threadHeight = 0.5 })
-                    .frame(height: gap).offset(y: -gap)
+                  // Below: the thread keeps 160pt and the shell 120pt; beside: 360pt and 240pt.
+                  let lo = (beside ? 360 : 160) / total, hi = 1 - (beside ? 240 : 120) / total
+                  SplitHandle(horizontal: beside, ratio: beside ? threadHeight - 1 : threadHeight, total: total,
+                              onRatio: { threadHeight = min(max(beside ? 1 + $0 : $0, lo), hi) }, onDoubleClick: { threadHeight = 0.5 })
+                    .frame(width: beside ? gap : nil, height: beside ? nil : gap).offset(x: beside ? -gap : 0, y: beside ? 0 : -gap)
                 }
               }
           }
@@ -248,6 +253,8 @@
     @AppStorage("clair.mateThreadShare") private var threadShare = 0.5
     /// The thread's share of the right column's height when ⌘J's shell sits under it (2026-12-16 owner).
     @AppStorage("clair.mateThreadHeight") private var threadHeight = 0.5
+    /// ⌘J's shell sits beside the thread instead of under it (the dock button on its header). Same key as the shell's header.
+    @AppStorage("clair.mateTerminalBeside") private var terminalBeside = false
 
     var body: some View {
       // One Slack channel holding every request, no per-Mate channels (owner, 2026-12-16), and the open thread.
@@ -283,6 +290,9 @@
     // MARK: List
 
     /// Every request, the latest activity last (at the foot, as in Slack); what waits on the owner is framed in amber.
+    /// The 「アーカイブ済み」 box: what the owner put away (`archived: true`, still in `cards`) and the done ones past `board.doneDays`.
+    private var shelved: [TodoBoardCard] { (cards.filter { $0.todo.mate && $0.todo.archived }) + archived.filter(\.todo.mate) }
+
     private var list: some View {
       let pool = showArchived ? shelved : Mate.visible(cards + archived, query: query)
       // Slack: the latest activity at the foot, by the box (owner, 2026-12-16).
@@ -290,9 +300,6 @@
       let finished = shown.filter { $0.state == .done && !$0.todo.archived }
       return VStack(alignment: .leading, spacing: 0) {
         HStack(spacing: 8) {
-    /// The 「アーカイブ済み」 box: what the owner put away (`archived: true`, still in `cards`) and the done ones past `board.doneDays`.
-    private var shelved: [TodoBoardCard] { (cards.filter { $0.todo.mate && $0.todo.archived }) + archived.filter(\.todo.mate) }
-
           if showArchived {
             Button { showArchived = false } label: { Image(systemName: "chevron.left").frame(width: 24, height: 24) }
               .buttonStyle(HoverWashStyle(radius: Radius.control)).foregroundStyle(C.textSecondary)
