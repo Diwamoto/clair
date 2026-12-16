@@ -1571,9 +1571,35 @@ import Observation
         }
       }
       guard !NSApp.isActive || state.toggles["notifyWhenActive"] == true else { return }
+      if let m = noticeMate(n.project, n.pane) {
+        // A Mate's request pane speaks as the Mate (owner, 2026-12-16): its name, the request, the message, and its face.
+        let face: Mate.Face = n.kind == .bell ? .ask : n.kind == .done || n.exitCode == 0 ? .done : n.kind == .exited ? .fail : .idle
+        let body = n.sourceBody.flatMap { $0.isEmpty ? nil : $0 } ?? n.title
+        deliverNotification(title: Mate.name(m.project), subtitle: m.project.isEmpty ? m.title : tr("%@ · %@", m.project, m.title), body: body,
+                            id: "clair-\(n.id)", image: mateFacePNG(m.project, face)) { _ in }
+        return
+      }
       let agent = noticeSource(n.project, n.pane).agent
       let subtitle = n.kind == .posted ? tr("%@ · %@", n.project, n.title) : tr("%@ · %@ · ターミナル %@ · %@", n.project, agent, n.pane, n.title)
       deliverNotification(title: n.sessionTitle ?? agent, subtitle: subtitle, body: n.sourceBody ?? "", id: "clair-\(n.id)") { _ in }
+    }
+
+    /// The Mate whose request runs in this pane (`todo.run` gave it a card), with the request's title; nil for any other pane.
+    private func noticeMate(_ project: String, _ pane: Int) -> (project: String, title: String)? {
+      guard let card = state.agentLaunch(in: project, pane: pane)?.card, let text = try? String(contentsOfFile: card, encoding: .utf8) else { return nil }
+      let t = ClairTodo.parse(path: card, text: text)
+      let p = t.project ?? project
+      return (p == ClairTodo.noProject ? "" : p, t.title)
+    }
+
+    /// The Mate's face as a PNG for the macOS notification's picture; nil if it cannot be written.
+    private func mateFacePNG(_ project: String, _ face: Mate.Face) -> URL? {
+      let r = ImageRenderer(content: MateFace(project: project, color: ClairAppShell.mateColors(state.projects)[project], face: face, size: 80))
+      r.scale = 2
+      guard let tiff = r.nsImage?.tiffRepresentation, let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else { return nil }
+      // UNNotificationAttachment moves the file into its own store, so each notice gets its own copy.
+      let url = FileManager.default.temporaryDirectory.appending(path: "clair-mate-\(UUID().uuidString).png")
+      return (try? png.write(to: url)) == nil ? nil : url
     }
 
     /// Settings → 通知 → テスト. Ignores the enable/foreground toggles so the path can always be checked; `done(false)` = not allowed or not an app bundle.
@@ -1581,7 +1607,7 @@ import Observation
       deliverNotification(title: "Clair", subtitle: tr("テスト通知"), body: tr("通知は正しく届いています。"), id: "clair-test-\(UUID().uuidString)", done: done)
     }
 
-    private func deliverNotification(title: String, subtitle: String, body: String, id: String, done: @escaping @MainActor (Bool) -> Void) {
+    private func deliverNotification(title: String, subtitle: String, body: String, id: String, image: URL? = nil, done: @escaping @MainActor (Bool) -> Void) {
       guard Bundle.main.bundleURL.pathExtension == "app", Bundle.main.bundleIdentifier != nil  // UNUserNotificationCenter traps outside an app bundle (swift run / XCTest)
       else { done(false); return }
       let sound = state.toggles["notifySound"] == true
@@ -1592,6 +1618,7 @@ import Observation
         let m = UNMutableNotificationContent()
         m.title = title; m.subtitle = subtitle; m.body = body
         if sound { m.sound = .default }
+        if let image, let a = try? UNNotificationAttachment(identifier: "mate", url: image) { m.attachments = [a] }
         c.add(UNNotificationRequest(identifier: id, content: m, trigger: nil)) { err in
           DispatchQueue.main.async { MainActor.assumeIsolated { done(err == nil) } }
         }
@@ -1904,7 +1931,7 @@ import Observation
     @FocusState private var explorerFocused: Bool
     // V05: search panel state (GUI-local).
     /// A Project without a picked colour cycles these by position.
-    private let projectColors: [DesignTokens.GroupColor] = [.blue, .green, .amber]
+    private static let projectColors: [DesignTokens.GroupColor] = [.blue, .green, .amber]
 
     public init() { _store = State(initialValue: ClairWorkbenchStore()) }
     /// Snapshot tests inject a fixture store.
@@ -2131,8 +2158,10 @@ import Observation
 
     /// Top-level tab groups with their colour key. A managed worktree of an open Project nests inside its origin's
     /// group (canvas Main), not as a group of its own.
-    private var tabGroups: [(WorkbenchProject, String)] {
-      st.projects.filter { !isNestedWorktree($0) }.enumerated().map { i, p in
+    private var tabGroups: [(WorkbenchProject, String)] { Self.tabGroups(st.projects) }
+
+    static func tabGroups(_ projects: [WorkbenchProject]) -> [(WorkbenchProject, String)] {
+      projects.filter { !isNestedWorktree($0, projects) }.enumerated().map { i, p in
         (p, p.color.flatMap { DesignTokens.GroupColor.resolve($0) == nil ? nil : $0 } ?? projectColors[i % projectColors.count].rawValue)
       }
     }
@@ -2143,8 +2172,10 @@ import Observation
       Dictionary(st.projects.filter { $0.origin == nil }.map { ($0.name, $0.path) }) { a, _ in a }
     }
 
-    private var mateColors: [String: Color] {
-      Dictionary(tabGroups.compactMap { p, key in DesignTokens.GroupColor(rawValue: key) == .gray ? nil : DesignTokens.GroupColor.resolve(key).map { (p.name, $0) } }) { a, _ in a }
+    private var mateColors: [String: Color] { Self.mateColors(st.projects) }
+
+    static func mateColors(_ projects: [WorkbenchProject]) -> [String: Color] {
+      Dictionary(tabGroups(projects).compactMap { p, key in DesignTokens.GroupColor(rawValue: key) == .gray ? nil : DesignTokens.GroupColor.resolve(key).map { (p.name, $0) } }) { a, _ in a }
     }
 
     private var openFolderButton: some View {
@@ -2417,8 +2448,10 @@ import Observation
       .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func isNestedWorktree(_ p: WorkbenchProject) -> Bool {
-      p.origin.map { o in st.projects.contains { $0.origin == nil && $0.path == o } } ?? false
+    private func isNestedWorktree(_ p: WorkbenchProject) -> Bool { Self.isNestedWorktree(p, st.projects) }
+
+    private static func isNestedWorktree(_ p: WorkbenchProject, _ projects: [WorkbenchProject]) -> Bool {
+      p.origin.map { o in projects.contains { $0.origin == nil && $0.path == o } } ?? false
     }
 
     /// The origin's managed worktrees: one folded chip (branch glyph + count) that unfolds them into sub-groups.
