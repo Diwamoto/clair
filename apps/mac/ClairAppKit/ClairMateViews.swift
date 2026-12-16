@@ -170,6 +170,8 @@
     @State private var draftImages: [ClaudeChat.Image] = []
     @FocusState private var composing: Bool
     @State private var choice: [String: String] = [:]
+    /// 補足 typed under a question, by card: it goes with the answer as `ask.answer`'s `notes` (ADR-0030).
+    @State private var notes: [String: String] = [:]
     /// A card whose terminal is asked for before its agent is back: opened once its pane shows up.
     @State private var openWhenLive: String?
     /// The open thread's conversation as Claude Code recorded it (its session's transcript), and when the file was read.
@@ -869,6 +871,11 @@
               .contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityAddTraits(picked == o.id ? .isSelected : [])
           }
+          // The sheet's 補足 field, so a Mate's question takes a note without opening the sheet (owner, 2026-12-16).
+          TextField(tr("補足(任意)"), text: Binding(get: { notes[c.todo.path] ?? "" }, set: { notes[c.todo.path] = $0 }), axis: .vertical)
+            .lineLimit(1...6).textFieldStyle(.plain).font(Typography.font(Typography.chrome)).foregroundStyle(C.textPrimary)
+            .padding(.horizontal, 10).padding(.vertical, 8)
+            .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(L.strong))
         }
         HStack(spacing: 6) {
           Button { _ = run("ask.open", ["card": .string(c.todo.path)]) } label: { Text(tr("この問について聞く")).modifier(Pill()) }.buttonStyle(.plain)
@@ -1053,10 +1060,15 @@
 
     private func answer(_ c: TodoBoardCard, _ q: DecisionSheet.Question, _ option: String) {
       let json = (try? String(data: JSONEncoder().encode([q.id: [option]]), encoding: .utf8)) ?? "{}"
-      if case .failure(let e) = run("ask.answer", ["card": .string(c.todo.path), "answers": .string(json)]) {
-        confirm(ClairDialog(title: tr("回答できません"), message: e.message) { _ in })
+      var input: CommandInput = ["card": .string(c.todo.path), "answers": .string(json)]
+      if let n = notes[c.todo.path]?.trimmingCharacters(in: .whitespacesAndNewlines), !n.isEmpty,
+        let data = try? JSONEncoder().encode([q.id: n]) {
+        input["notes"] = .string(String(decoding: data, as: UTF8.self))
       }
-      choice[c.todo.path] = nil; reload()
+      if case .failure(let e) = run("ask.answer", input) {
+        return confirm(ClairDialog(title: tr("回答できません"), message: e.message) { _ in })
+      }
+      choice[c.todo.path] = nil; notes[c.todo.path] = nil; reload()
     }
 
     /// Puts finished requests away (or back): they leave the lists, and a search still finds them.

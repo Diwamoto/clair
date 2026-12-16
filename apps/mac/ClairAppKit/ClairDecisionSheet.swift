@@ -93,6 +93,8 @@
           }
         }
       }
+      // The full-width hairline takes whatever width it is offered: without this cap it stretched the sheet across the window.
+      .frame(maxWidth: current.map(hasPictures) == true ? Self.maxWidth : Self.mainWidth, alignment: .leading)
       .background(C.canvas)
       // The next question crosses in on the screen budget; the consult / send-back form opens on the overlay one.
       .animation(ease(Motion.screenDuration), value: current?.id)

@@ -203,7 +203,9 @@
       var textOnly = sheet; textOnly.questions[0].status = .answered; textOnly.answers["a"] = ["x"]
       var done = textOnly; done.questions[1].status = .delegated; done.state = .answered
       for (name, s) in [("sheet-pictures", sheet), ("sheet-text", textOnly), ("sheet-done", done)] {
-        let view = DecisionSheetView(sheet: s, card: card, close: {}) { _, _ in }.frame(height: 760).environment(\.colorScheme, .dark)
+        // Offered a whole window's width, as the corner overlay does: the sheet must still hug its columns.
+        let view = DecisionSheetView(sheet: s, card: card, close: {}) { _, _ in }.frame(height: 760)
+          .frame(width: 1600, alignment: .trailing).environment(\.colorScheme, .dark)
         let host = NSHostingView(rootView: view)
         host.setFrameSize(host.fittingSize)
         let win = NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
