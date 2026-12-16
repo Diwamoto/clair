@@ -634,6 +634,16 @@ import Observation
     var conciergeOwned: Set<ConciergeFile> = []
     /// ⌘J on the concierge screen: a scratch shell docked under the board, for a quick command (2026-11-16 owner request).
     var conciergeTerminal = false
+    /// The shells side by side in that dock (⌘D adds one, 2026-12-16 owner) and the one typed into.
+    var conciergeShells = [ClairAppShell.scratchKey]
+    var conciergeShellFocus = ClairAppShell.scratchKey
+
+    func closeConciergeShell(_ key: String) {
+      closeTerminal(key)
+      conciergeShells.removeAll { $0 == key }
+      if conciergeShells.isEmpty { conciergeTerminal = false; conciergeShells = [ClairAppShell.scratchKey] }
+      if !conciergeShells.contains(conciergeShellFocus) { conciergeShellFocus = conciergeShells.last! }
+    }
 
     func selectConciergeFile(_ f: ConciergeFile) {
       if f.preview { conciergeFile = f; return }
@@ -672,6 +682,14 @@ import Observation
         selectConciergeFile(tabs[(i + (id == "tab.next" ? 1 : n - 1)) % n]); return .success(.ok)
       }
       if id == "terminal.show", conciergeShown { conciergeTerminal.toggle(); return .success(.ok) }
+      // ⌘D on the Mate screen: another shell beside the docked one (or the dock itself when it is closed).
+      if id == "pane.splitRight", conciergeShown {
+        if conciergeTerminal {
+          let key = ClairAppShell.scratchKey + "-" + UUID().uuidString.prefix(8)
+          conciergeShells.append(key); conciergeShellFocus = key
+        } else { conciergeTerminal = true }
+        return .success(.ok)
+      }
       let previousEditor = (state.project, state.active)
       let untitledBefore = state.untitled
       let tabsBefore = id == "file.open" && conciergeShown ? state.layouts.mapValues(\.tabs).merging([state.project: state.tabs]) { $1 } : [:]
@@ -4504,9 +4522,7 @@ import Observation
               // Unmounted when closed; the shell lives on in the daemon under its key, so ⌘J reattaches with its scrollback.
               // ponytail: one shared scratch shell in ~; per-chat shells if one is not enough.
               terminal: store.conciergeTerminal
-                ? AnyView(ClairGhosttySurface(
-                  // A plain shell: the command stays empty, since `ClairGhosttySurface` wraps it in `clair attach` itself.
-                  launch: ("", NSHomeDirectory()), sessionKey: Self.scratchKey, focused: true)) : nil)
+                ? AnyView(conciergeShells) : nil)
             if !store.conciergeTabs.isEmpty {
               conciergeGap
               conciergeEditorColumn.paneCard(focused: false)
@@ -4527,7 +4543,24 @@ import Observation
       }
     }
 
-    private static let scratchKey = "concierge-scratch"
+    static let scratchKey = "concierge-scratch"
+
+    /// The Mate screen's docked shells, side by side, each under a pane header with its close button.
+    private var conciergeShells: some View {
+      HStack(spacing: 0) {
+        ForEach(Array(store.conciergeShells.enumerated()), id: \.element) { i, key in
+          if i > 0 { Rectangle().fill(L.hairlineFaint).frame(width: 1) }
+          let focused = store.conciergeShellFocus == key
+          VStack(spacing: 0) {
+            PaneHeaderView(id: -1 - i, label: tr("ターミナル"), symbol: "terminal", focused: focused, terminalKey: key,
+                           onSwap: { _, _ in }, onDragStart: {}, onClose: { store.closeConciergeShell(key) })
+            // A plain shell: the command stays empty, since `ClairGhosttySurface` wraps it in `clair attach` itself.
+            ClairGhosttySurface(launch: ("", NSHomeDirectory()), sessionKey: key, focused: focused,
+                                onFocus: { store.conciergeShellFocus = key })
+          }
+        }
+      }
+    }
 
     /// The narrowest a pane gets before the pane area scrolls sideways instead (ponytail: not on the canvas yet).
     private static let minPaneWidth: CGFloat = 280
