@@ -214,7 +214,7 @@ extension LocalizedStrings {
     "要(%@ 問)": "Needed (%@)", "不要": "Not needed", "報告せずに止まった": "Stopped without reporting", "実行": "Run",
     "agent を起動": "Start the agent", "会話を再開": "Resume the conversation", "agent を起動できません": "Can't start the agent",
     "その他のエージェント": "Other agents", "カードを検索": "Search cards", "過去の完了 %@ 件": "%@ earlier completed",
-    "失敗": "Failed", "完了にする": "Mark as done", "アーカイブ": "Archive", "アーカイブから戻す": "Unarchive",
+    "失敗": "Failed", "完了にする": "Mark as done", "アーカイブ": "Archive", "アーカイブから戻す": "Unarchive", "未読にする": "Mark as unread",
     "完了 %@ 件をアーカイブ": "Archive %@ done", "アーカイブできません": "Cannot archive",
     "アーカイブした依頼は検索で出ます": "Search finds archived requests",
     "%@ に届けました。今の作業を止めて読みます": "Sent to %@. It stops and reads it now", "%@ を呼び戻して渡しています": "Waking %@ to hand it over",

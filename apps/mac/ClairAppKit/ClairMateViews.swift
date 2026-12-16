@@ -273,6 +273,7 @@
           }
         }
       }
+      .background { listKeys }
       .onAppear {
         if selected == nil { selected = Mate.recent(cards.filter(Mate.needsYou), when: when).first?.todo.path }
       }
@@ -293,10 +294,31 @@
     /// The 「アーカイブ済み」 box: what the owner put away (`archived: true`, still in `cards`) and the done ones past `board.doneDays`.
     private var shelved: [TodoBoardCard] { (cards.filter { $0.todo.mate && $0.todo.archived }) + archived.filter(\.todo.mate) }
 
-    private var list: some View {
+    /// The list as shown, top to bottom.
+    private var shown: [TodoBoardCard] {
       let pool = showArchived ? shelved : Mate.visible(cards + archived, query: query)
       // Slack: the latest activity at the foot, by the box (owner, 2026-12-16).
-      let shown = Array(Mate.recent(Mate.filter(pool, project: nil, query: query), when: when).reversed())
+      return Array(Mate.recent(Mate.filter(pool, project: nil, query: query), when: when).reversed())
+    }
+
+    /// Slack's keys, also while typing: ⌥↑ / ⌥↓ open the request above / below, ⌥⇧↑ / ⌥⇧↓ the nearest one that waits
+    /// on you or is unread (2026-12-16 owner).
+    /// ponytail: they also win over a focused ⌘J shell, as the diff's ⌥↑↓ do; gate on the shell's focus if a shell needs them.
+    private var listKeys: some View {
+      let order = shown, paths = order.map(\.todo.path)
+      let flagged = Set(order.filter { Mate.needsYou($0) || unread($0) }.map(\.todo.path))
+      return ZStack {
+        ForEach([(KeyEquivalent.upArrow, -1), (.downArrow, 1)], id: \.1) { key, d in
+          Button("") { if let p = Mate.step(paths, from: selected, by: d) { selected = p } }
+            .keyboardShortcut(key, modifiers: .option)
+          Button("") { if let p = Mate.step(paths, from: selected, by: d, where: flagged.contains) { selected = p } }
+            .keyboardShortcut(key, modifiers: [.option, .shift])
+        }
+      }.opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
+    }
+
+    private var list: some View {
+      let shown = shown
       let finished = shown.filter { $0.state == .done && !$0.todo.archived }
       return VStack(alignment: .leading, spacing: 0) {
         HStack(spacing: 8) {
@@ -327,7 +349,7 @@
               .help(tr("アーカイブ済み")).accessibilityLabel(tr("アーカイブ済み"))
           }
         }.padding(.horizontal, 14).frame(height: 52)
-        bottomUp {
+        ScrollViewReader { proxy in bottomUp {
           LazyVStack(alignment: .leading, spacing: 0) {
             if shown.isEmpty {
               Text(!query.isEmpty ? tr("見つかりません") : tr("まだありません"))
@@ -336,9 +358,12 @@
             ForEach(Array(shown.enumerated()), id: \.element.todo.path) { i, c in
               let d = when(c)
               if i == 0 || !Calendar.current.isDate(d ?? .distantPast, inSameDayAs: when(shown[i - 1]) ?? .distantPast) { day(d) }
-              post(c)
+              post(c).id(c.todo.path)
             }
           }.padding(.bottom, 8)
+        }
+        // ⌥↑↓ can open a request scrolled out of sight.
+        .onChange(of: selected) { _, p in if let p { withAnimation(.snappy) { proxy.scrollTo(p) } } }
         }
         newRequest(to: nil)
       }
@@ -565,6 +590,10 @@
         Button((path as NSString).lastPathComponent) { selected = c.todo.path; openPreview(path, c.todo.path) }
       }
       if let pr = c.todo.pr, let url = URL(string: pr), url.scheme == "https" { Button(tr("PR を開く")) { NSWorkspace.shared.open(url) } }
+      // Slack's 「未読にする」: the red dot comes back until the thread is opened again.
+      if c.state == .done, !c.todo.archived, read.contains(c.todo.path) {
+        Button(tr("未読にする")) { readList = read.subtracting([c.todo.path]).joined(separator: "\n") }
+      }
       if c.todo.archived {
         Divider()
         Button(tr("アーカイブから戻す")) { archive([c], false) }

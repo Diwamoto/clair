@@ -31,6 +31,19 @@ final class MateTests: XCTestCase {
     XCTAssertEqual(Mate.recent(cards) { c in at[c.todo.title].map { now.addingTimeInterval($0) } }.map(\.todo.title), ["new", "ask", "old", "never"])
   }
 
+  func testStep() {
+    let o = ["a", "b", "c", "d"]
+    XCTAssertEqual(Mate.step(o, from: "b", by: -1), "a")
+    XCTAssertEqual(Mate.step(o, from: "b", by: 1), "c")
+    XCTAssertNil(Mate.step(o, from: "a", by: -1))
+    XCTAssertNil(Mate.step(o, from: "d", by: 1))
+    XCTAssertEqual(Mate.step(o, from: nil, by: -1), "d")
+    XCTAssertEqual(Mate.step(o, from: "gone", by: 1), "a")
+    XCTAssertEqual(Mate.step(o, from: "a", by: 1, where: { $0 == "d" }), "d")
+    XCTAssertNil(Mate.step(o, from: "c", by: 1, where: { $0 == "a" }))
+    XCTAssertNil(Mate.step([], from: nil, by: 1))
+  }
+
   func testTotalsAndPicks() {
     let t = Mate.totals([card("a", .running), card("b", .running), card("c", .blocked), card("d", .failed, project: "life")])
     XCTAssertEqual(t["clair"]?.working, 2)

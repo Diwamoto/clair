@@ -69,6 +69,13 @@ public enum Mate {
     }
   }
 
+  /// Slack's ⌥↑ / ⌥↓ over the list (top to bottom): the next path from `from` by `step` (±1) that is `wanted`, no wrap.
+  /// With nothing open, ⌥↑ starts from the foot (the latest) and ⌥↓ from the top. nil when there is none that way.
+  public static func step(_ order: [String], from: String?, by step: Int, where wanted: (String) -> Bool = { _ in true }) -> String? {
+    let i = from.flatMap(order.firstIndex(of:)) ?? (step < 0 ? order.count : -1)
+    return stride(from: i + step, to: step < 0 ? -1 : order.count, by: step).lazy.map { order[$0] }.first(where: wanted)
+  }
+
   /// Per Project: how many of its requests are working and how many wait on the owner (the Mate list's 「作業中 1 · あなた待ち 2」).
   public static func totals(_ cards: [TodoBoardCard]) -> [String: (working: Int, waiting: Int)] {
     var out: [String: (working: Int, waiting: Int)] = [:]
