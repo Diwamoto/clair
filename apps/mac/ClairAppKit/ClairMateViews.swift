@@ -1391,19 +1391,19 @@
           HStack(spacing: 10) { ForEach(images.indices, id: \.self) { i in ImageChip(image: images[i]) { images.remove(at: i) } } }
             .padding(.horizontal, 12).padding(.top, 12)
         }
-        TextField(placeholder, text: $text, axis: .vertical).textFieldStyle(.plain).lineLimit(1...8)
-          .font(.system(size: 14)).foregroundStyle(C.textPrimary)
-          .focused(focus).onSubmit(send).accessibilityLabel(placeholder)
-          .padding(.horizontal, 12).padding(.top, 11).padding(.bottom, 4)
-        HStack(spacing: 4) {
+        // One row, Slack-like (owner, 2026-12-16): + and the 宛先 left of the words, send on the right; the row grows with the words.
+        HStack(alignment: .bottom, spacing: 4) {
           Button(action: attach) { Image(systemName: "plus").font(Typography.font(Typography.chrome)).frame(width: 26, height: 26) }
-            .buttonStyle(HoverWashStyle(radius: 7)).foregroundStyle(C.textTertiary).help(tr("ファイルを添える")).accessibilityLabel(tr("ファイルを添える"))
+            .buttonStyle(HoverWashStyle(radius: 7)).foregroundStyle(C.textTertiary)
+            .help(tr("ファイルを添える") + " · " + tr("⌘V で画像 · ドロップでファイル")).accessibilityLabel(tr("ファイルを添える"))
           extra()
+          TextField(placeholder, text: $text, axis: .vertical).textFieldStyle(.plain).lineLimit(1...8)
+            .font(.system(size: 14)).foregroundStyle(C.textPrimary)
+            .focused(focus).onSubmit(send).accessibilityLabel(placeholder)
+            .padding(.horizontal, 4).padding(.vertical, 5).frame(maxWidth: .infinity, alignment: .leading)
           ModelButton(
             settings: ClaudeChat.Settings(model: model, effort: effort.flatMap(ClaudeChat.Effort.init)), fontSize: 15, narrow: false,
             note: tr("次の依頼から効く"), setModel: { model = $0 }, setEffort: { effort = $0?.rawValue })
-          Spacer(minLength: 0)
-          Text(tr("⌘V で画像 · ドロップでファイル")).font(Typography.font(Typography.micro)).foregroundStyle(C.textMuted).lineLimit(1)
           Button(action: send) {
             Image(systemName: "arrow.up").font(.system(size: 13, weight: .bold)).frame(width: 30, height: 28)
               .background(canSend ? Color.white.opacity(0.92) : W.medium, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
