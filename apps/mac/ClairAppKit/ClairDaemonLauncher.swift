@@ -99,6 +99,11 @@ import Foundation
       return true
     }
 
+    /// Presses Escape in the daemon shell for `key` when no surface shows it: Claude Code stops its running turn.
+    static func pressEscape(key: String) -> Bool {
+      if case .accepted? = try? client.terminal(.inputKey(key: key, bytes: Data([0x1b]))) { true } else { false }
+    }
+
     /// The user closed the pane: end that shell. Best effort; the daemon may already be gone.
     public static func closeSession(key: String) {
       _ = try? client.terminal(.close(key: key))

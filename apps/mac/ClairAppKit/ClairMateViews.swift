@@ -758,7 +758,7 @@
           words(waiting[i].text).opacity(0.7)
           HStack(spacing: 6) {
             ProgressView().controlSize(.mini)
-            Text(live ? tr("%@ に届けました。今の作業の区切りで読みます", Mate.name(c.project)) : tr("%@ を呼び戻して渡しています", Mate.name(c.project)))
+            Text(live ? tr("%@ に届けました。今の作業を止めて読みます", Mate.name(c.project)) : tr("%@ を呼び戻して渡しています", Mate.name(c.project)))
           }.font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
         }
       }
@@ -1048,6 +1048,11 @@
         guard !text.isEmpty else { return }
         draft = ""; draftImages = []
         if let a {
+          // The owner's word comes first, like typing into the terminal: a Mate mid-turn (writing, running a tool, or
+          // asking to run one) stops there (Esc) and reads this at once instead of after the turn (owner, 2026-12-16).
+          if ![.idle, .done].contains(a.session.status) {
+            _ = ClairGhosttySurfaceView.pressEscape(key: a.key) || ClairDaemonLauncher.pressEscape(key: a.key)
+          }
           if case .failure(let e) = run("agent.send", ["key": .string(a.key), "text": .string(text)]) {
             return confirm(ClairDialog(title: tr("送れません"), message: e.message) { _ in })
           }

@@ -217,7 +217,7 @@ extension LocalizedStrings {
     "失敗": "Failed", "完了にする": "Mark as done", "アーカイブ": "Archive", "アーカイブから戻す": "Unarchive",
     "完了 %@ 件をアーカイブ": "Archive %@ done", "アーカイブできません": "Cannot archive",
     "アーカイブした依頼は検索で出ます": "Search finds archived requests",
-    "%@ に届けました。今の作業の区切りで読みます": "Sent to %@. It reads it at its next step", "%@ を呼び戻して渡しています": "Waking %@ to hand it over",
+    "%@ に届けました。今の作業を止めて読みます": "Sent to %@. It stops and reads it now", "%@ を呼び戻して渡しています": "Waking %@ to hand it over",
     "完了にできません": "Cannot mark as done",
     "Project を設定できません": "Cannot set the Project", "Project を選ぶ": "Choose a Project",
     "ペインを右に分割": "Split Pane Right", "ペインを下に分割": "Split Pane Down", "ターミナルを開く": "Open Terminal", "チャットを開く": "Open Chat", "ボードと並べて表示": "Show Beside the Board", "チャットだけを表示": "Show Chat Only",
