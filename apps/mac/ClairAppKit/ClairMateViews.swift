@@ -284,12 +284,15 @@
 
     /// Every request, the latest activity last (at the foot, as in Slack); what waits on the owner is framed in amber.
     private var list: some View {
-      let pool = showArchived ? archived.filter(\.todo.mate) : Mate.visible(cards + archived, query: query)
+      let pool = showArchived ? shelved : Mate.visible(cards + archived, query: query)
       // Slack: the latest activity at the foot, by the box (owner, 2026-12-16).
       let shown = Array(Mate.recent(Mate.filter(pool, project: nil, query: query), when: when).reversed())
       let finished = shown.filter { $0.state == .done && !$0.todo.archived }
       return VStack(alignment: .leading, spacing: 0) {
         HStack(spacing: 8) {
+    /// The 「アーカイブ済み」 box: what the owner put away (`archived: true`, still in `cards`) and the done ones past `board.doneDays`.
+    private var shelved: [TodoBoardCard] { (cards.filter { $0.todo.mate && $0.todo.archived }) + archived.filter(\.todo.mate) }
+
           if showArchived {
             Button { showArchived = false } label: { Image(systemName: "chevron.left").frame(width: 24, height: 24) }
               .buttonStyle(HoverWashStyle(radius: Radius.control)).foregroundStyle(C.textSecondary)
@@ -311,7 +314,7 @@
               .buttonStyle(HoverWashStyle(radius: Radius.control)).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
               .help(tr("アーカイブした依頼は検索で出ます"))
           }
-          if !showArchived, archived.contains(where: \.todo.mate) {
+          if !showArchived, !shelved.isEmpty {
             Button { showArchived = true } label: { Image(systemName: "archivebox").frame(width: 24, height: 24) }
               .buttonStyle(HoverWashStyle(radius: Radius.control)).foregroundStyle(C.textTertiary)
               .help(tr("アーカイブ済み")).accessibilityLabel(tr("アーカイブ済み"))
