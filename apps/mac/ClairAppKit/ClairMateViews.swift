@@ -190,6 +190,7 @@
     @State private var newImages: [ClaudeChat.Image] = []
     @State private var to: String?
     @State private var pickAt = 0
+    @State private var picking = false
     @FocusState private var asking: Bool
     /// Finished threads the owner has opened (the unread dot).
     @AppStorage("clair.mateRead") private var readList = ""
@@ -430,20 +431,7 @@
         if atQuery != nil {
           VStack(alignment: .leading, spacing: 2) {
             Text(tr("誰に頼む？")).font(Typography.font(Typography.micro)).foregroundStyle(C.textTertiary).padding(.horizontal, 10).padding(.vertical, 4)
-            ForEach(Array(picks.enumerated()), id: \.element) { i, p in
-              Button { choose(p) } label: {
-                HStack(spacing: 8) {
-                  MateFace(project: p, color: color(p), face: .idle, size: 24)
-                  Text(verbatim: Mate.name(p)).font(Typography.font(Typography.sidebarStrong)).foregroundStyle(C.textPrimary)
-                  Text(verbatim: p).font(Typography.font(Typography.chrome)).fontWeight(.light).foregroundStyle(C.textMuted)
-                  Spacer(minLength: 0)
-                  if i == pickAt { Kbd(keys: "↩") }
-                }
-                .padding(.horizontal, 10).frame(height: 32)
-                .background(i == pickAt ? W.strongest : .clear, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
-                .contentShape(Rectangle())
-              }.buttonStyle(Press())
-            }
+            pickRows(picks, at: pickAt) { choose($0) }
             if picks.isEmpty { Text(tr("その名前の Mate はいません")).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textTertiary).padding(10) }
           }
           .padding(6).frame(width: 280, alignment: .leading)
@@ -458,31 +446,64 @@
             .padding(.horizontal, 14)
         }
         MateBox(placeholder: hint, text: $newText, images: $newImages, focus: $asking,
-                canSend: target != nil && !newText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, send: { submitNew(fixed) }) {
+                canSend: target != nil && !body(newText).isEmpty, send: { submitNew(fixed) }) {
           if fixed == nil {
-            Menu {
-              ForEach(channels, id: \.self) { p in Button("\(Mate.name(p)) · \(p)") { to = p } }
-              if to != nil { Divider(); Button(tr("宛先を外す")) { to = nil } }
-            } label: {
+            Button { picking.toggle() } label: {
               HStack(spacing: 5) {
                 if let to { MateFace(project: to, color: color(to), face: .idle, size: 18); Text(verbatim: Mate.name(to)) } else { Text(tr("@ 宛先")) }
               }.modifier(Pill(on: to != nil))
-            }.menuStyle(.button).buttonStyle(Press()).fixedSize().accessibilityLabel(tr("宛先"))
+            }.buttonStyle(Press()).fixedSize().accessibilityLabel(tr("宛先"))
+              // The same rows as the @ list (face, name, Project), not a system menu that clips them.
+              .popover(isPresented: $picking, arrowEdge: .top) {
+                VStack(alignment: .leading, spacing: 2) {
+                  pickRows(Mate.picks(projects: channels, open: nil, query: ""), at: -1) { assign($0, rest: body(newText)); picking = false }
+                  if to != nil {
+                    Divider().padding(.vertical, 2)
+                    Button(tr("宛先を外す")) { newText = body(newText); to = nil; picking = false }.buttonStyle(Press()).padding(.horizontal, 10).frame(height: 28)
+                  }
+                }.padding(6).frame(width: 280)
+              }
           }
         }
         .onKeyPress(.downArrow) { guard count > 0 else { return .ignored }; pickAt = min(pickAt + 1, count - 1); return .handled }
         .onKeyPress(.upArrow) { guard count > 0 else { return .ignored }; pickAt = max(pickAt - 1, 0); return .handled }
-        .onKeyPress(.delete) { guard fixed == nil, newText.isEmpty, to != nil else { return .ignored }; to = nil; return .handled }
       }
+      .onChange(of: newText) { if fixed == nil, let t = to, !newText.hasPrefix(tag(t)) { to = nil } }
       .onChange(of: atQuery) { pickAt = 0 }
       .onChange(of: Mate.skillQuery(newText)) { pickAt = 0 }
     }
 
+    /// One row per Mate: face, name, Project; `at` is the keyboard-highlighted row.
+    private func pickRows(_ picks: [String], at: Int, _ pick: @escaping (String) -> Void) -> some View {
+      ForEach(Array(picks.enumerated()), id: \.element) { i, p in
+        Button { pick(p) } label: {
+          HStack(spacing: 8) {
+            MateFace(project: p, color: color(p), face: .idle, size: 24)
+            Text(verbatim: Mate.name(p)).font(Typography.font(Typography.sidebarStrong)).foregroundStyle(C.textPrimary)
+            Text(verbatim: p).font(Typography.font(Typography.chrome)).fontWeight(.light).foregroundStyle(C.textMuted).lineLimit(1)
+            Spacer(minLength: 0)
+            if i == at { Kbd(keys: "↩") }
+          }
+          .padding(.horizontal, 10).frame(height: 32)
+          .background(i == at ? W.strongest : .clear, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+          .contentShape(Rectangle())
+        }.buttonStyle(Press())
+      }
+    }
+
     private func choose(_ p: String) {
-      let typed = 1 + (atQuery?.count ?? 0)
+      assign(p, rest: String(newText.dropFirst(1 + (atQuery?.count ?? 0))))
+    }
+
+    /// The recipient lives in the text as a leading `@name `; deleting any of it with ⌫ drops the recipient.
+    private func tag(_ p: String) -> String { "@\(Mate.name(p)) " }
+    private func assign(_ p: String, rest: String) {
       to = p
-      newText = String(newText.dropFirst(typed)).trimmingCharacters(in: .whitespaces)
+      newText = tag(p) + rest.trimmingCharacters(in: .whitespaces)
       asking = true
+    }
+    private func body(_ text: String) -> String {
+      (to.map { text.hasPrefix(tag($0)) ? String(text.dropFirst(tag($0).count)) : text } ?? text).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private func submitNew(_ fixed: String?) {
@@ -493,7 +514,7 @@
       }
       let skills = skillPicks(fixed ?? to)
       if skills.indices.contains(pickAt) { newText = Mate.insertSkill(skills[pickAt].name, into: newText); return }
-      let t = newText.trimmingCharacters(in: .whitespacesAndNewlines)
+      let t = fixed == nil ? body(newText) : newText.trimmingCharacters(in: .whitespacesAndNewlines)
       guard let p = fixed ?? to, !t.isEmpty, let path = request(p, t, newImages) else { return }
       newText = ""; newImages = []
       selected = path
