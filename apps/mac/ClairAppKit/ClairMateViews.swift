@@ -210,7 +210,7 @@
     @State private var logRead: Date?
     /// The request `log` belongs to: a resumed conversation (a new session) keeps showing it until the new file is read.
     @State private var logCard: String?
-    /// Messages past 140 characters the owner unfolded, and progress rows opened.
+    /// Progress rows the owner opened.
     @State private var unfolded: Set<String> = []
     /// What the owner sent into a thread, shown as on its way until the transcript has it (owner, 2026-12-15).
     @State private var sent: [String: [(text: String, at: Date)]] = [:]
@@ -698,9 +698,9 @@
         let head = before != sender(item)
         switch item {
         case .message(let m) where m.role == "user":
-          message(mate: nil, face: .idle, time: m.date, head: head) { folded(m.id, m.text) }
+          message(mate: nil, face: .idle, time: m.date, head: head) { words(m.text) }
         case .message(let m):
-          message(mate: p, face: .idle, time: m.date, head: head) { folded(m.id, m.text) }
+          message(mate: p, face: .idle, time: m.date, head: head) { words(m.text) }
         case .progress(let steps):
           message(mate: p, face: .work, time: steps[0].date, head: head) { progress(steps) }
         }
@@ -718,19 +718,6 @@
             ProgressView().controlSize(.mini)
             Text(live ? tr("%@ に届けました。今の作業を止めて読みます", Mate.name(c.project)) : tr("%@ を呼び戻して渡しています", Mate.name(c.project)))
           }.font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
-        }
-      }
-    }
-
-    /// ADR-0044: a message reads in 140 characters; the rest waits behind 続きを表示.
-    private func folded(_ id: String, _ text: String) -> some View {
-      let long = text.count > 140, open = unfolded.contains(id)
-      return VStack(alignment: .leading, spacing: 4) {
-        words(long && !open ? String(text.prefix(140)) + "…" : text)
-        if long {
-          Button { if open { unfolded.remove(id) } else { unfolded.insert(id) } } label: {
-            Text(open ? tr("たたむ") : tr("続きを表示")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
-          }.buttonStyle(Press())
         }
       }
     }
