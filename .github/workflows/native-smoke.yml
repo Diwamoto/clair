@@ -22,5 +22,12 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v7
 
+      - name: Restore SwiftPM build output
+        uses: actions/cache@v6
+        with:
+          path: .build
+          key: swiftpm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Package.resolved') }}-${{ github.sha }}
+          restore-keys: swiftpm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Package.resolved') }}-
+
       - name: Run native workspace checks
         run: make ci
