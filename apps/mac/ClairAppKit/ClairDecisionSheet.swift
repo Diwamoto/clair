@@ -471,7 +471,7 @@
             .font(Typography.font(Typography.chrome)).foregroundStyle(C.textSecondary).fixedSize(horizontal: false, vertical: true)
         }
       } else {
-        // The payoff: every question settled, and what was decided (owner, 2026-12-15). It stays until closed.
+        // The payoff: every question settled, and what was decided (owner, 2026-12-15). The panel closes itself once the sheet is answered (owner, 2026-12-16), so this shows when it is reopened.
         VStack(alignment: .leading, spacing: 8) {
           Image(systemName: "checkmark").font(.system(size: 20, weight: .bold)).foregroundStyle(C.success)
             .frame(width: 44, height: 44).background(C.success.opacity(0.16), in: Circle())

@@ -3974,9 +3974,10 @@ import Observation
             // The panel's buttons are the owner's own answer, consult or send-back.
             let r = store.run(id, input, confirmed: true)
             if case .failure(let e) = r { menus.ask(ClairDialog(title: tr("判断シートに送れませんでした"), message: e.message) { _ in }) }
-            // 見送る with other sheets still waiting moves on to the next one instead of closing the panel (owner, 2026-12-15).
-            else if id == "ask.dismiss", let next = ui.asking.first(where: { $0.card != card }) {
-              store.run("ask.open", ["card": .string(next.card)])
+            // A sheet that stops waiting — 見送る, or its last question decided or left to the agent — closes by itself
+            // (owner, 2026-12-16), moving on to the next waiting sheet if there is one (owner, 2026-12-15).
+            else if !DecisionSheet.pending(card: card) {
+              if let next = ui.asking.first(where: { $0.card != card }) { store.run("ask.open", ["card": .string(next.card)]) } else { close() }
             }
             ui.todos = ClairTodo.list()
           }.id(card)
