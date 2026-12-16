@@ -6,6 +6,23 @@ All notable changes to Clair are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.81.0] - 2026-12-16
+
+### Added
+- Add a Mate from the Mate screen: the ＋ on Channels opens a folder as a Project.
+- The Mate's docked terminal has a header, and ⌘D splits it into side-by-side shells.
+- A thread whose Mate is working shows a stop button.
+- Typing / in a request also suggests your own ~/.claude and ~/.agents skills.
+- Rows, pills and buttons on the Mate screen react to hover and press.
+
+### Changed
+- Every request appears in one Slack-style channel instead of per-Mate channels.
+- The Mate screen's box breaks the line with Return and sends with ⌘Return; the ask field and Mate boxes take Shift+Return for a new line.
+- A Mate commits on the current branch, and branches, opens PRs or pushes only when asked.
+
+### Fixed
+- The recipient pill lines up with the composer's placeholder.
+
 ## [0.80.0] - 2026-12-16
 
 ### Added
@@ -1341,7 +1358,8 @@ First public release of Clair, a native macOS workbench for coding with AI agent
 - **Mobile companion (preview)**: iOS app that pairs with the Mac to follow agent conversations, review diffs and attach to terminal sessions.
 - **Updates**: installed apps check for signed updates and install them on restart.
 
-[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.80.0...HEAD
+[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.81.0...HEAD
+[0.81.0]: https://github.com/Diwamoto/clair/compare/v0.80.0...v0.81.0
 [0.80.0]: https://github.com/Diwamoto/clair/compare/v0.78.0...v0.80.0
 [0.78.0]: https://github.com/Diwamoto/clair/compare/v0.77.0...v0.78.0
 [0.77.0]: https://github.com/Diwamoto/clair/compare/v0.76.0...v0.77.0
