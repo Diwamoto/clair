@@ -1501,8 +1501,9 @@
     var commandSends: (() -> Void)? = nil
     func body(content: Content) -> some View {
       content.onKeyPress(.return, phases: .down) { press in
-        if let commandSends, press.modifiers == .command { commandSends(); return .handled }
-        let breaks = press.modifiers == .shift || (commandSends != nil && press.modifiers.isEmpty)
+        if let commandSends, press.modifiers.contains(.command), press.modifiers.isDisjoint(with: [.shift, .option, .control]) { commandSends(); return .handled }  // CapsLock/fn bits must not defeat ⌘↩
+        let plain = press.modifiers.subtracting([.capsLock, .numericPad, .function]).isEmpty
+        let breaks = press.modifiers == .shift || (commandSends != nil && plain)
         guard breaks, let editor = NSApp.keyWindow?.firstResponder as? NSTextView, !editor.hasMarkedText() else { return .ignored }
         editor.insertNewlineIgnoringFieldEditor(nil)
         return .handled
