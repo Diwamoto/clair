@@ -19,7 +19,7 @@ extension WorkbenchState {
       "カード: \(t.path)", "成果物の置き場: \(dir)/", "", "# \(t.title)", body, "",
       "ユーザーに確認したいことは文章で聞かず `clair ask post card=\(t.path) questions='<JSON>' --compact` の判断シートで聞き、ターンを終えて回答を待ってください。",
       "上司の意図を満たしたら `clair todo update path=\(t.path) result=ok|failed note=\"<結果>\" checked=\"<確認>\" output=\"<成果物>\" pending=\"<未了>\" [pr=<URL>] --compact` で skill の 4 行の完了報告を出し、ペインにも同じ 4 行だけを書いてください。",
-      "ペインの返答は 1 つ 140 字以内にしてください(上司は Mate 画面でスレッドとして読みます)。超える説明・調査結果・一覧はカードのフォルダにファイルで置き、返答には要点とパスだけを書いてください。",
+      "ペインの返答は 1 つ 140 字を目安にし、Markdown の装飾(見出し・箇条書き・コードブロック・表)を 1 つ使うごとに 50 字ずつ増やしてかまいません(上司は Mate 画面でスレッドとして読みます。目安なので超えてもよいですが、なるべく収めてください)。超える説明・調査結果・一覧はカードのフォルダにファイルで置き、返答には要点とパスだけを書いてください。",
       notes.map { "この Project のメモ \($0) があれば最初に読み、完了したら次の依頼で役立つこと(この Project の決まりごと・上司の好み)だけを 1〜3 行追記してください。" },
       busy ? "同じ Project で別の依頼が動いています。リポジトリを変えるなら `git worktree add` で自分の worktree を作ってそこで作業し、`clair todo update path=\(t.path) worktree=<パス> --compact` で記録してください。" : nil,
     ].compactMap { $0 }.joined(separator: "\n")
