@@ -59,6 +59,8 @@ public struct AgentLaunch: Sendable, Codable, Equatable {
   public var resume: String?
   /// `--model` (Claude Code only, `agent.launch model=`). Fixed at launch: a changed command replaces the live shell.
   public var model: String?
+  /// `--effort` (Claude Code only, `agent.launch effort=`), fixed at launch like `model`.
+  public var effort: String?
   /// #82: the TODO card (`~/.clair/todo/*.md`) this agent works on. Set only by `todo.run`, never by a caller.
   public var card: String?
   /// First message of an interactive agent (the profile's `open` form). Unlike `prompt`, the agent stays open in its
@@ -95,11 +97,11 @@ public struct AgentLaunch: Sendable, Codable, Equatable {
     // Last on the line: `--add-dir` is variadic and would swallow a prompt after it.
     // ponytail: Claude Code only; other CLIs still see just the cwd until their flags are verified.
     let dirs = profile == "claude" ? (folders ?? []).map { " --add-dir \(AgentRun.quote($0))" }.joined() : ""
+    let picked = (model.map { " --model \(AgentRun.quote($0))" } ?? "") + (effort.map { " --effort \(AgentRun.quote($0))" } ?? "")
     if let resume, let prefix = p.resume, AgentProfile.isSessionID(resume) {
       let next = profile == "claude" ? followUp.map { " \(AgentRun.quote($0))" } ?? "" : ""
-      return "\(prefix) \(resume)\(next)\(dirs)"
+      return "\(prefix) \(resume)\(picked)\(next)\(dirs)"
     }
-    let picked = model.map { " --model \(AgentRun.quote($0))" } ?? ""
     if prompt == nil, let opening, let open = p.open { return "\(open)\(picked) \(AgentRun.quote(opening))\(dirs)" }
     guard let prompt, let run else { return p.command + dirs }
     // `script` keeps a TTY for the agent while recording it, and exits with the agent's status.

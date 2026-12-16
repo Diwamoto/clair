@@ -59,6 +59,22 @@ import Testing
     #expect(l.cwd == s.projects[0].path, "in the Project itself, no worktree")
   }
 
+  /// 2026-12-16 owner request: the Mate box's model and effort reach `claude`, on a fresh run and on a resumed one.
+  @Test func modelAndEffortGoOnTheCommand() throws {
+    let home = try Self.home()
+    var s = try Self.state(home)
+    let path = try Self.card(home, "pick", project: "p")
+    try s.runTodo(path: path, model: "sonnet", effort: "high", home: home)
+    let key = try #require(try Self.read(path).agent)
+    let l = try #require(Self.launch(s, key))
+    #expect(l.command.hasPrefix("claude --model 'sonnet' --effort 'high' "), "\(l.command)")
+    var r = AgentLaunch(profile: "claude", cwd: "/tmp", resume: "0b8f6f2e-6a4b-4c57-9a3e-2f1d2c3b4a59", opening: "more")
+    r.model = "opus"; r.effort = "low"
+    #expect(r.command == "claude --resume 0b8f6f2e-6a4b-4c57-9a3e-2f1d2c3b4a59 --model 'opus' --effort 'low' 'more'")
+    let bad = try Self.card(home, "bad", project: "p")
+    do { try s.runTodo(path: bad, effort: "huge", home: home); Issue.record("an unknown effort ran") } catch {}
+  }
+
   @Test func archivingEndsTheCardsAgent() throws {
     let home = try Self.home()
     var s = try Self.state(home)

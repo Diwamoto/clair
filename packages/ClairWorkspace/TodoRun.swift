@@ -44,7 +44,9 @@ extension WorkbenchState {
 
   /// #82: starts the card's one agent: interactive `claude` in the card's Project (no worktree), resuming the card's
   /// conversation when it has one. A card whose agent still runs keeps it (`agentOpen`); one that exited is replaced.
-  mutating func runTodo(path: String, message: String? = nil, home: URL = .homeDirectory) throws(CommandError) {
+  mutating func runTodo(
+    path: String, message: String? = nil, model: String? = nil, effort: String? = nil, home: URL = .homeDirectory
+  ) throws(CommandError) {
     guard ClairTodo.isTodoFile(path, home: home), let text = try? String(contentsOfFile: path, encoding: .utf8) else {
       throw CommandError(.preconditionFailed, "no TODO file \(path) in ~/.clair/todo")
     }
@@ -67,6 +69,8 @@ extension WorkbenchState {
       launchProject = p
     }
     var input: CommandInput = ["project": .string(launchProject.name), "profile": .string("claude")]
+    if let model { input["model"] = .string(model) }
+    if let effort { input["effort"] = .string(effort) }
     if let session = t.session, AgentProfile.isSessionID(session) {
       input["resume"] = .string(session)
       if let message, !message.isEmpty { input["opening"] = .string(message) }

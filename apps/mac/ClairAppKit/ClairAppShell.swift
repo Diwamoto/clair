@@ -3009,7 +3009,7 @@ import Observation
       t.mate = true
       let pics = MateImages.save(images, card: t.path)
       do { try t.save(appendBody: pics.isEmpty ? body : body + "\n\n" + pics) } catch { fileError(error); return nil }
-      if case .failure(let e) = store.run("todo.run", ["path": .string(t.path)]) {
+      if case .failure(let e) = store.run("todo.run", MateModel.input.merging(["path": .string(t.path)]) { $1 }) {
         menus.ask(ClairDialog(title: tr("agent を起動できません"), message: e.message) { _ in })
       }
       ui.todos = ClairTodo.list()

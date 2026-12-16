@@ -60,7 +60,7 @@ Clair の操作はすべて Command Registry (ADR-0007) のコマンドです。
 
 | コマンド | ID | English | 日本語 | ショートカット | リスク | AI | ⌘K | 引数 |
 |---|---|---|---|---|---|---|---|---|
-| `agent launch` | `agent.launch` | Agent: Launch | エージェントを起動 |  | external | ✓ |  | `profile`: string (7 種)<br>`prompt?`: string<br>`branch?`: string<br>`direction?`: string (right / down)<br>`parent?`: string<br>`resume?`: string<br>`review?`: bool<br>`opening?`: string<br>`project?`: string<br>`sandbox?`: bool<br>`model?`: string |
+| `agent launch` | `agent.launch` | Agent: Launch | エージェントを起動 |  | external | ✓ |  | `profile`: string (7 種)<br>`prompt?`: string<br>`branch?`: string<br>`direction?`: string (right / down)<br>`parent?`: string<br>`resume?`: string<br>`review?`: bool<br>`opening?`: string<br>`project?`: string<br>`sandbox?`: bool<br>`model?`: string<br>`effort?`: string (low / medium / high / xhigh / max) |
 | `agent chat` | `agent.chat` | Agent: Chat | Clair Agent を開く | ⌃⌘N | external |  |  | `resume?`: string<br>`fork?`: string |
 | `agent status` | `agent.status` | Agent: Status | エージェントの状態 |  | read | ✓ |  | `key`: string |
 | `agent output` | `agent.output` | Agent: Output | エージェントの出力 |  | read | ✓ |  | `key`: string<br>`lines?`: int |
@@ -92,7 +92,7 @@ Clair の操作はすべて Command Registry (ADR-0007) のコマンドです。
 | `todo add` | `todo.add` | Todo: Add | TODO を追加 |  | additive | ✓ |  | `title`: string<br>`priority?`: int<br>`due?`: string<br>`body?`: string<br>`project?`: string |
 | `todo attach` | `todo.attach` | Todo: Attach | カードを付ける |  | additive | ✓ |  | `title`: string<br>`parent?`: string |
 | `todo update` | `todo.update` | Todo: Update | TODO を更新 |  | write | ✓ |  | `path`: string<br>`title?`: string<br>`priority?`: int<br>`due?`: string<br>`done?`: bool<br>`appendBody?`: string<br>`branch?`: string<br>`pr?`: string<br>`agent?`: string<br>`project?`: string<br>`result?`: string<br>`note?`: string<br>`checked?`: string<br>`output?`: string<br>`pending?`: string<br>`worktree?`: string<br>`archived?`: bool |
-| `todo run` | `todo.run` | Todo: Run | カードの agent を起動 |  | write |  |  | `path`: string<br>`message?`: string |
+| `todo run` | `todo.run` | Todo: Run | カードの agent を起動 |  | write |  |  | `path`: string<br>`message?`: string<br>`model?`: string<br>`effort?`: string |
 
 ## schedule
 

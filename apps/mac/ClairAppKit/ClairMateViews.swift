@@ -1059,7 +1059,8 @@
 
     /// `todo.run`: the card's agent again, on its own conversation, with the owner's next words when given.
     private func resume(_ c: TodoBoardCard, message: String?) {
-      var input: CommandInput = ["path": .string(c.todo.path)]
+      var input = MateModel.input
+      input["path"] = .string(c.todo.path)
       if let message { input["message"] = .string(message) }
       if case .failure(let e) = run("todo.run", input) {
         confirm(ClairDialog(title: tr("agent を起動できません"), message: e.message) { _ in })
@@ -1356,6 +1357,19 @@
     }
   }
 
+  /// The model and effort a Mate's request starts with: the last chosen in any Mate box (2026-12-16 owner request).
+  enum MateModel {
+    static let modelKey = "clair.mate.model", effortKey = "clair.mate.effort"
+    /// `todo.run`'s `model` / `effort`, empty when Claude Code's own default is wanted.
+    static var input: CommandInput {
+      let d = UserDefaults.standard
+      var i: CommandInput = [:]
+      if let m = d.string(forKey: modelKey) { i["model"] = .string(m) }
+      if let e = d.string(forKey: effortKey) { i["effort"] = .string(e) }
+      return i
+    }
+  }
+
   /// ⌘V of an image or files, and a drop of files, into a Mate's input: images wait as thumbnails, other files go in as paths.
   /// The box you write to a Mate in (canvas MateComposer10 #10): what you attach waits as a tray above the words.
   struct MateBox<Extra: View>: View {
@@ -1367,6 +1381,8 @@
     let send: () -> Void
     /// Beside + in the foot row: the 宛先 pill in すべての依頼.
     @ViewBuilder var extra: () -> Extra
+    @AppStorage(MateModel.modelKey) private var model: String?
+    @AppStorage(MateModel.effortKey) private var effort: String?
 
     var body: some View {
       let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -1383,6 +1399,9 @@
           Button(action: attach) { Image(systemName: "plus").font(Typography.font(Typography.chrome)).frame(width: 26, height: 26) }
             .buttonStyle(HoverWashStyle(radius: 7)).foregroundStyle(C.textTertiary).help(tr("ファイルを添える")).accessibilityLabel(tr("ファイルを添える"))
           extra()
+          ModelButton(
+            settings: ClaudeChat.Settings(model: model, effort: effort.flatMap(ClaudeChat.Effort.init)), fontSize: 15, narrow: false,
+            note: tr("次の依頼から効く"), setModel: { model = $0 }, setEffort: { effort = $0?.rawValue })
           Spacer(minLength: 0)
           Text(tr("⌘V で画像 · ドロップでファイル")).font(Typography.font(Typography.micro)).foregroundStyle(C.textMuted).lineLimit(1)
           Button(action: send) {

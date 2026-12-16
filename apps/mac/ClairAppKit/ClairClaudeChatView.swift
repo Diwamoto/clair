@@ -194,7 +194,9 @@
           ModeButton(session: s, fontSize: fontSize, narrow: narrow)
           Spacer(minLength: 0)
           ContextButton(session: s, fontSize: fontSize)
-          ModelButton(session: s, fontSize: fontSize, narrow: narrow)
+          ModelButton(
+            settings: s.settings, current: s.transcript.model, fontSize: fontSize, narrow: narrow, note: tr("作業中に変えると、次の依頼から効く"),
+            setModel: s.setModel, setEffort: s.setEffort)
           if s.transcript.running, !hasInput(s) {
             Button { s.interrupt() } label: {
               RoundedRectangle(cornerRadius: 3).fill(ChatTone.ground).frame(width: 11, height: 11)
@@ -457,11 +459,17 @@
     }
   }
 
-  /// The model and its effort, changed through Claude Code's own control requests (`set_model`, `apply_flag_settings`).
-  private struct ModelButton: View {
-    let session: ClaudeChatSession
+  /// The model and its effort: a chat changes them through Claude Code's own control requests (`set_model`,
+  /// `apply_flag_settings`); a Mate's box keeps them for the next request it starts (`todo.run model= effort=`).
+  struct ModelButton: View {
+    let settings: ClaudeChat.Settings
+    /// The model in force when none is chosen (a chat's `system/init`).
+    var current: String? = nil
     let fontSize: CGFloat
     let narrow: Bool
+    let note: String
+    let setModel: (String?) -> Void
+    let setEffort: (ClaudeChat.Effort?) -> Void
     @State private var open = false
 
     static func label(_ e: ClaudeChat.Effort) -> String {
@@ -475,8 +483,7 @@
     }
 
     var body: some View {
-      let settings = session.settings
-      let model = (settings.model ?? session.transcript.model).map { ClaudeChat.modelName($0, short: narrow) } ?? tr("既定のモデル")
+      let model = (settings.model ?? current).map { ClaudeChat.modelName($0, short: narrow) } ?? tr("既定のモデル")
       Button { open.toggle() } label: {
         HStack(spacing: 4) {
           Text(verbatim: model).lineLimit(1)
@@ -487,12 +494,12 @@
         .popover(isPresented: $open, arrowEdge: .top) {
           VStack(alignment: .leading, spacing: 2) {
             header(tr("モデル"))
-            PopoverRow(selected: settings.model == nil, fontSize: fontSize) { session.setModel(nil) } label: {
+            PopoverRow(selected: settings.model == nil, fontSize: fontSize) { setModel(nil) } label: {
               Text(tr("既定")).foregroundStyle(C.textPrimary)
-              if let m = session.transcript.model { Text(verbatim: ClaudeChat.modelName(m)).foregroundStyle(C.textTertiary) }
+              if let m = current { Text(verbatim: ClaudeChat.modelName(m)).foregroundStyle(C.textTertiary) }
             }
             ForEach(ClaudeChat.models, id: \.self) { m in
-              PopoverRow(selected: settings.model == m, fontSize: fontSize) { session.setModel(m) } label: {
+              PopoverRow(selected: settings.model == m, fontSize: fontSize) { setModel(m) } label: {
                 Text(verbatim: ClaudeChat.modelName(m)).foregroundStyle(C.textPrimary)
               }
             }
@@ -500,14 +507,14 @@
             HStack(spacing: 2) {
               ForEach(ClaudeChat.Effort.allCases, id: \.self) { e in
                 let on = settings.effort == e
-                Button { session.setEffort(on ? nil : e) } label: {
+                Button { setEffort(on ? nil : e) } label: {
                   Text(Self.label(e)).font(.system(size: fontSize - 3, weight: on ? .semibold : .regular))
                     .foregroundStyle(on ? C.textPrimary : C.textTertiary).frame(maxWidth: .infinity).frame(height: 24)
                     .background(on ? ChatTone.line : .clear, in: RoundedRectangle(cornerRadius: 6)).contentShape(Rectangle())
                 }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
               }
             }.padding(3).background(ChatTone.well, in: RoundedRectangle(cornerRadius: 8)).padding(.horizontal, 6)
-            Text(tr("作業中に変えると、次の依頼から効く")).font(.system(size: fontSize - 4)).foregroundStyle(C.textTertiary).padding(.horizontal, 9).padding(.vertical, 4)
+            Text(note).font(.system(size: fontSize - 4)).foregroundStyle(C.textTertiary).padding(.horizontal, 9).padding(.vertical, 4)
           }.padding(6).frame(width: 260)
         }
     }

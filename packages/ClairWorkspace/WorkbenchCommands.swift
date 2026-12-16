@@ -1003,6 +1003,7 @@ extension CommandRegistry {
           CommandParam("project", .string, required: false),
           CommandParam("sandbox", .bool, required: false),
           CommandParam("model", .string, required: false),
+          CommandParam("effort", .string, required: false, allowed: ClaudeChat.Effort.allCases.map(\.rawValue)),
         ], palette: false,
         preflight: { s, i throws(CommandError) in
           try require(i["resume"]?.string.map(AgentProfile.isSessionID) ?? true, "invalid session id")
@@ -1012,6 +1013,7 @@ extension CommandRegistry {
           }
           try require(i["model"]?.string.map { $0.wholeMatch(of: /[A-Za-z0-9._\[\]-]+/) != nil } != false, "model is not a model name")
           try require(i["model"] == nil || i["profile"]!.string! == "claude", "model needs profile=claude")
+          try require(i["effort"] == nil || i["profile"]!.string! == "claude", "effort needs profile=claude")
           if i["sandbox"]?.bool == true {
             try require(i["profile"]!.string! == "claude" && i["prompt"]?.string?.isEmpty == false, "sandbox needs profile=claude and a prompt")
           }
@@ -1035,6 +1037,7 @@ extension CommandRegistry {
         opening: i["opening"]?.string.flatMap { $0.isEmpty ? nil : $0 }, review: i["review"]?.bool == true, folders: home.project.folders)
       if i["sandbox"]?.bool == true { launch.sandbox = "clair-" + launch.run! }
       launch.model = i["model"]?.string
+      launch.effort = i["effort"]?.string
       let axis: PaneTree.Axis = i["direction"]?.string == "down" ? .vertical : .horizontal
       let equalize = s.toggles["autoEqualize"] == true
       let pane = s.withLayout(home.project.name) { l in
@@ -1282,13 +1285,15 @@ extension CommandRegistry {
     // #82: the one entry point that starts a card's agent; GUI-only, so any other caller gets the approval card.
     // `message`: the owner's next words on a finished thread (ADR-0044), sent with the resumed conversation.
     cmd("todo.run", "カードの agent を起動", .write, ai: false,
-        params: [CommandParam("path", .string), CommandParam("message", .string, required: false)], palette: false,
+        params: [CommandParam("path", .string), CommandParam("message", .string, required: false),
+                 // 2026-12-16 owner request: the Mate box's model and effort, passed on to agent.launch (validated there).
+                 CommandParam("model", .string, required: false), CommandParam("effort", .string, required: false)], palette: false,
         preflight: { _, i throws(CommandError) in
           try require(ClairTodo.isTodoFile(i["path"]!.string!), "no TODO file \(i["path"]!.string!) in ~/.clair/todo")
           return .write
         }) { s, i throws(CommandError) in
       let path = i["path"]!.string!
-      try s.runTodo(path: path, message: i["message"]?.string)
+      try s.runTodo(path: path, message: i["message"]?.string, model: i["model"]?.string, effort: i["effort"]?.string)
       return try todoSave(ClairTodo.parse(path: path, text: (try? String(contentsOfFile: path, encoding: .utf8)) ?? ""), appendBody: nil)
     },
     // #72: the GUI fires these (ClairWorkbenchStore.runSchedules). add/remove are user-only: an agent must not
