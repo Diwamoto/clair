@@ -1092,7 +1092,11 @@
         }
         sent[c.todo.path, default: []].append((text, .now))
       }
-      return MateBox(placeholder: hint, text: $draft, images: $draftImages, focus: $composing, canSend: !empty, send: send) { EmptyView() }
+      // 止める: a Mate mid-turn stops where it is (Esc), as in the terminal (owner, 2026-12-16).
+      let stop: (() -> Void)? = a.flatMap { a in
+        [.idle, .done].contains(a.session.status) ? nil : { _ = ClairGhosttySurfaceView.pressEscape(key: a.key) || ClairDaemonLauncher.pressEscape(key: a.key) }
+      }
+      return MateBox(placeholder: hint, text: $draft, images: $draftImages, focus: $composing, canSend: !empty, send: send, stop: stop) { EmptyView() }
     }
 
     // MARK: Actions
@@ -1272,9 +1276,10 @@
             Text(verbatim: "@\(Mate.name(mate))").font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textPrimary)
           }.padding(.horizontal, 6).frame(height: 22).background(W.strongest, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
         }
-        TextField(mate == nil ? tr("@ で相手を選んで、頼むことを書く") : tr("頼むことを書く"), text: $text)
-          .textFieldStyle(.plain).focused($focused).font(.system(size: 15)).foregroundStyle(C.textPrimary)
+        TextField(mate == nil ? tr("@ で相手を選んで、頼むことを書く") : tr("頼むことを書く"), text: $text, axis: .vertical)
+          .textFieldStyle(.plain).lineLimit(1...8).focused($focused).font(.system(size: 15)).foregroundStyle(C.textPrimary)
           .onSubmit { submit(openThread: false) }
+          .modifier(ShiftReturnNewline())
           .onKeyPress(.downArrow) { move(1) }
           .onKeyPress(.upArrow) { move(-1) }
           .onKeyPress(.delete) {
@@ -1284,7 +1289,7 @@
           .onExitCommand(perform: close)
           .accessibilityLabel(tr("Mate に頼む"))
       }
-      .padding(.horizontal, 12).frame(height: 42).fieldWell()
+      .padding(.horizontal, 12).padding(.vertical, 11).frame(minHeight: 42).fieldWell()
       .modifier(MateImageInput(images: $images, text: $text, active: focused))
     }
 
@@ -1413,7 +1418,7 @@
         } else if mate == nil {
           Kbd(keys: "@"); Text(tr("相手を選ぶ")); Kbd(keys: "↩"); Text(tr("頼む")); Kbd(keys: "esc"); Text(tr("閉じる"))
         } else {
-          Kbd(keys: "/"); Text(tr("skill")); Kbd(keys: "⌘V"); Text(tr("画像を貼る")); Kbd(keys: "↩"); Text(tr("頼む")); Kbd(keys: "⌘⇧↩"); Text(tr("頼んでスレッドを開く")); Kbd(keys: "esc"); Text(tr("閉じる"))
+          Kbd(keys: "/"); Text(tr("skill")); Kbd(keys: "⌘V"); Text(tr("画像を貼る")); Kbd(keys: "↩"); Text(tr("頼む")); Kbd(keys: "⇧↩"); Text(tr("改行")); Kbd(keys: "⌘⇧↩"); Text(tr("頼んでスレッドを開く")); Kbd(keys: "esc"); Text(tr("閉じる"))
         }
         Spacer(minLength: 0)
         // ⌘⇧Return: ask and open the thread on the Mate screen.
@@ -1514,6 +1519,8 @@
     var focus: FocusState<Bool>.Binding
     let canSend: Bool
     let send: () -> Void
+    /// Set while the Mate is mid-turn: a stop button beside send.
+    var stop: (() -> Void)? = nil
     /// Beside + in the foot row: the 宛先 pill in すべての依頼.
     @ViewBuilder var extra: () -> Extra
     @AppStorage(MateModel.modelKey) private var model: String?
@@ -1534,16 +1541,22 @@
           extra()
           TextField(placeholder, text: $text, axis: .vertical).textFieldStyle(.plain).lineLimit(1...8)
             .font(.system(size: 14)).foregroundStyle(C.textPrimary)
-            .focused(focus).onSubmit(send).accessibilityLabel(placeholder)
+            .focused(focus).modifier(ShiftReturnNewline(commandSends: send)).accessibilityLabel(placeholder)
             .padding(.horizontal, 4).padding(.vertical, 5).frame(maxWidth: .infinity, alignment: .leading)
           ModelButton(
             settings: ClaudeChat.Settings(model: model, effort: effort.flatMap(ClaudeChat.Effort.init)), fontSize: 15, narrow: false,
             note: tr("次の依頼から効く"), setModel: { model = $0 }, setEffort: { effort = $0?.rawValue })
+          if let stop {
+            Button(action: stop) {
+              Image(systemName: "stop.fill").font(.system(size: 11, weight: .bold)).frame(width: 30, height: 28)
+                .background(W.medium, in: RoundedRectangle(cornerRadius: 8, style: .continuous)).foregroundStyle(C.textPrimary)
+            }.buttonStyle(.plain).help(tr("止める")).accessibilityLabel(tr("止める"))
+          }
           Button(action: send) {
             Image(systemName: "arrow.up").font(.system(size: 13, weight: .bold)).frame(width: 30, height: 28)
               .background(canSend ? Color.white.opacity(0.92) : W.medium, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
               .foregroundStyle(canSend ? Color.black : C.textMuted)
-          }.buttonStyle(.plain).disabled(!canSend).accessibilityLabel(tr("送る"))
+          }.buttonStyle(.plain).disabled(!canSend).help(tr("送る") + " ⌘↩").accessibilityLabel(tr("送る"))
         }.padding(6)
       }
       .modifier(MateImageInput(images: $images, text: $text, active: focus.wrappedValue, tray: false))
@@ -1557,6 +1570,22 @@
       panel.allowsMultipleSelection = true
       guard panel.runModal() == .OK else { return }
       MateImageInput.take(panel.urls, images: &images, text: &text)
+    }
+  }
+
+  /// Shift+Return breaks the line in a Mate's request instead of sending it, as in the chat (owner, 2026-12-16).
+  /// The IME's own Return (marked text) and ⌘⇧Return are left alone.
+  /// With `commandSends` (the Mate screen's box, Slack-like, owner 2026-12-16) Return breaks the line too and only ⌘Return sends.
+  struct ShiftReturnNewline: ViewModifier {
+    var commandSends: (() -> Void)? = nil
+    func body(content: Content) -> some View {
+      content.onKeyPress(.return, phases: .down) { press in
+        if let commandSends, press.modifiers == .command { commandSends(); return .handled }
+        let breaks = press.modifiers == .shift || (commandSends != nil && press.modifiers.isEmpty)
+        guard breaks, let editor = NSApp.keyWindow?.firstResponder as? NSTextView, !editor.hasMarkedText() else { return .ignored }
+        editor.insertNewlineIgnoringFieldEditor(nil)
+        return .handled
+      }
     }
   }
 
