@@ -6,7 +6,7 @@ All notable changes to Clair are documented here. The format follows
 
 ## [Unreleased]
 
-## [0.79.0] - 2026-12-16
+## [0.80.0] - 2026-12-16
 
 ### Added
 - Pick the model and effort a Mate's request starts with.
@@ -1341,8 +1341,8 @@ First public release of Clair, a native macOS workbench for coding with AI agent
 - **Mobile companion (preview)**: iOS app that pairs with the Mac to follow agent conversations, review diffs and attach to terminal sessions.
 - **Updates**: installed apps check for signed updates and install them on restart.
 
-[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.79.0...HEAD
-[0.79.0]: https://github.com/Diwamoto/clair/compare/v0.78.0...v0.79.0
+[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.80.0...HEAD
+[0.80.0]: https://github.com/Diwamoto/clair/compare/v0.78.0...v0.80.0
 [0.78.0]: https://github.com/Diwamoto/clair/compare/v0.77.0...v0.78.0
 [0.77.0]: https://github.com/Diwamoto/clair/compare/v0.76.0...v0.77.0
 [0.76.0]: https://github.com/Diwamoto/clair/compare/v0.75.0...v0.76.0
