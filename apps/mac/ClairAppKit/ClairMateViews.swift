@@ -305,6 +305,11 @@
               .buttonStyle(HoverWashStyle(radius: Radius.control)).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
               .help(tr("アーカイブした依頼は検索で出ます"))
           }
+          if !showArchived, archived.contains(where: \.todo.mate) {
+            Button { showArchived = true } label: { Image(systemName: "archivebox").frame(width: 24, height: 24) }
+              .buttonStyle(HoverWashStyle(radius: Radius.control)).foregroundStyle(C.textTertiary)
+              .help(tr("アーカイブ済み")).accessibilityLabel(tr("アーカイブ済み"))
+          }
         }.padding(.horizontal, 14).frame(height: 52)
         bottomUp {
           LazyVStack(alignment: .leading, spacing: 4) {
@@ -325,11 +330,6 @@
 
     /// すべての依頼, then one channel per Mate: the number waiting on you, or a dot for an unread report.
     private var nav: some View {
-          if !showArchived, archived.contains(where: \.todo.mate) {
-            Button { showArchived = true } label: { Image(systemName: "archivebox").frame(width: 24, height: 24) }
-              .buttonStyle(HoverWashStyle(radius: Radius.control)).foregroundStyle(C.textTertiary)
-              .help(tr("アーカイブ済み")).accessibilityLabel(tr("アーカイブ済み"))
-          }
       let totals = Mate.totals(cards)
       return VStack(alignment: .leading, spacing: 2) {
         Text(verbatim: "Mate").font(Typography.font(Typography.title)).foregroundStyle(C.textPrimary)
@@ -1129,6 +1129,8 @@
           confirm(ClairDialog(title: tr("アーカイブできません"), message: e.message) { _ in })
           break
         }
+        // An archived thread leaves the screen with its row (owner, 2026-12-16).
+        if on, c.todo.path == selected { selected = nil }
       }
       reload()
     }
@@ -1150,8 +1152,6 @@
       }
       reload()
     }
-        // An archived thread leaves the screen with its row (owner, 2026-12-16).
-        if on, c.todo.path == selected { selected = nil }
 
     private func openTerminal(_ c: TodoBoardCard, _ a: BoardAgent?) {
       if let a { return openAgent(a.session) }
