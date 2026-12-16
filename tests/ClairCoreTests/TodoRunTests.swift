@@ -127,6 +127,8 @@ import Testing
     let b = try #require(s.terminal(keyB)).pane
     tree = s.withLayoutCopy("p").tree
     #expect(tree.focused == before.focused && tree.stack(of: b)?.contains(a) == true, "joins the other Mate agents")
+    s.closeTerminal(try #require(s.archivedAgent(path: first))); s.closeTerminal(try #require(s.archivedAgent(path: second)))
+    #expect(s.withLayoutCopy("p").tree.root == before.root && s.withLayoutCopy("p").tree.focused == before.focused, "archiving both takes their tabs away and leaves the layout as it was")
   }
 
   @Test func oldWorkflowKeysLoadAndStayInTheFile() throws {
