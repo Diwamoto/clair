@@ -765,13 +765,24 @@
       case .failed, .unreported: (tr("止まった"), C.danger)
       case .idle: (tr("未着手"), C.textMuted)
       }
-      let sub = [Mate.name(c.project), c.project, mateTime(created(c.todo.path)).isEmpty ? nil : tr("%@ に依頼", mateTime(created(c.todo.path))),
+      let sub = [mateTime(created(c.todo.path)).isEmpty ? nil : tr("%@ に依頼", mateTime(created(c.todo.path))),
                  c.state == .done ? tr("%@ に完了", mateTime(c.doneAt)) : nil].compactMap { $0 }.joined(separator: " · ")
+      let ink = color(c.project) ?? C.debugBlue
       return HStack(spacing: 10) {
         MateFace(project: c.project ?? "", color: color(c.project), face: Mate.face(c.state), size: 34)
-        VStack(alignment: .leading, spacing: 2) {
-          Text(c.todo.title).font(Typography.font(Typography.sidebarStrong)).foregroundStyle(C.textPrimary).lineLimit(1)
-          Text(verbatim: sub).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary).lineLimit(1)
+        VStack(alignment: .leading, spacing: 4) {
+          Text(c.todo.title).font(.system(size: 15, weight: .bold)).foregroundStyle(C.textPrimary).lineLimit(1)
+          // canvas MateRichA: the Mate and Project, the branch, then when it was asked and done.
+          HStack(spacing: 6) {
+            Text(verbatim: ([Mate.name(c.project)] + [c.project].compactMap { $0 }).joined(separator: " · "))
+              .font(Typography.font(Typography.chromeStrong)).foregroundStyle(ink)
+              .padding(.horizontal, 8).frame(height: 20).background(ink.opacity(0.18), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            if let b = c.todo.branch, !b.isEmpty {
+              Label(b, systemImage: "arrow.triangle.branch").font(Typography.font(Typography.chrome, family: .mono)).foregroundStyle(C.textSecondary)
+                .padding(.horizontal, 8).frame(height: 20).background(W.medium, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            }
+            Text(verbatim: sub).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
+          }.lineLimit(1)
         }
         Spacer(minLength: 8)
         HStack(spacing: 5) { Circle().fill(tint).frame(width: 5, height: 5); Text(label) }
@@ -784,7 +795,7 @@
         }
         Button { selected = nil } label: { Image(systemName: "xmark").font(Typography.font(Typography.chrome)).frame(width: 24, height: 24) }
           .buttonStyle(HoverWashStyle(radius: Radius.control)).foregroundStyle(C.textTertiary).help(tr("閉じる")).accessibilityLabel(tr("閉じる"))
-      }.padding(.horizontal, 18).frame(height: 58)
+      }.padding(.horizontal, 18).frame(height: 64)
     }
 
     /// Slack's message: a 36pt avatar column, then the name and time; `head: false` continues the sender's run under it.
@@ -894,17 +905,33 @@
     private func progress(_ steps: [AgentHistory.Message]) -> some View {
       let id = "progress:" + steps[0].id, open = unfolded.contains(id)
       let tools = steps.filter { $0.role == "tool" }
+      // The kinds of tool it used, latest first, as icons (canvas MateRichA).
+      let icons = tools.reversed().map { Self.toolIcon($0.text) }.reduce(into: [String]()) { if !$0.contains($1) && $0.count < 3 { $0.append($1) } }
       return VStack(alignment: .leading, spacing: 4) {
         Button { if open { unfolded.remove(id) } else { unfolded.insert(id) } } label: {
-          HStack(spacing: 6) {
+          HStack(spacing: 7) {
+            Image(systemName: "sparkles").font(.system(size: 11))
+            Text(tr("途中経過 %@ 件", steps.count)).font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textSecondary)
+            HStack(spacing: 3) { ForEach(icons, id: \.self) { Image(systemName: $0).font(.system(size: 10)) } }.foregroundStyle(C.textMuted)
+            if let last = tools.last { Text(verbatim: last.text.replacing("\t", with: " ")).lineLimit(1) }
             Image(systemName: "chevron.right").font(.system(size: 8, weight: .bold)).rotationEffect(.degrees(open ? 90 : 0))
-            Text(tr("途中経過 %@ 件", steps.count))
-            if let last = tools.last { Text(verbatim: "· " + last.text.replacing("\t", with: " ")).lineLimit(1) }
-          }.font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary).contentShape(Rectangle())
+          }.font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
+          .padding(.leading, 8).padding(.trailing, 10).frame(height: 26)
+          .overlay(Capsule().strokeBorder(L.strong)).contentShape(Capsule())
         }.buttonStyle(Press())
         if open {
           ForEach(steps) { m in step(m) }.padding(.leading, 14)
         }
+      }
+    }
+
+    static func toolIcon(_ tool: String) -> String {
+      switch tool.prefix { $0 != "\t" && $0 != " " } {
+      case "Read", "Edit", "Write", "MultiEdit", "NotebookEdit": "doc.text"
+      case "Grep", "Glob", "LS": "magnifyingglass"
+      case "Bash": "terminal"
+      case "WebFetch", "WebSearch": "globe"
+      default: "wrench.and.screwdriver"
       }
     }
 
@@ -957,9 +984,7 @@
         }
       case .done, .failed, .unreported:
         message(mate: p, face: Mate.face(c.state), time: c.doneAt ?? modified(c.todo.path), head: head) {
-          words(c.state == .done ? tr("終わりました。") : tr("止まりました。"))
           report(c)
-          attachments(c)
         }
       }
     }
@@ -1081,45 +1106,113 @@
       .overlay(RoundedRectangle(cornerRadius: Radius.overlay, style: .continuous).strokeBorder(L.strong))
     }
 
-    /// ADR-0042's 4-line report as the Mate's message.
+    /// ADR-0042's report as the Mate's message, as a card (canvas MateRichA): what came of it, then how it was checked, what it made and what is left,
+    /// then the PR and the files it left.
     private func report(_ c: TodoBoardCard) -> some View {
-      let t = c.todo
-      let rows: [(String, String, Color)] = [
-        c.note.map { ("checkmark", $0, C.textPrimary) },
-        t.checked.map { ("terminal", $0, C.textSecondary) },
-        t.pr.map { pr in ("arrow.triangle.pull", "PR \(pr.split(separator: "/").last.map { "#\($0)" } ?? pr)\(t.ci.map { " · \($0)" } ?? "")", C.textSecondary) },
-        t.output.map { ("doc", $0, C.textSecondary) },
-        t.pending.flatMap { $0 == "なし" ? nil : ("hand.raised", tr("残り: %@", $0), C.attention) },
-      ].compactMap { $0 }
-      return VStack(alignment: .leading, spacing: 6) {
-        if rows.isEmpty { Text(tr("報告はありません")).foregroundStyle(C.textTertiary) }
-        ForEach(rows.indices, id: \.self) { i in
-          HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Image(systemName: rows[i].0).font(Typography.font(Typography.micro)).foregroundStyle(C.textTertiary).frame(width: 12)
-            Text(rows[i].1).foregroundStyle(rows[i].2).fixedSize(horizontal: false, vertical: true)
-          }
-        }
+      let t = c.todo, done = c.state == .done, tint = done ? C.success : C.danger
+      let left: String? = t.pending == "なし" ? nil : t.pending
+      let pairs: [(String, String?)] = [(tr("確認"), t.checked), (tr("成果物"), t.output), (tr("残り"), left)]
+      let rows: [(String, String)] = pairs.compactMap { p in p.1.map { (p.0, $0) } }
+      var took: String?
+      if let a = created(t.path), let d = c.doneAt {
+        let s = d.timeIntervalSince(a)
+        took = s < 3600 ? tr("%@ 分", max(1, Int(s / 60))) : tr("%@ 時間", Int(s / 3600))
       }
-      .font(Typography.font(Typography.sidebar)).padding(12).frame(maxWidth: .infinity, alignment: .leading)
-      .background(W.soft, in: RoundedRectangle(cornerRadius: Radius.overlay, style: .continuous))
-      .overlay(RoundedRectangle(cornerRadius: Radius.overlay, style: .continuous).strokeBorder(L.hairline))
+      let title = done ? tr("完了の報告") : c.state == .unreported ? tr("報告せずに止まった") : tr("止まった")
+      return VStack(alignment: .leading, spacing: 0) {
+        reportBar(title, icon: done ? "checkmark" : "xmark", tint: tint, took: done ? took : nil)
+        Rectangle().fill(L.hairlineFaint).frame(height: 1)
+        VStack(alignment: .leading, spacing: 10) {
+          if let note = c.note {
+            Text(note).font(.system(size: 14, weight: .semibold)).lineSpacing(3).foregroundStyle(C.textPrimary).fixedSize(horizontal: false, vertical: true)
+          } else if rows.isEmpty {
+            Text(tr("報告はありません")).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textTertiary)
+          }
+          if !rows.isEmpty { reportRows(rows) }
+          attachments(c)
+        }.padding(.horizontal, 14).padding(.vertical, 12)
+      }
+      .frame(maxWidth: 640, alignment: .leading)
+      .background(W.soft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+      .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+      .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(L.strong))
       .textSelection(.enabled)
     }
 
-    /// The card folder's files and the PR, as attachment chips.
+    private func reportBar(_ title: String, icon: String, tint: Color, took: String?) -> some View {
+      HStack(spacing: 8) {
+        Image(systemName: icon).font(.system(size: 9, weight: .heavy)).foregroundStyle(C.canvas)
+          .frame(width: 18, height: 18).background(tint, in: Circle())
+        Text(title).font(Typography.font(Typography.sidebarStrong)).foregroundStyle(tint)
+        Spacer(minLength: 8)
+        if let took { Text(verbatim: took).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted) }
+      }.padding(.horizontal, 14).frame(height: 40).background(tint.opacity(0.1))
+    }
+
+    private func reportRows(_ rows: [(String, String)]) -> some View {
+      Grid(alignment: .topLeading, horizontalSpacing: 10, verticalSpacing: 6) {
+        ForEach(rows.indices, id: \.self) { i in
+          GridRow {
+            Text(rows[i].0).font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textTertiary).frame(minWidth: 40, alignment: .leading)
+            Text(rows[i].1).font(Typography.font(Typography.sidebar)).foregroundStyle(rows[i].0 == tr("残り") ? C.attention : C.textSecondary)
+              .fixedSize(horizontal: false, vertical: true)
+          }
+        }
+      }
+    }
+
+    /// The PR with its CI, then the card folder's files as cards (canvas MateRichA).
     @ViewBuilder private func attachments(_ c: TodoBoardCard) -> some View {
       let pr = c.todo.pr.flatMap(URL.init(string:)).flatMap { $0.scheme == "https" ? $0 : nil }
-      if !c.artifacts.isEmpty || pr != nil {
-        // ponytail: one row that scrolls sideways when the files outgrow the thread; a wrapping layout if that hides too much.
-        ScrollView(.horizontal) { HStack(spacing: 6) {
-          if let pr { Button { NSWorkspace.shared.open(pr) } label: { Label(tr("PR を開く"), systemImage: "arrow.triangle.pull").modifier(Pill()) }.buttonStyle(Press()) }
-          ForEach(c.artifacts, id: \.self) { path in
-            Button { openPreview(path, c.todo.path) } label: {
-              Label((path as NSString).lastPathComponent, systemImage: MateArtifactView.icon(path)).modifier(Pill(on: previewing == path))
-            }.buttonStyle(Press()).help(tr("右に開く"))
-          }
-        } }.scrollIndicators(.never)
+      if let pr {
+        let (ci, dot): (String?, Color) = switch c.todo.ci {
+        case "passing": (tr("CI 通過"), C.success)
+        case "failing": (tr("CI 失敗"), C.danger)
+        case "pending": (tr("CI 実行中"), C.attention)
+        case "merged": (tr("マージ済み"), C.debugBlue)
+        case "closed": (tr("閉じた"), C.textMuted)
+        default: (nil, C.textMuted)
+        }
+        Button { NSWorkspace.shared.open(pr) } label: {
+          HStack(spacing: 6) {
+            Circle().fill(dot).frame(width: 6, height: 6)
+            Text(verbatim: (["PR " + (pr.lastPathComponent.isEmpty ? pr.absoluteString : "#" + pr.lastPathComponent)] + [ci].compactMap { $0 }).joined(separator: " · "))
+            Image(systemName: "arrow.up.right").font(.system(size: 9, weight: .semibold))
+          }.font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textPrimary)
+          .padding(.horizontal, 10).frame(height: 24).background(W.strong, in: Capsule())
+        }.buttonStyle(Press()).help(tr("PR を開く"))
       }
+      if !c.artifacts.isEmpty {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 200), spacing: 8)], alignment: .leading, spacing: 8) {
+          ForEach(c.artifacts, id: \.self) { path in fileCard(path, c) }
+        }.frame(maxWidth: 640)
+      }
+    }
+
+    private func fileCard(_ path: String, _ c: TodoBoardCard) -> some View {
+      let ext = (path as NSString).pathExtension.lowercased()
+      let (kind, tint): (String, Color) = switch ext {
+      case "html", "htm": ("HTML", C.codeNumber)
+      case "md": ("Markdown", C.debugBlue)
+      case "png", "jpg", "jpeg", "gif", "webp", "svg": (ext.uppercased(), C.codeString)
+      default: (ext.isEmpty ? tr("ファイル") : ext.uppercased(), C.textSecondary)
+      }
+      let on = previewing == path
+      return Button { openPreview(path, c.todo.path) } label: {
+        HStack(spacing: 10) {
+          Image(systemName: MateArtifactView.icon(path)).font(.system(size: 14)).foregroundStyle(tint)
+            .frame(width: 32, height: 32).background(tint.opacity(0.22), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+          VStack(alignment: .leading, spacing: 1) {
+            Text(verbatim: (path as NSString).lastPathComponent).font(Typography.font(Typography.sidebarStrong)).foregroundStyle(C.textPrimary)
+              .lineLimit(1).truncationMode(.middle)
+            Text(verbatim: kind).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
+          }
+          Spacer(minLength: 0)
+        }.padding(.horizontal, 10).frame(height: 52)
+        .background(on ? W.strongest : W.soft, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(on ? L.stronger : L.strong))
+        .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+      }.buttonStyle(Press()).help(tr("右に開く"))
     }
 
     /// Slack's message box: the text, then a row with the hint and the send button.

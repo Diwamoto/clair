@@ -223,6 +223,7 @@ extension LocalizedStrings {
     "閉じても下書きは残ります": "The draft stays if you close it", "%@ に頼むことを書く(Markdown で書けます)": "Write what %@ should do (Markdown works)",
     "宛先の Mate を選ぶ": "Pick a Mate", "最近の完了": "Last done", "%@ の Mate": "%@'s Mate", "いまは手が空いています": "Free right now",
     "ほかの依頼が動いているので、この依頼は自分の worktree で進めます": "Another request is running, so this one works in its own worktree",
+    "完了の報告": "Report", "残り": "Left", "ファイル": "File",
     "完了 %@ 件をアーカイブ": "Archive %@ done", "アーカイブできません": "Cannot archive",
     "アーカイブした依頼は検索で出ます": "Search finds archived requests",
     "%@ に届けました。今の作業を止めて読みます": "Sent to %@. It stops and reads it now", "%@ を呼び戻して渡しています": "Waking %@ to hand it over",
