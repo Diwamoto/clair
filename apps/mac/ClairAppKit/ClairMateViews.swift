@@ -450,7 +450,7 @@
           if fixed == nil {
             Button { picking.toggle() } label: {
               HStack(spacing: 5) {
-                if let to { MateFace(project: to, color: color(to), face: .idle, size: 18); Text(verbatim: Mate.name(to)) } else { Text(tr("@ 宛先")) }
+                if let to { MateFace(project: to, color: color(to), face: .idle, size: 18) } else { Text(tr("@ 宛先")) }
               }.modifier(Pill(on: to != nil))
             }.buttonStyle(Press()).fixedSize().accessibilityLabel(tr("宛先"))
               // The same rows as the @ list (face, name, Project), not a system menu that clips them.
