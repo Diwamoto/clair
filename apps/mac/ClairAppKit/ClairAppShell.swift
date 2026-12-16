@@ -592,25 +592,51 @@ import Observation
       return ProcessInfo.processInfo.environment["CLAIR_PROJECT_ROOT"] ?? (cwd == "/" ? NSHomeDirectory() : cwd)
     }
 
-    struct ConciergeFile: Hashable { let project: String, root: String, path: String }
-    /// The concierge screen's editor column: files of any Project, shown with the Project's own buffers.
+    /// `card`: a page, picture or note a Mate made (`path` absolute), shown as it reads rather than in the editor, and only
+    /// while that request's thread is open (owner, 2026-12-16).
+    struct ConciergeFile: Hashable {
+      let project: String, root: String, path: String
+      var card: String? = nil
+      var preview: Bool { card != nil }
+    }
+    /// The concierge screen's right column, one stack of tabs: files of any Project, shown with the Project's own buffers,
+    /// and a Mate's previews (owner, 2026-12-16).
     var conciergeFiles: [ConciergeFile] = []
     var conciergeFile: ConciergeFile?
+    /// The Mate thread open on the concierge screen: its previews are the only ones the column shows.
+    var conciergeCard: String? {
+      didSet {
+        guard conciergeCard != oldValue, conciergeFile?.preview == true, conciergeFile?.card != conciergeCard else { return }
+        conciergeFile = nil
+        if let f = conciergeTabs.last { selectConciergeFile(f) }
+      }
+    }
+    var conciergeTabs: [ConciergeFile] { conciergeFiles.filter { $0.card == nil || $0.card == conciergeCard } }
     /// Set by the shell while the concierge screen is up: `file.open` then lands in the column instead of the IDE.
     var conciergeShown = false
     /// ⌘J on the concierge screen: a scratch shell docked under the board, for a quick command (2026-11-16 owner request).
     var conciergeTerminal = false
 
     func selectConciergeFile(_ f: ConciergeFile) {
+      if f.preview { conciergeFile = f; return }
       run("file.open", ["path": .string(URL(fileURLWithPath: f.root).appending(path: f.path).standardizedFileURL.path)])
     }
 
+    /// A Mate's attachment or question material: a preview tab in the right column, or the one already there brought forward.
+    func openConciergePreview(_ path: String, card: String) {
+      conciergeCard = card
+      let f = ConciergeFile(project: "", root: "", path: path, card: card)
+      if !conciergeFiles.contains(f) { conciergeFiles.append(f) }
+      conciergeFile = f
+    }
+
     func closeConciergeFile(_ f: ConciergeFile) {
-      guard let i = conciergeFiles.firstIndex(of: f) else { return }
-      conciergeFiles.remove(at: i)
+      guard let i = conciergeTabs.firstIndex(of: f) else { return }
+      conciergeFiles.removeAll { $0 == f }
       if conciergeFile == f {
         conciergeFile = nil
-        if !conciergeFiles.isEmpty { selectConciergeFile(conciergeFiles[max(i - 1, 0)]) }
+        let tabs = conciergeTabs
+        if !tabs.isEmpty { selectConciergeFile(tabs[max(i - 1, 0)]) }
       }
     }
 
@@ -622,10 +648,10 @@ import Observation
       if id == "pane.close", conciergeShown { return .success(.ok) }
       // Ctrl-Tab / Ctrl-Shift-Tab on the concierge screen cycle the column's tabs, wrapping at the ends.
       if id == "tab.next" || id == "tab.previous", conciergeShown, let f = conciergeFile,
-        let i = conciergeFiles.firstIndex(of: f)
+        case let tabs = conciergeTabs, let i = tabs.firstIndex(of: f)
       {
-        let n = conciergeFiles.count
-        selectConciergeFile(conciergeFiles[(i + (id == "tab.next" ? 1 : n - 1)) % n]); return .success(.ok)
+        let n = tabs.count
+        selectConciergeFile(tabs[(i + (id == "tab.next" ? 1 : n - 1)) % n]); return .success(.ok)
       }
       if id == "terminal.show", conciergeShown { conciergeTerminal.toggle(); return .success(.ok) }
       let previousEditor = (state.project, state.active)
@@ -2116,6 +2142,7 @@ import Observation
       // #78: here, not on the body's chain (at the type checker's limit). The titlebar stays mounted on both screens.
       // Also #78. A file opened while the concierge chat covers the panes would land hidden behind it.
       .onChange(of: ui.sidebarMode, initial: true) { _, mode in store.conciergeShown = mode == "concierge" }
+      .onChange(of: ui.boardSelected, initial: true) { _, card in store.conciergeCard = card }
       .onChange(of: st.shellRequests) { answerShellRequests($0, $1) }
       .onChange(of: st.active) {
         if !store.conciergeFiles.contains(where: { $0.project == st.project && $0.path == st.active }) { leaveConciergeOverlay() }
@@ -4450,9 +4477,10 @@ import Observation
               run: { store.run($0, $1) }, confirm: { menus.ask($0) }, reload: { ui.todos = ClairTodo.list() },
               openAgent: focusConciergeChild,
               openFile: { path in store.run("file.open", ["path": .string(path)]) },
+              openPreview: { store.openConciergePreview($0, card: $1) }, previewing: store.conciergeFile.flatMap { $0.preview ? $0.path : nil },
               request: { makeMateRequest($0, $1, Mate.title($1), $2) },
               selected: bind.boardSelected)
-            if !store.conciergeFiles.isEmpty {
+            if !store.conciergeTabs.isEmpty {
               conciergeGap
               conciergeEditorColumn.paneCard(focused: false)
             }
@@ -4500,7 +4528,7 @@ import Observation
       VStack(spacing: 0) {
         ScrollView(.horizontal) {
           HStack(spacing: 4) {
-            ForEach(store.conciergeFiles, id: \.self) { f in
+            ForEach(store.conciergeTabs, id: \.self) { f in
               FileTabButton(
                 path: f.path, name: name(f.path), selected: f == store.conciergeFile,
                 dirty: f.project == st.project && st.dirty.contains(f.path),
@@ -4509,7 +4537,9 @@ import Observation
           }.padding(.horizontal, 8)
         }.scrollIndicators(.never).frame(height: 44)
         Divider()
-        if let f = store.conciergeFile, f.project == st.project, f.path == st.active {
+        if let f = store.conciergeFile, f.preview {
+          MateArtifactView(path: f.path, openInEditor: { store.run("file.open", ["path": .string(f.path)]) }).id(f.path)
+        } else if let f = store.conciergeFile, f.project == st.project, f.path == st.active {
           if ui.conciergePreviews.contains(f) {
             MarkdownPreviewPane(buffers: store.buffers, root: store.activeRoot, path: f.path,
               fontSize: Double(st.choices["previewFontSize"] ?? "") ?? 13)

@@ -38,6 +38,23 @@
       XCTAssertEqual(store.state.project, project)
     }
 
+    func testMatePreviewsShowOnlyWithTheirThread() {
+      let store = ClairWorkbenchStore(persistAt: nil)
+      store.conciergeFiles = [.init(project: "p", root: "/p", path: "a.swift")]
+      store.openConciergePreview("/t/a/plan.md", card: "/t/a.md")
+      store.openConciergePreview("/t/a/plan.md", card: "/t/a.md")
+      XCTAssertEqual(store.conciergeTabs.map(\.path), ["a.swift", "/t/a/plan.md"])
+      // Another thread: its preview leaves the column, and the column falls back to what is still shown.
+      store.conciergeCard = "/t/b.md"
+      XCTAssertEqual(store.conciergeTabs.map(\.path), ["a.swift"])
+      XCTAssertNotEqual(store.conciergeFile?.preview, true)
+      store.openConciergePreview("/t/b/page.html", card: "/t/b.md")
+      store.closeConciergeFile(store.conciergeFile!)
+      XCTAssertEqual(store.conciergeFiles.count, 2)
+      store.conciergeCard = "/t/a.md"
+      XCTAssertEqual(store.conciergeTabs.map(\.path), ["a.swift", "/t/a/plan.md"])
+    }
+
     // The store seeds its first project from the launch directory; keep that off the (large) repo root.
     override func setUp() {
       super.setUp()

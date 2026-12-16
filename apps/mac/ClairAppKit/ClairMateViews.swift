@@ -155,6 +155,10 @@
     let reload: () -> Void
     let openAgent: (AgentSession) -> Void
     let openFile: (String) -> Void
+    /// A page, picture or note the Mate made (path, its request), as a tab in the right column shown only while that
+    /// request's thread is open; and the one the column shows now.
+    let openPreview: (_ path: String, _ card: String) -> Void
+    let previewing: String?
     /// Makes a new request to a Mate (its Project) and starts it; the new card's path, or nil when it could not.
     let request: (_ project: String, _ body: String, _ images: [ClaudeChat.Image]) -> String?
     @Binding var selected: String?
@@ -192,8 +196,6 @@
     @State private var unfolded: Set<String> = []
     /// What the owner sent into a thread, shown as on its way until the transcript has it (owner, 2026-12-15).
     @State private var sent: [String: [(text: String, at: Date)]] = [:]
-    /// The page, picture or note open beside the thread (canvas `MateArtifact`).
-    @State private var preview: String?
 
     private var read: Set<String> { Set(readList.split(separator: "\n").map(String.init)) }
     private func unread(_ c: TodoBoardCard) -> Bool { c.state == .done && !c.todo.archived && !read.contains(c.todo.path) }
@@ -218,7 +220,7 @@
                 .frame(width: gap).offset(x: gap)
             }
           Group {
-            if let path = preview, let c = current { artifact(path, c) } else if let p = channel { timeline(p) } else { list }
+            if let p = channel { timeline(p) } else { list }
           }.frame(maxWidth: .infinity).paneCard(focused: false)
           if current != nil {
             thread.frame(width: room * threadShare).paneCard(focused: false)
@@ -230,8 +232,7 @@
           }
         }
       }
-      .onChange(of: selected) { preview = nil }
-      .onChange(of: channel) { preview = nil; newText = ""; pickAt = 0 }
+      .onChange(of: channel) { newText = ""; pickAt = 0 }
       .onAppear {
         if selected == nil { selected = Mate.recent(cards.filter(Mate.needsYou), when: when).first?.todo.path }
       }
@@ -600,7 +601,9 @@
 
     @ViewBuilder private func menu(_ c: TodoBoardCard) -> some View {
       Button(tr("TODO を開く")) { openFile(c.todo.path) }
-      ForEach(c.artifacts, id: \.self) { path in Button((path as NSString).lastPathComponent) { openFile(path) } }
+      ForEach(c.artifacts, id: \.self) { path in
+        Button((path as NSString).lastPathComponent) { selected = c.todo.path; openPreview(path, c.todo.path) }
+      }
       if let pr = c.todo.pr, let url = URL(string: pr), url.scheme == "https" { Button(tr("PR を開く")) { NSWorkspace.shared.open(url) } }
       if c.todo.archived {
         Divider()
@@ -885,7 +888,7 @@
         let why = [q.context, q.impact].compactMap { $0 }.joined(separator: " ")
         if !why.isEmpty { Text(why).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary).fixedSize(horizontal: false, vertical: true) }
         if let html = q.html {
-          Button { preview = html } label: { Label(tr("資料を開く"), systemImage: Self.icon(html)).modifier(Pill(on: preview == html)) }.buttonStyle(.plain)
+          Button { openPreview(html, c.todo.path) } label: { Label(tr("資料を開く"), systemImage: MateArtifactView.icon(html)).modifier(Pill(on: previewing == html)) }.buttonStyle(.plain)
         }
         ForEach(q.options ?? [], id: \.id) { o in
           let on = picked.contains(o.id)
@@ -914,7 +917,7 @@
           // A choice's look opens beside the thread, as an attachment does.
           .overlay(alignment: .topTrailing) {
             if let html = o.html {
-              Button { preview = html } label: { Image(systemName: Self.icon(html)).frame(width: 24, height: 24) }
+              Button { openPreview(html, c.todo.path) } label: { Image(systemName: MateArtifactView.icon(html)).frame(width: 24, height: 24) }
                 .buttonStyle(HoverWashStyle(radius: Radius.control)).foregroundStyle(C.textSecondary).padding(6)
                 .help(tr("見た目を開く")).accessibilityLabel(tr("見た目を開く"))
             }
@@ -1014,69 +1017,11 @@
         HStack(spacing: 6) {
           if let pr { Button { NSWorkspace.shared.open(pr) } label: { Label(tr("PR を開く"), systemImage: "arrow.triangle.pull").modifier(Pill()) }.buttonStyle(.plain) }
           ForEach(c.artifacts, id: \.self) { path in
-            Button { preview = preview == path ? nil : path } label: {
-              Label((path as NSString).lastPathComponent, systemImage: Self.icon(path)).modifier(Pill(on: preview == path))
+            Button { openPreview(path, c.todo.path) } label: {
+              Label((path as NSString).lastPathComponent, systemImage: MateArtifactView.icon(path)).modifier(Pill(on: previewing == path))
             }.buttonStyle(.plain).help(tr("右に開く"))
           }
         }
-      }
-    }
-
-    private static func icon(_ path: String) -> String {
-      switch (path as NSString).pathExtension.lowercased() {
-      case "html", "htm": "chevron.left.forwardslash.chevron.right"
-      case "md": "doc.text"
-      default: "photo"
-      }
-    }
-
-    /// A file the Mate made, beside the thread: a page in the HTML preview's sandbox, a picture at its size, a note rendered.
-    private func artifact(_ path: String, _ c: TodoBoardCard) -> some View {
-      let name = (path as NSString).lastPathComponent, ext = (path as NSString).pathExtension.lowercased()
-      let folder = (path as NSString).deletingLastPathComponent
-      let made = modified(path).map { mateTime($0) }
-      return VStack(spacing: 0) {
-        HStack(spacing: 10) {
-          Image(systemName: Self.icon(path)).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textSecondary)
-          VStack(alignment: .leading, spacing: 2) {
-            Text(verbatim: name).font(Typography.font(Typography.sidebarStrong)).foregroundStyle(C.textPrimary).lineLimit(1)
-            Text(verbatim: [tr("%@ が作成", Mate.name(c.project)), made].compactMap { $0 }.joined(separator: " · "))
-              .font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary).lineLimit(1)
-          }
-          Spacer(minLength: 8)
-          Button { openFile(path) } label: {
-            Label(tr("エディタで開く"), systemImage: "doc.text").padding(.horizontal, 8).frame(height: RowHeight.compact)
-          }.buttonStyle(HoverWashStyle(radius: Radius.control)).font(Typography.font(Typography.chrome)).foregroundStyle(C.textSecondary)
-          Button { preview = nil } label: { Image(systemName: "xmark").frame(width: 26, height: 26) }
-            .buttonStyle(HoverWashStyle(radius: 13)).foregroundStyle(C.textSecondary).help(tr("閉じる")).accessibilityLabel(tr("閉じる"))
-        }.padding(.leading, 20).padding(.trailing, 12).frame(height: 52)
-        Rectangle().fill(L.hairline).frame(height: 1)
-        Group {
-          if ext == "md", let text = try? String(contentsOfFile: path, encoding: .utf8) {
-            ScrollView {
-              LazyVStack(alignment: .leading, spacing: 10) {
-                ForEach(Array(MarkdownPreview.parse(text).enumerated()), id: \.offset) { _, b in
-                  MarkdownBlockView(block: b.block, root: folder, path: path, scale: 1)
-                }
-              }.padding(24).frame(maxWidth: .infinity, alignment: .leading)
-            }.textSelection(.enabled).clairScroller()
-          } else if ext == "html" || ext == "htm", let text = try? String(contentsOfFile: path, encoding: .utf8) {
-            HTMLWebView(html: text, directory: URL(fileURLWithPath: folder, isDirectory: true))
-          } else if ext == "svg" {
-            // NSImage's SVG support varies by macOS; the page draws it the same everywhere.
-            HTMLWebView(html: "<body style=\"margin:0;display:grid;place-items:center;min-height:100vh\"><img src=\"\(name)\" style=\"max-width:100%\"></body>",
-                        directory: URL(fileURLWithPath: folder, isDirectory: true))
-          } else if let image = NSImage(contentsOfFile: path) {
-            ScrollView {
-              Image(nsImage: image).resizable().aspectRatio(contentMode: .fit)
-                .frame(maxWidth: image.size.width).padding(16).frame(maxWidth: .infinity)
-            }.clairScroller()
-          } else {
-            Text(tr("開けません")).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textTertiary)
-              .frame(maxWidth: .infinity, maxHeight: .infinity)
-          }
-        }.frame(maxWidth: .infinity, maxHeight: .infinity).background(C.canvas)
-        .accessibilityLabel(name)
       }
     }
 
@@ -1192,6 +1137,58 @@
 
   /// ADR-0044: ask a Mate from anywhere. `@` picks the Mate (none chosen, nothing is sent); the selected lines or the
   /// open file can go along. Return asks; ⌘⇧Return asks and opens the thread.
+  /// A file a Mate made, as a tab in the concierge screen's right column: a page in the HTML preview's sandbox, a picture
+  /// at its size, a note rendered. The tab carries its name and ×; the corner button opens it in the editor.
+  struct MateArtifactView: View {
+    let path: String
+    let openInEditor: () -> Void
+
+    static func icon(_ path: String) -> String {
+      switch (path as NSString).pathExtension.lowercased() {
+      case "html", "htm": "chevron.left.forwardslash.chevron.right"
+      case "md": "doc.text"
+      default: "photo"
+      }
+    }
+
+    var body: some View {
+      let name = (path as NSString).lastPathComponent, ext = (path as NSString).pathExtension.lowercased()
+      let folder = (path as NSString).deletingLastPathComponent
+      Group {
+        if ext == "md", let text = try? String(contentsOfFile: path, encoding: .utf8) {
+          ScrollView {
+            LazyVStack(alignment: .leading, spacing: 10) {
+              ForEach(Array(MarkdownPreview.parse(text).enumerated()), id: \.offset) { _, b in
+                MarkdownBlockView(block: b.block, root: folder, path: path, scale: 1)
+              }
+            }.padding(24).frame(maxWidth: .infinity, alignment: .leading)
+          }.textSelection(.enabled).clairScroller()
+        } else if ext == "html" || ext == "htm", let text = try? String(contentsOfFile: path, encoding: .utf8) {
+          HTMLWebView(html: text, directory: URL(fileURLWithPath: folder, isDirectory: true))
+        } else if ext == "svg" {
+          // NSImage's SVG support varies by macOS; the page draws it the same everywhere.
+          HTMLWebView(html: "<body style=\"margin:0;display:grid;place-items:center;min-height:100vh\"><img src=\"\(name)\" style=\"max-width:100%\"></body>",
+                      directory: URL(fileURLWithPath: folder, isDirectory: true))
+        } else if let image = NSImage(contentsOfFile: path) {
+          ScrollView {
+            Image(nsImage: image).resizable().aspectRatio(contentMode: .fit)
+              .frame(maxWidth: image.size.width).padding(16).frame(maxWidth: .infinity)
+          }.clairScroller()
+        } else {
+          Text(tr("開けません")).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textTertiary)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+      }
+      .frame(maxWidth: .infinity, maxHeight: .infinity).background(C.canvas)
+      .accessibilityLabel(name)
+      .overlay(alignment: .topTrailing) {
+        Button(action: openInEditor) { Image(systemName: "pencil").frame(width: 26, height: 26) }
+          .buttonStyle(HoverWashStyle(radius: 13)).foregroundStyle(C.textSecondary).padding(8)
+          .help(tr("エディタで開く")).accessibilityLabel(tr("エディタで開く"))
+      }
+    }
+  }
+
   struct MateAskBar: View {
     let projects: [String]
     let open: String?
