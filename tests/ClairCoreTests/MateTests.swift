@@ -75,19 +75,20 @@ final class MateTests: XCTestCase {
     XCTAssertEqual(Mate.title(String(repeating: "あ", count: 70)).count, 60)
   }
 
-  func testArtifactsAreThePagesPicturesAndNotesTheAgentLeft() throws {
+  func testArtifactsAreTheFilesTheAgentLeft() throws {
     let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: dir) }
-    for f in ["ask.json", "image-1.png", "mock.html", "research.md", "shot.png", "notes.txt", "decisions.md"] {
+    for f in ["ask.json", "image-1.png", "mock.html", "research.md", "shot.png", "query.sql", ".DS_Store", "decisions.md"] {
       try Data().write(to: dir.appending(path: f))
     }
+    try FileManager.default.createDirectory(at: dir.appending(path: "sub"), withIntermediateDirectories: true)
     let outside = dir.appending(path: "../\(UUID().uuidString).html").standardizedFileURL.path
     try Data().write(to: URL(fileURLWithPath: outside))
     defer { try? FileManager.default.removeItem(atPath: outside) }
     let got = TodoBoardCard.artifacts(folder: dir.path, output: outside).map { ($0 as NSString).lastPathComponent }
-    XCTAssertEqual(got, ["research.md", "decisions.md", "mock.html", "shot.png", (outside as NSString).lastPathComponent])
-    XCTAssertEqual(TodoBoardCard.artifacts(folder: dir.path, output: "テスト 3 件通過").count, 4)
+    XCTAssertEqual(got, ["research.md", "decisions.md", "mock.html", "query.sql", "shot.png", (outside as NSString).lastPathComponent])
+    XCTAssertEqual(TodoBoardCard.artifacts(folder: dir.path, output: "テスト 3 件通過").count, 5)
   }
 
   func testSkills() throws {

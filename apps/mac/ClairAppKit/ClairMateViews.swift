@@ -805,6 +805,8 @@
           } else {
             words(tr("ターミナルで確認を待っています。"))
           }
+          // What the question points at (a query to run, a draft) is a file the Mate left: show it while it asks too.
+          attachments(c)
         }
       case .done, .failed, .unreported:
         message(mate: p, face: Mate.face(c.state), time: c.doneAt ?? modified(c.todo.path), head: head) {
@@ -961,14 +963,15 @@
     @ViewBuilder private func attachments(_ c: TodoBoardCard) -> some View {
       let pr = c.todo.pr.flatMap(URL.init(string:)).flatMap { $0.scheme == "https" ? $0 : nil }
       if !c.artifacts.isEmpty || pr != nil {
-        HStack(spacing: 6) {
+        // ponytail: one row that scrolls sideways when the files outgrow the thread; a wrapping layout if that hides too much.
+        ScrollView(.horizontal) { HStack(spacing: 6) {
           if let pr { Button { NSWorkspace.shared.open(pr) } label: { Label(tr("PR を開く"), systemImage: "arrow.triangle.pull").modifier(Pill()) }.buttonStyle(Press()) }
           ForEach(c.artifacts, id: \.self) { path in
             Button { openPreview(path, c.todo.path) } label: {
               Label((path as NSString).lastPathComponent, systemImage: MateArtifactView.icon(path)).modifier(Pill(on: previewing == path))
             }.buttonStyle(Press()).help(tr("右に開く"))
           }
-        }
+        } }.scrollIndicators(.never)
       }
     }
 
@@ -1095,7 +1098,7 @@
   /// ADR-0044: ask a Mate from anywhere. `@` picks the Mate (none chosen, nothing is sent); the selected lines or the
   /// open file can go along. Return asks; ⌘⇧Return asks and opens the thread.
   /// A file a Mate made, as a tab in the concierge screen's right column: a page in the HTML preview's sandbox, a picture
-  /// at its size, a note rendered. The tab carries its name and ×; the corner button opens it in the editor.
+  /// at its size, a note rendered, any other text as it is. The tab carries its name and ×; the corner button opens it in the editor.
   struct MateArtifactView: View {
     let path: String
     let openInEditor: () -> Void
@@ -1104,7 +1107,8 @@
       switch (path as NSString).pathExtension.lowercased() {
       case "html", "htm": "chevron.left.forwardslash.chevron.right"
       case "md": "doc.text"
-      default: "photo"
+      case "png", "jpg", "jpeg", "gif", "webp", "svg": "photo"
+      default: "doc.plaintext"
       }
     }
 
@@ -1131,6 +1135,13 @@
             Image(nsImage: image).resizable().aspectRatio(contentMode: .fit)
               .frame(maxWidth: image.size.width).padding(16).frame(maxWidth: .infinity)
           }.clairScroller()
+        } else if let text = try? String(contentsOfFile: path, encoding: .utf8) {
+          // Any other text the Mate left (a query, a diff, a log), as it is.
+          // ponytail: one Text view, the first 200k characters; open it in the editor (top right) for more.
+          ScrollView {
+            Text(verbatim: String(text.prefix(200_000))).font(.system(size: 12, design: .monospaced)).foregroundStyle(C.textPrimary)
+              .padding(16).frame(maxWidth: .infinity, alignment: .topLeading)
+          }.textSelection(.enabled).clairScroller()
         } else {
           Text(tr("開けません")).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textTertiary)
             .frame(maxWidth: .infinity, maxHeight: .infinity)

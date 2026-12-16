@@ -20,20 +20,18 @@ public struct TodoBoardCard: Equatable, Sendable {
   /// Existing files the card's agent left in `~/.clair/todo/<name>/` that search reads.
   public var artifacts: [String] = []
 
-  /// Files that open beside a Mate's thread rather than in the editor: pages, pictures and notes (owner, 2026-12-15).
-  public static let shown: Set<String> = ["html", "htm", "png", "jpg", "jpeg", "gif", "webp", "svg", "md"]
-
-  /// The card folder's notes (research / plan / review / decisions first), then the other pages, pictures and notes
-  /// the agent left there (not the owner's pasted `image-N`), then `output` when it names such a file elsewhere.
+  /// The card folder's notes (research / plan / review / decisions first), then every other file the agent left there —
+  /// pages, pictures, notes, and material like a query to run (owner, 2026-12-16) — but not the sheet (`ask.json`), the
+  /// owner's pasted `image-N` or hidden files; then `output` when it names a file elsewhere.
   public static func artifacts(folder: String, output: String?) -> [String] {
     let fixed = ["research.md", "plan.md", "review.md", "decisions.md"]
     let names = ((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []).sorted()
+    func isFile(_ p: String) -> Bool { var dir: ObjCBool = false; return FileManager.default.fileExists(atPath: p, isDirectory: &dir) && !dir.boolValue }
     var files = fixed.filter(names.contains) + names.filter {
-      !fixed.contains($0) && !$0.hasPrefix("image-") && shown.contains(($0 as NSString).pathExtension.lowercased())
+      !fixed.contains($0) && $0 != "ask.json" && !$0.hasPrefix("image-") && !$0.hasPrefix(".")
     }
-    files = files.map { "\(folder)/\($0)" }
-    if let o = output?.trimmingCharacters(in: .whitespaces), o.hasPrefix("/"), !files.contains(o),
-       shown.contains((o as NSString).pathExtension.lowercased()), FileManager.default.fileExists(atPath: o) { files.append(o) }
+    files = files.map { "\(folder)/\($0)" }.filter(isFile)
+    if let o = output?.trimmingCharacters(in: .whitespaces), o.hasPrefix("/"), !files.contains(o), isFile(o) { files.append(o) }
     return files
   }
   /// Questions on the card's unanswered decision sheet (ADR-0030); the card waits on the owner while this is > 0.
