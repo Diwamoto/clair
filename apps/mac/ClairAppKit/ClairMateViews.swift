@@ -121,6 +121,17 @@
     func body(content: Content) -> some View { content.background(on ? W.faint : .clear).onHover { on = $0 } }
   }
 
+  /// The box around a post's 「スレッドを見る」 row: drawn while its thread is open, and fainter under the pointer, as in Slack.
+  private struct ThreadLinkBox: ViewModifier {
+    let on: Bool
+    @State private var hover = false
+    func body(content: Content) -> some View {
+      let box = RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
+      return content.background(on ? W.soft : hover ? W.faint : .clear, in: box)
+        .overlay(box.strokeBorder(on || hover ? L.strong : .clear)).onHover { hover = $0 }
+    }
+  }
+
   /// Who said a thread's message: the owner or the Mate. A run of one sender shows its name once.
   private enum Sender { case you, mate }
 
@@ -352,8 +363,7 @@
           if unread(c) { Circle().fill(C.textPrimary).frame(width: 5, height: 5) }
         }
         .padding(.leading, 4).padding(.trailing, 8).padding(.vertical, 3)
-        .background(on ? W.soft : .clear, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).strokeBorder(on ? L.strong : .clear))
+        .modifier(ThreadLinkBox(on: on))
       }
       .background(waits ? C.attention.opacity(0.06) : on ? W.soft : .clear)
       .overlay(alignment: .leading) { if waits { Rectangle().fill(C.attention.opacity(0.8)).frame(width: 3) } }
