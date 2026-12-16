@@ -4360,6 +4360,14 @@ import Observation
             onTitle: { [project = st.project] in store.title(project: project, pane: $0, $1) },
             title: { st.chats[$0] != nil ? chatTitle(chatSession(st.project, $0)) : terminalTabTitle(st.project, $0) },
             provider: { id in st.agentSessions.first { $0.project == st.project && $0.pane == id && !$0.status.isExited }?.title },
+            mate: { id in
+              // ponytail: the title comes from the last Mate screen / ⌘⇧I read of the cards; until then the terminal's title shows.
+              st.launches[id]?.card.map { path in
+                let card = ui.todos.first { $0.path == path }
+                let p = card?.project ?? st.project
+                return PaneMate(project: p == ClairTodo.noProject ? "" : p, color: mateColors[p], title: card?.title)
+              }
+            },
             onRatio: { store.run("pane.setRatio", ["id": .int($0), "ratio": .double($1)]) },
             editor: activeEditor(),
             diff: ui.diff == nil ? nil : st.diffPane.map { ($0, AnyView(VStack(spacing: 0) { diffContent })) },
@@ -6009,7 +6017,8 @@ import Observation
   private struct PaneHeaderView: View {
     let id: Int
     let label: String
-    /// Agent provider (brand icon), else an SF Symbol, else the file's own icon.
+    /// A Mate's face, else the agent provider (brand icon), else an SF Symbol, else the file's own icon.
+    var mate: PaneMate? = nil
     var provider: String? = nil
     var symbol: String? = nil
     var path: String? = nil
@@ -6028,7 +6037,8 @@ import Observation
       let ink = focused ? C.textTertiary : C.textMuted
       return HStack(spacing: 7) {
         Group {
-          if let provider { ProviderBrandIcon(provider: provider, size: 12) }
+          if let mate { MateFace(project: mate.project, color: mate.color, face: .idle, size: 14) }
+          else if let provider { ProviderBrandIcon(provider: provider, size: 12) }
           else if let symbol { Image(systemName: symbol).font(Typography.font(Typography.micro)) }
           else if let path { FileIcon.forPath(path).image(size: 11, ink: ink) }
         }.foregroundStyle(ink).frame(width: 14).accessibilityHidden(true)
@@ -6066,10 +6076,18 @@ import Observation
   /// A stack's header (canvas「ペインの重ね」): one 26pt capsule tab per stacked pane in the 34pt header row. The selected tab is
   /// filled (Wash.selected while the frame is focused, Wash.medium otherwise); close shows on the selected or hovered tab.
   /// Each tab is its pane's drag handle; a pane dropped on the row swaps with the selected one, like a single pane's header.
+  /// A pane a Mate's request runs in (2026-12-16 owner request): its header and tab wear the Mate's face and name.
+  struct PaneMate {
+    let project: String
+    let color: Color?
+    let title: String?
+  }
+
   struct PaneStackHeader: View {
     struct Tab {
       let id: Int
       let label: String
+      var mate: PaneMate? = nil
       var provider: String? = nil
       var symbol: String? = nil
       var path: String? = nil
@@ -6119,7 +6137,8 @@ import Observation
       let ink = on && focused ? C.textSecondary : C.textMuted
       return HStack(spacing: 6) {
         Group {
-          if let provider = t.provider { ProviderBrandIcon(provider: provider, size: 12) }
+          if let mate = t.mate { MateFace(project: mate.project, color: mate.color, face: .idle, size: 14) }
+          else if let provider = t.provider { ProviderBrandIcon(provider: provider, size: 12) }
           else if let symbol = t.symbol { Image(systemName: symbol).font(Typography.font(Typography.micro)) }
           else if let path = t.path { FileIcon.forPath(path).image(size: 11, ink: ink) }
         }.foregroundStyle(ink).frame(width: 14).accessibilityHidden(true)
@@ -6305,6 +6324,8 @@ import Observation
     let title: (Int) -> String
     /// The agent running in a terminal pane (its header shows the provider's icon).
     var provider: (Int) -> String? = { _ in nil }
+    /// The Mate whose request runs in a terminal pane (`todo.run`): its tab wears the Mate's face and name.
+    var mate: (Int) -> PaneMate? = { _ in nil }
     let onRatio: (Int, Double) -> Void
     let editor: EditorPane
     /// The editor pane showing the active diff tab instead of its file, and that diff.
@@ -6331,11 +6352,11 @@ import Observation
     @ViewBuilder
     private func parts(_ axis: PaneTree.Axis, _ total: CGFloat, _ a: PaneTree.Node, _ b: PaneTree.Node, ratio: Double) -> some View {
       let h = axis == .horizontal
-      PaneView(node: a, focused: focused, launches: launches, project: project, onFocus: onFocus, onFacts: onFacts, onTitle: onTitle, title: title, provider: provider, onRatio: onRatio, editor: editor, diff: diff, chat: chat, run: run, dragging: $dragging, draggingTab: $draggingTab)
+      PaneView(node: a, focused: focused, launches: launches, project: project, onFocus: onFocus, onFacts: onFacts, onTitle: onTitle, title: title, provider: provider, mate: mate, onRatio: onRatio, editor: editor, diff: diff, chat: chat, run: run, dragging: $dragging, draggingTab: $draggingTab)
         .frame(width: h ? total * ratio : nil, height: h ? nil : total * ratio)
       // The wallpaper shows between pane cards.
       Color.clear.frame(width: h ? DesignTokens.Glass.inset : nil, height: h ? nil : DesignTokens.Glass.inset)
-      PaneView(node: b, focused: focused, launches: launches, project: project, onFocus: onFocus, onFacts: onFacts, onTitle: onTitle, title: title, provider: provider, onRatio: onRatio, editor: editor, diff: diff, chat: chat, run: run, dragging: $dragging, draggingTab: $draggingTab)
+      PaneView(node: b, focused: focused, launches: launches, project: project, onFocus: onFocus, onFacts: onFacts, onTitle: onTitle, title: title, provider: provider, mate: mate, onRatio: onRatio, editor: editor, diff: diff, chat: chat, run: run, dragging: $dragging, draggingTab: $draggingTab)
     }
 
     /// What a pane's header or stack tab shows: a title and the identity icon (agent brand, SF Symbol, or file icon).
@@ -6344,7 +6365,9 @@ import Observation
       case .preview:
         let path = editor.previews[id] ?? editor.path
         return .init(id: id, label: path.map { ($0 as NSString).lastPathComponent } ?? title(id), path: path)
-      case .terminal: return .init(id: id, label: title(id), provider: provider(id), symbol: "terminal")
+      case .terminal:
+        if let m = mate(id) { return .init(id: id, label: "\(Mate.name(m.project)) · \(m.title ?? title(id))", mate: m) }
+        return .init(id: id, label: title(id), provider: provider(id), symbol: "terminal")
       case .chat: return .init(id: id, label: title(id), provider: AgentHistory.Provider.claude.rawValue, symbol: "bubble.left.and.bubble.right")
       case .editor:
         let path = editor.editorFiles[id] ?? editor.path
@@ -6385,7 +6408,7 @@ import Observation
           } else if header {
             let tab = identity(id, kind)
             PaneHeaderView(
-              id: id, label: tab.label, provider: tab.provider, symbol: tab.symbol, path: tab.path,
+              id: id, label: tab.label, mate: tab.mate, provider: tab.provider, symbol: tab.symbol, path: tab.path,
               focused: id == focused,
               terminalKey: kind == .terminal ? ClairWorkbenchStore.terminalKey(root: project, pane: id) : nil,
               onSwap: { run("pane.swap", ["idA": .int($0), "idB": .int($1)]) },
