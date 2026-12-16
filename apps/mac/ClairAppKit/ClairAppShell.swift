@@ -613,7 +613,25 @@ import Observation
     }
     var conciergeTabs: [ConciergeFile] { conciergeFiles.filter { $0.card == nil || $0.card == conciergeCard } }
     /// Set by the shell while the concierge screen is up: `file.open` then lands in the column instead of the IDE.
-    var conciergeShown = false
+    /// The column's editor is the Project's own, so a file opened there is a tab of its Project while the screen is up;
+    /// leaving the screen closes the ones the column put there, and coming back opens the shown one again (2026-12-16
+    /// owner request: a Mate's files are not opened in the IDE).
+    var conciergeShown = false {
+      didSet {
+        guard conciergeShown != oldValue else { return }
+        if conciergeShown {
+          if let f = conciergeFile, !f.preview, conciergeFiles.contains(f) { selectConciergeFile(f) }
+        } else {
+          for (project, files) in Dictionary(grouping: conciergeOwned, by: \.project) {
+            state.closeCleanTabs(files.map(\.path), project: project)
+          }
+          conciergeOwned = []
+        }
+      }
+    }
+    /// Files the column opened that were not tabs of their Project before. ponytail: not persisted, so quitting on the
+    /// concierge screen leaves them as IDE tabs; release them at quit if that shows up.
+    var conciergeOwned: Set<ConciergeFile> = []
     /// ⌘J on the concierge screen: a scratch shell docked under the board, for a quick command (2026-11-16 owner request).
     var conciergeTerminal = false
 
@@ -642,7 +660,7 @@ import Observation
 
     @discardableResult
     public func run(_ id: String, _ input: CommandInput = [:], confirmed: Bool = false) -> Result<CommandResult, CommandError> {
-      // ⌘W on the concierge screen closes the column's tab; the file stays open in its Project.
+      // ⌘W on the concierge screen closes the column's tab; a file the column opened leaves its Project with the screen.
       if id == "pane.close", conciergeShown, let f = conciergeFile { closeConciergeFile(f); return .success(.ok) }
       // No file in the column: nothing on the board screen to close (the IDE's panes are hidden under it).
       if id == "pane.close", conciergeShown { return .success(.ok) }
@@ -656,6 +674,7 @@ import Observation
       if id == "terminal.show", conciergeShown { conciergeTerminal.toggle(); return .success(.ok) }
       let previousEditor = (state.project, state.active)
       let untitledBefore = state.untitled
+      let tabsBefore = id == "file.open" && conciergeShown ? state.layouts.mapValues(\.tabs).merging([state.project: state.tabs]) { $1 } : [:]
       if id.hasPrefix("debug.") { syncDebugPhase() }
       // `file.save` from any caller (⌘S, CLI, MCP) writes the buffer first; a failed write keeps the dirty marker.
       if id == "file.save", let p = state.active, let root = activeRoot, buffers.isOpen(p) {
@@ -731,6 +750,7 @@ import Observation
         if id == "file.open", conciergeShown, let p = state.active, let root = activeRoot {
           let f = ConciergeFile(project: state.project, root: root, path: p)
           if !conciergeFiles.contains(f) { conciergeFiles.append(f) }
+          if tabsBefore[state.project]?.contains(p) != true { conciergeOwned.insert(f) }
           conciergeFile = f
         }
         if id == "file.open", case .int(let line)? = input["line"], let p = state.active {

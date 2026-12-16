@@ -55,6 +55,28 @@
       XCTAssertEqual(store.conciergeTabs.map(\.path), ["a.swift", "/t/a/plan.md"])
     }
 
+    func testMateScreenFilesLeaveTheIDEWithTheScreen() throws {
+      let a = try root(["kept.md": Data("k".utf8), "mate.md": Data("m".utf8)])
+      let b = try root(["other.md": Data("o".utf8)])
+      let store = ClairWorkbenchStore(persistAt: nil)
+      for r in [b, a] { _ = store.run("project.open", ["path": .string(r)]) }
+      _ = store.run("file.open", ["path": .string(a + "/kept.md")])
+      store.conciergeShown = true
+      _ = store.run("file.open", ["path": .string(a + "/kept.md")])
+      _ = store.run("file.open", ["path": .string(a + "/mate.md")])
+      _ = store.run("file.open", ["path": .string(b + "/other.md")])
+      store.closeConciergeFile(store.conciergeFile!)
+      XCTAssertEqual(store.conciergeFiles.map(\.path), ["kept.md", "mate.md"])
+      // Leaving: only what the column opened goes, in the current Project and in the one behind it.
+      store.conciergeShown = false
+      let tabs = store.state.layouts.mapValues(\.tabs).merging([store.state.project: store.state.tabs]) { $1 }
+      XCTAssertEqual(tabs.values.flatMap { $0 }.filter { $0.hasSuffix(".md") }, ["kept.md"])
+      XCTAssertFalse(store.state.closedTabs.contains { $0.tab == .file("mate.md") })
+      // Coming back opens the shown file again.
+      store.conciergeShown = true
+      XCTAssertEqual(store.state.active, "mate.md")
+    }
+
     // The store seeds its first project from the launch directory; keep that off the (large) repo root.
     override func setUp() {
       super.setUp()

@@ -151,6 +151,21 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
     if active == nil { dropEmptyEditors(lastFileClosed: true) }  // no home screen beside other panes, in either layout
     untitled.remove(p)  // a closed ⌘N buffer is discarded
   }
+  /// Closes the clean tabs of `paths` in an open Project, the current one or not, without a ⌘⇧T entry: the Mate screen's
+  /// column lets go of the files it opened, so they never stay behind in the IDE (2026-12-16 owner request). An unsaved
+  /// tab stays.
+  public mutating func closeCleanTabs(_ paths: [String], project name: String) {
+    let saved = name == project ? nil : layout
+    if saved != nil {
+      guard let other = layouts[name] else { return }
+      layout = other
+    }
+    let closed = closedTabs
+    for p in paths where tabs.contains(p) && !dirty.contains(p) { closeFileTab(p) }
+    syncEditorFiles()  // as the registry does after a command
+    closedTabs = closed
+    if let saved { layouts[name] = layout; layout = saved }
+  }
   /// The file tab an editor pane closes with: its file, unless another editor shows it too (a ⌘D copy just closes).
   func fileClosing(withPane id: Int) -> String? {
     guard tree.leaves.contains(where: { $0.id == id && $0.kind == .editor }), let file = editorFiles[id] ?? active, tabs.contains(file),
