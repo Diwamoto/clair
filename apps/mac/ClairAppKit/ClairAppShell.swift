@@ -6234,12 +6234,21 @@ import Observation
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-      // ponytail: tabs shrink to 72pt and then clip; add a scroller or an overflow menu if stacks grow past ~6 panes.
-      HStack(spacing: 2) {
+      let row = HStack(spacing: 2) {
         ForEach(tabs, id: \.id) { tab($0) }
         Spacer(minLength: 0)
+      }.padding(.horizontal, 6)
+      // Tabs shrink to 72pt; past that the row scrolls sideways at readable widths. Sized to the pane either way: the
+      // row's own minimum used to widen the card over its neighbours in a narrow window (owner, 2026-12-16).
+      GeometryReader { g in
+        if CGFloat(tabs.count) * 74 + 10 <= g.size.width { row.frame(maxHeight: .infinity) } else {
+          ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) { row.frame(maxHeight: .infinity) }
+              .onChange(of: selected, initial: true) { _, id in proxy.scrollTo(id) }
+          }
+        }
       }
-      .padding(.horizontal, 6).frame(height: 34).frame(maxWidth: .infinity).clipped()
+      .frame(height: 34).frame(minWidth: 0, maxWidth: .infinity).clipped()
       .background(C.canvas)
       .overlay(Rectangle().fill(isDropTarget ? L.ring : L.hairlineFaint).frame(height: 1), alignment: .bottom)
       .animation(reduceMotion ? nil : .easeOut(duration: Motion.overlayDuration), value: hovered)
