@@ -147,6 +147,18 @@ import Testing
     #expect(s.withLayoutCopy("p").tree.root == before.root && s.withLayoutCopy("p").tree.focused == before.focused, "archiving both takes their tabs away and leaves the layout as it was")
   }
 
+  /// Asking a finished thread for more (agent.send to its live pane) makes its card 作業中 again, in the list and the thread.
+  @Test func aFinishedCardWorksAgainWhenItsAgentReportsWorking() {
+    var t = ClairTodo(path: "/x.md", title: "x"); t.result = "ok"
+    var s = WorkbenchState()
+    let session = AgentSession(project: "p", pane: 1, title: "c", cwd: "/", status: .running, activity: nil, sessionID: nil)
+    #expect(s.cardState(t, session: session, sheet: false) == .done, "nothing reported: still done")
+    s.agentReports[NotificationLog.paneKey("p", 1)] = AgentReport(state: .working)
+    #expect(s.cardState(t, session: session, sheet: false) == .running)
+    s.agentReports[NotificationLog.paneKey("p", 1)] = AgentReport(state: .done)
+    #expect(s.cardState(t, session: session, sheet: false) == .done)
+  }
+
   @Test func oldWorkflowKeysLoadAndStayInTheFile() throws {
     let text = "---\ntitle: \"old\"\npriority: 2\ndone: false\nstage: \"impl\"\nlane: \"code\"\nretry: \"1\"\ndifficulty: \"complex\"\nresult: \"ok\"\n---\nbody\n"
     let t = ClairTodo.parse(path: "/x.md", text: text)
