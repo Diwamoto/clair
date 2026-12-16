@@ -6,6 +6,17 @@ All notable changes to Clair are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.82.2] - 2026-12-16
+
+### Changed
+- In the Mate screen's boxes, Return (or ⌘Return) sends and Shift+Return breaks the line; Return while typing in an input method only commits the text.
+
+### Fixed
+- A reply in a thread reaches the Mate's own terminal reliably, even when another Project has a pane with the same id; a busy Mate is stopped first, a Mate whose Claude Code has exited is restarted, and a reply that cannot be delivered is kept instead of lost.
+- The thread's reply box no longer lags while typing, keeps each thread's unsent words and images, takes focus when the thread opens or the box is clicked, and keeps words that fail to send.
+- The Mate screen stays readable in a narrow window with files open.
+- A stack's tab row stays inside its pane in a narrow window, scrolling sideways to the selected tab.
+
 ## [0.82.1] - 2026-12-16
 
 ### Fixed
@@ -1377,7 +1388,8 @@ First public release of Clair, a native macOS workbench for coding with AI agent
 - **Mobile companion (preview)**: iOS app that pairs with the Mac to follow agent conversations, review diffs and attach to terminal sessions.
 - **Updates**: installed apps check for signed updates and install them on restart.
 
-[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.82.1...HEAD
+[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.82.2...HEAD
+[0.82.2]: https://github.com/Diwamoto/clair/compare/v0.82.1...v0.82.2
 [0.82.1]: https://github.com/Diwamoto/clair/compare/v0.82.0...v0.82.1
 [0.82.0]: https://github.com/Diwamoto/clair/compare/v0.81.0...v0.82.0
 [0.81.0]: https://github.com/Diwamoto/clair/compare/v0.80.0...v0.81.0
