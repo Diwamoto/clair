@@ -156,6 +156,8 @@
     /// The open channel (a Mate's Project); nil is すべての依頼. And the search words.
     @State private var channel: String?
     @State private var query = ""
+    /// The list shows the archived requests instead, to read or bring back.
+    @State private var showArchived = false
     /// The box at the foot of the list or a channel that asks a Mate: the words, pictures, and (in すべての依頼) who, picked with @.
     @State private var newText = ""
     @State private var newImages: [ClaudeChat.Image] = []
@@ -215,11 +217,17 @@
 
     /// Every request, the latest activity first; what waits on the owner is framed in amber.
     private var list: some View {
-      let shown = Mate.recent(Mate.filter(Mate.visible(cards + archived, query: query), project: nil, query: query), when: when)
+      let pool = showArchived ? archived.filter(\.todo.mate) : Mate.visible(cards + archived, query: query)
+      let shown = Mate.recent(Mate.filter(pool, project: nil, query: query), when: when)
       let finished = shown.filter { $0.state == .done && !$0.todo.archived }
       return VStack(alignment: .leading, spacing: 0) {
         HStack(spacing: 8) {
-          Text(tr("すべての依頼")).font(Typography.font(Typography.title)).foregroundStyle(C.textPrimary).fixedSize()
+          if showArchived {
+            Button { showArchived = false } label: { Image(systemName: "chevron.left").frame(width: 24, height: 24) }
+              .buttonStyle(HoverWashStyle(radius: Radius.control)).foregroundStyle(C.textSecondary)
+              .help(tr("すべての依頼")).accessibilityLabel(tr("すべての依頼"))
+          }
+          Text(showArchived ? tr("アーカイブ済み") : tr("すべての依頼")).font(Typography.font(Typography.title)).foregroundStyle(C.textPrimary).fixedSize()
           HStack(spacing: 6) {
             Image(systemName: "magnifyingglass").font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
             TextField(tr("依頼・Mate・Project で検索"), text: $query).textFieldStyle(.plain)
@@ -255,6 +263,11 @@
 
     /// すべての依頼, then one channel per Mate: the number waiting on you, or a dot for an unread report.
     private var nav: some View {
+          if !showArchived, archived.contains(where: \.todo.mate) {
+            Button { showArchived = true } label: { Image(systemName: "archivebox").frame(width: 24, height: 24) }
+              .buttonStyle(HoverWashStyle(radius: Radius.control)).foregroundStyle(C.textTertiary)
+              .help(tr("アーカイブ済み")).accessibilityLabel(tr("アーカイブ済み"))
+          }
       let totals = Mate.totals(cards)
       return VStack(alignment: .leading, spacing: 2) {
         Text(verbatim: "Mate").font(Typography.font(Typography.title)).foregroundStyle(C.textPrimary)
@@ -979,7 +992,21 @@
     }
 
     /// Slack's message box: the text, then a row with the hint and the send button.
-    private func composer(_ c: TodoBoardCard, _ a: BoardAgent?) -> some View {
+    @ViewBuilder private func composer(_ c: TodoBoardCard, _ a: BoardAgent?) -> some View {
+      if c.todo.archived {
+        // An archived thread takes no more words: bring it back first.
+        HStack(spacing: 8) {
+          Image(systemName: "archivebox").foregroundStyle(C.textMuted)
+          Text(tr("アーカイブ済み")).foregroundStyle(C.textTertiary)
+          Spacer(minLength: 8)
+          Button(tr("アーカイブから戻す")) { archive([c], false) }.buttonStyle(HoverWashStyle(radius: Radius.control)).foregroundStyle(C.textSecondary)
+        }.font(Typography.font(Typography.chrome)).padding(.horizontal, 18).frame(height: 44)
+      } else {
+        liveComposer(c, a)
+      }
+    }
+
+    private func liveComposer(_ c: TodoBoardCard, _ a: BoardAgent?) -> some View {
       let live = a != nil
       let hint = live ? tr("%@ に返信", Mate.name(c.project)) : c.state == .idle ? tr("頼む内容を足して始める") : tr("続けて頼む（同じスレッドで再開）")
       let empty = draft.trimmingCharacters(in: .whitespaces).isEmpty && draftImages.isEmpty
@@ -1039,6 +1066,8 @@
       }
       reload()
     }
+        // An archived thread leaves the screen with its row (owner, 2026-12-16).
+        if on, c.todo.path == selected { selected = nil }
 
     private func openTerminal(_ c: TodoBoardCard, _ a: BoardAgent?) {
       if let a { return openAgent(a.session) }

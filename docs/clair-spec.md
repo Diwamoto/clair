@@ -555,7 +555,8 @@ adapter は追加層である([ADR-0002](decisions/0002-layered-agent-remote-con
   `todo.run` の agent が別に動く(依頼 = スレッド = カード 1 枚 = session 1 つ。カードの仕組みは下の TODO と [ADR-0032](decisions/0032-one-agent-per-card.md))。
   Mate 画面に出すのは Mate への依頼(⌘⇧I で作り `mate: true` を書いたカード)だけで、ふつうの TODO は出さない(Mate と TODO は別の管理、2026-12-15 オーナー決定)。
   完了した依頼は右クリックの「アーカイブ」か見出しの「完了 N 件をアーカイブ」で `archived: true` にして一覧から外す。アーカイブした依頼は
-  検索にだけ出て、右クリックの「アーカイブから戻す」で戻る。アーカイブ(`todo.update archived=true`、CLI・MCP からも)は、そのカードの agent の
+  検索と見出しのアーカイブ箱(「アーカイブ済み」一覧)にだけ出て、右クリックかスレッド下端の「アーカイブから戻す」で戻る。開いていたスレッドは
+  アーカイブで閉じ、アーカイブ済みのスレッドには送信欄を出さない(2026-12-16 オーナー依頼)。アーカイブ(`todo.update archived=true`、CLI・MCP からも)は、そのカードの agent の
   pane がまだあれば閉じて daemon の shell(Claude Code のセッション)も終わらせる(2026-12-15 オーナー依頼)。
   画面は Slack の 3 列(canvas `MateChannel` / `MateThreads`、2026-12-15 オーナー決定): 左は「すべての依頼」(あなた待ちの数)と「チャンネル」= Mate ごとに 1 つ
   (開いている Project と依頼のある Project。顔・名前・Project 名を薄く、あなた待ちの数か未読の点)、真ん中はすべての依頼の一覧か開いたチャンネルのタイムライン、
