@@ -4507,6 +4507,7 @@ import Observation
         // A persistent ZStack so the screen recedes and emerges (Motion `depth`) instead of popping.
         ZStack {
         if ui.sidebarMode == "concierge" {
+          GeometryReader { g in
           HStack(spacing: 0) {
             // ADR-0044: the Mate screen in the board's place — the list of requests and the open one's thread.
             let board = store.board(ui.todos)
@@ -4525,8 +4526,10 @@ import Observation
                 ? AnyView(conciergeShells) : nil)
             if !store.conciergeTabs.isEmpty {
               conciergeGap
-              conciergeEditorColumn.paneCard(focused: false)
+              // A narrow window narrows the files column (to 320pt) before the Mate screen drops under 480pt.
+              conciergeEditorColumn(room: g.size.width - DesignTokens.Glass.inset - 480).paneCard(focused: false)
             }
+          }
           }
           // Folded rail: the traffic lights reach past it, so the cards start under the titlebar, as the rail's icons do.
           .padding(.top, tabColumnCollapsed ? ChromeBudget.titlebar : 0)
@@ -4574,8 +4577,9 @@ import Observation
 
     /// Right of the board: tabs for the files opened from the concierge screen, over the real editor. ponytail: language
     /// features use the file's Project root, but the buffers are keyed by relative path, so two Projects' same-named files collide.
-    private var conciergeEditorColumn: some View {
-      VStack(spacing: 0) {
+    private func conciergeEditorColumn(room: CGFloat) -> some View {
+      let width = max(min(conciergeEditorWidth, room), 320)
+      return VStack(spacing: 0) {
         ScrollView(.horizontal) {
           HStack(spacing: 4) {
             ForEach(store.conciergeTabs, id: \.self) { f in
@@ -4607,9 +4611,9 @@ import Observation
           }
         } else { C.canvas }
       }
-      .frame(width: max(conciergeEditorWidth, 320))
+      .frame(width: width)
       .overlay(alignment: .leading) {
-        SplitHandle(horizontal: true, ratio: -conciergeEditorWidth, total: 1, onRatio: { conciergeEditorWidth = min(max(-$0, 320), 1400) })
+        SplitHandle(horizontal: true, ratio: -width, total: 1, onRatio: { conciergeEditorWidth = min(max(-$0, 320), 1400) })
           .frame(width: 6).offset(x: -3)
       }
     }

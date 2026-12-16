@@ -260,9 +260,11 @@
         let gap = DesignTokens.Glass.inset
         let room = max(geo.size.width - gap, 1)
         HStack(spacing: gap) {
-          list.frame(maxWidth: .infinity).paneCard(focused: false)
+          // minWidth 0: the header's fixed-size words get clipped instead of widening the list over the thread.
+          list.frame(minWidth: 0, maxWidth: .infinity, alignment: .leading).paneCard(focused: false)
           if current != nil || terminal != nil {
-            threadColumn.frame(width: room * threadShare)
+            // The list keeps 280pt while there is room for it; a narrower screen splits evenly.
+            threadColumn.frame(width: min(room * threadShare, max(room - 280, room / 2)))
               .overlay(alignment: .leading) {
                 SplitHandle(horizontal: true, ratio: -threadShare, total: room, onRatio: { threadShare = min(max(-$0, 360 / room), 1 - 360 / room) },
                             onDoubleClick: { threadShare = 0.5 })
@@ -315,7 +317,7 @@
             }
           }.padding(.horizontal, 10).frame(height: 28).fieldWell()
           if !finished.isEmpty {
-            Button { archive(finished, true) } label: { Text(tr("完了 %@ 件をアーカイブ", finished.count)).fixedSize() }
+            Button { archive(finished, true) } label: { Text(tr("完了 %@ 件をアーカイブ", finished.count)).lineLimit(1) }
               .buttonStyle(HoverWashStyle(radius: Radius.control)).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
               .help(tr("アーカイブした依頼は検索で出ます"))
           }
@@ -384,9 +386,10 @@
         chips(c)
         HStack(spacing: 8) {
           MateFace(project: c.project ?? "", color: color(c.project), face: Mate.face(c.state), size: 24)
-          Text(tr("スレッドを見る")).font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.debugBlueText)
-          Text(tr("最終 %@", mateAgo(when(c)))).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
-          HStack(spacing: 5) { Circle().fill(tint).frame(width: 5, height: 5); Text(label) }
+          // A narrow list cuts 「最終 …」 short; the link and the state stay whole instead of breaking letter by letter.
+          Text(tr("スレッドを見る")).font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.debugBlueText).fixedSize()
+          Text(tr("最終 %@", mateAgo(when(c)))).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted).lineLimit(1)
+          HStack(spacing: 5) { Circle().fill(tint).frame(width: 5, height: 5); Text(label).fixedSize() }
             .font(Typography.font(Typography.chromeStrong)).foregroundStyle(tint == C.textMuted ? C.textTertiary : tint)
             .padding(.horizontal, 8).frame(height: 20).background(tint.opacity(0.12), in: Capsule())
           if unread(c) { unreadDot }
