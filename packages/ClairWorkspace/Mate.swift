@@ -50,6 +50,19 @@ public enum Mate {
   /// The card needs the owner: a question, a stop, or an exit without a report.
   public static func needsYou(_ c: TodoBoardCard) -> Bool { c.state == .blocked || c.state == .failed || c.state == .unreported }
 
+  /// The list's sections, top to bottom (canvas MateRichA, owner 2026-12-16): what a Mate asks of the owner or where it
+  /// stopped, what the owner asked that is still going, and what is done.
+  public enum Section: String, CaseIterable, Sendable { case you, asked, done }
+
+  public static func section(_ c: TodoBoardCard) -> Section {
+    needsYou(c) ? .you : c.state == .done ? .done : .asked
+  }
+
+  /// The cards of each section, the latest activity first.
+  public static func sections(_ cards: [TodoBoardCard], when: (TodoBoardCard) -> Date?) -> [Section: [TodoBoardCard]] {
+    Dictionary(grouping: recent(cards, when: when), by: section)
+  }
+
   /// The thread list (owner, 2026-12-15): every request in one list, the latest activity first — no あなた宛て tab;
   /// what waits on the owner is framed instead.
   public static func recent(_ cards: [TodoBoardCard], when: (TodoBoardCard) -> Date?) -> [TodoBoardCard] {
