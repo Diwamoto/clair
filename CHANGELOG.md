@@ -6,6 +6,23 @@ All notable changes to Clair are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.83.0] - 2026-12-17
+
+### Added
+- The Mate list is grouped into You / Asked / Done, newest activity first; requests waiting on you are framed and can be answered in place.
+- Start a new request with ＋ beside the search field: it opens as a draft with the Mate picked as a chip, kept on this Mac, and becomes its thread once sent.
+- Each request shows its reply count ("N replies"), as Slack does.
+- Slack keys on the Mate screen: ⌥↑/⌥↓ move between requests, ⌥⇧↑/⌥⇧↓ jump to the next waiting or unread one, and a request can be marked as unread.
+- Thread messages are shown as Markdown, and the Mate may reply in it.
+
+### Changed
+- The thread header shows the title, a Mate · Project chip in the Project's colour, the branch, and when it was asked and done.
+- The Mate's report is a card with its result, a Check / Output / Left table, a PR chip with CI status and the files it left; tool progress folds into a capsule with the tools' icons.
+- The single bottom-up channel and its input box are replaced by the list and threads.
+
+### Fixed
+- Every file a Mate leaves is listed, also while it asks a question, and other text files preview as monospaced text.
+
 ## [0.82.2] - 2026-12-16
 
 ### Changed
@@ -1388,7 +1405,8 @@ First public release of Clair, a native macOS workbench for coding with AI agent
 - **Mobile companion (preview)**: iOS app that pairs with the Mac to follow agent conversations, review diffs and attach to terminal sessions.
 - **Updates**: installed apps check for signed updates and install them on restart.
 
-[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.82.2...HEAD
+[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.83.0...HEAD
+[0.83.0]: https://github.com/Diwamoto/clair/compare/v0.82.2...v0.83.0
 [0.82.2]: https://github.com/Diwamoto/clair/compare/v0.82.1...v0.82.2
 [0.82.1]: https://github.com/Diwamoto/clair/compare/v0.82.0...v0.82.1
 [0.82.0]: https://github.com/Diwamoto/clair/compare/v0.81.0...v0.82.0
