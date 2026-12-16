@@ -355,8 +355,17 @@
           Image(systemName: "bubble.left.and.bubble.right").font(Typography.font(Typography.chrome)).foregroundStyle(C.textSecondary).frame(width: 18)
           Text(tr("すべての依頼")).font(Typography.font(channel == nil ? Typography.sidebarStrong : Typography.sidebar)).foregroundStyle(C.textPrimary)
         }
-        Text(tr("チャンネル")).font(Typography.font(Typography.micro)).foregroundStyle(C.textTertiary)
-          .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 4)
+        HStack {
+          Text(tr("チャンネル")).font(Typography.font(Typography.micro)).foregroundStyle(C.textTertiary)
+          Spacer()
+          // A new Mate = a new open Project: pick a folder here, without leaving for the IDE (2026-12-16 owner).
+          Button(action: addMate) {
+            Image(systemName: "plus").font(Typography.font(Typography.micro)).foregroundStyle(C.textSecondary)
+              .frame(width: 18, height: 18).contentShape(Rectangle())
+          }.buttonStyle(.plain).help(tr("Mate を追加（フォルダを Project として開く）"))
+            .accessibilityLabel(tr("Mate を追加（フォルダを Project として開く）"))
+        }
+        .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 4)
         ScrollView {
           VStack(alignment: .leading, spacing: 2) {
             ForEach(channels, id: \.self) { p in
@@ -374,6 +383,14 @@
         Text(tr("Mate は開いている Project ごとに 1 人")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
           .padding(.horizontal, 16).padding(.vertical, 12)
       }
+    }
+
+    private func addMate() {
+      let panel = NSOpenPanel()
+      panel.canChooseFiles = false; panel.canChooseDirectories = true
+      guard panel.runModal() == .OK, let url = panel.url,
+        case .success = run("project.open", ["path": .string(url.path)]) else { return }
+      channel = url.standardizedFileURL.lastPathComponent
     }
 
     private func navRow<Label: View>(on: Bool, waiting: Int, unread: Bool, _ open: @escaping () -> Void, @ViewBuilder _ label: () -> Label) -> some View {
@@ -617,7 +634,8 @@
       .overlay(shape.strokeBorder(waits ? C.attention.opacity(0.7) : .clear, lineWidth: 1.5))
       .modifier(HoverWash(radius: Radius.card))
       .animation(.easeOut(duration: Motion.overlayDuration), value: on)
-      .opacity(c.todo.archived ? 0.6 : 1)
+      // A finished, already-read request steps back so the ones still in conversation stand out (2026-12-16 owner).
+      .opacity(c.todo.archived ? 0.6 : c.state == .done && !fresh && !on ? 0.7 : 1)
       .contentShape(Rectangle())
       .onTapGesture { selected = c.todo.path }
       .contextMenu { menu(c) }
@@ -1555,14 +1573,15 @@
         }
         // One row, Slack-like (owner, 2026-12-16): + and the 宛先 left of the words, send on the right; the row grows with the words.
         HStack(alignment: .bottom, spacing: 4) {
-          Button(action: attach) { Image(systemName: "plus").font(Typography.font(Typography.chrome)).frame(width: 26, height: 26) }
+          Button(action: attach) { Image(systemName: "plus").font(Typography.font(Typography.chrome)).frame(width: 26, height: 28) }
             .buttonStyle(HoverWashStyle(radius: 7)).foregroundStyle(C.textTertiary)
             .help(tr("ファイルを添える") + " · " + tr("⌘V で画像 · ドロップでファイル")).accessibilityLabel(tr("ファイルを添える"))
-          extra()
+          // Every first-line item is 28 tall so the bottom-aligned row lines them up on one center.
+          extra().frame(height: 28)
           TextField(placeholder, text: $text, axis: .vertical).textFieldStyle(.plain).lineLimit(1...8)
             .font(.system(size: 14)).foregroundStyle(C.textPrimary)
             .focused(focus).modifier(ShiftReturnNewline(commandSends: send)).accessibilityLabel(placeholder)
-            .padding(.horizontal, 4).padding(.vertical, 5).frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 4).padding(.vertical, 5).frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
           ModelButton(
             settings: ClaudeChat.Settings(model: model, effort: effort.flatMap(ClaudeChat.Effort.init)), fontSize: 15, narrow: false,
             note: tr("次の依頼から効く"), setModel: { model = $0 }, setEffort: { effort = $0?.rawValue })
