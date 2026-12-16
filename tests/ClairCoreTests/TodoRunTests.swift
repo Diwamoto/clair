@@ -111,6 +111,24 @@ import Testing
     #expect(b.contains("git worktree add"))
   }
 
+  /// 2026-12-16: a Mate's agent is a hidden tab, never a split that narrows the panes being worked in.
+  @Test func aCardAgentStacksBehindWithoutTakingFocus() throws {
+    let home = try Self.home()
+    var s = try Self.state(home)
+    let before = s.withLayoutCopy("p").tree
+    let first = try Self.card(home, "first", project: "p"), second = try Self.card(home, "second", project: "p")
+    try s.runTodo(path: first, home: home)
+    let keyA = try #require(try Self.read(first).agent)
+    let a = try #require(s.terminal(keyA)).pane
+    var tree = s.withLayoutCopy("p").tree
+    #expect(tree.focused == before.focused && tree.stack(of: a) == [before.focused, a])
+    try s.runTodo(path: second, home: home)
+    let keyB = try #require(try Self.read(second).agent)
+    let b = try #require(s.terminal(keyB)).pane
+    tree = s.withLayoutCopy("p").tree
+    #expect(tree.focused == before.focused && tree.stack(of: b)?.contains(a) == true, "joins the other Mate agents")
+  }
+
   @Test func oldWorkflowKeysLoadAndStayInTheFile() throws {
     let text = "---\ntitle: \"old\"\npriority: 2\ndone: false\nstage: \"impl\"\nlane: \"code\"\nretry: \"1\"\ndifficulty: \"complex\"\nresult: \"ok\"\n---\nbody\n"
     let t = ClairTodo.parse(path: "/x.md", text: text)

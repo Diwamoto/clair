@@ -77,13 +77,21 @@ extension WorkbenchState {
       input["opening"] = .string(Self.cardPrompt(t, body: ClairTodo.split(text).body.trimmingCharacters(in: .whitespacesAndNewlines), busy: busy))
     }
     if case .failure(let e) = CommandRegistry.workbench.preflight("agent.launch", input, self) { projects = before; throw e }
+    let focused = withLayoutCopy(launchProject.name).tree.focused  // agent.launch splits this one
     let result = CommandRegistry.workbench.execute("agent.launch", input, confirmed: true, state: &self)
     guard case .success(.pane(let pane)) = result else {
       projects = before
       if case .failure(let e) = result { throw e }
       throw CommandError(.preconditionFailed, "agent.launch did not open a pane")
     }
-    withLayout(launchProject.name) { $0.launches[pane]?.card = path }
+    withLayout(launchProject.name) { l in
+      // A Mate's agent must not narrow the panes being worked in (2026-12-16 owner request): it joins the frame of the
+      // Project's other card agents, else the pane it split from, as a tab; focus and the shown tabs stay where they were.
+      let mates = l.tree.leaves.map(\.id).filter { $0 != pane && l.launches[$0]?.card != nil }
+      l.tree.stackLeaf(pane, onto: mates.min() ?? focused)
+      l.tree.focus(focused)
+      l.launches[pane]?.card = path
+    }
     t.agent = Self.terminalKey(launchProject.path, pane)
     t.result = nil; t.note = nil; t.doneAt = nil; t.done = false; t.checked = nil; t.output = nil; t.pending = nil; t.ci = nil
     do { try t.save() } catch { throw CommandError(.preconditionFailed, error.localizedDescription) }
