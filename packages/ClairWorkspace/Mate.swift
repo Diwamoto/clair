@@ -89,6 +89,72 @@ public enum Mate {
     return q.isEmpty ? ordered : ordered.filter { $0.lowercased().contains(q) || name($0).lowercased().contains(q) }
   }
 
+  /// A skill in the Project's repository, suggested after `/` in a request (owner, 2026-12-16).
+  public struct Skill: Hashable, Sendable {
+    public let name: String
+    public let description: String
+  }
+
+  /// The repository's skills: `<root>/.claude/skills/*/SKILL.md` and `.agents/skills`, by the front matter's `name` (else
+  /// the folder) and `description`, once per name, sorted.
+  public static func skills(root: String) -> [Skill] {
+    var seen: [String: Skill] = [:]
+    for dir in [".claude/skills", ".agents/skills"] {
+      let base = URL(fileURLWithPath: root).appending(path: dir)
+      for folder in (try? FileManager.default.contentsOfDirectory(atPath: base.path)) ?? [] {
+        guard let text = try? String(contentsOf: base.appending(path: folder).appending(path: "SKILL.md"), encoding: .utf8) else { continue }
+        let meta = frontMatter(text)
+        let name = meta["name"] ?? folder
+        if seen[name] == nil { seen[name] = Skill(name: name, description: meta["description"] ?? "") }
+      }
+    }
+    return seen.values.sorted { $0.name < $1.name }
+  }
+
+  /// `key: value` lines of a SKILL.md's front matter; a `>` / `|` value takes the indented lines under it, joined.
+  static func frontMatter(_ text: String) -> [String: String] {
+    let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+    guard lines.first?.trimmingCharacters(in: .whitespaces) == "---" else { return [:] }
+    var out: [String: String] = [:]
+    var key: String?
+    for line in lines.dropFirst() {
+      if line.trimmingCharacters(in: .whitespaces) == "---" { break }
+      if line.first?.isWhitespace == true, let k = key {
+        out[k] = [out[k] ?? "", line.trimmingCharacters(in: .whitespaces)].filter { !$0.isEmpty }.joined(separator: " ")
+        continue
+      }
+      guard let colon = line.firstIndex(of: ":") else { key = nil; continue }
+      let k = String(line[..<colon]).trimmingCharacters(in: .whitespaces)
+      var v = String(line[line.index(after: colon)...]).trimmingCharacters(in: .whitespaces)
+      if [">", "|", ">-", "|-"].contains(v) { v = "" }
+      if v.count >= 2, let q = v.first, q == "\"" || q == "'", v.last == q { v = String(v.dropFirst().dropLast()) }
+      out[k] = v
+      key = k
+    }
+    return out
+  }
+
+  /// The word being typed after a `/` at the end of a request (start of the text or after a space or line break), for the skill list.
+  public static func skillQuery(_ text: String) -> String? {
+    let word = text.split(omittingEmptySubsequences: false, whereSeparator: \.isWhitespace).last.map(String.init) ?? ""
+    guard word.hasPrefix("/"), !word.dropFirst().contains("/") else { return nil }
+    return String(word.dropFirst())
+  }
+
+  /// The skills whose name (or else description) holds what follows `/`; names first, at most 8.
+  public static func skillPicks(_ skills: [Skill], query: String) -> [Skill] {
+    let q = query.lowercased()
+    guard !q.isEmpty else { return Array(skills.prefix(8)) }
+    let byName = skills.filter { $0.name.lowercased().contains(q) }
+    return Array((byName + skills.filter { !byName.contains($0) && $0.description.lowercased().contains(q) }).prefix(8))
+  }
+
+  /// The request with the `/` word being typed replaced by the chosen skill.
+  public static func insertSkill(_ name: String, into text: String) -> String {
+    guard let q = skillQuery(text) else { return text }
+    return String(text.dropLast(q.count + 1)) + "/\(name) "
+  }
+
   /// A request's card title: its first line, cut at 60 characters; the whole text stays in the card's body.
   public static func title(_ request: String) -> String {
     let line = request.split(separator: "\n").first.map(String.init)?.trimmingCharacters(in: .whitespaces) ?? ""

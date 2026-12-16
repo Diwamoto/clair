@@ -89,4 +89,32 @@ final class MateTests: XCTestCase {
     XCTAssertEqual(got, ["research.md", "decisions.md", "mock.html", "shot.png", (outside as NSString).lastPathComponent])
     XCTAssertEqual(TodoBoardCard.artifacts(folder: dir.path, output: "テスト 3 件通過").count, 4)
   }
+
+  func testSkills() throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: "mate-skills-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    func put(_ dir: String, _ text: String) throws {
+      let d = root.appending(path: dir)
+      try FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+      try text.write(to: d.appending(path: "SKILL.md"), atomically: true, encoding: .utf8)
+    }
+    try put(".claude/skills/task", "---\nname: clair-task\ndescription: Implement a change\n---\n# body")
+    try put(".agents/skills/task", "---\nname: clair-task\ndescription: the other copy\n---\n")
+    try put(".agents/skills/release", "---\nname: \"release\"\ndescription: >\n  Cut a\n  version\nother: x\n---\n")
+    try put(".agents/skills/bare", "no front matter")
+    let skills = Mate.skills(root: root.path)
+    XCTAssertEqual(skills, [.init(name: "bare", description: ""), .init(name: "clair-task", description: "Implement a change"),
+                            .init(name: "release", description: "Cut a version")])
+    XCTAssertEqual(Mate.skills(root: "/nonexistent"), [])
+
+    XCTAssertEqual(Mate.skillQuery("/"), "")
+    XCTAssertEqual(Mate.skillQuery("直して /cl"), "cl")
+    XCTAssertEqual(Mate.skillQuery("直して\n/re"), "re")
+    XCTAssertNil(Mate.skillQuery("直して"))
+    XCTAssertNil(Mate.skillQuery("/Users/daiki"))
+    XCTAssertNil(Mate.skillQuery("/task "))
+    XCTAssertEqual(Mate.skillPicks(skills, query: "ver").map(\.name), ["release"])
+    XCTAssertEqual(Mate.skillPicks(skills, query: "a").map(\.name), ["bare", "clair-task", "release"])
+    XCTAssertEqual(Mate.insertSkill("clair-task", into: "直して /cl"), "直して /clair-task ")
+  }
 }

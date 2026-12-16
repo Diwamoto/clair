@@ -143,6 +143,8 @@
     let projects: [String]
     /// Project → group colour (none for gray).
     let colors: [String: Color]
+    /// Project → its folder, for the `/` skill suggestions.
+    let roots: [String: String]
     let run: (String, CommandInput) -> Result<CommandResult, CommandError>
     let confirm: (ClairDialog) -> Void
     let reload: () -> Void
@@ -380,10 +382,19 @@
       return String(newText.dropFirst().prefix { !$0.isWhitespace })
     }
 
+    /// The Mate's repository skills matching the `/` word being typed (owner, 2026-12-16).
+    private func skillPicks(_ target: String?) -> [Mate.Skill] {
+      guard atQuery == nil, let q = Mate.skillQuery(newText), let root = target.flatMap({ roots[$0] }) else { return [] }
+      // ponytail: reads the SKILL.md files on each keystroke after `/`; cache per root if a repository has hundreds.
+      return Mate.skillPicks(Mate.skills(root: root), query: q)
+    }
+
     /// The box that asks a Mate: in a channel, that channel's Mate; in すべての依頼, the one picked with @ (or the 宛先 menu).
     private func newRequest(to fixed: String?) -> some View {
       let picks = atQuery.map { Mate.picks(projects: channels, open: nil, query: $0) } ?? []
       let target = fixed ?? to
+      let skills = skillPicks(target)
+      let count = atQuery != nil ? picks.count : skills.count
       let hint = fixed.map { tr("%@ に頼む（↩ で新しい依頼）", Mate.name($0)) } ?? to.map { tr("%@ に頼む", Mate.name($0)) } ?? tr("@ で Mate を選んで頼む")
       return VStack(alignment: .leading, spacing: 6) {
         if atQuery != nil {
@@ -409,6 +420,12 @@
           .background(C.overlayGround, in: RoundedRectangle(cornerRadius: Radius.overlay, style: .continuous))
           .overlay(RoundedRectangle(cornerRadius: Radius.overlay, style: .continuous).strokeBorder(L.strong))
           .padding(.horizontal, 14)
+        } else if !skills.isEmpty {
+          MateSkillList(skills: skills, highlight: pickAt) { newText = Mate.insertSkill($0.name, into: newText); asking = true }
+            .padding(6).frame(width: 420, alignment: .leading)
+            .background(C.overlayGround, in: RoundedRectangle(cornerRadius: Radius.overlay, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Radius.overlay, style: .continuous).strokeBorder(L.strong))
+            .padding(.horizontal, 14)
         }
         MateBox(placeholder: hint, text: $newText, images: $newImages, focus: $asking,
                 canSend: target != nil && !newText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, send: { submitNew(fixed) }) {
@@ -423,11 +440,12 @@
             }.menuStyle(.button).buttonStyle(.plain).fixedSize().accessibilityLabel(tr("宛先"))
           }
         }
-        .onKeyPress(.downArrow) { guard atQuery != nil else { return .ignored }; pickAt = min(pickAt + 1, max(picks.count - 1, 0)); return .handled }
-        .onKeyPress(.upArrow) { guard atQuery != nil else { return .ignored }; pickAt = max(pickAt - 1, 0); return .handled }
+        .onKeyPress(.downArrow) { guard count > 0 else { return .ignored }; pickAt = min(pickAt + 1, count - 1); return .handled }
+        .onKeyPress(.upArrow) { guard count > 0 else { return .ignored }; pickAt = max(pickAt - 1, 0); return .handled }
         .onKeyPress(.delete) { guard fixed == nil, newText.isEmpty, to != nil else { return .ignored }; to = nil; return .handled }
       }
       .onChange(of: atQuery) { pickAt = 0 }
+      .onChange(of: Mate.skillQuery(newText)) { pickAt = 0 }
     }
 
     private func choose(_ p: String) {
@@ -443,6 +461,8 @@
         if picks.indices.contains(pickAt) { choose(picks[pickAt]) }
         return
       }
+      let skills = skillPicks(fixed ?? to)
+      if skills.indices.contains(pickAt) { newText = Mate.insertSkill(skills[pickAt].name, into: newText); return }
       let t = newText.trimmingCharacters(in: .whitespacesAndNewlines)
       guard let p = fixed ?? to, !t.isEmpty, let path = request(p, t, newImages) else { return }
       newText = ""; newImages = []
@@ -1035,6 +1055,7 @@
     let projects: [String]
     let open: String?
     let colors: [String: Color]
+    let roots: [String: String]
     let cards: [TodoBoardCard]
     let selection: EditorContext?
     let file: String?
@@ -1056,12 +1077,20 @@
       return String(text.dropFirst().prefix { !$0.isWhitespace })
     }
     private var picks: [String] { Mate.picks(projects: projects, open: open, query: query ?? "") }
+    /// The chosen Mate's repository skills matching the `/` word being typed (owner, 2026-12-16).
+    private var skills: [Mate.Skill] {
+      guard let mate, let root = roots[mate], let q = Mate.skillQuery(text) else { return [] }
+      return Mate.skillPicks(Mate.skills(root: root), query: q)
+    }
     private var hasSelection: Bool { selection.map { $0.endLine > $0.startLine || $0.selectedText?.isEmpty == false } ?? false }
 
     var body: some View {
       VStack(alignment: .leading, spacing: 0) {
         field.padding(10)
-        if query != nil { pickList } else if mate == nil { start } else { along }
+        if query != nil { pickList } else if !skills.isEmpty {
+          MateSkillList(skills: skills, highlight: highlight) { text = Mate.insertSkill($0.name, into: text); focused = true }
+            .padding(.horizontal, 6).padding(.bottom, 8)
+        } else if mate == nil { start } else { along }
         Rectangle().fill(L.hairline).frame(height: 1)
         footer
       }
@@ -1095,8 +1124,9 @@
     }
 
     private func move(_ d: Int) -> KeyPress.Result {
-      guard query != nil, !picks.isEmpty else { return .ignored }
-      highlight = (highlight + d + picks.count) % picks.count
+      let n = query != nil ? picks.count : skills.count
+      guard n > 0 else { return .ignored }
+      highlight = (highlight + d + n) % n
       return .handled
     }
 
@@ -1108,6 +1138,7 @@
 
     private func submit(openThread: Bool) {
       if query != nil { if picks.indices.contains(highlight) { choose(picks[highlight]) }; return }
+      if skills.indices.contains(highlight) { text = Mate.insertSkill(skills[highlight].name, into: text); return }
       let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
       guard let mate, !t.isEmpty else { return }
       var body = [t]
@@ -1212,12 +1243,12 @@
 
     private var footer: some View {
       HStack(spacing: 6) {
-        if query != nil {
+        if query != nil || !skills.isEmpty {
           Kbd(keys: "↑↓"); Text(tr("選ぶ")); Kbd(keys: "↩"); Text(tr("決める")); Kbd(keys: "esc"); Text(tr("戻る"))
         } else if mate == nil {
           Kbd(keys: "@"); Text(tr("相手を選ぶ")); Kbd(keys: "↩"); Text(tr("頼む")); Kbd(keys: "esc"); Text(tr("閉じる"))
         } else {
-          Kbd(keys: "⌘V"); Text(tr("画像を貼る")); Kbd(keys: "↩"); Text(tr("頼む")); Kbd(keys: "⌘⇧↩"); Text(tr("頼んでスレッドを開く")); Kbd(keys: "esc"); Text(tr("閉じる"))
+          Kbd(keys: "/"); Text(tr("skill")); Kbd(keys: "⌘V"); Text(tr("画像を貼る")); Kbd(keys: "↩"); Text(tr("頼む")); Kbd(keys: "⌘⇧↩"); Text(tr("頼んでスレッドを開く")); Kbd(keys: "esc"); Text(tr("閉じる"))
         }
         Spacer(minLength: 0)
         // ⌘⇧Return: ask and open the thread on the Mate screen.
@@ -1225,6 +1256,32 @@
           .accessibilityHidden(true)
       }
       .font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary).padding(.horizontal, 14).frame(height: 36)
+    }
+  }
+
+  /// The `/` list in a request to a Mate: the skills in its repository, the one ↩ picks marked (owner, 2026-12-16).
+  struct MateSkillList: View {
+    let skills: [Mate.Skill]
+    let highlight: Int
+    let choose: (Mate.Skill) -> Void
+
+    var body: some View {
+      VStack(alignment: .leading, spacing: 2) {
+        Text(tr("このリポジトリの skill")).font(Typography.font(Typography.micro)).foregroundStyle(C.textTertiary).padding(.horizontal, 10).padding(.vertical, 4)
+        ForEach(Array(skills.enumerated()), id: \.element) { i, s in
+          Button { choose(s) } label: {
+            HStack(spacing: 8) {
+              Text(verbatim: "/\(s.name)").font(Typography.font(Typography.sidebarStrong)).foregroundStyle(C.textPrimary).fixedSize()
+              Text(verbatim: s.description).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted).lineLimit(1)
+              Spacer(minLength: 0)
+              if i == highlight { Kbd(keys: "↩") }
+            }
+            .padding(.horizontal, 10).frame(height: 32)
+            .background(i == highlight ? W.strongest : .clear, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+            .contentShape(Rectangle())
+          }.buttonStyle(.plain).help(s.description)
+        }
+      }
     }
   }
 

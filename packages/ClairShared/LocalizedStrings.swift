@@ -1083,6 +1083,7 @@ extension LocalizedStrings {
     "選ぶ": "Move", "選んだ %@〜%@ 行": "Selected lines %@–%@", "選んだ行: %@:%@-%@": "Selected lines: %@:%@-%@",
     "開いている Project の Mate が先頭": "The open Project's Mate comes first", "頼む": "Ask", "頼むことを書く": "Write what you need",
     "頼む内容を足して始める": "Add to the request and start", "頼んでスレッドを開く": "Ask and open the thread",
+    "このリポジトリの skill": "Skills in this repository",
     "依頼・Mate・Project で検索": "Search requests, Mates, Projects", "検索を消す": "Clear search",
     "画像を貼る": "Paste an image", "添付画像: %@": "Attached image: %@",
     "たたむ": "Show less", "%@ が進めています": "%@ is working on it", "これを実行してよいか聞いています。": "It is asking whether it may run this.",
