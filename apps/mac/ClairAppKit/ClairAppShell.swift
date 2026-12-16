@@ -6076,7 +6076,7 @@ import Observation
       let ink = focused ? C.textTertiary : C.textMuted
       return HStack(spacing: 7) {
         Group {
-          if let mate { MateFace(project: mate.project, color: mate.color, face: .idle, size: 14) }
+          if let mate { MateFace(project: mate.project, color: mate.color, face: .idle, size: 16) }
           else if let provider { ProviderBrandIcon(provider: provider, size: 12) }
           else if let symbol { Image(systemName: symbol).font(Typography.font(Typography.micro)) }
           else if let path { FileIcon.forPath(path).image(size: 11, ink: ink) }
@@ -6176,7 +6176,7 @@ import Observation
       let ink = on && focused ? C.textSecondary : C.textMuted
       return HStack(spacing: 6) {
         Group {
-          if let mate = t.mate { MateFace(project: mate.project, color: mate.color, face: .idle, size: 14) }
+          if let mate = t.mate { MateFace(project: mate.project, color: mate.color, face: .idle, size: 16) }
           else if let provider = t.provider { ProviderBrandIcon(provider: provider, size: 12) }
           else if let symbol = t.symbol { Image(systemName: symbol).font(Typography.font(Typography.micro)) }
           else if let path = t.path { FileIcon.forPath(path).image(size: 11, ink: ink) }

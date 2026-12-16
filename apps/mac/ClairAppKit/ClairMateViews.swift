@@ -316,7 +316,7 @@
               let t = totals[p] ?? (0, 0)
               let fresh = cards.contains { $0.project == p && unread($0) }
               navRow(on: channel == p, waiting: t.waiting, unread: fresh, { channel = p }) {
-                MateFace(project: p, color: color(p), face: t.waiting > 0 ? .ask : t.working > 0 ? .work : .idle, size: 18)
+                MateFace(project: p, color: color(p), face: t.waiting > 0 ? .ask : t.working > 0 ? .work : .idle, size: 24)
                 Text(verbatim: Mate.name(p)).font(Typography.font(channel == p || t.waiting > 0 || fresh ? Typography.sidebarStrong : Typography.sidebar))
                   .foregroundStyle(C.textPrimary)
                 Text(verbatim: p).font(Typography.font(Typography.chrome)).fontWeight(.light).foregroundStyle(C.textMuted).lineLimit(1)
@@ -341,7 +341,7 @@
             Circle().fill(C.textPrimary).frame(width: 6, height: 6)
           }
         }
-        .padding(.horizontal, 10).frame(height: 30)
+        .padding(.horizontal, 10).frame(height: 36)
         .background(on ? W.strongest : .clear, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
         .contentShape(Rectangle())
       }.buttonStyle(HoverWashStyle(radius: Radius.control)).padding(.horizontal, 6)
@@ -354,7 +354,7 @@
       let waiting = Mate.totals(cards)[p]?.waiting ?? 0
       return VStack(spacing: 0) {
         HStack(spacing: 8) {
-          MateFace(project: p, color: color(p), face: waiting > 0 ? .ask : .idle, size: 24)
+          MateFace(project: p, color: color(p), face: waiting > 0 ? .ask : .idle, size: 30)
           Text(verbatim: Mate.name(p)).font(Typography.font(Typography.title)).foregroundStyle(C.textPrimary)
           Text(verbatim: [p, tr("依頼 %@ 件", list.count), waiting > 0 ? tr("あなた待ち %@", waiting) : nil].compactMap { $0 }.joined(separator: " · "))
             .font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary).lineLimit(1)
@@ -410,7 +410,7 @@
         words(c.body.isEmpty ? c.todo.title : c.body).lineLimit(4)
         attachments(c)
         HStack(spacing: 8) {
-          MateFace(project: c.project ?? "", color: color(c.project), face: Mate.face(c.state), size: 20)
+          MateFace(project: c.project ?? "", color: color(c.project), face: Mate.face(c.state), size: 24)
           Text(tr("スレッドを見る")).font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.debugBlueText)
           Text(tr("最終 %@", mateAgo(when(c)))).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
           HStack(spacing: 5) { Circle().fill(tint).frame(width: 5, height: 5); Text(label) }
@@ -457,7 +457,7 @@
             ForEach(Array(picks.enumerated()), id: \.element) { i, p in
               Button { choose(p) } label: {
                 HStack(spacing: 8) {
-                  MateFace(project: p, color: color(p), face: .idle, size: 20)
+                  MateFace(project: p, color: color(p), face: .idle, size: 24)
                   Text(verbatim: Mate.name(p)).font(Typography.font(Typography.sidebarStrong)).foregroundStyle(C.textPrimary)
                   Text(verbatim: p).font(Typography.font(Typography.chrome)).fontWeight(.light).foregroundStyle(C.textMuted)
                   Spacer(minLength: 0)
@@ -489,7 +489,7 @@
               if to != nil { Divider(); Button(tr("宛先を外す")) { to = nil } }
             } label: {
               HStack(spacing: 5) {
-                if let to { MateFace(project: to, color: color(to), face: .idle, size: 16); Text(verbatim: Mate.name(to)) } else { Text(tr("@ 宛先")) }
+                if let to { MateFace(project: to, color: color(to), face: .idle, size: 18); Text(verbatim: Mate.name(to)) } else { Text(tr("@ 宛先")) }
               }.modifier(Pill(on: to != nil))
             }.menuStyle(.button).buttonStyle(.plain).fixedSize().accessibilityLabel(tr("宛先"))
           }
@@ -547,7 +547,7 @@
       let on = selected == c.todo.path, waits = Mate.needsYou(c)
       let shape = RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
       return HStack(alignment: .top, spacing: 10) {
-        MateFace(project: c.project ?? "", color: color(c.project), face: Mate.face(c.state), size: 26)
+        MateFace(project: c.project ?? "", color: color(c.project), face: Mate.face(c.state), size: 36)
         VStack(alignment: .leading, spacing: 3) {
           HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(verbatim: Mate.name(c.project)).font(Typography.font(Typography.sidebarStrong)).foregroundStyle(C.textPrimary).fixedSize()
@@ -663,7 +663,7 @@
       let sub = [Mate.name(c.project), c.project, mateTime(created(c.todo.path)).isEmpty ? nil : tr("%@ に依頼", mateTime(created(c.todo.path))),
                  c.state == .done ? tr("%@ に完了", mateTime(c.doneAt)) : nil].compactMap { $0 }.joined(separator: " · ")
       return HStack(spacing: 10) {
-        MateFace(project: c.project ?? "", color: color(c.project), face: Mate.face(c.state), size: 28)
+        MateFace(project: c.project ?? "", color: color(c.project), face: Mate.face(c.state), size: 34)
         VStack(alignment: .leading, spacing: 2) {
           Text(c.todo.title).font(Typography.font(Typography.sidebarStrong)).foregroundStyle(C.textPrimary).lineLimit(1)
           Text(verbatim: sub).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary).lineLimit(1)
@@ -689,7 +689,7 @@
           if !head {
             Color.clear
           } else if let mate {
-            MateFace(project: mate, color: color(mate), face: face, size: 34)
+            MateFace(project: mate, color: color(mate), face: face, size: 36)
           } else {
             Text(verbatim: String(NSUserName().prefix(1)).uppercased()).font(.system(size: 15, weight: .semibold)).foregroundStyle(C.textSecondary)
               .frame(width: 36, height: 36).background(W.strongest, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -831,7 +831,7 @@
 
     private func working(_ c: TodoBoardCard) -> some View {
       HStack(spacing: 8) {
-        MateFace(project: c.project ?? "", color: color(c.project), face: .work, size: 16)
+        MateFace(project: c.project ?? "", color: color(c.project), face: .work, size: 20)
         Text(tr("%@ が進めています", Mate.name(c.project))).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
       }.padding(.leading, 66).padding(.top, 8)
     }
