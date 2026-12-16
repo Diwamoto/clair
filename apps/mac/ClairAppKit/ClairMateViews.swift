@@ -603,7 +603,7 @@
                 conversation(c, 0..<split, after: nil)
                 mateMessages(c, a, after: split > 0 ? sender(log[split - 1]) : .you)
                 conversation(c, split..<log.count, after: statusAt(c) == nil ? nil : .mate)
-                pending(c, live: a != nil, last: split < log.count || statusAt(c) == nil ? lastSender : .mate)
+                pending(c, live: a.map { !$0.session.status.isExited } ?? false, last: split < log.count || statusAt(c) == nil ? lastSender : .mate)
                 if c.state == .running { working(c) }
                 Color.clear.frame(height: 1).id("end")
               }.padding(.vertical, 14).frame(maxWidth: .infinity, alignment: .leading)
@@ -988,6 +988,8 @@
     }
 
     private func liveComposer(_ c: TodoBoardCard, _ a: BoardAgent?) -> some View {
+      // A Mate whose Claude Code has exited takes no input: calling it back is what answers.
+      let a = a.flatMap { $0.session.status.isExited ? nil : $0 }
       let hint = a != nil ? tr("%@ に返信", Mate.name(c.project)) : c.state == .idle ? tr("頼む内容を足して始める") : tr("続けて頼む（同じスレッドで再開）")
       /// Hands the owner's words to the Mate; false (the box keeps them) when they could not go.
       func deliver(_ text: String) -> Bool {
@@ -996,8 +998,15 @@
           // asking to run one) stops there (Esc) and reads this at once instead of after the turn (owner, 2026-12-16).
           if ![.idle, .done].contains(a.session.status) {
             _ = ClairGhosttySurfaceView.pressEscape(key: a.key) || ClairDaemonLauncher.pressEscape(key: a.key)
-          }
-          if case .failure(let e) = run("agent.send", ["key": .string(a.key), "text": .string(text)]) {
+            // Pasted in the same breath, the paste's own escape sequence followed the Esc and the words did not arrive:
+            // give Claude Code a moment to stop first. Words that still cannot go are kept on the card, not lost.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+              guard case .failure(let e) = run("agent.send", ["key": .string(a.key), "text": .string(text)]) else { return }
+              _ = run("todo.update", ["path": .string(c.todo.path), "appendBody": .string("\n\(text)\n")])
+              sent[c.todo.path]?.removeAll { $0.text == text }
+              confirm(ClairDialog(title: tr("送れません"), message: e.message + "\n" + tr("文は依頼の本文に残しました。")) { _ in })
+            }
+          } else if case .failure(let e) = run("agent.send", ["key": .string(a.key), "text": .string(text)]) {
             confirm(ClairDialog(title: tr("送れません"), message: e.message) { _ in })
             return false
           }

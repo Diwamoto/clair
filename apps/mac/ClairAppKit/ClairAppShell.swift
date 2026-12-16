@@ -451,7 +451,6 @@ import Observation
         }
       }
       WorkbenchState.screenText = { ClairGhosttySurfaceView.screenText(inPane: $0) }
-      WorkbenchState.screenInput = { ClairGhosttySurfaceView.send($1, toPane: $0) && ClairGhosttySurfaceView.pressReturn(inPane: $0) }
       WorkbenchState.keyInput = { key, text in
         // ADR-0042: a chat asked through the decision sheet; its answers arrive as chat messages. Commands run on main.
         if key.hasPrefix("chat:") { return MainActor.assumeIsolated { store.chats.sessions[String(key.dropFirst(5))]?.deliver(text) ?? false } }

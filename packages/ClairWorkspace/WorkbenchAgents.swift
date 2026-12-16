@@ -346,16 +346,14 @@ extension WorkbenchState {
   /// The scrollback+screen text of a terminal pane in the active Project, installed by the GUI
   /// (the PTY bytes live in the daemon; Ghostty holds the rendered text). nil when not mounted.
   nonisolated(unsafe) public static var screenText: (_ pane: Int) -> String? = { _ in nil }
-  /// Types `text` into a terminal pane of the active Project and presses Return, installed by the GUI.
-  nonisolated(unsafe) public static var screenInput: (_ pane: Int, _ text: String) -> Bool = { _, _ in false }
   /// Types a line and Return into any kept terminal by key (`root#pane`), whichever Project it is in. Set by the app.
   nonisolated(unsafe) public static var keyInput: (_ key: String, _ text: String) -> Bool = { _, _ in false }
 
-  /// Types into the open terminal behind `key`, in any Project: the shown pane's surface, else the kept surface or
-  /// the daemon shell (a headless child in another Project). false when nothing takes the input.
+  /// Types into the open terminal behind `key`, in any Project: its kept surface, else the daemon shell. false when
+  /// nothing takes the input. By key, not pane id: pane ids repeat across Projects, and a pane-id lookup typed into
+  /// another Project's kept pane, then pressed Return in the same breath as the paste, which Claude Code dropped.
   func sendInput(_ key: String, _ text: String) -> Bool {
-    guard let t = terminal(key) else { return false }
-    return (t.project == project && Self.screenInput(t.pane, text)) || Self.keyInput(key, text)
+    terminal(key) != nil && Self.keyInput(key, text)
   }
 
   /// What `agent.output` reads: a delegated run's log, else any terminal pane's rendered screen.
