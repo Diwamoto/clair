@@ -1067,7 +1067,7 @@ extension LocalizedStrings {
     "あなた宛て": "For you", "いまあなた宛てのものはありません": "Nothing for you right now",
     "まだ始めていません": "Not started yet", "右に開く": "Open on the right", "%@ が作成": "Made by %@", "エディタで開く": "Open in Editor",
     "すべての依頼": "All requests", "アーカイブ済み": "Archived", "チャンネル": "Channels", "Mate を追加（フォルダを Project として開く）": "Add a Mate (open a folder as a Project)", "Mate は開いている Project ごとに 1 人": "One Mate for each open Project",
-    "スレッドを見る": "View thread", "最終 %@": "Last %@", "%@ に頼む（↩ で新しい依頼）": "Ask %@ (↩ starts a new request)",
+    "スレッドを見る": "View thread", "%@ 件の返信": "%@ replies", "最終 %@": "Last %@", "%@ に頼む（↩ で新しい依頼）": "Ask %@ (↩ starts a new request)",
     "%@ にまだ頼んでいません。下に書いて頼めます": "Nothing asked of %@ yet. Write below to ask",
     "@ 宛先": "@ To", "宛先": "To", "宛先を外す": "Clear recipient", "誰に頼む？": "Ask whom?",
     "⌘V で画像 · ドロップでファイル": "⌘V for images · drop files", "ファイルを添える": "Attach files",

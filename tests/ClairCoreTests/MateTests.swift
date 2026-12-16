@@ -24,6 +24,17 @@ final class MateTests: XCTestCase {
     XCTAssertEqual(Mate.face(.blocked), .ask)
   }
 
+  func testReplies() {
+    let d = Date()
+    func m(_ role: String, _ text: String = "x") -> AgentHistory.Message { .init(id: UUID().uuidString, role: role, text: text, date: d) }
+    // The opening, the Mate's run (narration folds into progress, its last text is the reply), the owner, another reply.
+    let log = [m("user"), m("assistant"), m("tool"), m("assistant"), m("user"), m("user", "[Skill loaded x]"), m("assistant")]
+    XCTAssertEqual(Mate.replies(log, status: false), 3)
+    XCTAssertEqual(Mate.replies(log, status: true), 4)
+    XCTAssertEqual(Mate.replies([m("user"), m("tool")], status: false), 0)
+    XCTAssertEqual(Mate.replies([], status: true), 1)
+  }
+
   func testRecent() {
     let now = Date(timeIntervalSince1970: 1_800_000_000)
     let cards = [card("old", .done), card("ask", .blocked), card("new", .running), card("never", .idle)]

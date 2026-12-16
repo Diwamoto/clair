@@ -212,6 +212,8 @@
     @State private var unfolded: Set<String> = []
     /// What the owner sent into a thread, shown as on its way until the transcript has it (owner, 2026-12-15).
     @State private var sent: [String: [(text: String, at: Date)]] = [:]
+    /// Each session's 「N 件の返信」 and its transcript's time when counted (owner, 2026-12-16).
+    @State private var replyCounts: [String: (at: Date, count: Int)] = [:]
 
     /// The open thread and ⌘J's shell, under it or beside it (the shell header's dock button); either alone fills the column.
     private var threadColumn: some View {
@@ -274,6 +276,9 @@
         }
       }
       .background { listKeys }
+      .task(id: shown.compactMap(\.todo.session)) {
+        while !Task.isCancelled { await countReplies(shown.compactMap(\.todo.session)); try? await Task.sleep(for: .seconds(5)) }
+      }
       .onAppear {
         if selected == nil { selected = Mate.recent(cards.filter(Mate.needsYou), when: when).first?.todo.path }
       }
@@ -412,7 +417,8 @@
         HStack(spacing: 8) {
           MateFace(project: c.project ?? "", color: color(c.project), face: Mate.face(c.state), size: 24)
           // A narrow list cuts 「最終 …」 short; the link and the state stay whole instead of breaking letter by letter.
-          Text(tr("スレッドを見る")).font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.debugBlueText).fixedSize()
+          let n = replies(c)
+          Text(n > 0 ? tr("%@ 件の返信", n) : tr("スレッドを見る")).font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.debugBlueText).fixedSize()
           Text(tr("最終 %@", mateAgo(when(c)))).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted).lineLimit(1)
           HStack(spacing: 5) { Circle().fill(tint).frame(width: 5, height: 5); Text(label).fixedSize() }
             .font(Typography.font(Typography.chromeStrong)).foregroundStyle(tint == C.textMuted ? C.textTertiary : tint)
@@ -429,6 +435,27 @@
       .onTapGesture { selected = c.todo.path }
       .contextMenu { menu(c) }
       .accessibilityElement(children: .contain).accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+    }
+
+    /// Slack's 「N 件の返信」: the thread's words from its transcript, plus the Mate's report or question.
+    private func replies(_ c: TodoBoardCard) -> Int {
+      (c.todo.session.flatMap { replyCounts[$0]?.count } ?? 0) + (statusAt(c) == nil ? 0 : 1)
+    }
+
+    /// Re-counts the transcripts that changed since last time, off the main thread.
+    // ponytail: one stat per listed session every 5 s and a full parse of each changed one; keep a running count per
+    // file offset if a long list of live sessions makes this show up.
+    private func countReplies(_ sessions: [String]) async {
+      let known = replyCounts
+      let fresh = await Task.detached(priority: .utility) {
+        sessions.compactMap { s -> (String, Date, Int)? in
+          guard let file = AgentHistoryReader.claudeTranscript(session: s),
+                let at = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate,
+                known[s]?.at != at else { return nil }
+          return (s, at, Mate.replies(AgentHistoryReader.transcript(file: file, provider: .claude), status: false))
+        }
+      }.value
+      for (s, at, n) in fresh { replyCounts[s] = (at, n) }
     }
 
     // MARK: Asking

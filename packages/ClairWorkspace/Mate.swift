@@ -76,6 +76,13 @@ public enum Mate {
     return stride(from: i + step, to: step < 0 ? -1 : order.count, by: step).lazy.map { order[$0] }.first(where: wanted)
   }
 
+  /// Slack's 「N 件の返信」 under a request: the words said in its thread after the request (`messages` is the session's
+  /// transcript, whose first item is the card's opening; progress rows are not messages), plus the Mate's report or
+  /// question when it has one (`status`).
+  public static func replies(_ messages: [AgentHistory.Message], status: Bool) -> Int {
+    AgentHistory.chatItems(messages).dropFirst().filter { if case .message = $0 { true } else { false } }.count + (status ? 1 : 0)
+  }
+
   /// Per Project: how many of its requests are working and how many wait on the owner (the Mate list's 「作業中 1 · あなた待ち 2」).
   public static func totals(_ cards: [TodoBoardCard]) -> [String: (working: Int, waiting: Int)] {
     var out: [String: (working: Int, waiting: Int)] = [:]
