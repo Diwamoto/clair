@@ -6,6 +6,18 @@ All notable changes to Clair are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.82.0] - 2026-12-16
+
+### Added
+- Pick a request's recipient from a popover of faces and names; it stays in the text as @name, and Backspace removes it.
+- Move the Mate's docked terminal beside the thread, or back under it, from its header.
+
+### Changed
+- Chat messages show in full instead of folding past 140 characters.
+
+### Fixed
+- The archive box lists requests you archived.
+
 ## [0.81.0] - 2026-12-16
 
 ### Added
@@ -1358,7 +1370,8 @@ First public release of Clair, a native macOS workbench for coding with AI agent
 - **Mobile companion (preview)**: iOS app that pairs with the Mac to follow agent conversations, review diffs and attach to terminal sessions.
 - **Updates**: installed apps check for signed updates and install them on restart.
 
-[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.81.0...HEAD
+[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.82.0...HEAD
+[0.82.0]: https://github.com/Diwamoto/clair/compare/v0.81.0...v0.82.0
 [0.81.0]: https://github.com/Diwamoto/clair/compare/v0.80.0...v0.81.0
 [0.80.0]: https://github.com/Diwamoto/clair/compare/v0.78.0...v0.80.0
 [0.78.0]: https://github.com/Diwamoto/clair/compare/v0.77.0...v0.78.0
