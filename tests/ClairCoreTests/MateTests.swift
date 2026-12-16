@@ -102,10 +102,12 @@ final class MateTests: XCTestCase {
     try put(".agents/skills/task", "---\nname: clair-task\ndescription: the other copy\n---\n")
     try put(".agents/skills/release", "---\nname: \"release\"\ndescription: >\n  Cut a\n  version\nother: x\n---\n")
     try put(".agents/skills/bare", "no front matter")
-    let skills = Mate.skills(root: root.path)
+    try put("home/.claude/skills/mine", "---\nname: mine\ndescription: user skill\n---\n")
+    try put("home/.claude/skills/task", "---\nname: clair-task\ndescription: user copy\n---\n")
+    let skills = Mate.skills(root: root.path, home: root.appending(path: "home").path)
     XCTAssertEqual(skills, [.init(name: "bare", description: ""), .init(name: "clair-task", description: "Implement a change"),
-                            .init(name: "release", description: "Cut a version")])
-    XCTAssertEqual(Mate.skills(root: "/nonexistent"), [])
+                            .init(name: "mine", description: "user skill"), .init(name: "release", description: "Cut a version")])
+    XCTAssertEqual(Mate.skills(root: "/nonexistent", home: "/nonexistent"), [])
 
     XCTAssertEqual(Mate.skillQuery("/"), "")
     XCTAssertEqual(Mate.skillQuery("直して /cl"), "cl")

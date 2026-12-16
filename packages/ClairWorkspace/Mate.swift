@@ -95,12 +95,12 @@ public enum Mate {
     public let description: String
   }
 
-  /// The repository's skills: `<root>/.claude/skills/*/SKILL.md` and `.agents/skills`, by the front matter's `name` (else
-  /// the folder) and `description`, once per name, sorted.
-  public static func skills(root: String) -> [Skill] {
+  /// The skills a Mate can use: the repository's `<root>/.claude/skills/*/SKILL.md` and `.agents/skills`, then the
+  /// user's own under `home` (`~/.claude/skills`, `~/.agents/skills`; owner, 2026-12-16), by the front matter's `name`
+  /// (else the folder) and `description`, once per name (the repository's wins), sorted.
+  public static func skills(root: String, home: String = NSHomeDirectory()) -> [Skill] {
     var seen: [String: Skill] = [:]
-    for dir in [".claude/skills", ".agents/skills"] {
-      let base = URL(fileURLWithPath: root).appending(path: dir)
+    for base in [root, home].flatMap({ r in [".claude/skills", ".agents/skills"].map { URL(fileURLWithPath: r).appending(path: $0) } }) {
       for folder in (try? FileManager.default.contentsOfDirectory(atPath: base.path)) ?? [] {
         guard let text = try? String(contentsOf: base.appending(path: folder).appending(path: "SKILL.md"), encoding: .utf8) else { continue }
         let meta = frontMatter(text)
