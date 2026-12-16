@@ -194,9 +194,6 @@
     @FocusState private var asking: Bool
     /// Finished threads the owner has opened (the unread dot).
     @AppStorage("clair.mateRead") private var readList = ""
-    @State private var draft = ""
-    @State private var draftImages: [ClaudeChat.Image] = []
-    @FocusState private var composing: Bool
     /// The options picked and the words typed under a question, by "<card>#<question id>": a text question's answer, or
     /// the 補足 that goes with a choice as `ask.answer`'s `notes` (ADR-0030).
     @State private var choice: [String: [String]] = [:]
@@ -988,14 +985,9 @@
     }
 
     private func liveComposer(_ c: TodoBoardCard, _ a: BoardAgent?) -> some View {
-      let live = a != nil
-      let hint = live ? tr("%@ に返信", Mate.name(c.project)) : c.state == .idle ? tr("頼む内容を足して始める") : tr("続けて頼む（同じスレッドで再開）")
-      let empty = draft.trimmingCharacters(in: .whitespaces).isEmpty && draftImages.isEmpty
-      func send() {
-        let pics = MateImages.save(draftImages, card: c.todo.path)
-        let text = [draft.trimmingCharacters(in: .whitespacesAndNewlines), pics].filter { !$0.isEmpty }.joined(separator: "\n")
-        guard !text.isEmpty else { return }
-        draft = ""; draftImages = []
+      let hint = a != nil ? tr("%@ に返信", Mate.name(c.project)) : c.state == .idle ? tr("頼む内容を足して始める") : tr("続けて頼む（同じスレッドで再開）")
+      /// Hands the owner's words to the Mate; false (the box keeps them) when they could not go.
+      func deliver(_ text: String) -> Bool {
         if let a {
           // The owner's word comes first, like typing into the terminal: a Mate mid-turn (writing, running a tool, or
           // asking to run one) stops there (Esc) and reads this at once instead of after the turn (owner, 2026-12-16).
@@ -1003,7 +995,8 @@
             _ = ClairGhosttySurfaceView.pressEscape(key: a.key) || ClairDaemonLauncher.pressEscape(key: a.key)
           }
           if case .failure(let e) = run("agent.send", ["key": .string(a.key), "text": .string(text)]) {
-            return confirm(ClairDialog(title: tr("送れません"), message: e.message) { _ in })
+            confirm(ClairDialog(title: tr("送れません"), message: e.message) { _ in })
+            return false
           }
         } else {
           // The card keeps the owner's words; a resumed conversation gets them as its next message.
@@ -1011,12 +1004,13 @@
           resume(c, message: text)
         }
         sent[c.todo.path, default: []].append((text, .now))
+        return true
       }
       // 止める: a Mate mid-turn stops where it is (Esc), as in the terminal (owner, 2026-12-16).
       let stop: (() -> Void)? = a.flatMap { a in
         [.idle, .done].contains(a.session.status) ? nil : { _ = ClairGhosttySurfaceView.pressEscape(key: a.key) || ClairDaemonLauncher.pressEscape(key: a.key) }
       }
-      return MateBox(placeholder: hint, text: $draft, images: $draftImages, focus: $composing, canSend: !empty, send: send, stop: stop) { EmptyView() }
+      return MateReply(card: c.todo.path, placeholder: hint, deliver: deliver, stop: stop)
     }
 
     // MARK: Actions
@@ -1430,6 +1424,36 @@
     }
   }
 
+  /// A thread's reply box. Its words live here, not on the Mate screen, so a keystroke redraws the box alone instead of
+  /// the whole list and thread (owner: 入力しづらい, 2026-12-16). Each thread keeps its unsent words; opening one puts the
+  /// cursor in its box.
+  private struct MateReply: View {
+    let card: String
+    let placeholder: String
+    let deliver: (String) -> Bool
+    let stop: (() -> Void)?
+    @State private var text = ""
+    @State private var images: [ClaudeChat.Image] = []
+    @FocusState private var focused: Bool
+    /// Unsent words by card, while Clair runs.
+    @MainActor private static var drafts: [String: (text: String, images: [ClaudeChat.Image])] = [:]
+
+    var body: some View {
+      let empty = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && images.isEmpty
+      MateBox(placeholder: placeholder, text: $text, images: $images, focus: $focused, canSend: !empty, send: send, stop: stop) { EmptyView() }
+        .onAppear { if let d = Self.drafts[card] { text = d.text; images = d.images } }
+        .onDisappear { Self.drafts[card] = empty ? nil : (text, images) }
+        .task { focused = true }
+    }
+
+    private func send() {
+      let pics = MateImages.save(images, card: card)
+      let words = [text.trimmingCharacters(in: .whitespacesAndNewlines), pics].filter { !$0.isEmpty }.joined(separator: "\n")
+      guard !words.isEmpty, deliver(words) else { return }
+      text = ""; images = []
+    }
+  }
+
   /// ⌘V of an image or files, and a drop of files, into a Mate's input: images wait as thumbnails, other files go in as paths.
   /// The box you write to a Mate in (canvas MateComposer10 #10): what you attach waits as a tray above the words.
   struct MateBox<Extra: View>: View {
@@ -1462,7 +1486,7 @@
           extra().frame(height: 28)
           TextField(placeholder, text: $text, axis: .vertical).textFieldStyle(.plain).lineLimit(1...8)
             .font(.system(size: 14)).foregroundStyle(C.textPrimary)
-            .focused(focus).modifier(ShiftReturnNewline(commandSends: send)).accessibilityLabel(placeholder)
+            .focused(focus).modifier(ShiftReturnNewline(sends: send)).accessibilityLabel(placeholder)
             .padding(.horizontal, 4).padding(.vertical, 5).frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
           ModelButton(
             settings: ClaudeChat.Settings(model: model, effort: effort.flatMap(ClaudeChat.Effort.init)), fontSize: 15, narrow: false,
@@ -1477,11 +1501,12 @@
             Image(systemName: "arrow.up").font(.system(size: 13, weight: .bold)).frame(width: 30, height: 28)
               .background(canSend ? Color.white.opacity(0.92) : W.medium, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
               .foregroundStyle(canSend ? Color.black : C.textMuted)
-          }.buttonStyle(Press()).disabled(!canSend).help(tr("送る") + " ⌘↩").accessibilityLabel(tr("送る"))
+          }.buttonStyle(Press()).disabled(!canSend).help(tr("送る") + " ↩").accessibilityLabel(tr("送る"))
         }.padding(6)
       }
       .modifier(MateImageInput(images: $images, text: $text, active: focus.wrappedValue, tray: false))
-      .background(C.panel.opacity(0.6), in: shape)
+      // A click anywhere on the box, not only on the line of words, puts the cursor in it.
+      .background { shape.fill(C.panel.opacity(0.6)).onTapGesture { focus.wrappedValue = true } }
       .overlay(shape.strokeBorder(focus.wrappedValue ? L.ring : L.strong))
       .padding(.horizontal, 14).padding(.bottom, 14).padding(.top, 4)
     }
@@ -1495,18 +1520,18 @@
   }
 
   /// Shift+Return breaks the line in a Mate's request instead of sending it, as in the chat (owner, 2026-12-16).
-  /// The IME's own Return (marked text) and ⌘⇧Return are left alone.
-  /// With `commandSends` (the Mate screen's box, Slack-like, owner 2026-12-16) Return breaks the line too and only ⌘Return sends.
+  /// The IME's own Return (marked text) only commits. With `sends` (the Mate screen's boxes) Return and ⌘Return send
+  /// (owner, 2026-12-16: back from Slack's ⌘Return, which made typing awkward); without it Return is left to `onSubmit`.
   struct ShiftReturnNewline: ViewModifier {
-    var commandSends: (() -> Void)? = nil
+    var sends: (() -> Void)? = nil
     func body(content: Content) -> some View {
       content.onKeyPress(.return, phases: .down) { press in
-        if let commandSends, press.modifiers.contains(.command), press.modifiers.isDisjoint(with: [.shift, .option, .control]) { commandSends(); return .handled }  // CapsLock/fn bits must not defeat ⌘↩
-        let plain = press.modifiers.subtracting([.capsLock, .numericPad, .function]).isEmpty
-        let breaks = press.modifiers == .shift || (commandSends != nil && plain)
-        guard breaks, let editor = NSApp.keyWindow?.firstResponder as? NSTextView, !editor.hasMarkedText() else { return .ignored }
-        editor.insertNewlineIgnoringFieldEditor(nil)
-        return .handled
+        let editor = NSApp.keyWindow?.firstResponder as? NSTextView
+        guard editor?.hasMarkedText() != true else { return .ignored }
+        let keys = press.modifiers.subtracting([.capsLock, .numericPad, .function])  // CapsLock/fn bits must not change the key
+        if keys == .shift, let editor { editor.insertNewlineIgnoringFieldEditor(nil); return .handled }
+        if let sends, keys.isEmpty || keys == .command { sends(); return .handled }
+        return .ignored
       }
     }
   }
