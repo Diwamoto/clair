@@ -174,9 +174,13 @@
     @State private var draft = ""
     @State private var draftImages: [ClaudeChat.Image] = []
     @FocusState private var composing: Bool
-    @State private var choice: [String: String] = [:]
-    /// 補足 typed under a question, by card: it goes with the answer as `ask.answer`'s `notes` (ADR-0030).
+    /// The options picked and the words typed under a question, by "<card>#<question id>": a text question's answer, or
+    /// the 補足 that goes with a choice as `ask.answer`'s `notes` (ADR-0030).
+    @State private var choice: [String: [String]] = [:]
     @State private var notes: [String: String] = [:]
+    /// The question whose 「この問について聞く」 field is open, and what is typed in it.
+    @State private var consulting: String?
+    @State private var consultText = ""
     /// A card whose terminal is asked for before its agent is back: opened once its pane shows up.
     @State private var openWhenLive: String?
     /// The open thread's conversation as Claude Code recorded it (its session's transcript), and when the file was read.
@@ -566,7 +570,7 @@
       if c.asking > 0, let sheet = DecisionSheet.load(card: c.todo.path), let q = sheet.current, q.kind == .single, let options = q.options {
         HStack(spacing: 6) {
           ForEach(options.prefix(3), id: \.id) { o in
-            Button { answer(c, q, o.id) } label: {
+            Button { answer(c, q, [o.id]) } label: {
               HStack(spacing: 5) {
                 if q.recommended?.contains(o.id) == true { Circle().fill(C.success).frame(width: 5, height: 5) }
                 Text(verbatim: o.label)
@@ -849,52 +853,93 @@
       }
     }
 
-    /// ADR-0041's one question, inline: pick an option and decide, ask about it, or leave it to the Mate.
+    /// ADR-0041's one question, in the thread itself: a Mate's questions do not go to the floating decision sheet (owner,
+    /// 2026-12-16). Pick (one or several) or write, decide, ask about it right here, or leave it to the Mate.
     private func decision(_ c: TodoBoardCard, _ sheet: DecisionSheet, _ q: DecisionSheet.Question) -> some View {
-      let picked = choice[c.todo.path] ?? q.recommended?.first
+      let key = c.todo.path + "#" + q.id
+      let picked = choice[key] ?? q.recommended ?? []
+      let typed = notes[key]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+      let ready = q.kind == .text ? !typed.isEmpty : !picked.isEmpty
+      let card = RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
       return VStack(alignment: .leading, spacing: 8) {
-        HStack(spacing: 6) {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
           Circle().fill(C.attention).frame(width: 6, height: 6)
           Text(q.prompt).font(Typography.font(Typography.sidebarStrong)).foregroundStyle(C.textPrimary).fixedSize(horizontal: false, vertical: true)
-        }
-        if q.kind == .single, let options = q.options {
-          ForEach(options, id: \.id) { o in
-            Button { choice[c.todo.path] = o.id } label: {
-              VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                  Text(verbatim: o.label).font(Typography.font(Typography.sidebarStrong)).foregroundStyle(C.textPrimary)
-                  if q.recommended?.contains(o.id) == true {
-                    Text(tr("推奨")).font(Typography.font(Typography.micro)).foregroundStyle(C.success)
-                      .padding(.horizontal, 6).frame(height: 16).background(C.success.opacity(0.14), in: Capsule())
-                  }
-                }
-                if let d = o.detail { Text(d).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary).fixedSize(horizontal: false, vertical: true) }
-              }
-              .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-              .background(picked == o.id ? W.strongest : .clear, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
-              .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(picked == o.id ? L.ring : .clear))
-              .contentShape(Rectangle())
-            }.buttonStyle(.plain).accessibilityAddTraits(picked == o.id ? .isSelected : [])
+          Spacer(minLength: 6)
+          if sheet.questions.count > 1, let i = sheet.questions.firstIndex(where: { $0.id == q.id }) {
+            Text(verbatim: "\(i + 1) / \(sheet.questions.count)").font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted).fixedSize()
           }
-          // The sheet's 補足 field, so a Mate's question takes a note without opening the sheet (owner, 2026-12-16).
-          TextField(tr("補足(任意)"), text: Binding(get: { notes[c.todo.path] ?? "" }, set: { notes[c.todo.path] = $0 }), axis: .vertical)
-            .lineLimit(1...6).textFieldStyle(.plain).font(Typography.font(Typography.chrome)).foregroundStyle(C.textPrimary)
-            .padding(.horizontal, 10).padding(.vertical, 8)
-            .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(L.strong))
+        }
+        let why = [q.context, q.impact].compactMap { $0 }.joined(separator: " ")
+        if !why.isEmpty { Text(why).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary).fixedSize(horizontal: false, vertical: true) }
+        if let html = q.html {
+          Button { preview = html } label: { Label(tr("資料を開く"), systemImage: Self.icon(html)).modifier(Pill(on: preview == html)) }.buttonStyle(.plain)
+        }
+        ForEach(q.options ?? [], id: \.id) { o in
+          let on = picked.contains(o.id)
+          Button {
+            choice[key] = q.kind == .multi ? (on ? picked.filter { $0 != o.id } : picked + [o.id]) : [o.id]
+          } label: {
+            VStack(alignment: .leading, spacing: 3) {
+              HStack(spacing: 6) {
+                if q.kind == .multi { Image(systemName: on ? "checkmark.square.fill" : "square").foregroundStyle(on ? C.textPrimary : C.textTertiary) }
+                Text(verbatim: o.label).font(Typography.font(Typography.sidebarStrong)).foregroundStyle(C.textPrimary)
+                if q.recommended?.contains(o.id) == true {
+                  Text(tr("推奨")).font(Typography.font(Typography.micro)).foregroundStyle(C.success)
+                    .padding(.horizontal, 6).frame(height: 16).background(C.success.opacity(0.14), in: Capsule())
+                }
+              }
+              if let d = o.detail { Text(d).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary).fixedSize(horizontal: false, vertical: true) }
+              if q.recommended?.first == o.id, let r = q.reason {
+                Text(tr("推奨の理由: %@", r)).font(Typography.font(Typography.chrome)).foregroundStyle(C.success).fixedSize(horizontal: false, vertical: true)
+              }
+            }
+            .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+            .background(on ? W.strongest : .clear, in: card)
+            .overlay(card.strokeBorder(on ? L.ring : .clear))
+            .contentShape(Rectangle())
+          }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+          // A choice's look opens beside the thread, as an attachment does.
+          .overlay(alignment: .topTrailing) {
+            if let html = o.html {
+              Button { preview = html } label: { Image(systemName: Self.icon(html)).frame(width: 24, height: 24) }
+                .buttonStyle(HoverWashStyle(radius: Radius.control)).foregroundStyle(C.textSecondary).padding(6)
+                .help(tr("見た目を開く")).accessibilityLabel(tr("見た目を開く"))
+            }
+          }
+        }
+        // A text question's answer, or a choice's 補足 (`ask.answer`'s `notes`, ADR-0030).
+        TextField(q.kind == .text ? tr("答えを書く") : tr("補足(任意)"), text: Binding(get: { notes[key] ?? "" }, set: { notes[key] = $0 }), axis: .vertical)
+          .lineLimit(1...6).textFieldStyle(.plain).font(Typography.font(Typography.chrome)).foregroundStyle(C.textPrimary)
+          .padding(.horizontal, 10).padding(.vertical, 8).overlay(card.strokeBorder(L.strong))
+        // ADR-0041's exchange on this question: the owner's asks and the Mate's replies.
+        ForEach(q.thread.indices, id: \.self) { i in
+          let m = q.thread[i]
+          Text(verbatim: (m.owner ? NSUserName() : Mate.name(c.project)) + ": " + m.text)
+            .font(Typography.font(Typography.chrome)).foregroundStyle(m.owner ? C.textSecondary : C.textPrimary).fixedSize(horizontal: false, vertical: true)
+        }
+        if q.status == .waiting {
+          Text(tr("%@ の返事を待っています", Mate.name(c.project))).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
+        }
+        if consulting == key {
+          HStack(alignment: .bottom, spacing: 6) {
+            TextField(tr("この問について聞く"), text: $consultText, axis: .vertical)
+              .lineLimit(1...6).textFieldStyle(.plain).font(Typography.font(Typography.chrome)).foregroundStyle(C.textPrimary)
+              .padding(.horizontal, 10).padding(.vertical, 8).overlay(card.strokeBorder(L.ring))
+              .onSubmit { consult(c, q) }
+            Button { consult(c, q) } label: { Text(tr("送る")).modifier(Pill(on: true)) }.buttonStyle(.plain)
+              .disabled(consultText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+          }
         }
         HStack(spacing: 6) {
-          Button { _ = run("ask.open", ["card": .string(c.todo.path)]) } label: { Text(tr("この問について聞く")).modifier(Pill()) }.buttonStyle(.plain)
+          Button { consulting = consulting == key ? nil : key } label: { Text(tr("この問について聞く")).modifier(Pill(on: consulting == key)) }.buttonStyle(.plain)
           Button { delegate(c, q) } label: { Text(tr("任せる")).modifier(Pill()) }.buttonStyle(.plain)
           Spacer(minLength: 0)
-          if q.kind == .single, let picked {
-            Button { answer(c, q, picked) } label: {
-              HStack(spacing: 6) { Text(tr("これで決める")); Text(verbatim: "⌘↩").foregroundStyle(Color.black.opacity(0.45)) }
-                .font(Typography.font(Typography.chromeStrong)).foregroundStyle(.black)
-                .padding(.horizontal, 12).frame(height: 26).background(Color.white.opacity(0.92), in: Capsule())
-            }.buttonStyle(.plain).keyboardShortcut(.return, modifiers: .command)
-          } else {
-            Button { _ = run("ask.open", ["card": .string(c.todo.path)]) } label: { Text(tr("判断シートを開く")).modifier(Pill(on: true)) }.buttonStyle(.plain)
-          }
+          Button { answer(c, q, q.kind == .text ? [typed] : picked) } label: {
+            HStack(spacing: 6) { Text(tr("これで決める")); Text(verbatim: "⌘↩").foregroundStyle(Color.black.opacity(0.45)) }
+              .font(Typography.font(Typography.chromeStrong)).foregroundStyle(.black)
+              .padding(.horizontal, 12).frame(height: 26).background(Color.white.opacity(ready ? 0.92 : 0.4), in: Capsule())
+          }.buttonStyle(.plain).keyboardShortcut(.return, modifiers: .command).disabled(!ready)
         }
       }
       .padding(12).background(W.soft, in: RoundedRectangle(cornerRadius: Radius.overlay, style: .continuous))
@@ -1068,17 +1113,29 @@
 
     // MARK: Actions
 
-    private func answer(_ c: TodoBoardCard, _ q: DecisionSheet.Question, _ option: String) {
-      let json = (try? String(data: JSONEncoder().encode([q.id: [option]]), encoding: .utf8)) ?? "{}"
+    private func answer(_ c: TodoBoardCard, _ q: DecisionSheet.Question, _ values: [String]) {
+      let key = c.todo.path + "#" + q.id
+      let json = (try? String(data: JSONEncoder().encode([q.id: values]), encoding: .utf8)) ?? "{}"
       var input: CommandInput = ["card": .string(c.todo.path), "answers": .string(json)]
-      if let n = notes[c.todo.path]?.trimmingCharacters(in: .whitespacesAndNewlines), !n.isEmpty,
+      // A text question's field is its answer; anything else's is the 補足.
+      if q.kind != .text, let n = notes[key]?.trimmingCharacters(in: .whitespacesAndNewlines), !n.isEmpty,
         let data = try? JSONEncoder().encode([q.id: n]) {
         input["notes"] = .string(String(decoding: data, as: UTF8.self))
       }
       if case .failure(let e) = run("ask.answer", input) {
         return confirm(ClairDialog(title: tr("回答できません"), message: e.message) { _ in })
       }
-      choice[c.todo.path] = nil; notes[c.todo.path] = nil; reload()
+      choice[key] = nil; notes[key] = nil; reload()
+    }
+
+    /// 「この問について聞く」 in the thread: `ask.consult` types it into the Mate's pane; the reply comes back on the question.
+    private func consult(_ c: TodoBoardCard, _ q: DecisionSheet.Question) {
+      let t = consultText.trimmingCharacters(in: .whitespacesAndNewlines)
+      guard !t.isEmpty else { return }
+      if case .failure(let e) = run("ask.consult", ["card": .string(c.todo.path), "question": .string(q.id), "text": .string(t)]) {
+        return confirm(ClairDialog(title: tr("聞けません"), message: e.message) { _ in })
+      }
+      consultText = ""; consulting = nil; reload()
     }
 
     /// Puts finished requests away (or back): they leave the lists, and a search still finds them.

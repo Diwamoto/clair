@@ -5526,10 +5526,11 @@ import Observation
       .padding(.top, -ChromeBudget.glassReach)
       // Here, not on `body`: its modifier chain is at the type-checker's limit. The status bar is always mounted.
       .onChange(of: store.gitRevision) { reloadChanges() }
-      // Every ask.* bumps the version, so a new, answered or replied sheet shows here at once.
+      // Every ask.* bumps the version, so a new, answered or replied sheet shows here at once. A Mate's questions are
+      // answered in its thread on the Mate screen, not on this sheet (owner, 2026-12-16).
       .task(id: st.decisionSheetVersion) {
         ui.asking = await Task.detached(priority: .utility) {
-          ClairTodo.list().compactMap { t in
+          ClairTodo.list().filter { !$0.mate }.compactMap { t in
             DecisionSheet.load(card: t.path).flatMap { s in
               let prompts = s.questions.filter(\.owed).map(\.prompt)
               return s.state == .pending && !prompts.isEmpty ? (t.path, s.title ?? t.title, prompts) : nil

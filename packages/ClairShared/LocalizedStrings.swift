@@ -1087,6 +1087,8 @@ extension LocalizedStrings {
     "依頼・Mate・Project で検索": "Search requests, Mates, Projects", "検索を消す": "Clear search",
     "画像を貼る": "Paste an image", "添付画像: %@": "Attached image: %@",
     "たたむ": "Show less", "%@ が進めています": "%@ is working on it", "これを実行してよいか聞いています。": "It is asking whether it may run this.",
+    "資料を開く": "Open the material", "見た目を開く": "Open how it looks", "答えを書く": "Write your answer",
+    "%@ の返事を待っています": "Waiting for %@'s reply", "聞けません": "Cannot ask",
   ]
 
   static let japanese: [String: String] = [
