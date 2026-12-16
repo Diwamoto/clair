@@ -58,18 +58,23 @@
       .accessibilityHidden(true)
     }
 
+    /// Bob and tilt are read off the clock, not animated: a phaseAnimator's transaction also animated the face's own
+    /// layout, so a face glided in late behind its row on appear, scroll and resize (owner, 2026-12-16).
     private struct Motion: ViewModifier {
       let face: Mate.Face
       let size: CGFloat
       func body(content: Content) -> some View {
         switch face {
         case .work:
-          content.phaseAnimator([false, true]) { v, up in v.offset(y: up ? -size / 28 : size / 28) } animation: { _ in .easeInOut(duration: 0.8) }
+          TimelineView(.animation) { t in content.offset(y: size / 28 * wave(t.date, half: 0.8)) }
         case .ask:
-          content.phaseAnimator([false, true]) { v, left in v.rotationEffect(.degrees(left ? -6 : 6)) } animation: { _ in .easeInOut(duration: 1.4) }
+          TimelineView(.animation) { t in content.rotationEffect(.degrees(6 * wave(t.date, half: 1.4))) }
         default: content
         }
       }
+
+      /// -1…1 and back, `half` seconds each way.
+      private func wave(_ d: Date, half: Double) -> CGFloat { CGFloat(sin(d.timeIntervalSinceReferenceDate * .pi / half)) }
     }
   }
 
