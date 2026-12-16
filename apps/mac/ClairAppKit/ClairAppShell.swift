@@ -4479,7 +4479,13 @@ import Observation
               openFile: { path in store.run("file.open", ["path": .string(path)]) },
               openPreview: { store.openConciergePreview($0, card: $1) }, previewing: store.conciergeFile.flatMap { $0.preview ? $0.path : nil },
               request: { makeMateRequest($0, $1, Mate.title($1), $2) },
-              selected: bind.boardSelected)
+              selected: bind.boardSelected,
+              // Unmounted when closed; the shell lives on in the daemon under its key, so ⌘J reattaches with its scrollback.
+              // ponytail: one shared scratch shell in ~; per-chat shells if one is not enough.
+              terminal: store.conciergeTerminal
+                ? AnyView(ClairGhosttySurface(
+                  // A plain shell: the command stays empty, since `ClairGhosttySurface` wraps it in `clair attach` itself.
+                  launch: ("", NSHomeDirectory()), sessionKey: Self.scratchKey, focused: true)) : nil)
             if !store.conciergeTabs.isEmpty {
               conciergeGap
               conciergeEditorColumn.paneCard(focused: false)
@@ -4489,20 +4495,6 @@ import Observation
           .padding(.top, tabColumnCollapsed ? ChromeBudget.titlebar : 0)
           .background(alignment: .top) { if tabColumnCollapsed { TitlebarArea().frame(height: ChromeBudget.titlebar) } }
           .frame(maxHeight: .infinity)
-          .safeAreaInset(edge: .bottom, spacing: 0) {
-            // Unmounted when closed; the shell lives on in the daemon under its key, so ⌘J reattaches with its scrollback.
-            // ponytail: one shared scratch shell in ~; per-chat shells or a draggable height if one is not enough.
-            if store.conciergeTerminal {
-              VStack(spacing: 0) {
-                Color.clear.frame(height: DesignTokens.Glass.inset)
-                ClairGhosttySurface(
-                  // A plain shell: the command stays empty, since `ClairGhosttySurface` wraps it in `clair attach` itself.
-                  launch: ("", NSHomeDirectory()), sessionKey: Self.scratchKey, focused: true)
-                .paneCard(focused: false)
-              }
-              .frame(height: 260)
-            }
-          }
           // Opaque: the panes stay mounted underneath, and the translucent divider let their terminal text show through.
           // Each column is its own card (like the workbench panes) with the wallpaper between them.
           // ponytail: the wallpaper restarts at this frame, so its glow sits a little off the window's; fine at a 10pt gap.

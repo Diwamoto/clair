@@ -162,6 +162,8 @@
     /// Makes a new request to a Mate (its Project) and starts it; the new card's path, or nil when it could not.
     let request: (_ project: String, _ body: String, _ images: [ClaudeChat.Image]) -> String?
     @Binding var selected: String?
+    /// ⌘J's scratch shell, docked under the thread (or in its place when none is open). 2026-12-16 owner.
+    let terminal: AnyView?
     /// The open channel (a Mate's Project); nil is すべての依頼. And the search words.
     @State private var channel: String?
     @State private var query = ""
@@ -197,6 +199,29 @@
     /// What the owner sent into a thread, shown as on its way until the transcript has it (owner, 2026-12-15).
     @State private var sent: [String: [(text: String, at: Date)]] = [:]
 
+    /// The open thread over ⌘J's shell, with a gap to drag between them; either alone fills the column.
+    private var threadColumn: some View {
+      GeometryReader { geo in
+        let gap = DesignTokens.Glass.inset
+        let h = max(geo.size.height - gap, 1)
+        VStack(spacing: gap) {
+          if current != nil {
+            thread.frame(height: terminal == nil ? geo.size.height : h * threadHeight).paneCard(focused: false)
+          }
+          if let terminal {
+            terminal.frame(maxHeight: .infinity).paneCard(focused: false)
+              .overlay(alignment: .top) {
+                if current != nil {
+                  SplitHandle(horizontal: false, ratio: threadHeight, total: h,
+                              onRatio: { threadHeight = min(max($0, 160 / h), 1 - 120 / h) }, onDoubleClick: { threadHeight = 0.5 })
+                    .frame(height: gap).offset(y: -gap)
+                }
+              }
+          }
+        }
+      }
+    }
+
     private var read: Set<String> { Set(readList.split(separator: "\n").map(String.init)) }
     private func unread(_ c: TodoBoardCard) -> Bool { c.state == .done && !c.todo.archived && !read.contains(c.todo.path) }
     private func color(_ p: String?) -> Color? { p.flatMap { colors[$0] } }
@@ -206,6 +231,8 @@
     /// The channel column's width and the thread's share of the room beside it, dragged at the gaps (2026-12-16 owner).
     @AppStorage("clair.mateNavWidth") private var navWidth = 236.0
     @AppStorage("clair.mateThreadShare") private var threadShare = 0.5
+    /// The thread's share of the right column's height when ⌘J's shell sits under it (2026-12-16 owner).
+    @AppStorage("clair.mateThreadHeight") private var threadHeight = 0.5
 
     var body: some View {
       // Slack's three columns (canvas MateChannel / MateThreads): channels, a channel's timeline or every request, the open thread.
@@ -222,8 +249,8 @@
           Group {
             if let p = channel { timeline(p) } else { list }
           }.frame(maxWidth: .infinity).paneCard(focused: false)
-          if current != nil {
-            thread.frame(width: room * threadShare).paneCard(focused: false)
+          if current != nil || terminal != nil {
+            threadColumn.frame(width: room * threadShare)
               .overlay(alignment: .leading) {
                 SplitHandle(horizontal: true, ratio: -threadShare, total: room, onRatio: { threadShare = min(max(-$0, 360 / room), 1 - 360 / room) },
                             onDoubleClick: { threadShare = 0.5 })
