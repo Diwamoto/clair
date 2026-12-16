@@ -198,6 +198,8 @@
     private var read: Set<String> { Set(readList.split(separator: "\n").map(String.init)) }
     private func unread(_ c: TodoBoardCard) -> Bool { c.state == .done && !c.todo.archived && !read.contains(c.todo.path) }
     private func color(_ p: String?) -> Color? { p.flatMap { colors[$0] } }
+    /// A finished report the owner has not opened: a red dot, as an unread badge (2026-12-16 owner).
+    private var unreadDot: some View { Circle().fill(C.danger).frame(width: 8, height: 8).accessibilityLabel(tr("未読")) }
 
     /// The channel column's width and the thread's share of the room beside it, dragged at the gaps (2026-12-16 owner).
     @AppStorage("clair.mateNavWidth") private var navWidth = 236.0
@@ -304,7 +306,7 @@
       return VStack(alignment: .leading, spacing: 2) {
         Text(verbatim: "Mate").font(Typography.font(Typography.title)).foregroundStyle(C.textPrimary)
           .padding(.horizontal, 16).frame(height: 52, alignment: .leading)
-        navRow(on: channel == nil, waiting: cards.filter(Mate.needsYou).count, unread: false, { channel = nil }) {
+        navRow(on: channel == nil, waiting: cards.filter(Mate.needsYou).count, unread: cards.contains(where: unread), { channel = nil }) {
           Image(systemName: "bubble.left.and.bubble.right").font(Typography.font(Typography.chrome)).foregroundStyle(C.textSecondary).frame(width: 18)
           Text(tr("すべての依頼")).font(Typography.font(channel == nil ? Typography.sidebarStrong : Typography.sidebar)).foregroundStyle(C.textPrimary)
         }
@@ -338,7 +340,7 @@
             Text(verbatim: "\(waiting)").font(Typography.font(Typography.micro).weight(.bold)).foregroundStyle(Color.black.opacity(0.85))
               .padding(.horizontal, 5).frame(minWidth: 18, minHeight: 18).background(C.attention, in: Capsule())
           } else if unread {
-            Circle().fill(C.textPrimary).frame(width: 6, height: 6)
+            unreadDot
           }
         }
         .padding(.horizontal, 10).frame(height: 36)
@@ -416,7 +418,7 @@
           HStack(spacing: 5) { Circle().fill(tint).frame(width: 5, height: 5); Text(label) }
             .font(Typography.font(Typography.chromeStrong)).foregroundStyle(tint == C.textMuted ? C.textTertiary : tint)
             .padding(.horizontal, 8).frame(height: 20).background(tint.opacity(0.12), in: Capsule())
-          if unread(c) { Circle().fill(C.textPrimary).frame(width: 5, height: 5) }
+          if unread(c) { unreadDot }
         }
         .padding(.leading, 4).padding(.trailing, 8).padding(.vertical, 3)
         .modifier(ThreadLinkBox(on: on))
@@ -544,16 +546,16 @@
 
     private func row(_ c: TodoBoardCard) -> some View {
       let l = line(c)
-      let on = selected == c.todo.path, waits = Mate.needsYou(c)
+      let on = selected == c.todo.path, waits = Mate.needsYou(c), fresh = unread(c)
       let shape = RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
       return HStack(alignment: .top, spacing: 10) {
         MateFace(project: c.project ?? "", color: color(c.project), face: Mate.face(c.state), size: 36)
         VStack(alignment: .leading, spacing: 3) {
           HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(verbatim: Mate.name(c.project)).font(Typography.font(Typography.sidebarStrong)).foregroundStyle(C.textPrimary).fixedSize()
-            Text(c.todo.title).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textSecondary).lineLimit(1)
+            Text(c.todo.title).font(Typography.font(fresh ? Typography.sidebarStrong : Typography.sidebar)).foregroundStyle(fresh ? C.textPrimary : C.textSecondary).lineLimit(1)
             Spacer(minLength: 6)
-            if unread(c) { Circle().fill(C.textPrimary).frame(width: 5, height: 5) }
+            if fresh { unreadDot }
             Text(verbatim: mateAgo(when(c))).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted).fixedSize()
           }
           if let summary = l.summary, !summary.isEmpty {

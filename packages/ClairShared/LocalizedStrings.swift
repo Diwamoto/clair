@@ -938,7 +938,7 @@ extension LocalizedStrings {
     "デバッガーの応答がありません: %@": "No response from the debugger: %@",
     "終了コード: %@": "Exit code: %@",
     "正常終了": "Exited",
-    "完了": "Done", "エージェントから": "From an agent", "通知を出す": "Post Notification", "未読 %@": "%@ unread", "ほか %@ 件 · ⇧⌘H で一覧": "%@ more · ⇧⌘H to list", "通知一覧": "Notifications",
+    "完了": "Done", "エージェントから": "From an agent", "通知を出す": "Post Notification", "未読 %@": "%@ unread", "未読": "Unread", "ほか %@ 件 · ⇧⌘H で一覧": "%@ more · ⇧⌘H to list", "通知一覧": "Notifications",
     "異常終了 (exit %@)": "Failed (exit %@)",
     // ADR-0033: HTML tools
     "標準": "Built-in",
