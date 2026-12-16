@@ -731,6 +731,13 @@
       .modifier(HoverWash())
     }
 
+    /// What someone wrote in the thread, as Markdown (headings, lists, `code`, tables), at Slack's 14pt (2026-12-16 owner).
+    private func markdown(_ text: String) -> some View {
+      VStack(alignment: .leading, spacing: 8) {
+        ForEach(Array(MarkdownPreview.parse(text).enumerated()), id: \.offset) { _, b in ChatBlock(block: b.block, size: 14) }
+      }.textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+    }
+
     /// A message's text, as Slack sets it.
     private func words(_ text: String) -> some View {
       Text(text).font(.system(size: 14)).lineSpacing(3).foregroundStyle(C.textPrimary).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
@@ -775,9 +782,9 @@
         let head = before != sender(item)
         switch item {
         case .message(let m) where m.role == "user":
-          message(mate: nil, face: .idle, time: m.date, head: head) { words(m.text) }
+          message(mate: nil, face: .idle, time: m.date, head: head) { markdown(m.text) }
         case .message(let m):
-          message(mate: p, face: .idle, time: m.date, head: head) { words(m.text) }
+          message(mate: p, face: .idle, time: m.date, head: head) { markdown(m.text) }
         case .progress(let steps):
           message(mate: p, face: .work, time: steps[0].date, head: head) { progress(steps) }
         }
@@ -825,7 +832,7 @@
     }
 
     private func ownerMessage(_ c: TodoBoardCard) -> some View {
-      message(mate: nil, face: .idle, time: created(c.todo.path)) { words(c.body.isEmpty ? c.todo.title : c.body) }
+      message(mate: nil, face: .idle, time: created(c.todo.path)) { markdown(c.body.isEmpty ? c.todo.title : c.body) }
     }
 
     /// When the Mate's report or question was made: where it sits among the messages. nil while it works or before it starts.
