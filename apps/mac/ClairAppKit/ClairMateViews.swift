@@ -1145,7 +1145,7 @@
     /// A report the Mate wrote in its words (結果 / 確認 / 成果物 / 未了), set as the report card's body.
     private func replyCard(_ r: Mate.Reply) -> some View {
       VStack(alignment: .leading, spacing: 10) {
-        Text(r.note).font(.system(size: 14, weight: .semibold)).lineSpacing(3).foregroundStyle(C.textPrimary).fixedSize(horizontal: false, vertical: true)
+        Text(inline(r.note)).font(.system(size: 14, weight: .semibold)).lineSpacing(3).foregroundStyle(C.textPrimary).fixedSize(horizontal: false, vertical: true)
         let rows = reportRows(checked: r.checked, output: r.output, pending: r.pending)
         if !rows.isEmpty { reportRows(rows) }
       }
