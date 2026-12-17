@@ -301,7 +301,8 @@ public enum WorkbenchCLI {
       }
       return last
     }
-    guard let request = parse(args) else { return usageFailure(usage) }
+    guard var request = parse(args) else { return usageFailure(usage) }
+    if wait { request.input["wait"] = .bool(true) }
     do {
       if request.command == "agent.wait" || request.command == "finder.wait" { return try poll(request, call: call) }
       let reply = try call(request, 90)  // may wait on a GUI approval card (60 s)

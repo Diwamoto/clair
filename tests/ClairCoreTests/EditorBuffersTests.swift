@@ -68,6 +68,30 @@
       XCTAssertNil(store.conciergeFile)
     }
 
+    func testAMatesOpenShowsInItsThreadNotTheIDE() throws {
+      let a = try root(["page.html": Data("<p>".utf8)])
+      let store = ClairWorkbenchStore(persistAt: nil)
+      var card = ClairTodo(path: "/t/a.md", title: "a")
+      card.mate = true
+      card.agent = "/r#3"
+      let tabs = store.state.tabs
+      // Another thread is open: the preview waits for its own, and nothing opens in the IDE.
+      store.conciergeCard = "/t/b.md"
+      XCTAssertTrue(store.openFromMate("file.preview", ["path": .string(a + "/page.html")], caller: "/r#3", todos: [card]))
+      XCTAssertNil(store.conciergeFile)
+      XCTAssertEqual(store.state.tabs, tabs)
+      store.conciergeCard = "/t/a.md"
+      XCTAssertEqual(store.conciergeFile?.path, a + "/page.html")
+      // Not a Mate's agent, or `clair open --wait`: the command runs as usual.
+      XCTAssertFalse(store.openFromMate("file.open", ["path": .string(a + "/page.html")], caller: "/r#4", todos: [card]))
+      XCTAssertFalse(store.openFromMate("file.open", ["path": .string(a + "/page.html"), "wait": .bool(true)], caller: "/r#3", todos: [card]))
+      // Closed, it does not come back with the thread.
+      store.closeConciergeFile()
+      store.conciergeCard = "/t/b.md"
+      store.conciergeCard = "/t/a.md"
+      XCTAssertNil(store.conciergeFile)
+    }
+
     func testMateScreenFilesLeaveTheIDEWithTheScreen() throws {
       let a = try root(["kept.md": Data("k".utf8), "mate.md": Data("m".utf8)])
       let b = try root(["other.md": Data("o".utf8)])

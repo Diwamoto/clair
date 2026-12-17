@@ -1582,7 +1582,9 @@ extension CommandRegistry {
     },
     // MCP may navigate only within a Project already open in Clair. The user's CLI keeps its wider file-open behavior.
     cmd("file.open", "パスからファイルを開く", .additive,
-        params: [CommandParam("path", .string), CommandParam("line", .int, required: false), CommandParam("column", .int, required: false)],
+        // `wait`: `clair open --wait` ($VISUAL, git's editor) waits on the tab, so a Mate's call still opens one.
+        params: [CommandParam("path", .string), CommandParam("line", .int, required: false), CommandParam("column", .int, required: false),
+                 CommandParam("wait", .bool, required: false)],
         palette: false,
         preflight: { _, i throws(CommandError) in
           let path = i["path"]!.string!

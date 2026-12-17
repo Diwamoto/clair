@@ -488,6 +488,7 @@ import Observation
               MainActor.assumeIsolated {
                 if req.command.hasPrefix("debug.") { store.syncDebugPhase() }
                 if let e = recheck(store.state) { return .failure(e) }
+                if store.openFromMate(req.command, req.input, caller: req.caller, confirmed: confirmed) { return .success(.ok) }
                 return store.run(req.command, req.input, confirmed: confirmed)
               }
             }
@@ -608,13 +609,18 @@ import Observation
     /// with the Project's own buffers, a Mate's preview, or the ⌘J shell. Opening another replaces it (owner, 2026-12-17:
     /// one display, Markdown and terminal included; it was a stack of tabs).
     var conciergeFile: ConciergeFile?
-    /// The Mate thread open on the concierge screen: a preview is shown only with its own thread.
+    /// The Mate thread open on the concierge screen: a preview is shown only with its own thread, and opening a thread
+    /// again brings back the last preview it showed (one its Mate opened while another thread was open, too).
     var conciergeCard: String? {
       didSet {
-        guard conciergeCard != oldValue, conciergeFile?.preview == true, conciergeFile?.card != conciergeCard else { return }
-        conciergeFile = nil
+        guard conciergeCard != oldValue else { return }
+        if conciergeFile?.preview == true, conciergeFile?.card != conciergeCard { conciergeFile = nil }
+        if conciergeFile == nil, let card = conciergeCard { conciergeFile = conciergePreviews[card] }
       }
     }
+    /// Each thread's last preview, by card path. ponytail: kept for the session only; persist it if threads want it back
+    /// after a restart.
+    var conciergePreviews: [String: ConciergeFile] = [:]
     /// Set by the shell while the concierge screen is up: `file.open` then lands in the column instead of the IDE.
     /// The column's editor is the Project's own, so a file opened there is a tab of its Project while the screen is up;
     /// leaving the screen closes the ones the column put there, and coming back opens the shown one again (2026-12-16
@@ -652,12 +658,42 @@ import Observation
     /// A Mate's attachment or question material, shown in the column.
     func openConciergePreview(_ path: String, card: String) {
       conciergeCard = card
-      conciergeFile = ConciergeFile(project: "", root: "", path: path, card: card)
+      showMatePreview(path, card: card)
     }
 
-    /// Empties the column; closing the shell also ends it.
+    /// A preview of `card`'s thread: in the column now if that thread is open, else when it is opened next.
+    func showMatePreview(_ path: String, card: String) {
+      let f = ConciergeFile(project: "", root: "", path: path, card: card)
+      conciergePreviews[card] = f
+      if conciergeCard == card { conciergeFile = f }
+    }
+
+    /// A Mate's agent showing a file — `clair open`, `file.preview`, `tool.add` / `tool.open` — shows it in its request's
+    /// thread on the Mate screen, never in the IDE, on either screen (owner, 2026-12-17). Returns false when the call is
+    /// not a Mate's or names no file, and the command then runs as usual.
+    func openFromMate(
+      _ command: String, _ input: CommandInput, caller: String?, confirmed: Bool = false, todos: @autoclosure () -> [ClairTodo] = ClairTodo.list()
+    ) -> Bool {
+      guard ["file.open", "file.preview", "tool.add", "tool.open"].contains(command), input["open"] != .bool(false),
+        input["wait"] != .bool(true), let caller, let card = todos().first(where: { $0.mate && $0.agent == caller })
+      else { return false }
+      let named: String? = switch input[command == "tool.open" ? "name" : "path"] {
+      case .string(let v)?: command == "tool.open" ? HTMLTools.find(v)?.path : v
+      default: nil
+      }
+      guard let path = named.map({ URL(fileURLWithPath: $0).standardizedFileURL.path }), path.hasPrefix("/"),
+        FileManager.default.fileExists(atPath: path)
+      else { return false }
+      // `tool.add` still keeps its copy among the HTML tools; only the pane is not opened.
+      if command == "tool.add" { var i = input; i["open"] = .bool(false); _ = run(command, i, confirmed: confirmed) }
+      showMatePreview(path, card: card.path)
+      return true
+    }
+
+    /// Empties the column; closing the shell also ends it, and a preview does not come back with its thread.
     func closeConciergeFile() {
       if conciergeFile?.shell == true { closeTerminal(ClairAppShell.scratchKey) }
+      if let card = conciergeFile?.card { conciergePreviews[card] = nil }
       conciergeFile = nil
     }
 
