@@ -862,8 +862,10 @@
           message(mate: nil, face: .idle, time: m.date, head: head) { markdown(m.text) }
         case .message(let m):
           if let r = Mate.reply(m.text) {
-            // The four lines the report card already shows are not said twice; another report is set as the card's rows.
-            if !(r.note == c.note && [.done, .failed, .unreported].contains(c.state)) {
+            // The last four-line report is what the report card says (the Mate writes it in its pane beside `todo update`,
+            // in its own words): not said twice. An earlier one is set as the card's rows.
+            // ponytail: assumes each round's `todo update` came with its pane lines; a round without it hides its lines too.
+            if i != reported(c) {
               message(mate: p, face: .idle, time: m.date, head: head) { replyCard(r) }
             }
           } else {
@@ -873,6 +875,12 @@
           message(mate: p, face: .work, time: steps[0].date, head: head) { progress(steps) }
         }
       }
+    }
+
+    /// The log's last four-line report when the card has a report of its own, which says the same.
+    private func reported(_ c: TodoBoardCard) -> Int? {
+      guard [.done, .failed, .unreported].contains(c.state) else { return nil }
+      return log.lastIndex { if case .message(let m) = $0, m.role != "user" { Mate.reply(m.text) != nil } else { false } }
     }
 
     /// What the owner sent that the transcript does not show yet: it is on its way, and says so.
@@ -1157,12 +1165,14 @@
     }
 
     private func reportRows(_ rows: [(String, String)]) -> some View {
-      Grid(alignment: .topLeading, horizontalSpacing: 10, verticalSpacing: 6) {
+      // A fixed label column, not a Grid: the Grid wrapped the values narrow and measured them shorter than it drew them,
+      // so the next message overlapped the card.
+      VStack(alignment: .leading, spacing: 6) {
         ForEach(rows.indices, id: \.self) { i in
-          GridRow {
-            Text(rows[i].0).font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textTertiary).frame(minWidth: 40, alignment: .leading)
+          HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text(rows[i].0).font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textTertiary).frame(width: 48, alignment: .leading)
             Text(inline(rows[i].1)).font(Typography.font(Typography.sidebar)).foregroundStyle(rows[i].0 == tr("残り") ? C.attention : C.textSecondary)
-              .fixedSize(horizontal: false, vertical: true)
+              .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
           }
         }
       }
