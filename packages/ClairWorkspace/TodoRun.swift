@@ -11,7 +11,7 @@ extension WorkbenchState {
   }
 
   /// `busy`: another request of the same Project is running, so this one works in its own worktree.
-  static func cardPrompt(_ t: ClairTodo, body: String, busy: Bool = false) -> String {
+  static func cardPrompt(_ t: ClairTodo, body: String, busy: Bool = false, specialist: Mate.Specialist? = nil) -> String {
     let dir = (t.path as NSString).deletingPathExtension
     let notes = t.project.flatMap { $0 == ClairTodo.noProject ? nil : mateNotes($0) }
     return [
@@ -20,7 +20,8 @@ extension WorkbenchState {
       "ユーザーに確認したいことは文章で聞かず `clair ask post card=\(t.path) questions='<JSON>' --compact` の判断シートで聞き、ターンを終えて回答を待ってください。",
       "上司の意図を満たしたら `clair todo update path=\(t.path) result=ok|failed note=\"<結果>\" checked=\"<確認>\" output=\"<成果物>\" pending=\"<未了>\" [pr=<URL>] --compact` で skill の 4 行の完了報告を出し、ペインにも同じ 4 行だけを書いてください。",
       "ペインの返答は 1 つ 140 字を目安にし、Markdown の装飾(見出し・箇条書き・コードブロック・表)を 1 つ使うごとに 50 字ずつ増やしてかまいません(上司は Mate 画面でスレッドとして読みます。目安なので超えてもよいですが、なるべく収めてください)。超える説明・調査結果・一覧はカードのフォルダにファイルで置き、返答には要点とパスだけを書いてください。",
-      notes.map { "この Project のメモ \($0) があれば最初に読み、完了したら次の依頼で役立つこと(この Project の決まりごと・上司の好み)だけを 1〜3 行追記してください。" },
+      specialist.map { "あなたは専任の Mate「\($0.name)」です。依頼はすべて skill `\($0.skill)` の仕事として受け、最初にその skill を読み込んで、それに従って進めてください。" },
+      notes.map { "この Mate のメモ \($0) があれば最初に読み、完了したら次の依頼で役立つこと(決まりごと・上司の好み)だけを 1〜3 行追記してください。" },
       busy ? "同じ Project で別の依頼が動いています。リポジトリを変えるなら `git worktree add` で自分の worktree を作ってそこで作業し、`clair todo update path=\(t.path) worktree=<パス> --compact` で記録してください。" : nil,
     ].compactMap { $0 }.joined(separator: "\n")
   }
@@ -68,8 +69,13 @@ extension WorkbenchState {
     guard let name = t.project else { throw CommandError(.preconditionFailed, "needsProject: the card has no project; set one with todo.update project=") }
     let before = projects  // a launch that fails its preflight must not leave a Project it opened
     let launchProject: WorkbenchProject
-    if name == ClairTodo.noProject {
-      guard let dir = WorkbenchProject.normalized(Self.workdir) else { throw CommandError(.preconditionFailed, "\(Self.workdir) is not a folder") }
+    let specialist = Mate.Specialist.of(name, home: home)
+    if name.hasPrefix(Mate.Specialist.prefix), specialist == nil {
+      throw CommandError(.preconditionFailed, "no specialist \(name): write ~/.clair/specialists/\(name.dropFirst()).md with skill:")
+    }
+    if name == ClairTodo.noProject || specialist != nil {
+      let path = specialist?.dir ?? Self.workdir
+      guard let dir = WorkbenchProject.normalized(path) else { throw CommandError(.preconditionFailed, "\(path) is not a folder") }
       launchProject = addProject(WorkbenchProject(name: URL(fileURLWithPath: dir).lastPathComponent, path: dir))
     } else {
       guard let p = projects.first(where: { $0.origin == nil && ($0.name == name || $0.path == name) }) else {
@@ -87,7 +93,7 @@ extension WorkbenchState {
       let busy = withLayoutCopy(launchProject.name).launches.contains { pane, l in
         l.card != nil && l.card != path && agentSessions.contains { $0.project == launchProject.name && $0.pane == pane && !$0.status.isExited }
       }
-      input["opening"] = .string(Self.cardPrompt(t, body: ClairTodo.split(text).body.trimmingCharacters(in: .whitespacesAndNewlines), busy: busy))
+      input["opening"] = .string(Self.cardPrompt(t, body: ClairTodo.split(text).body.trimmingCharacters(in: .whitespacesAndNewlines), busy: busy, specialist: specialist))
     }
     if case .failure(let e) = CommandRegistry.workbench.preflight("agent.launch", input, self) { projects = before; throw e }
     let focused = withLayoutCopy(launchProject.name).tree.focused  // agent.launch splits this one

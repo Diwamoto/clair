@@ -2256,8 +2256,15 @@ import Observation
 
     /// ADR-0044: each Project's Mate wears its tab-group colour; a gray group has none, so the Mate wears its name's.
     /// Each Mate's Project folder, where its repository's skills are read for `/` (owner, 2026-12-16).
+    /// Specialists (owner, 2026-12-17) work in their own `dir`.
     private var mateRoots: [String: String] {
-      Dictionary(st.projects.filter { $0.origin == nil }.map { ($0.name, $0.path) }) { a, _ in a }
+      Dictionary(st.projects.filter { $0.origin == nil }.map { ($0.name, $0.path) } + Mate.Specialist.all().map { ($0.key, $0.dir) }) { a, _ in a }
+    }
+
+    /// Every Mate to ask: the open Projects', most recent first, then the specialists the owner wrote.
+    /// ponytail: reads ~/.clair/specialists on each render (a few small files); cache with the TODO reload if it shows.
+    private var mateProjects: [String] {
+      Array(st.projects.filter { $0.origin == nil }.map(\.name).reversed()) + Mate.Specialist.all().map(\.key)
     }
 
     private var mateColors: [String: Color] { Self.mateColors(st.projects) }
@@ -3068,7 +3075,7 @@ import Observation
         Color(red: 8 / 255, green: 10 / 255, blue: 12 / 255).opacity(0.5).onTapGesture(perform: closeMateAsk)
         Button("", action: closeMateAsk).keyboardShortcut(.cancelAction).opacity(0).frame(width: 0, height: 0)
         MateAskBar(
-          projects: Array(st.projects.filter { $0.origin == nil }.map(\.name).reversed()), open: st.project, colors: mateColors, roots: mateRoots,
+          projects: mateProjects, open: st.project, colors: mateColors, roots: mateRoots,
           cards: store.board(ui.todos).cards.filter(\.todo.mate), selection: st.editorContext.flatMap { $0.path == file ? $0 : nil }, file: file,
           preset: preset.isEmpty ? nil : preset, send: sendMateAsk,
           openCard: { closeMateAsk(); showMateThread($0) }, close: closeMateAsk)
@@ -4536,7 +4543,7 @@ import Observation
             let board = store.board(ui.todos)
             MateScreen(
               cards: board.cards.filter(\.todo.mate), archived: board.archived.filter(\.todo.mate), agent: boardAgent,
-              projects: Array(st.projects.filter { $0.origin == nil }.map(\.name).reversed()), colors: mateColors, roots: mateRoots,
+              projects: mateProjects, colors: mateColors, roots: mateRoots,
               run: { store.run($0, $1) }, confirm: { menus.ask($0) }, reload: { ui.todos = ClairTodo.list() },
               openAgent: focusConciergeChild,
               openFile: { path in store.run("file.open", ["path": .string(path)]) },

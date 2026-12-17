@@ -8,7 +8,45 @@ public enum Mate {
   /// A card with no Project belongs to a plain "Mate".
   public static func name(_ project: String?) -> String {
     guard let p = project, !p.isEmpty, p != ClairTodo.noProject else { return "Mate" }
+    if p.hasPrefix(Specialist.prefix) { return String(p.dropFirst()) }
     return names[Int(hash(p) % UInt32(names.count))]
+  }
+
+  /// A specialist Mate (owner, 2026-12-17): not a Project's, but one skill's — the owner writes
+  /// `~/.clair/specialists/<name>.md` with `skill:` and optionally `dir:` (where it works, default `~/Projects`) in its
+  /// front matter. Its requests carry `@<name>` where a Project's carry the Project's name, so every Mate list, face,
+  /// search and thread takes it as one more Mate; `todo.run` starts it in `dir` on its skill.
+  /// ponytail: a Project folder named `@…` would read as a specialist; give specialists their own card key if one appears.
+  public struct Specialist: Equatable, Sendable {
+    public static let prefix = "@"
+    public let name: String
+    public let skill: String
+    public let dir: String
+    /// The key its requests carry in `project`.
+    public var key: String { Self.prefix + name }
+
+    public static func folder(home: URL = .homeDirectory) -> URL { home.appending(path: ".clair/specialists") }
+
+    /// Every specialist the owner wrote, by name; a file without `skill:` is not one.
+    public static func all(home: URL = .homeDirectory) -> [Specialist] {
+      let files = (try? FileManager.default.contentsOfDirectory(atPath: folder(home: home).path)) ?? []
+      return files.filter { $0.hasSuffix(".md") }.sorted().compactMap { load(String($0.dropLast(3)), home: home) }
+    }
+
+    /// The specialist a request's `project` names, if it names one.
+    public static func of(_ project: String?, home: URL = .homeDirectory) -> Specialist? {
+      guard let p = project, p.hasPrefix(prefix) else { return nil }
+      return load(String(p.dropFirst()), home: home)
+    }
+
+    static func load(_ name: String, home: URL) -> Specialist? {
+      guard !name.isEmpty, !name.contains("/"),
+            let text = try? String(contentsOf: folder(home: home).appending(path: name + ".md"), encoding: .utf8) else { return nil }
+      let meta = frontMatter(text)
+      guard let skill = meta["skill"].map({ $0.hasPrefix("/") ? String($0.dropFirst()) : $0 }), !skill.isEmpty else { return nil }
+      let dir = meta["dir"].flatMap { $0.isEmpty ? nil : ($0 as NSString).expandingTildeInPath }
+      return Specialist(name: name, skill: skill, dir: dir ?? WorkbenchState.workdir)
+    }
   }
 
   static let names = ["Pip", "Juno", "Milo", "Nova", "Otto", "Remy", "Sage", "Tess", "Wren", "Ziggy",

@@ -43,6 +43,29 @@ import Testing
     #expect(try Self.read(path).agent == nil)
   }
 
+  /// A specialist (owner, 2026-12-17): its request starts in its own `dir`, on its skill; an unknown one does not start.
+  @Test func specialistRunsInItsDirOnItsSkill() throws {
+    let home = try Self.home()
+    var s = try Self.state(home)
+    let work = home.appending(path: "life")
+    try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
+    try FileManager.default.createDirectory(at: Mate.Specialist.folder(home: home), withIntermediateDirectories: true)
+    try "---\nskill: /nippou\ndir: \(work.path)\n---\n日報係\n".write(
+      to: Mate.Specialist.folder(home: home).appending(path: "Scribe.md"), atomically: true, encoding: .utf8)
+    try "no front matter".write(to: Mate.Specialist.folder(home: home).appending(path: "Nobody.md"), atomically: true, encoding: .utf8)
+    #expect(Mate.Specialist.all(home: home).map(\.key) == ["@Scribe"], "a file without skill: is not a specialist")
+    #expect(Mate.name("@Scribe") == "Scribe")
+    let path = try Self.card(home, "今日の日報", project: "@Scribe")
+    try s.runTodo(path: path, home: home)
+    let key = try #require(try Self.read(path).agent)
+    let l = try #require(Self.launch(s, key))
+    #expect(l.cwd == WorkbenchProject.normalized(work.path))
+    #expect(l.opening?.contains("skill `nippou`") == true && l.opening?.contains("専任の Mate「Scribe」") == true)
+    let gone = try Self.card(home, "誰?", project: "@Ghost")
+    do { try s.runTodo(path: gone, home: home); Issue.record("ran an unknown specialist") }
+    catch { #expect(error.message.contains("no specialist @Ghost")) }
+  }
+
   @Test func runStartsOneAgentThatOwnsTheCard() throws {
     let home = try Self.home()
     var s = try Self.state(home)

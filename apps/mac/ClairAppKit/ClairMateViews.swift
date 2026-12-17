@@ -146,6 +146,9 @@
   /// Who said a thread's message: the owner or the Mate. A run of one sender shows its name once.
   private enum Sender { case you, mate }
 
+  /// What stands beside a Mate's name: its Project, or 専任 for a specialist (owner, 2026-12-17).
+  func matePlace(_ project: String) -> String { project.hasPrefix(Mate.Specialist.prefix) ? tr("専任") : project }
+
   struct MateScreen: View {
     let cards: [TodoBoardCard]
     let archived: [TodoBoardCard]
@@ -429,7 +432,7 @@
       case .idle: (tr("未着手"), C.textMuted)
       default: (mateAgo(when(c)), C.textMuted)
       }
-      let detail = c.state == .done ? line(c).summary.flatMap { $0.isEmpty ? nil : $0 } : c.project
+      let detail = c.state == .done ? line(c).summary.flatMap { $0.isEmpty ? nil : $0 } : c.project.map(matePlace)
       let sub = [Mate.name(c.project), detail, n > 0 ? tr("返信 %@", n) : nil].compactMap { $0 }.joined(separator: " · ")
       return HStack(spacing: 10) {
         MateFace(project: c.project ?? "", color: color(c.project), face: Mate.face(c.state), size: 24)
@@ -542,7 +545,7 @@
                 Button { draftTo = p; asking = true } label: {
                   HStack(spacing: 6) {
                     MateFace(project: p, color: color(p), face: .idle, size: 20)
-                    Text(verbatim: "\(Mate.name(p)) · \(p)")
+                    Text(verbatim: "\(Mate.name(p)) · \(matePlace(p))")
                   }
                   .font(Typography.font(on ? Typography.chromeStrong : Typography.chrome)).foregroundStyle(on ? C.textPrimary : C.textTertiary)
                   .padding(.leading, 4).padding(.trailing, 10).frame(height: 28)
@@ -593,7 +596,7 @@
         VStack(alignment: .leading, spacing: 6) {
           HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(verbatim: Mate.name(p)).font(.system(size: 14, weight: .bold)).foregroundStyle(C.textPrimary)
-            Text(verbatim: [tr("%@ の Mate", p), roots[p].map { ($0 as NSString).abbreviatingWithTildeInPath }].compactMap { $0 }.joined(separator: " · "))
+            Text(verbatim: [Mate.Specialist.of(p).map { tr("/%@ の専任", $0.skill) } ?? tr("%@ の Mate", p), roots[p].map { ($0 as NSString).abbreviatingWithTildeInPath }].compactMap { $0 }.joined(separator: " · "))
               .font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted).lineLimit(1)
           }
           if rows.isEmpty {
@@ -756,7 +759,7 @@
           Text(c.todo.title).font(.system(size: 15, weight: .bold)).foregroundStyle(C.textPrimary).lineLimit(1)
           // canvas MateRichA: the Mate and Project, the branch, then when it was asked and done.
           HStack(spacing: 6) {
-            Text(verbatim: ([Mate.name(c.project)] + [c.project].compactMap { $0 }).joined(separator: " · "))
+            Text(verbatim: ([Mate.name(c.project)] + [c.project.map(matePlace)].compactMap { $0 }).joined(separator: " · "))
               .font(Typography.font(Typography.chromeStrong)).foregroundStyle(ink)
               .padding(.horizontal, 8).frame(height: 20).background(ink.opacity(0.18), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
             if let b = c.todo.branch, !b.isEmpty {

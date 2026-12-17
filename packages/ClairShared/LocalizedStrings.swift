@@ -221,7 +221,7 @@ extension LocalizedStrings {
     "%@ が質問": "%@ asks", "%@ が確認待ち": "%@ waits for approval", "返信 %@": "%@ replies", "新しい依頼": "New request",
     "下書き": "Draft", "%@ 宛て": "To %@", "宛先の Mate を選んで、頼むことを書く": "Pick a Mate, then write what you need",
     "閉じても下書きは残ります": "The draft stays if you close it", "%@ に頼むことを書く(Markdown で書けます)": "Write what %@ should do (Markdown works)",
-    "宛先の Mate を選ぶ": "Pick a Mate", "最近の完了": "Last done", "%@ の Mate": "%@'s Mate", "いまは手が空いています": "Free right now",
+    "宛先の Mate を選ぶ": "Pick a Mate", "最近の完了": "Last done", "%@ の Mate": "%@'s Mate", "専任": "Specialist", "/%@ の専任": "/%@ specialist", "いまは手が空いています": "Free right now",
     "ほかの依頼が動いているので、この依頼は自分の worktree で進めます": "Another request is running, so this one works in its own worktree",
     "完了の報告": "Report", "残り": "Left", "ファイル": "File",
     "完了 %@ 件をアーカイブ": "Archive %@ done", "アーカイブできません": "Cannot archive",

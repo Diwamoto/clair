@@ -560,6 +560,7 @@ adapter は追加層である([ADR-0002](decisions/0002-layered-agent-remote-con
   止まったは ×、未着手・待機中は閉じた目(視差効果を減らす設定では動かさない)。Mate は常駐の process ではなく、依頼(カード)ごとに
   `todo.run` の agent が別に動く(依頼 = スレッド = カード 1 枚 = session 1 つ。カードの仕組みは下の TODO と [ADR-0032](decisions/0032-one-agent-per-card.md))。
   Mate 画面に出すのは Mate への依頼(⌘⇧I で作り `mate: true` を書いたカード)だけで、ふつうの TODO は出さない(Mate と TODO は別の管理、2026-12-15 オーナー決定)。
+  専任の Mate(2026-12-17 オーナー決定): Project に結びつかず、skill を 1 つ持つ Mate。オーナーが `~/.clair/specialists/<名前>.md`(front matter に `skill:`(必須)と `dir:`(働く場所。既定は `~/Projects`))を書くと、Project の Mate のあとに並び、宛先・⌘⇧I の `@`・検索・スレッドで Project の Mate と同じに扱う。名前はファイル名、顔は名前のハッシュ、名前の横は Project 名の代わりに「専任」(宛先の札は「/<skill> の専任 · <dir>」)。依頼のカードは `project: @<名前>` を持ち、`todo.run` は `dir` で起動して最初にその skill に従うよう伝える(`skill:` の無いファイル・消えた専任の依頼は起動しない)。メモは `~/.clair/mate/@<名前>.md`。Clair は専任を同梱せず、頼まれたときだけ動く。
   完了した依頼は右クリックの「アーカイブ」か「終わった」の見出しの「すべてアーカイブ」で `archived: true` にして一覧から外す。アーカイブした依頼は
   検索と一覧の最後の「アーカイブ N」(「アーカイブ済み」一覧)にだけ出て、右クリックかスレッド下端の「アーカイブから戻す」で戻る。開いていたスレッドは
   アーカイブで閉じ、アーカイブ済みのスレッドには送信欄を出さない(2026-12-16 オーナー依頼)。アーカイブ(`todo.update archived=true`、CLI・MCP からも)は、そのカードの agent の
