@@ -605,22 +605,36 @@ import Observation
       var shell = false
       var preview: Bool { card != nil }
     }
-    /// The concierge screen's right column: one slot for whatever the Mate screen opens — a file of any Project, shown
-    /// with the Project's own buffers, a Mate's preview, or the ⌘J shell. Opening another replaces it (owner, 2026-12-17:
-    /// one display, Markdown and terminal included; it was a stack of tabs).
-    var conciergeFile: ConciergeFile?
-    /// The Mate thread open on the concierge screen: a preview is shown only with its own thread, and opening a thread
-    /// again brings back the last preview it showed (one its Mate opened while another thread was open, too).
+    /// The concierge screen's right column: one display with everything the Mate screen opens stacked in it, as the
+    /// IDE's ⌃⌘D stack — files of any Project (shown with the Project's own buffers), a Mate's previews and shells
+    /// (owner, 2026-12-17: one display, and a split there stacks). ponytail: kept for the session only.
+    var conciergeItems: [ConciergeFile] = []
+    /// The one in front when it is in `conciergeStack`; otherwise the stack's last.
+    var conciergeFront: ConciergeFile?
+    /// ⌘J with a shell in front hides the column; what it holds stays.
+    var conciergeHidden = false
+    /// The column's stack as shown: a preview only with its own thread.
+    var conciergeStack: [ConciergeFile] {
+      conciergeHidden ? [] : conciergeItems.filter { !$0.preview || $0.card == conciergeCard }
+    }
+    var conciergeFile: ConciergeFile? {
+      let stack = conciergeStack
+      return conciergeFront.flatMap { stack.contains($0) ? $0 : nil } ?? stack.last
+    }
+    /// The Mate thread open on the concierge screen: opening a thread brings its latest preview forward (one its Mate
+    /// opened while another thread was open, too) unless a file or shell is in front.
     var conciergeCard: String? {
       didSet {
         guard conciergeCard != oldValue else { return }
-        if conciergeFile?.preview == true, conciergeFile?.card != conciergeCard { conciergeFile = nil }
-        if conciergeFile == nil, let card = conciergeCard { conciergeFile = conciergePreviews[card] }
+        if conciergeFront?.shell != true, conciergeFront?.preview != false,
+          let p = conciergeItems.last(where: { $0.card != nil && $0.card == conciergeCard })
+        { conciergeFront = p }
+        // The stack's last came forward: a file shows only once it is its Project's active one.
+        if conciergeShown, let f = conciergeFile, !f.preview, !f.shell, f.project != state.project || f.path != state.active {
+          selectConciergeFile(f)
+        }
       }
     }
-    /// Each thread's last preview, by card path. ponytail: kept for the session only; persist it if threads want it back
-    /// after a restart.
-    var conciergePreviews: [String: ConciergeFile] = [:]
     /// Set by the shell while the concierge screen is up: `file.open` then lands in the column instead of the IDE.
     /// The column's editor is the Project's own, so a file opened there is a tab of its Project while the screen is up;
     /// leaving the screen closes the ones the column put there, and coming back opens the shown one again (2026-12-16
@@ -645,14 +659,37 @@ import Observation
     /// Hidden, it lives on in the daemon under `scratchKey`.
     static let conciergeShell = ConciergeFile(project: "", root: "", path: ClairAppShell.scratchKey, shell: true)
 
-    /// ⌘J: the shell in the column, or the column emptied when the shell is already there.
+    /// ⌘J: hides the column when a shell is in front, else brings a shell forward (the first one, made if none).
     func toggleConciergeTerminal() {
-      conciergeFile = conciergeFile?.shell == true ? nil : Self.conciergeShell
+      if conciergeFile?.shell == true { conciergeHidden = true }
+      else if conciergeHidden, conciergeFront?.shell == true { conciergeHidden = false }
+      else { selectConciergeFile(conciergeItems.first(where: \.shell) ?? Self.conciergeShell) }
     }
 
+    /// ⌘D / ⌘⇧D / ⌃⌘D on the concierge screen: another shell stacked in front, under the first free key.
+    func addConciergeShell() {
+      let keys = Set(conciergeItems.map(\.path))
+      let key = sequence(first: 1) { $0 + 1 }.lazy.map { $0 == 1 ? ClairAppShell.scratchKey : "\(ClairAppShell.scratchKey)-\($0)" }
+        .first { !keys.contains($0) }!
+      selectConciergeFile(ConciergeFile(project: "", root: "", path: key, shell: true))
+    }
+
+    /// In front of the stack (added if new); a file through `file.open`, so it is its Project's active one.
     func selectConciergeFile(_ f: ConciergeFile) {
-      if f.preview || f.shell { conciergeFile = f; return }
+      guard !f.preview, !f.shell else { return putConciergeInFront(f) }
       run("file.open", ["path": .string(URL(fileURLWithPath: f.root).appending(path: f.path).standardizedFileURL.path)])
+    }
+
+    private func putConciergeInFront(_ f: ConciergeFile) {
+      if !conciergeItems.contains(f) { conciergeItems.append(f) }
+      conciergeFront = f; conciergeHidden = false
+    }
+
+    /// A tab dropped on another tab of the column's stack takes its place.
+    func moveConciergeFile(_ f: ConciergeFile, to target: ConciergeFile) {
+      guard f != target, conciergeItems.contains(f) else { return }
+      conciergeItems.removeAll { $0 == f }
+      conciergeItems.insert(f, at: conciergeItems.firstIndex(of: target) ?? conciergeItems.endIndex)
     }
 
     /// A Mate's attachment or question material, shown in the column.
@@ -664,8 +701,7 @@ import Observation
     /// A preview of `card`'s thread: in the column now if that thread is open, else when it is opened next.
     func showMatePreview(_ path: String, card: String) {
       let f = ConciergeFile(project: "", root: "", path: path, card: card)
-      conciergePreviews[card] = f
-      if conciergeCard == card { conciergeFile = f }
+      if conciergeCard == card { selectConciergeFile(f) } else if !conciergeItems.contains(f) { conciergeItems.append(f) }
     }
 
     /// A Mate's agent showing a file — `clair open`, `file.preview`, `tool.add` / `tool.open` — shows it in its request's
@@ -690,20 +726,33 @@ import Observation
       return true
     }
 
-    /// Empties the column; closing the shell also ends it, and a preview does not come back with its thread.
-    func closeConciergeFile() {
-      if conciergeFile?.shell == true { closeTerminal(ClairAppShell.scratchKey) }
-      if let card = conciergeFile?.card { conciergePreviews[card] = nil }
-      conciergeFile = nil
+    /// Takes `f` (the one in front by default) off the stack and shows its neighbour; closing a shell also ends it, and
+    /// a preview does not come back with its thread.
+    func closeConciergeFile(_ f: ConciergeFile? = nil) {
+      let front = conciergeFile, stack = conciergeStack
+      guard let f = f ?? front, let i = stack.firstIndex(of: f) else { return }
+      if f.shell { closeTerminal(f.path) }
+      conciergeItems.removeAll { $0 == f }
+      guard f == front else { return }
+      let rest = stack.filter { $0 != f }
+      if rest.isEmpty { conciergeFront = nil } else { selectConciergeFile(rest[max(i - 1, 0)]) }
     }
 
     @discardableResult
     public func run(_ id: String, _ input: CommandInput = [:], confirmed: Bool = false) -> Result<CommandResult, CommandError> {
-      // ⌘W on the concierge screen empties the column; a file the column opened leaves its Project with the screen.
+      // ⌘W on the concierge screen closes the column's front; a file the column opened leaves its Project with the screen.
       if id == "pane.close", conciergeShown { closeConciergeFile(); return .success(.ok) }
       if id == "terminal.show", conciergeShown { toggleConciergeTerminal(); return .success(.ok) }
-      // One slot on the concierge screen: nothing to cycle or split (the IDE's panes are hidden under it).
-      if ["tab.next", "tab.previous", "pane.splitRight"].contains(id), conciergeShown { return .success(.ok) }
+      // The concierge screen splits only by stacking: every split adds a shell to the column (the IDE's panes are hidden under it).
+      if ["pane.splitRight", "pane.splitDown", "pane.splitStacked"].contains(id), conciergeShown { addConciergeShell(); return .success(.ok) }
+      // ⌥⌘→ / ⌥⌘← and ⌃Tab / ⌃⇧Tab cycle the column's stack, wrapping at the ends.
+      if ["tab.next", "tab.previous", "pane.stackNext", "pane.stackPrevious"].contains(id), conciergeShown {
+        let stack = conciergeStack
+        if let f = conciergeFile, let i = stack.firstIndex(of: f) {
+          selectConciergeFile(stack[(i + (id.lowercased().hasSuffix("next") ? 1 : stack.count - 1)) % stack.count])
+        }
+        return .success(.ok)
+      }
       let previousEditor = (state.project, state.active)
       let untitledBefore = state.untitled
       let tabsBefore = id == "file.open" && conciergeShown ? state.layouts.mapValues(\.tabs).merging([state.project: state.tabs]) { $1 } : [:]
@@ -782,7 +831,7 @@ import Observation
         if id == "file.open", conciergeShown, let p = state.active, let root = activeRoot {
           let f = ConciergeFile(project: state.project, root: root, path: p)
           if tabsBefore[state.project]?.contains(p) != true { conciergeOwned.insert(f) }
-          conciergeFile = f
+          putConciergeInFront(f)
         }
         if id == "file.open", case .int(let line)? = input["line"], let p = state.active {
           let column: Int = if case .int(let c)? = input["column"] { c } else { 0 }
@@ -2208,7 +2257,7 @@ import Observation
       .onChange(of: ui.boardSelected, initial: true) { _, card in store.conciergeCard = card }
       .onChange(of: st.shellRequests) { answerShellRequests($0, $1) }
       .onChange(of: st.active) {
-        if store.conciergeFile.map({ $0.project == st.project && $0.path == st.active }) != true { leaveConciergeOverlay() }
+        if !store.conciergeItems.contains(where: { $0.project == st.project && $0.path == st.active }) { leaveConciergeOverlay() }
       }
       .task(id: conciergeBoard) {
         // Card agents rewrite the TODO files while the board is open.
@@ -4578,18 +4627,32 @@ import Observation
     /// Between the concierge screen's columns: a wallpaper gap between glass cards.
     private var conciergeGap: some View { Color.clear.frame(width: DesignTokens.Glass.inset) }
 
-    /// Right of the board: the one thing the concierge screen shows (a file in the real editor, a preview or the shell),
-    /// under its tab. ponytail: language features use the file's Project root, but the buffers are keyed by relative path,
+    /// Right of the board: the front of the concierge screen's stack (a file in the real editor, a preview or a shell),
+    /// under its header. ponytail: language features use the file's Project root, but the buffers are keyed by relative path,
     /// so two Projects' same-named files collide.
     private func conciergeEditorColumn(_ f: ClairWorkbenchStore.ConciergeFile, room: CGFloat) -> some View {
       let width = max(min(conciergeEditorWidth, room), 320)
       return VStack(spacing: 0) {
-        // The IDE panes' own header, so a split here looks like a split there (owner, 2026-12-17).
-        // ponytail: id -1 with no-op swap/drag: the column is one slot, nothing to swap with; make the grip optional if it misleads.
-        PaneHeaderView(
-          id: -1, label: f.shell ? tr("ターミナル") : name(f.path), symbol: f.shell ? "terminal" : nil, path: f.shell ? nil : f.path,
-          focused: false, terminalKey: f.shell ? f.path : nil,
-          onSwap: { _, _ in }, onDragStart: {}, onClose: { store.closeConciergeFile() })
+        // The IDE panes' own headers, so a split here looks like a split there: one item has the pane header, a stack the
+        // stack's tab row (owner, 2026-12-17). Negative ids, so they never meet an IDE pane's. ponytail: no-op swap/drag
+        // out: the column is one display, nothing to swap with or split beside.
+        let stack = store.conciergeStack
+        let item = { (id: Int) in stack.indices.contains(-1 - id) ? stack[-1 - id] : nil }
+        if stack.count > 1 {
+          PaneStackHeader(
+            tabs: stack.enumerated().map { i, s in
+              .init(id: -1 - i, label: s.shell ? tr("ターミナル") : name(s.path), symbol: s.shell ? "terminal" : nil, path: s.shell ? nil : s.path)
+            },
+            selected: -1 - (stack.firstIndex(of: f) ?? 0), focused: true,
+            onSelect: { if let f = item($0) { store.selectConciergeFile(f) } },
+            onSwap: { _, _ in }, onReorder: { a, b in if let a = item(a), let b = item(b) { store.moveConciergeFile(a, to: b) } },
+            onDragStart: { _ in }, onClose: { if let f = item($0) { store.closeConciergeFile(f) } })
+        } else {
+          PaneHeaderView(
+            id: -1, label: f.shell ? tr("ターミナル") : name(f.path), symbol: f.shell ? "terminal" : nil, path: f.shell ? nil : f.path,
+            focused: false, terminalKey: f.shell ? f.path : nil,
+            onSwap: { _, _ in }, onDragStart: {}, onClose: { store.closeConciergeFile() })
+        }
         if f.shell {
           // Unmounted when hidden; the shell lives on in the daemon under its key, so it reattaches with its scrollback.
           // A plain shell in ~: the command stays empty, since `ClairGhosttySurface` wraps it in `clair attach` itself.
