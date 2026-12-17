@@ -116,7 +116,7 @@ Clair の操作はすべて Command Registry (ADR-0007) のコマンドです。
 |---|---|---|---|---|---|---|---|---|
 | `file save` | `file.save` | File: Save | 保存 | ⌘S | write | ✓ | ✓ |  |
 | `file new` | `file.new` | File: New | 新しいファイル | ⌘N | read |  | ✓ |  |
-| `file open` | `file.open` | File: Open | パスからファイルを開く |  | additive | ✓ |  | `path`: string<br>`line?`: int<br>`column?`: int |
+| `file open` | `file.open` | File: Open | パスからファイルを開く |  | additive | ✓ |  | `path`: string<br>`line?`: int<br>`column?`: int<br>`wait?`: bool |
 | `file is_open` | `file.isOpen` | File: Is Open | ファイルがタブで開いているか |  | read | ✓ |  | `path`: string |
 | `file preview` | `file.preview` | File: Preview | HTML をプレビュー |  | write | ✓ |  | `path`: string<br>`project?`: string<br>`parent?`: string |
 
@@ -211,7 +211,7 @@ Clair の操作はすべて Command Registry (ADR-0007) のコマンドです。
 
 | コマンド | ID | English | 日本語 | ショートカット | リスク | AI | ⌘K | 引数 |
 |---|---|---|---|---|---|---|---|---|
-| `settings open` | `settings.open` | Settings: Open | 設定を開く | ⌘, | read | ✓ | ✓ | `section?`: string (8 種) |
+| `settings open` | `settings.open` | Settings: Open | 設定を開く | ⌘, | read | ✓ | ✓ | `section?`: string (9 種) |
 | `settings close` | `settings.close` | Settings: Close | 設定を閉じる |  | read | ✓ | ✓ |  |
 | `settings set` | `settings.set` | Settings: Set | 設定を変更 |  | write |  |  | `key`: string (37 種)<br>`value`: bool |
 | `settings choose` | `settings.choose` | Settings: Choose | 設定の選択肢を変更 |  | write |  |  | `key`: string (15 種)<br>`value`: string |
@@ -390,7 +390,7 @@ Clair の操作はすべて Command Registry (ADR-0007) のコマンドです。
 | `agent chat fork` | フォーカス中の Claude ターミナルの会話をチャットで開く |
 | `settings set <key> on\|off` | トグル設定を切り替える (下表) |
 | `settings choose <key> <value>` | 選択式の設定を選ぶ (下表) |
-| `settings open <section>` | 設定のセクションを開く (`general`, `ai_providers`, `usage`, `editor`, `terminal`, `notifications`, `mobile`, `updates`) |
+| `settings open <section>` | 設定のセクションを開く (`general`, `ai_providers`, `usage`, `editor`, `terminal`, `notifications`, `mobile`, `updates`, `schedules`) |
 
 ### トグル設定 (`settings set`)
 
