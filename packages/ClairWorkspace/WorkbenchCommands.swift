@@ -1218,6 +1218,22 @@ extension CommandRegistry {
     cmd("todo.list", "TODO 一覧", .read, params: [CommandParam("done", .bool, required: false)], palette: false) { _, i in
       .text(todoJSON(ClairTodo.list().filter { t in i["done"]?.bool.map { $0 == t.done } ?? true }.map(\.json)))
     },
+    // 他の Mate の依頼の会話を読む: カードの `session` の記録から、発言(あなたと Mate の文章)だけを古い順に返す。
+    cmd("mate.thread", "Mate の依頼の会話を読む", .read, params: [CommandParam("path", .string)], palette: false) { _, i throws(CommandError) in
+      let path = i["path"]!.string!
+      guard ClairTodo.isTodoFile(path), let text = try? String(contentsOfFile: path, encoding: .utf8) else {
+        throw CommandError(.invalidInput, "path is not a card under ~/.clair/todo")
+      }
+      let t = ClairTodo.parse(path: path, text: text)
+      guard let session = t.session, let file = AgentHistoryReader.claudeTranscript(session: session) else {
+        throw CommandError(.preconditionFailed, "the card has no conversation yet")
+      }
+      let turns = AgentHistory.chatItems(AgentHistoryReader.chat(file: file)?.messages ?? []).compactMap { item -> [String: String]? in
+        guard case .message(let m) = item else { return nil }
+        return ["role": m.role, "text": m.text]
+      }
+      return .text(todoJSON(["title": t.title, "turns": turns]))
+    },
     cmd("todo.add", "TODO を追加", .additive,
         params: [CommandParam("title", .string), CommandParam("priority", .int, required: false),
                  CommandParam("due", .string, required: false), CommandParam("body", .string, required: false),

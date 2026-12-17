@@ -22,6 +22,7 @@ extension WorkbenchState {
       "ペインの返答は 1 つ 140 字を目安にし、Markdown の装飾(見出し・箇条書き・コードブロック・表)を 1 つ使うごとに 50 字ずつ増やしてかまいません(上司は Mate 画面でスレッドとして読みます。目安なので超えてもよいですが、なるべく収めてください)。超える説明・調査結果・一覧はカードのフォルダにファイルで置き、返答には要点とパスだけを書いてください。",
       specialist.map { "あなたは専任の Mate「\($0.name)」です。依頼はすべて skill `\($0.skill)` の仕事として受け、最初にその skill を読み込んで、それに従って進めてください。" },
       notes.map { "この Mate のメモ \($0) があれば最初に読み、完了したら次の依頼で役立つこと(決まりごと・上司の好み)だけを 1〜3 行追記してください。" },
+      "ほかの Mate の依頼の会話を見たいときは `clair todo list --compact` でカードを探し、その path で `clair mate thread path=<path> --compact` を実行してください(発言だけを返します)。",
       busy ? "同じ Project で別の依頼が動いています。リポジトリを変えるなら `git worktree add` で自分の worktree を作ってそこで作業し、`clair todo update path=\(t.path) worktree=<パス> --compact` で記録してください。" : nil,
     ].compactMap { $0 }.joined(separator: "\n")
   }
