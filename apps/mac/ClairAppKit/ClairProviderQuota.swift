@@ -153,9 +153,12 @@ struct ProviderQuota: Sendable, Equatable {
     return windows.isEmpty ? .unavailable(tr("このアカウントには利用枠の情報がありません")) : .ok(windows)
   }
 
+  /// With or without fractional seconds: api.anthropic.com dropped them from `resets_at` in 2026-12.
   static func isoDate(_ s: String) -> Date? {
     let iso = ISO8601DateFormatter()
     iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    if let date = iso.date(from: s) { return date }
+    iso.formatOptions = [.withInternetDateTime]
     return iso.date(from: s)
   }
 

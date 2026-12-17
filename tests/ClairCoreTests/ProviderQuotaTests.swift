@@ -72,6 +72,12 @@
       XCTAssertEqual(w.map(\.label), ["5 h", "7 d"])
       XCTAssertEqual(w.map(\.remainingPercent), [44, 86])
       XCTAssertEqual(w[0].resetsAt.timeIntervalSince1970, 1_790_156_999.731, accuracy: 0.001)
+      // Recorded 2026-12-17: whole-second timestamps, no fractional part.
+      let whole =
+        #"{"five_hour":{"utilization":57.0,"resets_at":"2026-12-17T05:10:00+00:00"},"seven_day":{"utilization":92.0,"resets_at":"2026-12-19T01:00:00+00:00"}}"#
+      guard case .ok(let w2) = ProviderQuota.parseClaude(Data(whole.utf8)) else { return XCTFail() }
+      XCTAssertEqual(w2.map(\.remainingPercent), [43, 8])
+      XCTAssertEqual(w2[0].resetsAt.timeIntervalSince1970, 1_797_484_200)
       guard case .unavailable = ProviderQuota.parseClaude(Data(#"{"type":"error"}"#.utf8)) else {
         return XCTFail("an error body must not read as a number")
       }
