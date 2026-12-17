@@ -155,4 +155,14 @@ final class MateTests: XCTestCase {
     XCTAssertEqual(Mate.skillPicks(skills, query: "a").map(\.name), ["bare", "clair-task", "release"])
     XCTAssertEqual(Mate.insertSkill("clair-task", into: "直して /cl"), "直して /clair-task ")
   }
+
+  func testReply() {
+    let text = "結果: shuho スキルを追加した\n確認: `clair schedule list` で確認\n\n成果物: commit c00e99a\n未了: なし\n"
+    XCTAssertEqual(Mate.reply(text), Mate.Reply(note: "shuho スキルを追加した", checked: "`clair schedule list` で確認", output: "commit c00e99a", pending: "なし"))
+    XCTAssertEqual(Mate.reply("- **結果**：できた")?.note, "できた")
+    // Anything else in the message keeps it as plain words; so does a report with no 結果.
+    XCTAssertNil(Mate.reply("終わりました。\n結果: できた"))
+    XCTAssertNil(Mate.reply("確認: テスト"))
+    XCTAssertNil(Mate.reply("ふつうの返事"))
+  }
 }

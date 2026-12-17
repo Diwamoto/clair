@@ -182,6 +182,33 @@ public enum Mate {
     return String(text.dropLast(q.count + 1)) + "/\(name) "
   }
 
+  /// The harness's four-line report (結果 / 確認 / 成果物 / 未了) a Mate also writes in its pane, so the thread can set it as
+  /// the report card's rows. nil unless every non-blank line is one of the four (a leading `- ` and `**` are tolerated)
+  /// and 結果 is there.
+  public struct Reply: Equatable, Sendable {
+    public var note = "", checked: String?, output: String?, pending: String?
+  }
+
+  public static func reply(_ text: String) -> Reply? {
+    var r = Reply(), found = false
+    for raw in text.split(separator: "\n") {
+      var line = raw.trimmingCharacters(in: .whitespaces)
+      if line.isEmpty { continue }
+      if line.hasPrefix("- ") { line.removeFirst(2) }
+      line = line.replacing("**", with: "")
+      guard let colon = line.firstIndex(where: { $0 == ":" || $0 == "：" }) else { return nil }
+      let value = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+      switch line[..<colon].trimmingCharacters(in: .whitespaces) {
+      case "結果": r.note = value; found = true
+      case "確認": r.checked = value
+      case "成果物": r.output = value
+      case "未了": r.pending = value
+      default: return nil
+      }
+    }
+    return found ? r : nil
+  }
+
   /// A request's card title: its first line, cut at 60 characters; the whole text stays in the card's body.
   public static func title(_ request: String) -> String {
     let line = request.split(separator: "\n").first.map(String.init)?.trimmingCharacters(in: .whitespaces) ?? ""

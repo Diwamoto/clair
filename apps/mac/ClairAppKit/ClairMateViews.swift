@@ -852,7 +852,14 @@
         case .message(let m) where m.role == "user":
           message(mate: nil, face: .idle, time: m.date, head: head) { markdown(m.text) }
         case .message(let m):
-          message(mate: p, face: .idle, time: m.date, head: head) { markdown(m.text) }
+          if let r = Mate.reply(m.text) {
+            // The four lines the report card already shows are not said twice; another report is set as the card's rows.
+            if !(r.note == c.note && [.done, .failed, .unreported].contains(c.state)) {
+              message(mate: p, face: .idle, time: m.date, head: head) { replyCard(r) }
+            }
+          } else {
+            message(mate: p, face: .idle, time: m.date, head: head) { markdown(m.text) }
+          }
         case .progress(let steps):
           message(mate: p, face: .work, time: steps[0].date, head: head) { progress(steps) }
         }
@@ -1084,9 +1091,7 @@
     /// then the PR and the files it left.
     private func report(_ c: TodoBoardCard) -> some View {
       let t = c.todo, done = c.state == .done, tint = done ? C.success : C.danger
-      let left: String? = t.pending == "なし" ? nil : t.pending
-      let pairs: [(String, String?)] = [(tr("確認"), t.checked), (tr("成果物"), t.output), (tr("残り"), left)]
-      let rows: [(String, String)] = pairs.compactMap { p in p.1.map { (p.0, $0) } }
+      let rows = reportRows(checked: t.checked, output: t.output, pending: t.pending)
       var took: String?
       if let a = created(t.path), let d = c.doneAt {
         let s = d.timeIntervalSince(a)
@@ -1121,6 +1126,25 @@
         Spacer(minLength: 8)
         if let took { Text(verbatim: took).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted) }
       }.padding(.horizontal, 14).frame(height: 40).background(tint.opacity(0.1))
+    }
+
+    private func reportRows(checked: String?, output: String?, pending: String?) -> [(String, String)] {
+      let pairs: [(String, String?)] = [(tr("確認"), checked), (tr("成果物"), output), (tr("残り"), pending == "なし" ? nil : pending)]
+      return pairs.compactMap { p in p.1.map { (p.0, $0) } }
+    }
+
+    /// A report the Mate wrote in its words (結果 / 確認 / 成果物 / 未了), set as the report card's body.
+    private func replyCard(_ r: Mate.Reply) -> some View {
+      VStack(alignment: .leading, spacing: 10) {
+        Text(r.note).font(.system(size: 14, weight: .semibold)).lineSpacing(3).foregroundStyle(C.textPrimary).fixedSize(horizontal: false, vertical: true)
+        let rows = reportRows(checked: r.checked, output: r.output, pending: r.pending)
+        if !rows.isEmpty { reportRows(rows) }
+      }
+      .padding(.horizontal, 14).padding(.vertical, 12)
+      .frame(maxWidth: 640, alignment: .leading)
+      .background(W.soft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+      .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(L.strong))
+      .textSelection(.enabled)
     }
 
     private func reportRows(_ rows: [(String, String)]) -> some View {
