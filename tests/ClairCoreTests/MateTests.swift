@@ -165,4 +165,26 @@ final class MateTests: XCTestCase {
     XCTAssertNil(Mate.reply("確認: テスト"))
     XCTAssertNil(Mate.reply("ふつうの返事"))
   }
+
+  func testLink() throws {
+    let dir = FileManager.default.temporaryDirectory.appending(path: "mate-link-\(UUID().uuidString)").resolvingSymlinksInPath()
+    try FileManager.default.createDirectory(at: dir.appending(path: "docs"), withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let file = dir.appending(path: "docs/a.md").path
+    FileManager.default.createFile(atPath: file, contents: Data())
+    func link(_ s: String) -> Mate.Link? { Mate.link(URL(string: s)!, folder: dir.path) }
+    XCTAssertEqual(link("https://github.com/o/r/pull/3"), .web(URL(string: "https://github.com/o/r/pull/3")!))
+    XCTAssertEqual(link("mailto:a@b.c"), .web(URL(string: "mailto:a@b.c")!))
+    // A path relative to the Mate's folder, absolute, or a file URL; the line from `#L` or `:N`.
+    XCTAssertEqual(link("docs/a.md"), .file(path: file, line: nil))
+    XCTAssertEqual(link("docs/a.md#L12-L20"), .file(path: file, line: 12))
+    XCTAssertEqual(link("docs/a.md:7:3"), .file(path: file, line: 7))
+    XCTAssertEqual(link(file + ":9"), .file(path: file, line: 9))
+    XCTAssertEqual(link(URL(fileURLWithPath: file).absoluteString + "#L4"), .file(path: file, line: 4))
+    XCTAssertEqual(Mate.link(URL(string: "a.md:2")!, folder: dir.path + "/docs"), .file(path: file, line: 2))
+    // Missing files, folders and other schemes go nowhere.
+    XCTAssertNil(link("docs/missing.md"))
+    XCTAssertNil(link("docs"))
+    XCTAssertNil(link("slack://open"))
+  }
 }

@@ -726,6 +726,15 @@
         }.id(c.todo.path)
         // A click anywhere on the thread puts the cursor in its box, as opening it does (owner, 2026-12-17).
         .background(ClickToFocus { replying = true })
+        // A link in the Mate's words: a page opens in the browser, a file it names opens in Clair at its line.
+        .environment(\.openURL, OpenURLAction { url in
+          switch Mate.link(url, folder: c.todo.worktree ?? c.project.flatMap { roots[$0] } ?? WorkbenchState.workdir) {
+          case .web(let u): NSWorkspace.shared.open(u)
+          case .file(let path, let line): _ = run("file.open", ["path": .string(path)].merging(line.map { ["line": .int($0)] } ?? [:]) { $1 })
+          case nil: break
+          }
+          return .handled
+        })
         .task(id: c.todo.path + (c.todo.session ?? "")) { await follow(c.todo.path, c.todo.session) }
       }
     }
@@ -806,9 +815,9 @@
       }.textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// A message's text, as Slack sets it.
+    /// A message's text, as Slack sets it, with its links.
     private func words(_ text: String) -> some View {
-      Text(text).font(.system(size: 14)).lineSpacing(3).foregroundStyle(C.textPrimary).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+      Text(inline(text)).font(.system(size: 14)).lineSpacing(3).foregroundStyle(C.textPrimary).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
     }
 
     /// Re-reads the thread's transcript every 2 seconds while it changes. Claude Code writes it; Clair only reads.
@@ -1103,7 +1112,7 @@
         Rectangle().fill(L.hairlineFaint).frame(height: 1)
         VStack(alignment: .leading, spacing: 10) {
           if let note = c.note {
-            Text(note).font(.system(size: 14, weight: .semibold)).lineSpacing(3).foregroundStyle(C.textPrimary).fixedSize(horizontal: false, vertical: true)
+            Text(inline(note)).font(.system(size: 14, weight: .semibold)).lineSpacing(3).foregroundStyle(C.textPrimary).fixedSize(horizontal: false, vertical: true)
           } else if rows.isEmpty {
             Text(tr("報告はありません")).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textTertiary)
           }
@@ -1152,7 +1161,7 @@
         ForEach(rows.indices, id: \.self) { i in
           GridRow {
             Text(rows[i].0).font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textTertiary).frame(minWidth: 40, alignment: .leading)
-            Text(rows[i].1).font(Typography.font(Typography.sidebar)).foregroundStyle(rows[i].0 == tr("残り") ? C.attention : C.textSecondary)
+            Text(inline(rows[i].1)).font(Typography.font(Typography.sidebar)).foregroundStyle(rows[i].0 == tr("残り") ? C.attention : C.textSecondary)
               .fixedSize(horizontal: false, vertical: true)
           }
         }

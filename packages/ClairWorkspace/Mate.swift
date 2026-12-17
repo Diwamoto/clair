@@ -209,6 +209,33 @@ public enum Mate {
     return found ? r : nil
   }
 
+  /// Where a link in a Mate's words goes: a web page (http / https / mailto, in the default browser) or a file it points
+  /// at (opened in Clair at its line). A relative path is the Mate's working `folder`'s; `#L12` or a trailing `:12` is
+  /// the line. nil for anything else (other schemes, a file that is not there): the click does nothing.
+  public enum Link: Equatable, Sendable { case web(URL), file(path: String, line: Int?) }
+
+  public static func link(_ url: URL, folder: String) -> Link? {
+    let scheme = url.scheme?.lowercased()
+    if let scheme, ["http", "https", "mailto"].contains(scheme) { return .web(url) }
+    // `Foo.swift:12` parses as scheme `foo.swift`, so any other scheme is tried as a path too.
+    var raw = scheme == "file" ? url.path : (url.absoluteString.removingPercentEncoding ?? url.absoluteString)
+    var line: Int?
+    if let hash = raw.firstIndex(of: "#") {
+      let fragment = raw[raw.index(after: hash)...]
+      if fragment.hasPrefix("L") { line = Int(fragment.dropFirst().prefix { $0.isNumber }) }
+      raw = String(raw[..<hash])
+    }
+    if scheme == "file", let f = url.fragment, f.hasPrefix("L") { line = Int(f.dropFirst().prefix { $0.isNumber }) }
+    if let m = raw.firstMatch(of: /:(\d+)(?::\d+)?$/) {
+      line = line ?? Int(m.1)
+      raw = String(raw[..<m.range.lowerBound])
+    }
+    let path = (raw as NSString).expandingTildeInPath
+    guard !path.isEmpty, let file = WorkbenchProject.normalizedFile(path.hasPrefix("/") ? path : URL(fileURLWithPath: folder).appending(path: path).path)
+    else { return nil }
+    return .file(path: file, line: line)
+  }
+
   /// A request's card title: its first line, cut at 60 characters; the whole text stays in the card's body.
   public static func title(_ request: String) -> String {
     let line = request.split(separator: "\n").first.map(String.init)?.trimmingCharacters(in: .whitespaces) ?? ""
