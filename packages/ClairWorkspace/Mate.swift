@@ -110,9 +110,10 @@ public enum Mate {
     }
   }
 
-  /// The list's sections, top to bottom (canvas MateRichA, owner 2026-12-16): what a Mate asks of the owner or where it
-  /// stopped, what the owner asked that is still going, and what is done.
-  public enum Section: String, CaseIterable, Sendable { case you, unread, asked, done }
+  /// The list's sections, top to bottom (owner 2026-12-17: read from the bottom up — the owner's side is below, the
+  /// agents' above): what is still going (a new request lands on top), unread, done (a finish drops in on top), and
+  /// last what waits on the owner (a Mate asks or stopped; new ones come in at the front of it).
+  public enum Section: String, CaseIterable, Sendable { case asked, unread, done, you }
 
   /// Unread threads (done or still going) have their own section, apart from the read 終わった (owner, 2026-12-17).
   public static func section(_ c: TodoBoardCard, unread: Bool = false) -> Section {
