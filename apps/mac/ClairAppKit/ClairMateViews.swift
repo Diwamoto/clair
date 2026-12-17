@@ -179,6 +179,8 @@
     @State private var newImages: [ClaudeChat.Image] = []
     @State private var pickAt = 0
     @FocusState private var asking: Bool
+    /// The open thread's reply box has the cursor.
+    @FocusState private var replying: Bool
     /// List sections the owner folded (`Mate.Section` raw values).
     @AppStorage("clair.mateFolded") private var foldedList = ""
     /// Finished threads the owner has opened (the unread dot).
@@ -722,6 +724,8 @@
           }
           composer(c, a)
         }.id(c.todo.path)
+        // A click anywhere on the thread puts the cursor in its box, as opening it does (owner, 2026-12-17).
+        .background(ClickToFocus { replying = true })
         .task(id: c.todo.path + (c.todo.session ?? "")) { await follow(c.todo.path, c.todo.session) }
       }
     }
@@ -1235,7 +1239,7 @@
       let stop: (() -> Void)? = a.flatMap { a in
         [.idle, .done].contains(a.session.status) ? nil : { _ = ClairGhosttySurfaceView.pressEscape(key: a.key) || ClairDaemonLauncher.pressEscape(key: a.key) }
       }
-      return MateReply(card: c.todo.path, placeholder: hint, deliver: deliver, stop: stop)
+      return MateReply(card: c.todo.path, placeholder: hint, focused: $replying, deliver: deliver, stop: stop)
     }
 
     // MARK: Actions
@@ -1663,20 +1667,20 @@
   private struct MateReply: View {
     let card: String
     let placeholder: String
+    var focused: FocusState<Bool>.Binding
     let deliver: (String) -> Bool
     let stop: (() -> Void)?
     @State private var text = ""
     @State private var images: [ClaudeChat.Image] = []
-    @FocusState private var focused: Bool
     /// Unsent words by card, while Clair runs.
     @MainActor private static var drafts: [String: (text: String, images: [ClaudeChat.Image])] = [:]
 
     var body: some View {
       let empty = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && images.isEmpty
-      MateBox(placeholder: placeholder, text: $text, images: $images, focus: $focused, canSend: !empty, send: send, stop: stop) { EmptyView() }
+      MateBox(placeholder: placeholder, text: $text, images: $images, focus: focused, canSend: !empty, send: send, stop: stop) { EmptyView() }
         .onAppear { if let d = Self.drafts[card] { text = d.text; images = d.images } }
         .onDisappear { Self.drafts[card] = empty ? nil : (text, images) }
-        .task { focused = true }
+        .task { focused.wrappedValue = true }
     }
 
     private func send() {
@@ -1685,6 +1689,47 @@
       guard !words.isEmpty, deliver(words) else { return }
       text = ""; images = []
     }
+  }
+
+  /// Calls `focus` after a plain click inside this view's frame that left the keyboard where it was: not a drag or a
+  /// double-click (selecting words), and not one that moved the cursor into a field, an editor or a terminal.
+  /// ponytail: a 0.1s wait for the click's own focus change; a button whose target takes focus later than that loses it.
+  private struct ClickToFocus: NSViewRepresentable {
+    let focus: () -> Void
+
+    final class Probe: NSView {
+      var focus: () -> Void = {}
+      private var monitor: Any?
+      private var down: (at: NSPoint, responder: NSResponder?)?
+
+      override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if let monitor { NSEvent.removeMonitor(monitor); self.monitor = nil }
+        guard window != nil else { return }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp]) { [weak self] e in
+          self?.take(e)
+          return e
+        }
+      }
+
+      private func take(_ e: NSEvent) {
+        guard let window, e.window === window, bounds.contains(convert(e.locationInWindow, from: nil)) else { down = nil; return }
+        if e.type == .leftMouseDown { down = (e.locationInWindow, window.firstResponder); return }
+        guard let d = down, e.clickCount == 1, hypot(e.locationInWindow.x - d.at.x, e.locationInWindow.y - d.at.y) < 4 else { return }
+        down = nil
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+          guard let self, let window = self.window else { return }
+          let now = window.firstResponder
+          if let t = now as? NSTextView, t.isEditable { return }  // a field (or the box itself) has it
+          // Something the click opened took the keyboard; a click on a message's words (no selection) does not count.
+          if now !== d.responder, now !== window, (now as? NSTextView)?.selectedRange().length != 0 { return }
+          self.focus()
+        }
+      }
+    }
+
+    func makeNSView(context: Context) -> Probe { Probe() }
+    func updateNSView(_ nsView: Probe, context: Context) { nsView.focus = focus }
   }
 
   /// ⌘V of an image or files, and a drop of files, into a Mate's input: images wait as thumbnails, other files go in as paths.
