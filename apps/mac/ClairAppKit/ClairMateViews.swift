@@ -1016,6 +1016,7 @@
         // A text question's answer, or a choice's 補足 (`ask.answer`'s `notes`, ADR-0030).
         TextField(q.kind == .text ? tr("答えを書く") : tr("補足(任意)"), text: Binding(get: { notes[key] ?? "" }, set: { notes[key] = $0 }), axis: .vertical)
           .lineLimit(1...6).textFieldStyle(.plain).font(Typography.font(Typography.chrome)).foregroundStyle(C.textPrimary)
+          .modifier(ShiftReturnNewline())
           .padding(.horizontal, 10).padding(.vertical, 8).overlay(card.strokeBorder(L.strong))
         // ADR-0041's exchange on this question: the owner's asks and the Mate's replies.
         ForEach(q.thread.indices, id: \.self) { i in
@@ -1031,7 +1032,7 @@
             TextField(tr("この問について聞く"), text: $consultText, axis: .vertical)
               .lineLimit(1...6).textFieldStyle(.plain).font(Typography.font(Typography.chrome)).foregroundStyle(C.textPrimary)
               .padding(.horizontal, 10).padding(.vertical, 8).overlay(card.strokeBorder(L.ring))
-              .onSubmit { consult(c, q) }
+              .modifier(ShiftReturnNewline(sends: { consult(c, q) }))
             Button { consult(c, q) } label: { Text(tr("送る")).modifier(Pill(on: true)) }.buttonStyle(Press())
               .disabled(consultText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
           }

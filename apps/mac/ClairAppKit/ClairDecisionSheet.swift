@@ -517,7 +517,7 @@
     }
 
     private func field(_ placeholder: String, text: Binding<String>) -> some View {
-      TextField(placeholder, text: text, axis: .vertical).lineLimit(1...6).textFieldStyle(.plain)
+      TextField(placeholder, text: text, axis: .vertical).lineLimit(1...6).textFieldStyle(.plain).modifier(ShiftReturnNewline())
         .font(Typography.font(Typography.chrome)).foregroundStyle(C.textPrimary)
         .padding(.horizontal, 10).padding(.vertical, 8)
         .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(L.strong))
