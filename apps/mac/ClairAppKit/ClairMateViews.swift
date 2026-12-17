@@ -173,7 +173,7 @@
     @Binding var selected: String?
     /// The search words.
     @State private var query = ""
-    /// The list shows the archived requests instead, to read or bring back.
+    /// The archive section at the list's bottom is unfolded (closed by default).
     @State private var showArchived = false
     /// ＋'s draft of a new request, open in the right column; its words and Mate stay until sent, across restarts.
     @State private var drafting = false
@@ -291,9 +291,9 @@
 
     /// The list as shown, top to bottom: the open sections in order, or the archive.
     private var shown: [TodoBoardCard] {
-      if showArchived { return Mate.recent(Mate.filter(shelved, project: nil, query: query), when: when) }
       let s = sections
-      return Mate.Section.allCases.filter { !folded.contains($0.rawValue) }.flatMap { s[$0] ?? [] }
+      let open = Mate.Section.allCases.filter { !folded.contains($0.rawValue) }.flatMap { s[$0] ?? [] }
+      return showArchived && query.isEmpty ? open + Mate.recent(shelved, when: when) : open
     }
 
     /// Slack's keys, also while typing: ⌥↑ / ⌥↓ open the request above / below, ⌥⇧↑ / ⌥⇧↓ the nearest one that waits
@@ -316,12 +316,7 @@
       let s = sections
       return VStack(alignment: .leading, spacing: 0) {
         HStack(spacing: 8) {
-          if showArchived {
-            Button { showArchived = false } label: { Image(systemName: "chevron.left").frame(width: 24, height: 24) }
-              .buttonStyle(HoverWashStyle(radius: Radius.control)).foregroundStyle(C.textSecondary)
-              .help(tr("すべての依頼")).accessibilityLabel(tr("すべての依頼"))
-          }
-          Text(verbatim: showArchived ? tr("アーカイブ済み") : "Mate").font(Typography.font(Typography.title)).foregroundStyle(C.textPrimary).fixedSize()
+          Text(verbatim: "Mate").font(Typography.font(Typography.title)).foregroundStyle(C.textPrimary).fixedSize()
           HStack(spacing: 6) {
             Image(systemName: "magnifyingglass").font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
             TextField(tr("依頼・Mate・Project で検索"), text: $query).textFieldStyle(.plain)
@@ -332,7 +327,7 @@
                 .buttonStyle(Press()).accessibilityLabel(tr("検索を消す"))
             }
           }.padding(.horizontal, 10).frame(height: 28).fieldWell()
-          if !showArchived {
+          do {
             // Slack's 新規メッセージ: a draft in the right column that becomes the thread once sent (owner, 2026-12-17).
             Button(action: startDraft) {
               Image(systemName: "plus").font(.system(size: 13, weight: .semibold)).frame(width: 28, height: 28)
@@ -344,19 +339,16 @@
         ScrollViewReader { proxy in
           ScrollView {
             LazyVStack(alignment: .leading, spacing: 2) {
-              if showArchived {
-                ForEach(shown, id: \.todo.path) { row($0).id($0.todo.path) }
-              } else {
-                ForEach(Mate.Section.allCases, id: \.self) { section($0, s[$0] ?? []) }
-                if query.isEmpty, !shelved.isEmpty {
-                  Button { showArchived = true } label: {
+              ForEach(Mate.Section.allCases, id: \.self) { section($0, s[$0] ?? []) }
+              if query.isEmpty, !shelved.isEmpty {
+                Button { showArchived.toggle() } label: {
                     HStack(spacing: 6) {
-                      Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).frame(width: 10)
+                      Image(systemName: showArchived ? "chevron.down" : "chevron.right").font(.system(size: 9, weight: .semibold)).frame(width: 10)
                       Text(tr("アーカイブ")).font(Typography.font(Typography.sidebarStrong))
                       Text(verbatim: "\(shelved.count)").font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
                     }.foregroundStyle(C.textTertiary).padding(.horizontal, 8).frame(height: 30).contentShape(Rectangle())
                   }.buttonStyle(Press()).padding(.top, 8).help(tr("アーカイブした依頼は検索で出ます"))
-                }
+                if showArchived { ForEach(Mate.recent(shelved, when: when), id: \.todo.path) { row($0).id($0.todo.path) } }
               }
               if shown.isEmpty, !hasDraft {
                 Text(!query.isEmpty ? tr("見つかりません") : tr("まだありません"))
