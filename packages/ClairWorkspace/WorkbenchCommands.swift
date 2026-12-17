@@ -316,9 +316,7 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
   public var settingsOpen = false
   /// The notice list panel (⇧⌘H). Transient.
   public var noticesOpen = false
-  /// The card whose decision sheet floats in the bottom-right corner (ADR-0030), nil when closed.
-  public var decisionSheet: String?
-  /// Bumped when an `ask.*` command changes a sheet on disk, so the open panel reads it again. Transient.
+  /// Bumped when an `ask.*` command changes a sheet on disk, so a Mate thread reads it again. Transient.
   public var decisionSheetVersion = 0
   /// ADR-0042: terminal key → the card an agent without one attached with `todo.attach`. Saved with the workspace.
   public var attachedCards: [String: String] = [:]
@@ -1755,13 +1753,6 @@ extension CommandRegistry {
       s.decisionSheetVersion += 1
       return .text("判断シートを出しました。回答は1問ずつこのペインに届きます。ここでターンを終えて待ってください。")
     },
-    cmd("ask.open", "判断シートを開く", .read, params: [CommandParam("card", .string)], palette: false,
-        preflight: { _, i throws(CommandError) in
-          try require(DecisionSheet.load(card: i["card"]!.string!) != nil, "no decision sheet for \(i["card"]!.string!)"); return .read
-        }) { s, i in
-      s.decisionSheet = i["card"]!.string!
-      return .ok
-    },
     // ADR-0041: the agent answers the owner's consult or send-back on one question; `revised` rewrites it.
     cmd("ask.reply", "判断シートの相談に返事", .additive,
         params: [CommandParam("card", .string), CommandParam("question", .string), CommandParam("text", .string),
@@ -1819,7 +1810,6 @@ extension CommandRegistry {
       var sheet = DecisionSheet.load(card: card)!
       try sheet.dismiss(card: card)
       s.decisionSheetVersion += 1
-      if s.decisionSheet == card { s.decisionSheet = nil }
       return .ok
     },
     // The sheet's これで決める button: the owner's own answer, so agents cannot call it.

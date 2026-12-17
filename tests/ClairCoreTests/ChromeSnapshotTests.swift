@@ -185,37 +185,5 @@
         try XCTUnwrap(rep.representation(using: .png, properties: [:])).write(to: URL(fileURLWithPath: "/tmp/cmp/\(name).png"))
       }
     }
-
-    /// ADR-0041: the decision sheet read top to bottom (owner, 2026-12-15) — with a picture side, and text only: /tmp/cmp/sheet-*.png.
-    func testDecisionSheetSnapshot() throws {
-      try XCTSkipUnless(ProcessInfo.processInfo.environment["CLAIR_SNAPSHOT"] != nil, "opt-in: set CLAIR_SNAPSHOT=1")
-      try FileManager.default.createDirectory(atPath: "/tmp/cmp", withIntermediateDirectories: true)
-      let card = "/tmp/fx/sheet-" + UUID().uuidString + ".md"
-      try fixture(DecisionSheet.folder(card: card), ["material.html": "<pre style='color:#ccc;font:12px monospace'>func close(_ tab: Tab) {\n  if tabs.count == 1 { closePane() } else { remove(tab) }\n}</pre>"])
-      let material = DecisionSheet.folder(card: card) + "/material.html"
-      let json = """
-        {"title":"ペインのスタックの件について","background":"ペインのスタック(1つのペインに複数のタブを重ねる)を作っています。見出しとキーは実装済みで、いまは閉じ方と並び順を決めれば仕上げられます。","questions":[
-        {"id":"a","kind":"single","prompt":"重ねたタブは、ホバーで × を出して1枚ずつ閉じられるようにしていいですか？","context":"いまは重ねたタブを1枚だけ閉じる方法がなく、⌘W を押すとペインごと閉じてしまうためです。","impact":"決めると、見出しのタブに × が付くかどうかが変わります。","html":"\(material)",
-         "options":[{"id":"x","label":"タブにホバーで × を出す","detail":"エディタのタブと同じ"},{"id":"w","label":"× は出さず ⌘W だけ","detail":"見出しが静かになる"}],"recommended":["x"],"reason":"エディタのタブと同じ操作で迷わないため。"},
-        {"id":"b","kind":"single","prompt":"重ねたタブは、開いた順に並べていいですか？","context":"いまは順序の決まりがなく、開くたびに入れ替わってしまうためです。","options":[{"id":"o","label":"開いた順"},{"id":"n","label":"名前順"}],"recommended":["o"],"reason":"最近開いたものが手前に来るため。"}]}
-        """
-      let sheet = try JSONDecoder().decode(DecisionSheet.self, from: Data(json.utf8))
-      var textOnly = sheet; textOnly.questions[0].status = .answered; textOnly.answers["a"] = ["x"]
-      var done = textOnly; done.questions[1].status = .delegated; done.state = .answered
-      for (name, s) in [("sheet-pictures", sheet), ("sheet-text", textOnly), ("sheet-done", done)] {
-        // Offered a whole window's width, as the corner overlay does: the sheet must still hug its columns.
-        let view = DecisionSheetView(sheet: s, card: card, close: {}) { _, _ in }.frame(height: 760)
-          .frame(width: 1600, alignment: .trailing).environment(\.colorScheme, .dark)
-        let host = NSHostingView(rootView: view)
-        host.setFrameSize(host.fittingSize)
-        let win = NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
-        win.appearance = NSAppearance(named: .darkAqua); win.contentView = host; win.orderBack(nil)
-        RunLoop.current.run(until: Date().addingTimeInterval(1.5))
-        host.layoutSubtreeIfNeeded()
-        let rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
-        host.cacheDisplay(in: host.bounds, to: rep)
-        try XCTUnwrap(rep.representation(using: .png, properties: [:])).write(to: URL(fileURLWithPath: "/tmp/cmp/\(name).png"))
-      }
-    }
   }
 #endif

@@ -2040,10 +2040,6 @@ import Observation
       var mateAsk: String?
       var mateSent: (project: String, title: String, path: String)?
       var todos: [ClairTodo] = []
-      /// Cards whose decision sheet waits on the owner, with the questions owed (the status bar's 判断する button).
-      var asking: [(card: String, title: String, prompts: [String])] = []
-      /// The open decision sheet sits as a pill in the corner until clicked; a click on Clair behind it folds it again.
-      var sheetFolded = false
     }
     @State private var ui = UI()
     @State private var paneScroll = PaneAreaScroll()
@@ -2168,18 +2164,9 @@ import Observation
       }
       .animation(reduceMotion ? nil : .easeOut(duration: Motion.overlayDuration), value: st.noticesOpen)
       // Agent notices, approval cards and the update toast share the bottom-right corner (owner, 2026-11-06).
-      // A click anywhere behind the open sheet folds it into its pill, like settings closes (owner, 2026-12-07).
-      .overlay {
-        if st.decisionSheet != nil, !ui.sheetFolded, st.palette == nil {
-          Color.black.opacity(0.001).contentShape(Rectangle()).accessibilityHidden(true)
-            .onTapGesture { withAnimation(reduceMotion ? nil : .easeOut(duration: Motion.overlayDuration)) { ui.sheetFolded = true } }
-        }
-      }
-      .onChange(of: st.decisionSheet) { ui.sheetFolded = false }
       .overlay(alignment: .bottomTrailing) {
         VStack(alignment: .trailing, spacing: 8) {
-          // The sheet takes the corner while open; its notices stay unread in the notice panel (⇧⌘H).
-          if let card = st.decisionSheet { decisionSheetPanel(card).padding(.top, ChromeBudget.titlebar + 12).padding(.leading, 16) } else { noticeStackView }
+          noticeStackView
           if let p = ui.approvalPreview {
             AgentApprovalPreview(title: p.title, project: p.project, screen: p.screen,
               dismiss: { withAnimation(reduceMotion ? nil : .easeOut(duration: Motion.overlayDuration)) { ui.approvalPreview = nil } })
@@ -4080,40 +4067,6 @@ import Observation
         removeFavorite: { store.run("finder.removeFavorite", ["path": .string($0)]) })
     }
 
-    /// ADR-0030 / ADR-0041: the decision sheet floats in the bottom-right corner, one question at a time; answering the
-    /// last one closes it. `decisionSheetVersion` makes an agent's reply show up while it is open.
-    @ViewBuilder private func decisionSheetPanel(_ card: String) -> some View {
-      let close = { store.state.decisionSheet = nil }
-      let _ = st.decisionSheetVersion
-      Group {
-        if let sheet = DecisionSheet.load(card: card) {
-          DecisionSheetView(sheet: sheet, card: card, close: close, folded: ui.sheetFolded,
-            unfold: { withAnimation(reduceMotion ? nil : .easeOut(duration: Motion.overlayDuration)) { ui.sheetFolded = false } }) { id, input in
-            var input = input; input["card"] = .string(card)
-            // The panel's buttons are the owner's own answer, consult or send-back.
-            let r = store.run(id, input, confirmed: true)
-            if case .failure(let e) = r { menus.ask(ClairDialog(title: tr("判断シートに送れませんでした"), message: e.message) { _ in }) }
-            // A sheet that stops waiting — 見送る, or its last question decided or left to the agent — closes by itself
-            // (owner, 2026-12-16), moving on to the next waiting sheet if there is one (owner, 2026-12-15).
-            else if !DecisionSheet.pending(card: card) {
-              if let next = ui.asking.first(where: { $0.card != card }) { store.run("ask.open", ["card": .string(next.card)]) } else { close() }
-            }
-            ui.todos = ClairTodo.list()
-          }.id(card)
-        } else {
-          Text(tr("この判断シートは見つかりません")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
-            .frame(width: DecisionSheetView.mainWidth).padding(16).background(C.canvas).onTapGesture(perform: close)
-        }
-      }
-      // As tall as the window allows; the width is the content's, so the border hugs a sheet with no explanation side
-      // (0 questions, or all answered) instead of the 1120pt cap (owner, 2026-12-07).
-      .frame(maxHeight: ui.sheetFolded ? nil : .infinity)
-      .clipShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
-      .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(L.strong))
-      .shadow(color: .black.opacity(0.25), radius: 16, y: 6)
-      .transition(.move(edge: .trailing).combined(with: .opacity))
-    }
-
     /// Dropped `.html` files into the HTML tools (ADR-0033), from the panel or the gallery tab.
     private func addTools(_ paths: [String]) {
       for p in paths {
@@ -5517,24 +5470,6 @@ import Observation
       }
     }
 
-    /// Which questions wait on you, per card; a row opens that card's sheet.
-    @ViewBuilder private var askingHover: some View {
-      FooterCard(icon: "questionmark.bubble", tint: C.attention, title: tr("判断待ち"), badge: ui.asking.count, hint: tr("判断シートを開く")) {
-        ForEach(ui.asking, id: \.card) { a in
-          Button { ui.footerHover = nil; store.run("ask.open", ["card": .string(a.card)]) } label: {
-            VStack(alignment: .leading, spacing: 3) {
-              HStack(spacing: 8) {
-                Text(a.title).font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textPrimary).lineLimit(1)
-                Spacer(minLength: 8)
-                Text(tr("%@ 問", a.prompts.count)).foregroundStyle(C.textTertiary).padding(.horizontal, 8).padding(.vertical, 2).controlFill(on: false)
-              }
-              ForEach(Array(a.prompts.enumerated()), id: \.offset) { _, p in Text("・" + p).foregroundStyle(C.textTertiary).lineLimit(1) }
-            }.padding(6).contentShape(Rectangle())
-          }.buttonStyle(HoverWashStyle(radius: Radius.control))
-        }
-      }
-    }
-
     @ViewBuilder private var versionHover: some View {
       let c = store.updateConfig
       let available: Bool = { if case .available = store.update { return true } else { return false } }()
@@ -5659,19 +5594,6 @@ import Observation
             }.foregroundStyle(C.attention).footerItem(pressable: true)
           }.buttonStyle(.hoverWash).help(tr("次のあなた待ちへ (⌥⇥)"))
         }
-        if !ui.asking.isEmpty {
-          // Reopens a closed decision sheet from anywhere; with several, each click goes to the next card's.
-          Button {
-            let next = ui.asking.first { $0.card != st.decisionSheet } ?? ui.asking[0]
-            store.run("ask.open", ["card": .string(next.card)]); ui.sheetFolded = false
-          } label: {
-            HStack(spacing: 4) {
-              Image(systemName: "questionmark.bubble").font(Typography.font(Typography.chrome))
-              Text(tr("判断する(%@ 問)", ui.asking.reduce(0) { $0 + $1.prompts.count }))
-            }.foregroundStyle(C.attention).footerItem(pressable: true)
-          }.buttonStyle(.hoverWash).accessibilityHint(tr("判断シートを開く"))
-          .footerPopover("asking", bind.footerHover, trailing: true) { askingHover }
-        }
         Button { ui.sidebarMode = "terminal" } label: {
           Text(tr("%@ セッション", agents.count)).footerItem(pressable: true)
         }.buttonStyle(.hoverWash)
@@ -5687,18 +5609,6 @@ import Observation
       .padding(.top, -ChromeBudget.glassReach)
       // Here, not on `body`: its modifier chain is at the type-checker's limit. The status bar is always mounted.
       .onChange(of: store.gitRevision) { reloadChanges() }
-      // Every ask.* bumps the version, so a new, answered or replied sheet shows here at once. A Mate's questions are
-      // answered in its thread on the Mate screen, not on this sheet (owner, 2026-12-16).
-      .task(id: st.decisionSheetVersion) {
-        ui.asking = await Task.detached(priority: .utility) {
-          ClairTodo.list().filter { !$0.mate }.compactMap { t in
-            DecisionSheet.load(card: t.path).flatMap { s in
-              let prompts = s.questions.filter(\.owed).map(\.prompt)
-              return s.state == .pending && !prompts.isEmpty ? (t.path, s.title ?? t.title, prompts) : nil
-            }
-          }
-        }.value
-      }
       .onChange(of: st.languageServers, initial: true) { _, v in EditorLanguageID.serverOverrides = v }
       // Off the main actor, every 5 min while the toggle is on; turning it off cancels the loop.
       .task(id: quotaAgents) {

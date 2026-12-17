@@ -35,18 +35,15 @@ import Testing
     #expect(DecisionSheet.load(card: card)?.background == "そもそも")
   }
 
-  @Test func openShowsThePanelAndAnsweringKeepsItForThePayoff() throws {
+  @Test func answeringWithANoteKeepsItInTheSummary() throws {
     let card = try Self.card(), r = CommandRegistry.workbench
     try DecisionSheet.validate(#"{"questions":[{"id":"q","kind":"text","prompt":"?"}]}"#, card: card).save(card: card)
-    var s = WorkbenchState(); let tabs = s.tabs
-    _ = try r.execute("ask.open", ["card": .string(card)], state: &s).get()
-    #expect(s.decisionSheet == card && s.tabs == tabs, "a panel, not a tab")
+    var s = WorkbenchState()
     #expect(throws: CommandError.self) {
       try r.execute("ask.answer", ["card": .string(card), "answers": .string("{}"), "notes": .string(#"{"zz":"x"}"#)], confirmed: true, state: &s).get()
     }
     _ = try r.execute("ask.answer", ["card": .string(card), "answers": .string("{}"), "notes": .string(#"{"q":" 理由 "}"#)],
                       confirmed: true, state: &s).get()
-    #expect(s.decisionSheet == card, "the last answer shows the payoff; the owner closes it")
     #expect(try #require(DecisionSheet.load(card: card)).summary.contains("— 補足: 理由"))
   }
 
@@ -54,9 +51,7 @@ import Testing
     let card = try Self.card(), r = CommandRegistry.workbench
     try DecisionSheet.validate(#"{"questions":[{"id":"q","kind":"text","prompt":"?"}]}"#, card: card).save(card: card)
     var s = WorkbenchState()
-    _ = try r.execute("ask.open", ["card": .string(card)], state: &s).get()
     _ = try r.execute("ask.dismiss", ["card": .string(card)], confirmed: true, state: &s).get()
-    #expect(s.decisionSheet == nil)
     #expect(DecisionSheet.load(card: card)?.state == .dismissed && !DecisionSheet.pending(card: card))
     #expect(!FileManager.default.fileExists(atPath: DecisionSheet.folder(card: card) + "/decisions.md"), "not a decision")
     #expect(throws: CommandError.self) { try r.execute("ask.dismiss", ["card": .string(card)], confirmed: true, state: &s).get() }
@@ -143,12 +138,10 @@ import Testing
     let card = try Self.card(), r = CommandRegistry.workbench
     try DecisionSheet.validate(#"{"questions":[{"id":"a","prompt":"A?","options":[{"id":"x","label":"X"}]},{"id":"b","prompt":"B?","options":[{"id":"x","label":"X"}]}]}"#, card: card).save(card: card)
     var s = WorkbenchState()
-    _ = try r.execute("ask.open", ["card": .string(card)], state: &s).get()
     let v = s.decisionSheetVersion
     _ = try r.execute("ask.consult", ["card": .string(card), "question": .string("a"), "text": .string("?")], confirmed: true, state: &s).get()
     #expect(s.decisionSheetVersion == v + 1 && DecisionSheet.load(card: card)?.current?.id == "b")
     _ = try r.execute("ask.return", ["card": .string(card), "question": .string("b"), "delegate": .bool(true)], confirmed: true, state: &s).get()
-    #expect(s.decisionSheet == card, "a stays open: a waits on the agent")
     // Only the agent that asked replies; nobody here asked.
     #expect(throws: CommandError.self) {
       try r.execute("ask.reply", ["card": .string(card), "question": .string("a"), "text": .string("x")], state: &s).get()

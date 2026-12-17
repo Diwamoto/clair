@@ -164,7 +164,6 @@ Clair の操作はすべて Command Registry (ADR-0007) のコマンドです。
 | コマンド | ID | English | 日本語 | ショートカット | リスク | AI | ⌘K | 引数 |
 |---|---|---|---|---|---|---|---|---|
 | `ask post` | `ask.post` | Ask: Post | 判断シートで質問 |  | additive | ✓ |  | `card`: string<br>`questions`: string<br>`parent?`: string |
-| `ask open` | `ask.open` | Ask: Open | 判断シートを開く |  | read | ✓ |  | `card`: string |
 | `ask reply` | `ask.reply` | Ask: Reply | 判断シートの相談に返事 |  | additive | ✓ |  | `card`: string<br>`question`: string<br>`text`: string<br>`revised?`: string<br>`parent?`: string |
 | `ask consult` | `ask.consult` | Ask: Consult | 判断シートで相談 |  | write |  |  | `card`: string<br>`question`: string<br>`text`: string |
 | `ask return` | `ask.return` | Ask: Return | 判断シートの問を突き返す |  | write |  |  | `card`: string<br>`question`: string<br>`reason?`: string<br>`delegate?`: bool |
