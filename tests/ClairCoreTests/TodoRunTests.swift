@@ -88,6 +88,27 @@ import Testing
     #expect(s.terminal(key) == nil && s.archivedAgent(path: path) == nil, "its pane is gone")
   }
 
+  /// 2026-12-17: a Mate's pane closes once its request is done, and calling it back keeps the report.
+  @Test func aDoneMateLeavesAndComesBackDone() throws {
+    let home = try Self.home()
+    var s = try Self.state(home)
+    let path = try Self.card(home, "mate", project: "p")
+    try Self.read(path).with { $0.mate = true }.save()
+    try s.runTodo(path: path, home: home)
+    let key = try #require(try Self.read(path).agent)
+    #expect(!s.finishedMateAgent(key), "still working")
+    try Self.read(path).with { $0.result = "ok"; $0.session = "0b8f6f2e-6a4b-4c57-9a3e-2f1d2c3b4a59" }.save()
+    #expect(s.finishedMateAgent(key))
+    s.closeTerminal(key)
+    try s.runTodo(path: path, message: "もう少し", home: home)
+    #expect(try Self.read(path).result == "ok", "a follow-up keeps the done report")
+    let plain = try Self.card(home, "todo", project: "p")
+    try s.runTodo(path: plain, home: home)
+    let other = try #require(try Self.read(plain).agent)
+    try Self.read(plain).with { $0.result = "ok" }.save()
+    #expect(!s.finishedMateAgent(other), "a board card's agent stays")
+  }
+
   @Test func aCardWithAConversationResumesIt() throws {
     let home = try Self.home()
     var s = try Self.state(home)

@@ -34,6 +34,15 @@ extension WorkbenchState {
     return key
   }
 
+  /// A Mate pane `todo.run` started whose request reported done (`result: ok`) with nothing left to answer: the GUI closes
+  /// it when its turn ends, and the owner's next words resume the card's conversation (owner, 2026-12-17).
+  public func finishedMateAgent(_ key: String) -> Bool {
+    guard let t = terminal(key), let path = withLayoutCopy(t.project).launches[t.pane]?.card,
+          let text = try? String(contentsOfFile: path, encoding: .utf8) else { return false }
+    let c = ClairTodo.parse(path: path, text: text)
+    return c.mate && c.result == "ok" && c.agent == key && DecisionSheet.load(card: path)?.state != .pending
+  }
+
   func cardAgent(_ key: String, path: String) -> Bool {
     if attachedCards[key] == path, terminal(key) != nil || chat(key) != nil { return true }  // ADR-0042: `todo.attach`
     guard let t = terminal(key) else { return false }
@@ -97,7 +106,10 @@ extension WorkbenchState {
       l.launches[pane]?.card = path
     }
     t.agent = Self.terminalKey(launchProject.path, pane)
-    t.result = nil; t.note = nil; t.doneAt = nil; t.done = false; t.checked = nil; t.output = nil; t.pending = nil; t.ci = nil
+    // A done request called back (its pane closes once it is done) keeps its report: its `working` reads 作業中 meanwhile.
+    if !(input["resume"] != nil && t.result == "ok") {
+      t.result = nil; t.note = nil; t.doneAt = nil; t.done = false; t.checked = nil; t.output = nil; t.pending = nil; t.ci = nil
+    }
     do { try t.save() } catch { throw CommandError(.preconditionFailed, error.localizedDescription) }
   }
 }

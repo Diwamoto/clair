@@ -1605,6 +1605,15 @@ import Observation
         if let n = state.notices.record(project: t.project, pane: t.pane, kind: .done, sourceBody: body?.isEmpty == false ? body : nil, sessionTitle: noticeSource(t.project, t.pane).session) {
           announce(n, state.toggles["notifyOnBell"] != false)
         }
+        // A Mate done with its request leaves the IDE (owner, 2026-12-17): its thread reads the transcript, and the next
+        // words resume it. Not while the owner works in that pane in the IDE; a beat later, so the hook gets its answer.
+        let watched = !conciergeShown && state.project == t.project && state.tree.focused == t.pane
+        if !watched, state.finishedMateAgent(parent) {
+          DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [self] in
+            guard state.agentReports[NotificationLog.paneKey(t.project, t.pane)]?.state == .done, state.finishedMateAgent(parent) else { return }
+            closeTerminal(parent)
+          }
+        }
       case .string("working")?: state.notices.markDoneRead(project: t.project, pane: t.pane)
       default: break
       }
