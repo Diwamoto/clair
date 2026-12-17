@@ -55,7 +55,7 @@ lint-swift: ## Check Swift formatting.
 
 lint: lint-swift ## Run all formatting and static checks.
 
-ci: lint foundation build-mobile-simulator ## Run the checks GitHub Actions runs.
+ci: lint foundation build-mobile-simulator ## Run every check: lint, foundation and the iOS simulator build.
 
 clean: ## Delete local build output (.build) unless a running process still uses it.
 	@if pgrep -fl "$(CURDIR)/" || pgrep -xl 'swift-build|swift-test|swift-package|xcodebuild'; then \
