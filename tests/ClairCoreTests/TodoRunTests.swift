@@ -221,6 +221,7 @@ import Testing
     (ClairTodo(path: "/e.md", title: "e").with { $0.agent = "/gone#3" }, false, .unreported, "failed"),
     (ClairTodo(path: "/f.md", title: "f").with { $0.agent = "/gone#3" }, true, .blocked, "blocked"),
     (ClairTodo(path: "/g.md", title: "g").with { $0.result = "failed" }, true, .blocked, "blocked"),
+    (ClairTodo(path: "/h.md", title: "h").with { $0.result = "ok" }, true, .blocked, "blocked"),
   ])
   func columnsAreStates(todo: ClairTodo, sheet: Bool, want: TodoBoardCard.State, column: String) {
     let state = WorkbenchState().cardState(todo, session: nil, sheet: sheet)

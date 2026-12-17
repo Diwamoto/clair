@@ -67,11 +67,12 @@ extension WorkbenchState {
   /// A card's state from its file and its agent's pane. A checked-off TODO or an `ok` is done; an open decision sheet
   /// waits on the owner whatever the pane does.
   func cardState(_ t: ClairTodo, session: AgentSession?, sheet: Bool) -> TodoBoardCard.State {
+    // An open sheet waits on the owner even on a reported card: a Mate asked again in a resumed thread (owner, 2026-12-17).
+    if sheet { return .blocked }
     // A finished thread the owner asked more of (its conversation resumed) is working again: the agent's own `working`
     // report beats the old `ok`. An unreported `.running` does not count, or every restored done card would read 作業中.
     if t.result == "ok", let s = session, agentReports[NotificationLog.paneKey(s.project, s.pane)]?.state == .working { return .running }
     if t.result == "ok" || t.done { return .done }
-    if sheet { return .blocked }
     if t.result == "failed" { return .failed }
     guard t.agent != nil else { return .idle }
     switch session?.status {
