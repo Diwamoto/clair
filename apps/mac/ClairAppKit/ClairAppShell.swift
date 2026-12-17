@@ -4584,14 +4584,12 @@ import Observation
     private func conciergeEditorColumn(_ f: ClairWorkbenchStore.ConciergeFile, room: CGFloat) -> some View {
       let width = max(min(conciergeEditorWidth, room), 320)
       return VStack(spacing: 0) {
-        HStack {
-          FileTabButton(
-            path: f.path, name: f.shell ? tr("ターミナル") : name(f.path), selected: true,
-            dirty: f.project == st.project && st.dirty.contains(f.path),
-            onActivate: {}, onClose: { store.closeConciergeFile() }, icon: f.shell ? "terminal" : nil)
-          Spacer(minLength: 0)
-        }.padding(.horizontal, 8).frame(height: 44)
-        Divider()
+        // The IDE panes' own header, so a split here looks like a split there (owner, 2026-12-17).
+        // ponytail: id -1 with no-op swap/drag: the column is one slot, nothing to swap with; make the grip optional if it misleads.
+        PaneHeaderView(
+          id: -1, label: f.shell ? tr("ターミナル") : name(f.path), symbol: f.shell ? "terminal" : nil, path: f.shell ? nil : f.path,
+          focused: false, terminalKey: f.shell ? f.path : nil,
+          onSwap: { _, _ in }, onDragStart: {}, onClose: { store.closeConciergeFile() })
         if f.shell {
           // Unmounted when hidden; the shell lives on in the daemon under its key, so it reattaches with its scrollback.
           // A plain shell in ~: the command stays empty, since `ClairGhosttySurface` wraps it in `clair attach` itself.
