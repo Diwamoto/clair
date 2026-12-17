@@ -84,7 +84,8 @@
       _ = DiffView.model(text, path: "x.swift")
       let elapsed = Date().timeIntervalSince(start)
       // Off the main actor and after the plain diff is shown (loadDiff), so this guards regressions, not frame time.
-      XCTAssertLessThan(elapsed, 3, "5,000-line highlighted diff took \(elapsed)s")
+      // 10 s, not 3: the release run's debug build under `--parallel` took 4.4 s once.
+      XCTAssertLessThan(elapsed, 10,"5,000-line highlighted diff took \(elapsed)s")
     }
 
     // 0.5 s, not 0.2: CI runs these in a debug build beside heavier tests (`--parallel`), and wall time there
