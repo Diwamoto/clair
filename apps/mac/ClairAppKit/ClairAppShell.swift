@@ -2005,6 +2005,9 @@ import Observation
     // U05: sidebar mode + source-control view. GUI-local (no command); the stage buttons go through git.stage/unstage.
     /// The concierge screen is the chat beside the board; the board's TODOs are polled while it is up.
     private var conciergeBoard: Bool { ui.sidebarMode == "concierge" }
+    /// The tab column shows folded only in the IDE: the Mate screen has no activity bar for the traffic lights to sit on,
+    /// so the column stays open there and the screen reaches the window's top (owner, 2026-12-17).
+    private var tabColumnFolded: Bool { tabColumnCollapsed && !conciergeBoard }
     @AppStorage("clair.sidebarWidth") private var sidebarWidth = 242.0
     /// タブの配置 = 縦: the tab column's width when open, whether it is folded to its icon rail, and the hover peek.
     @AppStorage("clair.tabColumnWidth") private var tabColumnWidth = 240.0
@@ -2331,20 +2334,20 @@ import Observation
     /// bottom. The column is resizable; folded it is an icon rail as wide as the activity bar, and hovering the rail
     /// floats the full column over the workbench until the pointer leaves.
     private var tabColumnSlot: some View {
-      let open = !tabColumnCollapsed || ui.tabColumnPeek
-      return Color.clear.frame(width: tabColumnCollapsed ? ChromeBudget.activityBarWidth : tabColumnWidth)
+      let open = !tabColumnFolded || ui.tabColumnPeek
+      return Color.clear.frame(width: tabColumnFolded ? ChromeBudget.activityBarWidth : tabColumnWidth)
         .overlay(alignment: .leading) {
           tabColumn(compact: !open).frame(width: open ? tabColumnWidth : ChromeBudget.activityBarWidth)
             .background {
               // The peek floats over the activity bar and sidebar, so it needs a ground of its own.
-              if tabColumnCollapsed && ui.tabColumnPeek {
+              if tabColumnFolded && ui.tabColumnPeek {
                 GlassWallpaper()
                   .shadow(color: .black.opacity(0.35), radius: 12, x: 4)
               }
             }
             .onHover { inside in
               ui.tabColumnPeekTask?.cancel()
-              guard tabColumnCollapsed else { ui.tabColumnPeek = false; return }
+              guard tabColumnFolded else { ui.tabColumnPeek = false; return }
               // A short dwell so sweeping the pointer past the rail does not flash the column open.
               ui.tabColumnPeekTask = Task { @MainActor in
                 if inside { try? await Task.sleep(for: .milliseconds(60)) }
@@ -2354,12 +2357,12 @@ import Observation
             }
         }
         .overlay(alignment: .trailing) {
-          if !tabColumnCollapsed {
+          if !tabColumnFolded {
             SplitHandle(horizontal: true, ratio: tabColumnWidth, total: 1, onRatio: { w in tabColumnWidth = min(max(w, 140), 480) })
               .frame(width: 6).offset(x: 3)
           }
         }
-        .animation(reduceMotion ? nil : .easeOut(duration: Motion.screenDuration), value: tabColumnCollapsed)
+        .animation(reduceMotion ? nil : .easeOut(duration: Motion.screenDuration), value: tabColumnFolded)
     }
 
     private func tabColumn(compact: Bool) -> some View {
@@ -2376,9 +2379,11 @@ import Observation
         }.clairScroller()
         VStack(alignment: .leading, spacing: 4) {
           screenSwitch(compact: compact)
-          titlebarAction("sidebar.left", tabColumnCollapsed ? tr("タブ列を広げる") : tr("タブ列をたたむ"), on: false) {
-            ui.tabColumnPeekTask?.cancel(); ui.tabColumnPeek = false
-            tabColumnCollapsed.toggle()
+          if !conciergeBoard {
+            titlebarAction("sidebar.left", tabColumnCollapsed ? tr("タブ列を広げる") : tr("タブ列をたたむ"), on: false) {
+              ui.tabColumnPeekTask?.cancel(); ui.tabColumnPeek = false
+              tabColumnCollapsed.toggle()
+            }
           }
           titlebarActions
         }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 8)
@@ -4555,9 +4560,6 @@ import Observation
             }
           }
           }
-          // Folded rail: the traffic lights reach past it, so the cards start under the titlebar, as the rail's icons do.
-          .padding(.top, tabColumnCollapsed ? ChromeBudget.titlebar : 0)
-          .background(alignment: .top) { if tabColumnCollapsed { TitlebarArea().frame(height: ChromeBudget.titlebar) } }
           .frame(maxHeight: .infinity)
           // Opaque: the panes stay mounted underneath, and the translucent divider let their terminal text show through.
           // Each column is its own card (like the workbench panes) with the wallpaper between them.
