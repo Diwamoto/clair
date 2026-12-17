@@ -6,6 +6,27 @@ All notable changes to Clair are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.87.0] - 2026-12-17
+
+### Added
+- A Mate request gets a short summary title when it starts.
+- Typing a `!` command in a thread's reply box runs it in Claude Code's bash mode.
+- A Mate can read another request's conversation.
+- Every row in the Mate list shows the time since its last write, so a waiting request shows how long it has waited.
+- A thread's reply box suggests skills, and `/clear` deletes the thread and opens a new request.
+- Unread requests get their own section in the Mate list.
+
+### Changed
+- The Mate list reads bottom-up: requests, unread, done, then what waits on you.
+- The archive opens in place at the bottom of the Mate list instead of on a separate screen.
+
+### Removed
+- The floating decision-sheet panel and the status bar's 判断する button; decision sheets are answered in the Mate thread.
+
+### Fixed
+- A question a Mate asks after its report now shows in the thread.
+- The Mate list picks up changes made outside the card files, such as decision sheets and artifacts.
+
 ## [0.86.0] - 2026-12-17
 
 ### Changed
@@ -1437,7 +1458,8 @@ First public release of Clair, a native macOS workbench for coding with AI agent
 - **Mobile companion (preview)**: iOS app that pairs with the Mac to follow agent conversations, review diffs and attach to terminal sessions.
 - **Updates**: installed apps check for signed updates and install them on restart.
 
-[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.86.0...HEAD
+[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.87.0...HEAD
+[0.87.0]: https://github.com/Diwamoto/clair/compare/v0.86.0...v0.87.0
 [0.86.0]: https://github.com/Diwamoto/clair/compare/v0.85.0...v0.86.0
 [0.85.0]: https://github.com/Diwamoto/clair/compare/v0.83.0...v0.85.0
 [0.83.0]: https://github.com/Diwamoto/clair/compare/v0.82.2...v0.83.0
