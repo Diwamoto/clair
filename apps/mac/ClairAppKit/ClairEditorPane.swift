@@ -490,8 +490,13 @@
     var onToggleDebugBreakpoint: ((Int) -> Void)? = nil
     /// E17: ⌘-click on a definition link / F12. nil (the diff review editor) disables both.
     var onDefinition: (() -> Void)? = nil
-    /// Opens the Markdown preview pane; the corner button shows only while this editor is focused on a `.md` file.
+    /// ⌘⇧V: switches a Markdown file between rendered and code, else opens the CSV / HTML preview pane. The corner
+    /// button shows while this editor is focused (always on a rendered Markdown file).
     var onPreview: (() -> Void)? = nil
+    /// Markdown files shown as code (`WorkbenchState.markdownSource`); the rest are drawn rendered.
+    var markdownSource: Set<String> = []
+    /// The pane this editor fills, for ⌘F in a rendered Markdown file (`PaneFind`).
+    var pane: Int? = nil
     let onEdit: (String) -> Void
     let onCaret: (String, TextSelectionSet, TextSnapshot) -> Void
     /// Preview pane id → the file it shows (`WorkbenchState.previews`).
@@ -536,29 +541,42 @@
               let _ = buffers.edits[path]  // re-read the conflicts after every edit
               ConflictBar(buffers: buffers, path: path, conflicts: buffers.conflicts(path))
             }
-            ZStack(alignment: .topTrailing) {
-              EditorSurface(
-                manager: m, buffers: buffers, root: root, path: path, softWrap: softWrap, style: style, focused: focused,
-                onFocus: onFocus,
-                blame: selectedBlame(path, manager: m),
-                debugLine: debugLine, debugBreakpoints: debugBreakpoints, onToggleDebugBreakpoint: onToggleDebugBreakpoint,
-                onDefinition: onDefinition,
-                onCaret: { onCaret(path, $0, m.buffer.snapshot) },
-                reveal: buffers.reveal?.path == path ? buffers.reveal : nil, onEdit: { onEdit(path) }
-              ).id("\(path)#\(buffers.revision(path))#\(style)")
-              // E11 dogfood review (2026-09-22): a small corner spinner while
-              // the file's *initial* highlight parse is in flight, so a big
-              // file doesn't flash from colorless to colored — never shown
-              // again after this file's first parse, incremental updates on
-              // keystroke are fast enough (BUDGET-OP-100) to need nothing.
-              if focused, let request = buffers.find, request.path == path {
-                EditorFindBar(buffers: buffers, path: path, request: request)
-              } else if buffers.highlightsLoading.contains(path) {
-                ProgressView().controlSize(.small).padding(8)
-              } else if focused || alwaysShowsPreview, let onPreview, MarkdownPreview.isMarkdown(path) || TableFile.separator(path) != nil || path.lowercased().hasSuffix(".html") || path.lowercased().hasSuffix(".htm") {
-                Button(action: onPreview) { Image(systemName: "eye") }
-                  .buttonStyle(.borderless).help(tr("プレビューを開く (⌘⇧V)")).accessibilityLabel(tr("プレビューを開く"))
-                  .padding(8)
+            if MarkdownPreview.isMarkdown(path), !markdownSource.contains(path) {
+              MarkdownPreviewPane(buffers: buffers, root: root, path: path, fontSize: previewFontSize, pane: pane)
+                .overlay(alignment: .topTrailing) {
+                  if let onPreview, pane.map({ PaneFind.shared.open[$0] == nil }) ?? true {
+                    Button(action: onPreview) { Image(systemName: "chevron.left.forwardslash.chevron.right") }
+                      .buttonStyle(.borderless).help(tr("コードを表示 (⌘⇧V)")).accessibilityLabel(tr("コードを表示"))
+                      .padding(8)
+                  }
+                }
+            } else {
+              ZStack(alignment: .topTrailing) {
+                EditorSurface(
+                  manager: m, buffers: buffers, root: root, path: path, softWrap: softWrap, style: style, focused: focused,
+                  onFocus: onFocus,
+                  blame: selectedBlame(path, manager: m),
+                  debugLine: debugLine, debugBreakpoints: debugBreakpoints, onToggleDebugBreakpoint: onToggleDebugBreakpoint,
+                  onDefinition: onDefinition,
+                  onCaret: { onCaret(path, $0, m.buffer.snapshot) },
+                  reveal: buffers.reveal?.path == path ? buffers.reveal : nil, onEdit: { onEdit(path) }
+                ).id("\(path)#\(buffers.revision(path))#\(style)")
+                // E11 dogfood review (2026-09-22): a small corner spinner while
+                // the file's *initial* highlight parse is in flight, so a big
+                // file doesn't flash from colorless to colored — never shown
+                // again after this file's first parse, incremental updates on
+                // keystroke are fast enough (BUDGET-OP-100) to need nothing.
+                if focused, let request = buffers.find, request.path == path {
+                  EditorFindBar(buffers: buffers, path: path, request: request)
+                } else if buffers.highlightsLoading.contains(path) {
+                  ProgressView().controlSize(.small).padding(8)
+                } else if focused || alwaysShowsPreview, let onPreview, MarkdownPreview.isMarkdown(path) || TableFile.separator(path) != nil || path.lowercased().hasSuffix(".html") || path.lowercased().hasSuffix(".htm") {
+                  let md = MarkdownPreview.isMarkdown(path)
+                  Button(action: onPreview) { Image(systemName: "eye") }
+                    .buttonStyle(.borderless).help(tr(md ? "プレビューを表示 (⌘⇧V)" : "プレビューを開く (⌘⇧V)"))
+                    .accessibilityLabel(tr(md ? "プレビューを表示" : "プレビューを開く"))
+                    .padding(8)
+                }
               }
             }
           }
@@ -591,6 +609,7 @@
       if let size = paneFontSizes[id] { pane.style.size = size }
       pane.focused = focused
       pane.onFocus = onFocus
+      pane.pane = id
       return pane
     }
 

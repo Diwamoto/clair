@@ -289,8 +289,16 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
     l.resume = session; l.session = nil
     return l
   }
-  /// Preview pane id → the file it was opened for (Markdown rendered, CSV/TSV as a table).
+  /// Preview pane id → the file it was opened for (CSV/TSV as a table, HTML rendered).
   public var previews: [Int: String] = [:]
+  /// Markdown tabs the editor shows as code; every other Markdown tab is drawn rendered in its editor (owner,
+  /// 2026-12-17: one pane that switches, not a preview pane beside the code). ponytail: not persisted, so a restart
+  /// shows them rendered again.
+  public var markdownSource: Set<String> = []
+  /// The editor draws `path` as the Markdown preview instead of its code.
+  public func showsRendered(_ path: String?) -> Bool {
+    path.map { MarkdownPreview.isMarkdown($0) && !markdownSource.contains($0) } ?? false
+  }
   /// ADR-0036: chat pane id → Claude Code session id (`ProjectLayout.chats`).
   public var chats: [Int: String] = [:]
   /// Split editor pane id → the file it keeps showing. The editor without an entry is the current one and shows `active`;
@@ -2012,13 +2020,18 @@ extension CommandRegistry {
         preflight: { s, _ throws(CommandError) in try require(s.active != nil, tr("ファイルが開かれていません")); return .read }) { _, _ in .ok },
     cmd("editor.definition", "定義へ移動", .read, ai: false, shortcut: "⌃⌘J",
         preflight: { s, _ throws(CommandError) in try require(s.active != nil, tr("ファイルが開かれていません")); return .read }) { _, _ in .ok },
-    // E15: each preview pane is bound to the file it was opened for (Markdown rendered, CSV/TSV as an editable
-    // table) and keeps showing it when the editor switches files; asking again for the same file just focuses it.
+    // Markdown switches its editor between rendered and code in place. CSV/TSV (an editable table) and HTML open a
+    // preview pane bound to the file, which keeps showing it when the editor switches files; asking again for the
+    // same file just focuses it.
     cmd("editor.markdownPreview", "プレビュー / 表で開く", .additive, ai: false, shortcut: "⌘⇧V",
         preflight: { s, _ throws(CommandError) in
           try require(s.active.map { MarkdownPreview.isMarkdown($0) || TableFile.separator($0) != nil || $0.lowercased().hasSuffix(".html") || $0.lowercased().hasSuffix(".htm") } == true, tr("Markdown / CSV / HTML ファイルが開かれていません")); return .additive
         }) { s, _ in
       guard let path = s.active else { return .ok }
+      if MarkdownPreview.isMarkdown(path) {
+        if s.markdownSource.remove(path) == nil { s.markdownSource.insert(path) }
+        return .ok
+      }
       s.panesClosed = false
       if let preview = s.tree.leaves.first(where: { $0.kind == .preview && s.previews[$0.id] == path }) {
         if s.tree.maximized != nil { s.tree.toggleMaximize() }

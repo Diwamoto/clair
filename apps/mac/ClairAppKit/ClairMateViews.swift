@@ -1362,6 +1362,8 @@
   struct MateArtifactView: View {
     let path: String
     let openInEditor: () -> Void
+    /// A Markdown file shown as its code instead of rendered (the corner button switches).
+    @State private var source = false
 
     static func icon(_ path: String) -> String {
       switch (path as NSString).pathExtension.lowercased() {
@@ -1376,7 +1378,7 @@
       let name = (path as NSString).lastPathComponent, ext = (path as NSString).pathExtension.lowercased()
       let folder = (path as NSString).deletingLastPathComponent
       Group {
-        if ext == "md", let text = try? String(contentsOfFile: path, encoding: .utf8) {
+        if ext == "md", !source, let text = try? String(contentsOfFile: path, encoding: .utf8) {
           ScrollView {
             LazyVStack(alignment: .leading, spacing: 10) {
               ForEach(Array(MarkdownPreview.parse(text).enumerated()), id: \.offset) { _, b in
@@ -1410,9 +1412,17 @@
       .frame(maxWidth: .infinity, maxHeight: .infinity).background(C.canvas)
       .accessibilityLabel(name)
       .overlay(alignment: .topTrailing) {
-        Button(action: openInEditor) { Image(systemName: "pencil").frame(width: 26, height: 26) }
-          .buttonStyle(HoverWashStyle(radius: 13)).foregroundStyle(C.textSecondary).padding(8)
-          .help(tr("エディタで開く")).accessibilityLabel(tr("エディタで開く"))
+        HStack(spacing: 0) {
+          if ext == "md" {
+            let label = source ? tr("プレビューを表示") : tr("コードを表示")
+            Button { source.toggle() } label: {
+              Image(systemName: source ? "eye" : "chevron.left.forwardslash.chevron.right").frame(width: 26, height: 26)
+            }.buttonStyle(HoverWashStyle(radius: 13)).help(label).accessibilityLabel(label)
+          }
+          Button(action: openInEditor) { Image(systemName: "pencil").frame(width: 26, height: 26) }
+            .buttonStyle(HoverWashStyle(radius: 13))
+            .help(tr("エディタで開く")).accessibilityLabel(tr("エディタで開く"))
+        }.foregroundStyle(C.textSecondary).padding(8)
       }
     }
   }

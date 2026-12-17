@@ -830,7 +830,7 @@ import Observation
           let pane = state.tree.focused
           if state.tree.leaves.first(where: { $0.id == pane })?.kind == .terminal {
             PaneFind.shared.show(pane: pane, seed: ClairGhosttySurfaceView.selectedText(inPane: pane))
-          } else if state.tree.leaves.first(where: { $0.id == pane })?.kind == .preview {
+          } else if state.tree.leaves.first(where: { $0.id == pane })?.kind == .preview || (id == "palette.find" && state.showsRendered(state.active)) {
             if state.findTargetsFocusedPane { PaneFind.shared.show(pane: pane, seed: nil) }
           } else if let p = state.active {
             buffers.showFind(p, replace: id == "editor.replace")
@@ -1915,8 +1915,6 @@ import Observation
       var sidebarMode = "folder"
       var tabColumnPeek = false
       var tabColumnPeekTask: Task<Void, Never>?
-      /// Concierge file tabs showing the Markdown preview instead of the editor.
-      var conciergePreviews: Set<ClairWorkbenchStore.ConciergeFile> = []
       /// Width when the current drag began, so a drag that snaps the sidebar shut reopens (⌘B) at it.
       var sidebarDragFrom: Double?
       var debugMode = "debug"
@@ -4601,21 +4599,12 @@ import Observation
         } else if f.preview {
           MateArtifactView(path: f.path, openInEditor: { store.run("file.open", ["path": .string(f.path)]) }).id(f.path)
         } else if f.project == st.project, f.path == st.active {
-          if ui.conciergePreviews.contains(f) {
-            MarkdownPreviewPane(buffers: store.buffers, root: store.activeRoot, path: f.path,
-              fontSize: Double(st.choices["previewFontSize"] ?? "") ?? 13)
-              .overlay(alignment: .topTrailing) {
-                Button { ui.conciergePreviews.remove(f) } label: { Image(systemName: "pencil") }
-                  .buttonStyle(.borderless).help(tr("エディタに戻る")).accessibilityLabel(tr("エディタに戻る")).padding(8)
-              }
-          } else {
-            // The eye button previews in this column; the workspace preview pane sits hidden under the concierge.
-            {
-              var e = activeEditor(onPreview: MarkdownPreview.isMarkdown(f.path) ? { ui.conciergePreviews.insert(f) } : nil)
-              e.alwaysShowsPreview = true
-              return e
-            }()
-          }
+          // Markdown switches between rendered and code in this column; a CSV / HTML preview pane sits hidden under it.
+          {
+            var e = activeEditor()
+            e.alwaysShowsPreview = true
+            return e
+          }()
         } else { C.canvas }
       }
       .frame(width: width)
@@ -4639,7 +4628,7 @@ import Observation
     }
 
     /// The active Project's editor pane; its own property keeps the `PaneView` call within the type checker's budget.
-    private func activeEditor(onPreview: (() -> Void)? = nil) -> EditorPane {
+    private func activeEditor() -> EditorPane {
       EditorPane(buffers: store.buffers, root: store.activeRoot, path: st.active,
         softWrap: st.toggles["softWrap"] == true, style: editorStyle,
         previewFontSize: Double(st.choices["previewFontSize"] ?? "") ?? 13,
@@ -4653,7 +4642,7 @@ import Observation
           _ = store.run("debug.breakpoint", ["path": .string(root + "/" + path), "line": .int(line)])
         },
         onDefinition: { store.run("editor.definition") },
-        onPreview: onPreview ?? { store.run("editor.markdownPreview") },
+        onPreview: { store.run("editor.markdownPreview") }, markdownSource: st.markdownSource,
         onEdit: { store.edited($0) }, onCaret: { store.editorSelectionChanged($0, $1, in: $2) }, previews: st.previews, previewReloads: st.previewReloads, editorFiles: st.editorFiles,
         paneFontSizes: paneFontSizes,
         home: homeShortcuts(), history: { AnyView(historyTab($0)) }, custom: { customTab($0) })

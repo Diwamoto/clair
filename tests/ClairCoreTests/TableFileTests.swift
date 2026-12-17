@@ -20,10 +20,10 @@ final class TableFileTests: XCTestCase {
     _ = try CommandRegistry.workbench.execute("editor.markdownPreview", state: &s).get()
     XCTAssertEqual(s.tree.leaves.filter { $0.kind == .preview }.count, 1)
     // A second file gets its own pane; the first keeps showing the CSV.
-    s.tabs.append("notes.md"); s.active = "notes.md"
+    s.tabs.append("data/y.tsv"); s.active = "data/y.tsv"
     _ = try CommandRegistry.workbench.execute("editor.markdownPreview", state: &s).get()
     let previews = s.tree.leaves.filter { $0.kind == .preview }.map { s.previews[$0.id] }
-    XCTAssertEqual(Set(previews), ["data/x.csv", "notes.md"])
+    XCTAssertEqual(Set(previews), ["data/x.csv", "data/y.tsv"])
   }
 
   func testColumnNames() {

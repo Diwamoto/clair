@@ -64,31 +64,31 @@ final class MarkdownPreviewTests: XCTestCase {
     XCTAssertNil(MarkdownPreview.localImage("out/hosts", root: r, file: "docs/x.md"))
   }
 
-  func testPreviewCommandOpensOnePaneBesideTheEditor() throws {
+  func testPreviewCommandSwitchesMarkdownInItsEditor() throws {
     let r = CommandRegistry.workbench
     var s = WorkbenchState()
     XCTAssertEqual(r.commands.first { $0.id == "editor.markdownPreview" }?.shortcut, "⌘⇧V")
-    _ = try r.execute("tab.open", ["path": .string("docs/architecture/pane-layout.md")], state: &s).get()
-    let focused = s.tree.focused
+    let md = "docs/architecture/pane-layout.md"
+    _ = try r.execute("tab.open", ["path": .string(md)], state: &s).get()
+    let tree = s.tree
+    XCTAssertTrue(s.showsRendered(md), "Markdown opens rendered")
     _ = try r.execute("editor.markdownPreview", state: &s).get()
-    XCTAssertEqual(s.tree.leaves.filter { $0.kind == .preview }.count, 1)
-    XCTAssertEqual(s.tree.focused, focused, "the preview must not steal focus from the editor")
-    XCTAssertTrue(s.tree.isValid)
+    XCTAssertFalse(s.showsRendered(md), "⌘⇧V shows its code")
     _ = try r.execute("editor.markdownPreview", state: &s).get()
-    XCTAssertEqual(s.tree.leaves.filter { $0.kind == .preview }.count, 1)
-    let restored = try JSONDecoder().decode(PaneTree.self, from: JSONEncoder().encode(s.tree))
-    XCTAssertEqual(restored, s.tree)
+    XCTAssertTrue(s.showsRendered(md))
+    XCTAssertEqual(s.tree, tree, "no preview pane opens beside the editor")
+    XCTAssertFalse(s.showsRendered("README.txt"))
   }
 
   func testPreviewPaneIsATitlebarTabThatOutlivesItsFileTab() throws {
     let r = CommandRegistry.workbench
     var s = WorkbenchState()
-    _ = try r.execute("tab.open", ["path": .string("docs/architecture/pane-layout.md")], state: &s).get()
+    s.tabs = ["data/x.csv"]; s.active = "data/x.csv"
     _ = try r.execute("editor.markdownPreview", state: &s).get()
     let preview = s.tree.leaves.first { $0.kind == .preview }!.id
     XCTAssertTrue(s.titlebarTabs.contains(.preview(preview)))
-    _ = try r.execute("tab.close", ["path": .string("docs/architecture/pane-layout.md")], state: &s).get()
-    XCTAssertFalse(s.titlebarTabs.contains(.file("docs/architecture/pane-layout.md")))
+    _ = try r.execute("tab.close", ["path": .string("data/x.csv")], state: &s).get()
+    XCTAssertFalse(s.titlebarTabs.contains(.file("data/x.csv")))
     XCTAssertTrue(s.titlebarTabs.contains(.preview(preview)), "the preview stays when its file tab is closed")
     s.selectTab(.preview(preview))
     XCTAssertEqual(s.tree.focused, preview)

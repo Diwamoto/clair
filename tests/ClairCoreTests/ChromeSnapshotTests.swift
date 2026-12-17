@@ -140,7 +140,7 @@
       try shot("CurrentDiff", "shield") {
         store.run("diff.open", ["path": .string("apps/mac/ProjectWorkspace.swift"), "staged": .bool(true), "untracked": .bool(false)])
       }
-      try shot("CurrentMarkdown") { store.run("tab.open", ["path": .string("README.md")]); store.run("editor.markdownPreview") }
+      try shot("CurrentMarkdown") { store.run("tab.open", ["path": .string("README.md")]) }
       try shot("CurrentSplit") { store.run("terminal.show") }
       try shot("CurrentGraph") { store.run("git.graph") }
       try shot("CurrentSettingsList") { store.run("settings.open") }
