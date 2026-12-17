@@ -424,7 +424,7 @@
           HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(c.todo.title).font(Typography.font(Typography.sidebarStrong)).foregroundStyle(C.textPrimary).lineLimit(1)
             Spacer(minLength: 4)
-            Text(verbatim: mateAgo(when(c))).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
+            Text(verbatim: mateAgo(lastWrite(c))).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
           }
           (Text(lead).fontWeight(.semibold).foregroundStyle(tint) + Text(verbatim: summary.map { " " + $0 } ?? "").foregroundStyle(C.textSecondary))
             .font(Typography.font(Typography.sidebar)).lineLimit(3)
@@ -444,9 +444,9 @@
     private func row(_ c: TodoBoardCard) -> some View {
       let on = selected == c.todo.path, fresh = unread(c), n = replies(c)
       let (trailing, tint): (String, Color) = switch c.state {
-      case .running: (tr("作業中 %@", mateAgo(created(c.todo.path))), C.success)
+      case .running: (tr("作業中 %@", mateAgo(lastWrite(c))), C.success)
       case .idle: (tr("未着手"), C.textMuted)
-      default: (mateAgo(when(c)), C.textMuted)
+      default: (mateAgo(lastWrite(c)), C.textMuted)
       }
       let detail = c.state == .done ? line(c).summary.flatMap { $0.isEmpty ? nil : $0 } : c.project.map(matePlace)
       let sub = [Mate.name(c.project), detail, n > 0 ? tr("返信 %@", n) : nil].compactMap { $0 }.joined(separator: " · ")
@@ -700,6 +700,11 @@
       case .unreported: return (c.note ?? tr("報告せずに止まりました"), C.danger)
       case .done: return ([c.note, c.todo.checked].compactMap { $0 }.joined(separator: " · "), C.textSecondary)
       case .running: return (tr("進めています"), C.textSecondary)
+    /// The row's clock (owner 2026-12-17): how long since the card or its transcript was last written — for a request
+    /// waiting on the owner, how long it has waited. `when` stays the sort key.
+    private func lastWrite(_ c: TodoBoardCard) -> Date? {
+      [when(c), c.todo.session.flatMap { replyCounts[$0]?.at }].compactMap { $0 }.max()
+    }
       case .idle: return (tr("まだ始めていません"), C.textSecondary)
       }
     }
