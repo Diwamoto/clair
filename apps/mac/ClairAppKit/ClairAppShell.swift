@@ -593,13 +593,16 @@ import Observation
 
     /// `card`: a page, picture or note a Mate made (`path` absolute), shown as it reads rather than in the editor, and only
     /// while that request's thread is open (owner, 2026-12-16).
+    /// `shell`: one of ⌘J's shells, `path` its daemon key.
     struct ConciergeFile: Hashable {
       let project: String, root: String, path: String
       var card: String? = nil
+      var shell = false
       var preview: Bool { card != nil }
     }
     /// The concierge screen's right column, one stack of tabs: files of any Project, shown with the Project's own buffers,
-    /// and a Mate's previews (owner, 2026-12-16).
+    /// a Mate's previews (owner, 2026-12-16), and ⌘J's shells last (owner, 2026-12-17: everything the Mate screen opens
+    /// goes to the far right).
     var conciergeFiles: [ConciergeFile] = []
     var conciergeFile: ConciergeFile?
     /// The Mate thread open on the concierge screen: its previews are the only ones the column shows.
@@ -610,7 +613,10 @@ import Observation
         if let f = conciergeTabs.last { selectConciergeFile(f) }
       }
     }
-    var conciergeTabs: [ConciergeFile] { conciergeFiles.filter { $0.card == nil || $0.card == conciergeCard } }
+    var conciergeTabs: [ConciergeFile] {
+      conciergeFiles.filter { $0.card == nil || $0.card == conciergeCard }
+        + (conciergeTerminal ? conciergeShells.map { ConciergeFile(project: "", root: "", path: $0, shell: true) } : [])
+    }
     /// Set by the shell while the concierge screen is up: `file.open` then lands in the column instead of the IDE.
     /// The column's editor is the Project's own, so a file opened there is a tab of its Project while the screen is up;
     /// leaving the screen closes the ones the column put there, and coming back opens the shown one again (2026-12-16
@@ -631,21 +637,27 @@ import Observation
     /// Files the column opened that were not tabs of their Project before. ponytail: not persisted, so quitting on the
     /// concierge screen leaves them as IDE tabs; release them at quit if that shows up.
     var conciergeOwned: Set<ConciergeFile> = []
-    /// ⌘J on the concierge screen: a scratch shell docked under the board, for a quick command (2026-11-16 owner request).
+    /// ⌘J on the concierge screen: scratch shells as tabs of the right column, for a quick command (2026-11-16 owner
+    /// request). Hidden, they live on in the daemon; ⌘D adds one (2026-12-16 owner); the last one shown comes back first.
     var conciergeTerminal = false
-    /// The shells side by side in that dock (⌘D adds one, 2026-12-16 owner) and the one typed into.
     var conciergeShells = [ClairAppShell.scratchKey]
     var conciergeShellFocus = ClairAppShell.scratchKey
 
-    func closeConciergeShell(_ key: String) {
-      closeTerminal(key)
-      conciergeShells.removeAll { $0 == key }
-      if conciergeShells.isEmpty { conciergeTerminal = false; conciergeShells = [ClairAppShell.scratchKey] }
-      if !conciergeShells.contains(conciergeShellFocus) { conciergeShellFocus = conciergeShells.last! }
+    /// ⌘J: shows the shell tabs (or brings them forward), and hides them when one is in front.
+    func toggleConciergeTerminal() {
+      if conciergeTerminal, conciergeFile?.shell == true {
+        conciergeTerminal = false
+        conciergeFile = nil
+        if let f = conciergeTabs.last { selectConciergeFile(f) }
+      } else {
+        conciergeTerminal = true
+        selectConciergeFile(ConciergeFile(project: "", root: "", path: conciergeShellFocus, shell: true))
+      }
     }
 
     func selectConciergeFile(_ f: ConciergeFile) {
-      if f.preview { conciergeFile = f; return }
+      if f.shell { conciergeShellFocus = f.path }
+      if f.preview || f.shell { conciergeFile = f; return }
       run("file.open", ["path": .string(URL(fileURLWithPath: f.root).appending(path: f.path).standardizedFileURL.path)])
     }
 
@@ -657,8 +669,15 @@ import Observation
       conciergeFile = f
     }
 
+    /// A shell's tab also ends the shell; the last one hides the shells.
     func closeConciergeFile(_ f: ConciergeFile) {
       guard let i = conciergeTabs.firstIndex(of: f) else { return }
+      if f.shell {
+        closeTerminal(f.path)
+        conciergeShells.removeAll { $0 == f.path }
+        if conciergeShells.isEmpty { conciergeTerminal = false; conciergeShells = [ClairAppShell.scratchKey] }
+        if !conciergeShells.contains(conciergeShellFocus) { conciergeShellFocus = conciergeShells.last! }
+      }
       conciergeFiles.removeAll { $0 == f }
       if conciergeFile == f {
         conciergeFile = nil
@@ -680,13 +699,14 @@ import Observation
         let n = tabs.count
         selectConciergeFile(tabs[(i + (id == "tab.next" ? 1 : n - 1)) % n]); return .success(.ok)
       }
-      if id == "terminal.show", conciergeShown { conciergeTerminal.toggle(); return .success(.ok) }
-      // ⌘D on the Mate screen: another shell beside the docked one (or the dock itself when it is closed).
+      if id == "terminal.show", conciergeShown { toggleConciergeTerminal(); return .success(.ok) }
+      // ⌘D on the Mate screen: another shell tab (or the shells themselves when they are hidden).
       if id == "pane.splitRight", conciergeShown {
         if conciergeTerminal {
           let key = ClairAppShell.scratchKey + "-" + UUID().uuidString.prefix(8)
-          conciergeShells.append(key); conciergeShellFocus = key
-        } else { conciergeTerminal = true }
+          conciergeShells.append(key)
+          selectConciergeFile(ConciergeFile(project: "", root: "", path: key, shell: true))
+        } else { toggleConciergeTerminal() }
         return .success(.ok)
       }
       let previousEditor = (state.project, state.active)
@@ -4518,11 +4538,7 @@ import Observation
               openFile: { path in store.run("file.open", ["path": .string(path)]) },
               openPreview: { store.openConciergePreview($0, card: $1) }, previewing: store.conciergeFile.flatMap { $0.preview ? $0.path : nil },
               request: { makeMateRequest($0, $1, Mate.title($1), $2) },
-              selected: bind.boardSelected,
-              // Unmounted when closed; the shell lives on in the daemon under its key, so ⌘J reattaches with its scrollback.
-              // ponytail: one shared scratch shell in ~; per-chat shells if one is not enough.
-              terminal: store.conciergeTerminal
-                ? AnyView(conciergeShells) : nil)
+              selected: bind.boardSelected)
             if !store.conciergeTabs.isEmpty {
               conciergeGap
               // A narrow window narrows the files column (to 320pt) before the Mate screen drops under 480pt.
@@ -4547,27 +4563,6 @@ import Observation
 
     static let scratchKey = "concierge-scratch"
 
-    /// The Mate screen's docked shells, side by side, each under a pane header with its close button.
-    @AppStorage("clair.mateTerminalBeside") private var mateTerminalBeside = false
-
-    private var conciergeShells: some View {
-      HStack(spacing: 0) {
-        ForEach(Array(store.conciergeShells.enumerated()), id: \.element) { i, key in
-          if i > 0 { Rectangle().fill(L.hairlineFaint).frame(width: 1) }
-          let focused = store.conciergeShellFocus == key
-          VStack(spacing: 0) {
-            PaneHeaderView(id: -1 - i, label: tr("ターミナル"), symbol: "terminal", focused: focused, terminalKey: key,
-                           onSwap: { _, _ in }, onDragStart: {}, onClose: { store.closeConciergeShell(key) },
-                           action: (mateTerminalBeside ? "rectangle.bottomhalf.inset.filled" : "rectangle.righthalf.inset.filled",
-                                    mateTerminalBeside ? tr("スレッドの下に移す") : tr("スレッドの隣に移す"), { mateTerminalBeside.toggle() }))
-            // A plain shell: the command stays empty, since `ClairGhosttySurface` wraps it in `clair attach` itself.
-            ClairGhosttySurface(launch: ("", NSHomeDirectory()), sessionKey: key, focused: focused,
-                                onFocus: { store.conciergeShellFocus = key })
-          }
-        }
-      }
-    }
-
     /// The narrowest a pane gets before the pane area scrolls sideways instead (ponytail: not on the canvas yet).
     private static let minPaneWidth: CGFloat = 280
 
@@ -4583,14 +4578,18 @@ import Observation
           HStack(spacing: 4) {
             ForEach(store.conciergeTabs, id: \.self) { f in
               FileTabButton(
-                path: f.path, name: name(f.path), selected: f == store.conciergeFile,
+                path: f.path, name: f.shell ? tr("ターミナル") : name(f.path), selected: f == store.conciergeFile,
                 dirty: f.project == st.project && st.dirty.contains(f.path),
-                onActivate: { store.selectConciergeFile(f) }, onClose: { store.closeConciergeFile(f) })
+                onActivate: { store.selectConciergeFile(f) }, onClose: { store.closeConciergeFile(f) }, icon: f.shell ? "terminal" : nil)
             }
           }.padding(.horizontal, 8)
         }.scrollIndicators(.never).frame(height: 44)
         Divider()
-        if let f = store.conciergeFile, f.preview {
+        if let f = store.conciergeFile, f.shell {
+          // Unmounted when hidden; the shell lives on in the daemon under its key, so it reattaches with its scrollback.
+          // A plain shell in ~: the command stays empty, since `ClairGhosttySurface` wraps it in `clair attach` itself.
+          ClairGhosttySurface(launch: ("", NSHomeDirectory()), sessionKey: f.path, focused: true).id(f.path)
+        } else if let f = store.conciergeFile, f.preview {
           MateArtifactView(path: f.path, openInEditor: { store.run("file.open", ["path": .string(f.path)]) }).id(f.path)
         } else if let f = store.conciergeFile, f.project == st.project, f.path == st.active {
           if ui.conciergePreviews.contains(f) {

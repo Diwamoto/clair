@@ -55,6 +55,28 @@
       XCTAssertEqual(store.conciergeTabs.map(\.path), ["a.swift", "/t/a/plan.md"])
     }
 
+    func testMateShellsAreTheLastTabsOfTheRightColumn() {
+      let store = ClairWorkbenchStore(persistAt: nil)
+      store.conciergeShown = true
+      store.openConciergePreview("/t/a/plan.md", card: "/t/a.md")
+      _ = store.run("terminal.show")
+      XCTAssertEqual(store.conciergeTabs.map(\.shell), [false, true])
+      XCTAssertEqual(store.conciergeFile?.shell, true)
+      _ = store.run("pane.splitRight")
+      let added = store.conciergeFile!
+      XCTAssertEqual(store.conciergeTabs.filter(\.shell).count, 2)
+      // ⌘W ends the shell in front (a random key, never the shared scratch shell) and falls back to its neighbour.
+      _ = store.run("pane.close")
+      XCTAssertFalse(store.conciergeShells.contains(added.path))
+      XCTAssertEqual(store.conciergeFile?.path, ClairAppShell.scratchKey)
+      // ⌘J with a shell in front hides the shells; the column falls back to the preview, and ⌘J brings them back.
+      _ = store.run("terminal.show")
+      XCTAssertEqual(store.conciergeTabs.map(\.path), ["/t/a/plan.md"])
+      XCTAssertEqual(store.conciergeFile?.path, "/t/a/plan.md")
+      _ = store.run("terminal.show")
+      XCTAssertEqual(store.conciergeFile?.path, ClairAppShell.scratchKey)
+    }
+
     func testMateScreenFilesLeaveTheIDEWithTheScreen() throws {
       let a = try root(["kept.md": Data("k".utf8), "mate.md": Data("m".utf8)])
       let b = try root(["other.md": Data("o".utf8)])

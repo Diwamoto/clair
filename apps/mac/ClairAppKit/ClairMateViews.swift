@@ -168,8 +168,6 @@
     /// Makes a new request to a Mate (its Project) and starts it; the new card's path, or nil when it could not.
     let request: (_ project: String, _ body: String, _ images: [ClaudeChat.Image]) -> String?
     @Binding var selected: String?
-    /// ⌘J's scratch shell, docked under the thread (or in its place when none is open). 2026-12-16 owner.
-    let terminal: AnyView?
     /// The search words.
     @State private var query = ""
     /// The list shows the archived requests instead, to read or bring back.
@@ -206,34 +204,9 @@
     /// Each session's 「N 件の返信」 and its transcript's time when counted (owner, 2026-12-16).
     @State private var replyCounts: [String: (at: Date, count: Int)] = [:]
 
-    /// The open thread and ⌘J's shell, under it or beside it (the shell header's dock button); either alone fills the column.
-    private var threadColumn: some View {
-      GeometryReader { geo in
-        let gap = DesignTokens.Glass.inset
-        let beside = terminalBeside
-        let total = max((beside ? geo.size.width : geo.size.height) - gap, 1)
-        let size = terminal == nil ? total + gap : total * threadHeight
-        let layout = beside ? AnyLayout(HStackLayout(spacing: gap)) : AnyLayout(VStackLayout(spacing: gap))
-        layout {
-          if drafting {
-            draft.frame(width: beside ? size : nil, height: beside ? nil : size).paneCard(focused: true)
-          } else if current != nil {
-            thread.frame(width: beside ? size : nil, height: beside ? nil : size).paneCard(focused: false)
-          }
-          if let terminal {
-            terminal.frame(maxWidth: .infinity, maxHeight: .infinity).paneCard(focused: false)
-              .overlay(alignment: beside ? .leading : .top) {
-                if drafting || current != nil {
-                  // Below: the thread keeps 160pt and the shell 120pt; beside: 360pt and 240pt.
-                  let lo = (beside ? 360 : 160) / total, hi = 1 - (beside ? 240 : 120) / total
-                  SplitHandle(horizontal: beside, ratio: beside ? threadHeight - 1 : threadHeight, total: total,
-                              onRatio: { threadHeight = min(max(beside ? 1 + $0 : $0, lo), hi) }, onDoubleClick: { threadHeight = 0.5 })
-                    .frame(width: beside ? gap : nil, height: beside ? nil : gap).offset(x: beside ? -gap : 0, y: beside ? 0 : -gap)
-                }
-              }
-          }
-        }
-      }
+    /// The open thread, or ＋'s draft. ⌘J's shells are tabs of the column right of this screen (owner, 2026-12-17).
+    @ViewBuilder private var threadColumn: some View {
+      if drafting { draft.paneCard(focused: true) } else { thread.paneCard(focused: false) }
     }
 
     private var read: Set<String> { Set(readList.split(separator: "\n").map(String.init)) }
@@ -244,10 +217,6 @@
 
     /// The thread's share of the room beside the list, dragged at the gap (2026-12-16 owner).
     @AppStorage("clair.mateThreadShare") private var threadShare = 0.5
-    /// The thread's share of the right column's height when ⌘J's shell sits under it (2026-12-16 owner).
-    @AppStorage("clair.mateThreadHeight") private var threadHeight = 0.5
-    /// ⌘J's shell sits beside the thread instead of under it (the dock button on its header). Same key as the shell's header.
-    @AppStorage("clair.mateTerminalBeside") private var terminalBeside = false
 
     var body: some View {
       // Every request in one list, by section (canvas MateRichA, owner 2026-12-16), and the open thread or ＋'s draft.
@@ -257,7 +226,7 @@
         HStack(spacing: gap) {
           // minWidth 0: the header's fixed-size words get clipped instead of widening the list over the thread.
           list.frame(minWidth: 0, maxWidth: .infinity, alignment: .leading).paneCard(focused: false)
-          if drafting || current != nil || terminal != nil {
+          if drafting || current != nil {
             // The list keeps 280pt while there is room for it; a narrower screen splits evenly.
             threadColumn.frame(width: min(room * threadShare, max(room - 280, room / 2)))
               .overlay(alignment: .leading) {
