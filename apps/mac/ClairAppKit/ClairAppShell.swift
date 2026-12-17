@@ -3158,7 +3158,31 @@ import Observation
         menus.ask(ClairDialog(title: tr("agent を起動できません"), message: e.message) { _ in })
       }
       ui.todos = ClairTodo.list()
+      retitle(t.path, body)
       return t.path
+    }
+
+    /// The card keeps the body's first line until `claude -p` (Sonnet) gives a summary title, like a Claude chat's
+    /// (owner, 2026-12-17). Any failure leaves the first line; the body goes in on stdin, never on the shell line.
+    private func retitle(_ path: String, _ body: String) {
+      let p = Process(), stdin = Pipe(), stdout = Pipe()
+      p.executableURL = URL(fileURLWithPath: "/bin/zsh")
+      p.arguments = ["-l", "-c", "exec claude -p --model sonnet --strict-mcp-config"]
+      p.currentDirectoryURL = URL(fileURLWithPath: WorkbenchState.workdir)
+      p.standardInput = stdin; p.standardOutput = stdout; p.standardError = FileHandle.nullDevice
+      p.terminationHandler = { p in
+        let out = String(decoding: stdout.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        guard p.terminationStatus == 0, let title = Mate.summaryTitle(out) else { return }
+        Task { @MainActor in
+          guard FileManager.default.fileExists(atPath: path) else { return }  // 取り消した依頼
+          _ = store.run("todo.update", ["path": .string(path), "title": .string(title)])
+          ui.todos = ClairTodo.list()
+        }
+      }
+      do { try p.run() } catch { return }
+      signal(SIGPIPE, SIG_IGN)
+      stdin.fileHandleForWriting.write(Data(Mate.summaryPrompt(body).utf8))
+      try? stdin.fileHandleForWriting.close()
     }
 
     /// 取り消す: the request just sent goes away — its agent pane closes and the card goes to the Trash.

@@ -315,4 +315,18 @@ public enum Mate {
     let line = request.split(separator: "\n").first.map(String.init)?.trimmingCharacters(in: .whitespaces) ?? ""
     return line.count > 60 ? String(line.prefix(59)) + "…" : line
   }
+
+  /// What `claude -p` is asked for a request's summary title, like a Claude chat's (owner, 2026-12-17). The body goes
+  /// in on stdin, never on the shell line.
+  public static func summaryPrompt(_ request: String) -> String {
+    "次の依頼に、Claude のチャットのタイトルのような 20 字ほどの要約の題を付けてください。依頼の言語で、体言止め、引用符・句点・前置きなし、題の 1 行だけを出力してください。\n\n<依頼>\n\(request.prefix(4000))\n</依頼>"
+  }
+
+  /// The title in `claude -p`'s answer: its first non-empty line without quotes, or nil when there is none or it is too long to be one.
+  public static func summaryTitle(_ output: String) -> String? {
+    let line = output.split(separator: "\n").lazy.map { $0.trimmingCharacters(in: .whitespaces.union(CharacterSet(charactersIn: "\"'「」『』#*"))) }
+      .first { !$0.isEmpty }
+    guard let line, line.count <= 60 else { return nil }
+    return line
+  }
 }

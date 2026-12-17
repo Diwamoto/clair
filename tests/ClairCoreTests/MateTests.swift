@@ -215,4 +215,11 @@ final class MateTests: XCTestCase {
     XCTAssertNil(link("docs"))
     XCTAssertNil(link("slack://open"))
   }
+
+  func testSummaryTitle() {
+    XCTAssertEqual(Mate.summaryTitle("\n「Mate 依頼の題を要約に」\n"), "Mate 依頼の題を要約に")
+    XCTAssertNil(Mate.summaryTitle("  \n"))
+    XCTAssertNil(Mate.summaryTitle(String(repeating: "あ", count: 61)))
+    XCTAssertTrue(Mate.summaryPrompt("x").hasSuffix("<依頼>\nx\n</依頼>"))
+  }
 }
