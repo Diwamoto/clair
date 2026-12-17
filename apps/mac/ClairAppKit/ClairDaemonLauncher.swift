@@ -33,7 +33,10 @@ import Foundation
       let process = Process()
       process.executableURL = daemon
       // N11: loopback-only remote listener; each channel owns a port so all of them can run.
-      let remotePort = ["stable": "47611", "dev": "47612", "rc": "47613"][ClairChannel.current.rawValue]!
+      // `CLAIR_REMOTE_PORT` (scripts/dev-env.sh) lets a worktree's dev instance stay off Dev's port.
+      let remotePort =
+        ProcessInfo.processInfo.environment["CLAIR_REMOTE_PORT"]
+        ?? ["stable": "47611", "dev": "47612", "rc": "47613"][ClairChannel.current.rawValue]!
       process.arguments = ["--directory", paths.directoryURL.path, "--remote-port", remotePort]
       process.standardInput = FileHandle.nullDevice
       process.standardOutput = FileHandle.nullDevice

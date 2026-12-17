@@ -37,7 +37,11 @@ public enum ClairChannel: String, Sendable, Codable, CaseIterable {
     return allCases.first { $0.bundleIdentifier == Bundle.main.bundleIdentifier } ?? .stable
   }
 
-  public var dataURL: URL { URL.applicationSupportDirectory.appending(path: dataDirectoryName) }
+  /// `CLAIR_DATA_DIR` (set by `scripts/dev-env.sh` per worktree) overrides, so dev instances stay apart.
+  public var dataURL: URL {
+    if let d = ProcessInfo.processInfo.environment["CLAIR_DATA_DIR"], !d.isEmpty { return URL(fileURLWithPath: d) }
+    return URL.applicationSupportDirectory.appending(path: dataDirectoryName)
+  }
 
   /// B04: the data directory used to be "Clair v2" / "Clair Dev v2". Carry its `workspace.json`
   /// over once, and never overwrite a workspace that already exists in the new location.

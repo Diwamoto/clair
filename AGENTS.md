@@ -34,7 +34,11 @@ Clair has several long-running development environments. Starting duplicates
 wastes resources, clutters the Dock, and can cause port conflicts. Reuse an
 existing environment when one is already running.
 
-- **macOS app**: `make dev` builds and launches the app (Ctrl-C to stop).
+- **macOS app**: `make dev` builds and launches the app (Ctrl-C to stop). Each checkout is its
+  own instance: the main checkout is `Clair Dev`, every git worktree gets `Clair Dev (<folder>)`
+  with its own data dir, sockets and daemon, so worktrees run side by side. A second `make dev`
+  in the same checkout exits and leaves the running one (it hot-reloads). To drive a worktree's
+  instance with `clair …`, `source scripts/dev-env.sh` inside that worktree first.
 - **iOS app**: `make dev-ios` launches it in a Simulator.
 - **Swift tests**: `make test` for the fast core/app unit tests,
   `make test-integration` for the slow real-subprocess/PTY/daemon tests.

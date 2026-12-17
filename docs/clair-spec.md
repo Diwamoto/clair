@@ -801,6 +801,9 @@ merge editor を持たない(2026-09-23 オーナー決定)。
 
 - Clair Stable と Clair Dev を別 bundle ID、別 settings 領域で並行起動する
   ([ADR-0008](decisions/0008-stable-dev-runtime-identity.md))
+- Dev は checkout ごとに 1 instance。main checkout は `Clair Dev`、git worktree は
+  `Clair Dev (<folder>)` の data 領域・socket・daemon を持ち、並べて `make dev` できる
+  (`CLAIR_DATA_DIR`、`scripts/dev-env.sh`)。bundle ID と settings は Dev で共有する
 - Clair RC は main の HEAD を `rc` prerelease として配布する第 3 の channel。別 bundle ID・
   別 data 領域・RC アイコンを持ち、`rc` feed からだけ更新する。clair-task の完了時にオーナーが選んだときだけ
   RC workflow を起動する([ADR-0023](decisions/0023-rc-channel.md))

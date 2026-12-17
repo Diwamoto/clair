@@ -5,22 +5,27 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 package_path="$repo_root"
 bin_dir="$package_path/.build/arm64-apple-macosx/debug"
 
-# Dev must never touch Stable's workspace/socket/update state (ADR-0008); `clair` needs the same CLAIR_CHANNEL.
-export CLAIR_CHANNEL=dev
+# Each checkout (main or git worktree) is its own Clair Dev instance: data dir, sockets, daemon.
+source "$repo_root/scripts/dev-env.sh" # resolves the checkout from the cwd, which make puts at the repo root
+dev_dir="$CLAIR_DATA_DIR"
 
 daemon_pid=""
 app_pid=""
-session_file=""
+owner_file=""
 
-# The dev daemon is shared: every `make dev` reuses a running one, restarts it if it dies, and the
-# last session to exit stops it. Sessions register as pid files so a crashed script is pruned.
-live_sessions() {
-    local f
-    for f in "$sessions_dir"/*; do
-        [[ -e "$f" ]] || continue
-        if kill -0 "$(basename "$f")" 2>/dev/null; then echo "$f"; else rm -f "$f"; fi
-    done
-}
+# One `make dev` per checkout: a second one would rebuild and relaunch the same bundle under the first.
+# The noclobber write is atomic, so two racing starts cannot both win; a crashed owner's file is stale.
+mkdir -p "$dev_dir"
+for _ in 1 2; do
+    if (set -C; echo $$ >"$dev_dir/dev.pid") 2>/dev/null; then owner_file="$dev_dir/dev.pid"; break; fi
+    owner="$(cat "$dev_dir/dev.pid" 2>/dev/null || true)"
+    if [[ -n "$owner" ]] && kill -0 "$owner" 2>/dev/null; then
+        printf 'dev: %s is already running for this checkout (make dev pid %s); it hot-reloads, so reuse it\n' "$CLAIR_DEV_NAME" "$owner"
+        exit 0
+    fi
+    rm -f "$dev_dir/dev.pid"
+done
+[[ -n "$owner_file" ]] || { printf 'dev: cannot claim %s/dev.pid\n' "$dev_dir"; exit 1; }
 
 daemon_up() { "$bin_dir/clair" daemon status --directory "$dev_dir" >/dev/null 2>&1; }
 
@@ -41,40 +46,29 @@ stop_all() {
         kill -TERM "$app_pid" 2>/dev/null || true
         wait "$app_pid" 2>/dev/null || true
     fi
-    [[ -n "$session_file" ]] && rm -f "$session_file"
-    if [[ -n "$(live_sessions)" ]]; then
-        printf 'dev: other dev sessions remain; leaving the daemon running\n'
-    else
-        "$bin_dir/clair" daemon stop --directory "$dev_dir" >/dev/null 2>&1 || true
-        [[ -n "$daemon_pid" ]] && wait "$daemon_pid" 2>/dev/null || true
-    fi
+    "$bin_dir/clair" daemon stop --directory "$dev_dir" >/dev/null 2>&1 || true
+    [[ -n "$daemon_pid" ]] && wait "$daemon_pid" 2>/dev/null || true
     printf 'dev: stopped\n'
     exit 0
 }
 trap stop_all INT TERM
 
-printf 'dev: building Clair (daemon + macOS app)...\n'
+printf 'dev: building %s (daemon + macOS app, data: %s)...\n' "$CLAIR_DEV_NAME" "$dev_dir"
 swift build --package-path "$package_path" --product ClairDaemon
 swift build --package-path "$package_path" --product clair
 swift build --package-path "$package_path" --product ClairMacApp
 
 # The GUI's terminals are daemon-owned shells reached through `clair attach`; both live next to the app.
 export CLAIR_BIN_DIR="$bin_dir"
-dev_dir="$HOME/Library/Application Support/Clair Dev"
-
-sessions_dir="$dev_dir/dev-sessions"
 daemon_log="$dev_dir/dev-daemon.log"
-mkdir -p "$sessions_dir"
-session_file="$sessions_dir/$$"
-touch "$session_file"
-# Tells the app not to stop the shared daemon on quit; this script owns its lifecycle.
+# Tells the app not to stop the daemon on quit; this script owns its lifecycle.
 export CLAIR_DEV_SUPERVISED=1
 restart_pid_file="$(mktemp)"
 export CLAIR_DEV_RESTART_PID_FILE="$restart_pid_file"
-trap 'rm -f "$restart_pid_file"' EXIT
+trap 'rm -f "$restart_pid_file" "$owner_file"' EXIT
 
 # N11: same loopback remote port the app would pass (ClairDaemonLauncher.ensureRunning).
-daemon_args=(--directory "$dev_dir" --remote-port 47612)
+daemon_args=(--directory "$dev_dir" --remote-port "$CLAIR_REMOTE_PORT")
 [[ -n "${CLAIR_DEV_PROJECT_ROOT:-}" ]] && daemon_args+=(--project-root "$CLAIR_DEV_PROJECT_ROOT")
 [[ -n "${CLAIR_DEV_OPENCODE_EXECUTABLE:-}" ]] && daemon_args+=(--opencode-executable "$CLAIR_DEV_OPENCODE_EXECUTABLE")
 
@@ -91,14 +85,14 @@ app="$package_path/.build/dev-bundle/Clair Dev.app"
 icon_src="$package_path/apps/mac/ClairMacApp/AppIconDev.icon"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 [[ -e "$app/Contents/Resources/Assets.car" && -z "$(find "$icon_src" -newer "$app/Contents/Resources/Assets.car")" ]] || "$repo_root/scripts/make-app-icon.sh" "$icon_src" "$app/Contents/Resources"
-cat >"$app/Contents/Info.plist" <<'PLIST'
+cat >"$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
   <key>CFBundleExecutable</key><string>ClairMacApp</string>
   <key>CFBundleIdentifier</key><string>com.diwamoto.clair.dev</string>
-  <key>CFBundleName</key><string>Clair Dev</string>
+  <key>CFBundleName</key><string>$CLAIR_DEV_NAME</string>
   <key>CFBundleIconFile</key><string>AppIconDev</string>
   <key>CFBundleIconName</key><string>AppIconDev</string>
   <key>CFBundleDocumentTypes</key>
@@ -132,7 +126,7 @@ launch_app
 # running (terminals survive); daemon-side changes need `make dev-daemon-restart`.
 # ponytail: mtime polling (no fswatch dependency); swap for fswatch if the 1s scan gets slow.
 stamp="$(mktemp)"
-trap 'rm -f "$stamp" "$restart_pid_file"' EXIT
+trap 'rm -f "$stamp" "$restart_pid_file" "$owner_file"' EXIT
 watch_dirs=("$repo_root/apps" "$repo_root/packages")
 
 # The app exiting ends the session; the daemon exiting just gets it restarted. (`wait -n` needs

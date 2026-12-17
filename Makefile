@@ -11,13 +11,13 @@ help: ## Show the supported development commands.
 doctor: ## Check full Xcode and Swift format.
 	@./scripts/doctor.sh
 
-dev: ## Build and launch the Clair macOS app (Ctrl-C to stop). Sessions share one daemon.
+dev: ## Build and launch this checkout's Clair Dev (Ctrl-C to stop). Each git worktree runs its own instance.
 	@./scripts/run-dev.sh
 
-dev-daemon-restart: ## Rebuild and restart the shared dev daemon; running `make dev` sessions bring it back.
+dev-daemon-restart: ## Rebuild and restart this checkout's dev daemon; its running `make dev` brings it back.
 	@swift build --package-path . --product ClairDaemon
 	@swift build --package-path . --product clair
-	@CLAIR_CHANNEL=dev .build/arm64-apple-macosx/debug/clair daemon stop >/dev/null 2>&1 || true
+	@source scripts/dev-env.sh && .build/arm64-apple-macosx/debug/clair daemon stop >/dev/null 2>&1 || true
 
 dev-ios: ## Build and launch Clair Mobile in an iOS Simulator.
 	@./scripts/run-mobile-simulator.sh
