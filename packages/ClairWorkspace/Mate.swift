@@ -88,6 +88,28 @@ public enum Mate {
   /// The card needs the owner: a question, a stop, or an exit without a report.
   public static func needsYou(_ c: TodoBoardCard) -> Bool { c.state == .blocked || c.state == .failed || c.state == .unreported }
 
+  /// What the owner has seen of each thread, as this Mac keeps it: one "<card path>\t<replies when last open>" per line.
+  /// A bare path (kept before the count was, or opened before its count was read) is read up to now.
+  public static func seen(_ list: String) -> [String: Int?] {
+    var out: [String: Int?] = [:]
+    for line in list.split(separator: "\n") {
+      let p = line.split(separator: "\t", maxSplits: 1)
+      out[String(p[0])] = p.count > 1 ? Int(p[1]) : Int?.none
+    }
+    return out
+  }
+
+  /// Slack's unread thread (owner, 2026-12-17): the Mate said something since the owner last had it open, or it
+  /// finished and was never opened. Archived ones and ones that wait on the owner (framed already) are not.
+  public static func unread(_ c: TodoBoardCard, replies: Int, seen: [String: Int?]) -> Bool {
+    guard !c.todo.archived, !needsYou(c) else { return false }
+    switch seen[c.todo.path] {
+    case nil: return c.state == .done || replies > 0
+    case .some(nil): return false
+    case .some(let n?): return replies > n
+    }
+  }
+
   /// The list's sections, top to bottom (canvas MateRichA, owner 2026-12-16): what a Mate asks of the owner or where it
   /// stopped, what the owner asked that is still going, and what is done.
   public enum Section: String, CaseIterable, Sendable { case you, asked, done }

@@ -186,8 +186,10 @@
     @FocusState private var replying: Bool
     /// List sections the owner folded (`Mate.Section` raw values).
     @AppStorage("clair.mateFolded") private var foldedList = ""
-    /// Finished threads the owner has opened (the unread dot).
+    /// The threads the owner has opened and how many replies each had then (the unread dot, `Mate.seen`).
     @AppStorage("clair.mateRead") private var readList = ""
+    /// The open thread and the reply count it was last marked seen at.
+    @State private var openSeen: String?
     /// The options picked and the words typed under a question, by "<card>#<question id>": a text question's answer, or
     /// the 補足 that goes with a choice as `ask.answer`'s `notes` (ADR-0030).
     @State private var choice: [String: [String]] = [:]
@@ -214,10 +216,27 @@
       if drafting { draft.paneCard(focused: true) } else { thread.paneCard(focused: false) }
     }
 
-    private var read: Set<String> { Set(readList.split(separator: "\n").map(String.init)) }
-    private func unread(_ c: TodoBoardCard) -> Bool { c.state == .done && !c.todo.archived && !read.contains(c.todo.path) }
+    private func unread(_ c: TodoBoardCard) -> Bool { Mate.unread(c, replies: replies(c), seen: Mate.seen(readList)) }
+    /// Its reply count has been read (a thread without a session has nothing more to count).
+    private func counted(_ c: TodoBoardCard) -> Bool { c.todo.session.map { replyCounts[$0] != nil } ?? true }
+    /// Records the thread as seen up to `replies` (nil: up to now, its count not read yet), the latest 500 kept.
+    private func markSeen(_ path: String, _ replies: Int?) {
+      let kept = readList.split(separator: "\n").filter { $0 != path && !$0.hasPrefix(path + "\t") }.map(String.init)
+      let now = (kept + [replies.map { "\(path)\t\($0)" } ?? path]).suffix(500).joined(separator: "\n")
+      if now != readList { readList = now }
+    }
+    /// The open thread, kept seen as it gets new replies (so 「未読にする」 on it holds until it does); a path whose count
+    /// was not read yet gets it once read.
+    private func markOpenSeen() {
+      let all = cards + archived, seen = Mate.seen(readList)
+      if let path = selected, let c = all.first(where: { $0.todo.path == path }) {
+        let n = counted(c) ? replies(c) : nil, mark = "\(path)\t\(n.map(String.init) ?? "")"
+        if mark != openSeen { openSeen = mark; markSeen(path, n) }
+      } else { openSeen = nil }
+      for c in all where c.todo.path != selected && seen[c.todo.path] == .some(nil) && counted(c) { markSeen(c.todo.path, replies(c)) }
+    }
     private func color(_ p: String?) -> Color? { p.flatMap { colors[$0] } }
-    /// A finished report the owner has not opened: a red dot, as an unread badge (2026-12-16 owner).
+    /// An unread thread (`Mate.unread`): a red dot, as an unread badge (2026-12-16 owner).
     private var unreadDot: some View { Circle().fill(C.danger).frame(width: 8, height: 8).accessibilityLabel(tr("未読")) }
 
     /// The thread's share of the room beside the list, dragged at the gap (2026-12-16 owner).
@@ -254,11 +273,7 @@
         openWhenLive = nil; openAgent(a.session)
       }
       .onChange(of: selected) { _, path in if path != nil { drafting = false } }
-      .onChange(of: selected, initial: true) { _, path in
-        guard let path, cards.contains(where: { $0.todo.path == path && $0.state == .done }) || archived.contains(where: { $0.todo.path == path }),
-              !read.contains(path) else { return }
-        readList = (Array(read) + [path]).suffix(500).joined(separator: "\n")
-      }
+      .onChange(of: selected, initial: true) { markOpenSeen() }
     }
 
     // MARK: List
@@ -474,6 +489,7 @@
         }
       }.value
       for (s, at, n) in fresh { replyCounts[s] = (at, n) }
+      markOpenSeen()
     }
 
     // MARK: Asking
@@ -675,9 +691,9 @@
         Button((path as NSString).lastPathComponent) { selected = c.todo.path; openPreview(path, c.todo.path) }
       }
       if let pr = c.todo.pr, let url = URL(string: pr), url.scheme == "https" { Button(tr("PR を開く")) { NSWorkspace.shared.open(url) } }
-      // Slack's 「未読にする」: the red dot comes back until the thread is opened again.
-      if c.state == .done, !c.todo.archived, read.contains(c.todo.path) {
-        Button(tr("未読にする")) { readList = read.subtracting([c.todo.path]).joined(separator: "\n") }
+      // Slack's 「未読にする」: the red dot comes back until the thread is opened again or the Mate says more.
+      if !unread(c), !c.todo.archived, !Mate.needsYou(c), replies(c) > 0 {
+        Button(tr("未読にする")) { markSeen(c.todo.path, replies(c) - 1) }
       }
       if c.todo.archived {
         Divider()

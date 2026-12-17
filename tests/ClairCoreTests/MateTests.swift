@@ -35,6 +35,23 @@ final class MateTests: XCTestCase {
     XCTAssertEqual(Mate.replies([], status: true), 1)
   }
 
+  func testUnread() {
+    let seen = Mate.seen("/t/old.md\n/t/done.md\t3\n/t/run.md\t2\n/t/ask.md\t0")
+    XCTAssertEqual(seen["/t/done.md"], .some(3))
+    XCTAssertEqual(seen["/t/old.md"], .some(nil))
+    // Never opened: a finished one, or one the Mate has said something in.
+    XCTAssertTrue(Mate.unread(card("new", .done), replies: 1, seen: seen))
+    XCTAssertTrue(Mate.unread(card("fresh", .running), replies: 1, seen: seen))
+    XCTAssertFalse(Mate.unread(card("fresh", .running), replies: 0, seen: seen))
+    // Opened: only new words since. A bare path (the old list) is read.
+    XCTAssertFalse(Mate.unread(card("done", .done), replies: 3, seen: seen))
+    XCTAssertTrue(Mate.unread(card("done", .done), replies: 5, seen: seen))
+    XCTAssertTrue(Mate.unread(card("run", .running), replies: 3, seen: seen))
+    XCTAssertFalse(Mate.unread(card("old", .done), replies: 9, seen: seen))
+    // What waits on the owner has its own frame.
+    XCTAssertFalse(Mate.unread(card("ask", .blocked), replies: 4, seen: seen))
+  }
+
   func testRecent() {
     let now = Date(timeIntervalSince1970: 1_800_000_000)
     let cards = [card("old", .done), card("ask", .blocked), card("new", .running), card("never", .idle)]
