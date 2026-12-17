@@ -6,6 +6,28 @@ All notable changes to Clair are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.84.0] - 2026-12-17
+
+### Added
+- Specialist Mates: a Mate that holds one skill instead of a Project, defined in `~/.clair/specialists/<name>.md`, joins the Mate lists after the Projects' Mates.
+- Settings lists your schedules with a delete button for each, and a notice appears when a schedule starts.
+- Links in a Mate's report and questions open: web pages in the browser, files in Clair at the linked line.
+- Clicking anywhere on an open thread puts the cursor in its reply box.
+- A question's answer, note and ask-about fields take Shift+Return newlines.
+
+### Changed
+- Markdown opens rendered in its own editor; the corner button or ⌘⇧V switches the same pane between preview and code.
+- What a Mate's agent opens (files, previews, tools) shows in that request's thread on the Mate screen instead of pulling the window to the IDE.
+- The Mate screen's right column shows one thing at a time — a file, a thread's preview or the scratch shell — under the same header as the IDE's panes; ⌘J swaps the shell in or empties the column.
+- A Mate's pane closes once its request is done, and the Mate is called back when you reply.
+- A Mate's four-line report becomes the report card's rows instead of repeating under it.
+- A request no longer tells the Mate to raise a PR; branches, PRs and pushes happen only when asked.
+
+### Fixed
+- The status bar shows Claude usage again after the usage service changed its reset-time format.
+- The Mate screen reaches the top of the window.
+- Report rows no longer overlap the next message, and a report's result line written in the pane keeps its links.
+
 ## [0.83.0] - 2026-12-17
 
 ### Added
@@ -1405,7 +1427,8 @@ First public release of Clair, a native macOS workbench for coding with AI agent
 - **Mobile companion (preview)**: iOS app that pairs with the Mac to follow agent conversations, review diffs and attach to terminal sessions.
 - **Updates**: installed apps check for signed updates and install them on restart.
 
-[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.83.0...HEAD
+[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.84.0...HEAD
+[0.84.0]: https://github.com/Diwamoto/clair/compare/v0.83.0...v0.84.0
 [0.83.0]: https://github.com/Diwamoto/clair/compare/v0.82.2...v0.83.0
 [0.82.2]: https://github.com/Diwamoto/clair/compare/v0.82.1...v0.82.2
 [0.82.1]: https://github.com/Diwamoto/clair/compare/v0.82.0...v0.82.1
