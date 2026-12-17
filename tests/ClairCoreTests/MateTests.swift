@@ -166,6 +166,13 @@ final class MateTests: XCTestCase {
     XCTAssertEqual(Mate.skillQuery("直して /cl"), "cl")
     XCTAssertEqual(Mate.skillQuery("直して\n/re"), "re")
     XCTAssertNil(Mate.skillQuery("直して"))
+    // `@` picks the draft's Mate (owner, 2026-12-17); the word goes once it has.
+    XCTAssertEqual(Mate.mateQuery("@"), "")
+    XCTAssertEqual(Mate.mateQuery("直して @ho"), "ho")
+    XCTAssertNil(Mate.mateQuery("a@b.c を直して"))
+    XCTAssertNil(Mate.mateQuery("@ho "))
+    XCTAssertEqual(Mate.dropMateQuery("直して @ho"), "直して ")
+    XCTAssertEqual(Mate.dropMateQuery("直して"), "直して")
     XCTAssertNil(Mate.skillQuery("/Users/daiki"))
     XCTAssertNil(Mate.skillQuery("/task "))
     XCTAssertEqual(Mate.skillPicks(skills, query: "ver").map(\.name), ["release"])

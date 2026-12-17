@@ -537,7 +537,7 @@
     /// ＋'s draft in the right column (canvas MateRichANew2, owner 2026-12-17): who to ask, what that Mate has going, the
     /// words. 頼む turns it into the request's thread.
     private var draft: some View {
-      let skills = skillPicks(to)
+      let skills = skillPicks(to), mates = matePicks
       return VStack(spacing: 0) {
         HStack(spacing: 10) {
           Image(systemName: "plus").font(.system(size: 14, weight: .semibold)).foregroundStyle(C.textSecondary).frame(width: 34, height: 34)
@@ -552,33 +552,39 @@
             .buttonStyle(HoverWashStyle(radius: Radius.control)).foregroundStyle(C.textTertiary).help(tr("閉じる")).accessibilityLabel(tr("閉じる"))
         }.padding(.leading, 20).padding(.trailing, 12).frame(height: 64)
         Rectangle().fill(L.hairline).frame(height: 1)
-        HStack(spacing: 8) {
-          Text(tr("宛先")).font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textTertiary).frame(width: 40, alignment: .leading)
-          ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-              ForEach(channels, id: \.self) { p in
-                let on = to == p, tint = color(p) ?? C.debugBlue
-                Button { draftTo = p; asking = true } label: {
-                  HStack(spacing: 6) {
-                    MateFace(project: p, color: color(p), face: .idle, size: 20)
-                    Text(verbatim: "\(Mate.name(p)) · \(matePlace(p))")
-                  }
-                  .font(Typography.font(on ? Typography.chromeStrong : Typography.chrome)).foregroundStyle(on ? C.textPrimary : C.textTertiary)
-                  .padding(.leading, 4).padding(.trailing, 10).frame(height: 28)
-                  .background(on ? tint.opacity(0.2) : .clear, in: Capsule())
-                  .overlay(Capsule().strokeBorder(on ? tint.opacity(0.55) : L.strong))
-                  .contentShape(Capsule())
-                }.buttonStyle(Press()).accessibilityAddTraits(on ? .isSelected : [])
-              }
+        HStack(alignment: .top, spacing: 8) {
+          Text(tr("宛先")).font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textTertiary).frame(width: 40, height: 28, alignment: .leading)
+          // Wrapped, not a sideways scroll: with many Projects open the chips past the column could not be reached
+          // (owner, 2026-12-17). `@` in the words picks one too.
+          MateFlow(spacing: 6) {
+            ForEach(channels, id: \.self) { p in
+              let on = to == p, tint = color(p) ?? C.debugBlue
+              Button { draftTo = p; asking = true } label: {
+                HStack(spacing: 6) {
+                  MateFace(project: p, color: color(p), face: .idle, size: 20)
+                  Text(verbatim: "\(Mate.name(p)) · \(matePlace(p))")
+                }
+                .font(Typography.font(on ? Typography.chromeStrong : Typography.chrome)).foregroundStyle(on ? C.textPrimary : C.textTertiary)
+                .padding(.leading, 4).padding(.trailing, 10).frame(height: 28)
+                .background(on ? tint.opacity(0.2) : .clear, in: Capsule())
+                .overlay(Capsule().strokeBorder(on ? tint.opacity(0.55) : L.strong))
+                .contentShape(Capsule())
+              }.buttonStyle(Press()).accessibilityAddTraits(on ? .isSelected : [])
             }
-          }
+          }.frame(maxWidth: .infinity, alignment: .leading)
         }.padding(.horizontal, 20).padding(.vertical, 12)
         Rectangle().fill(L.hairline).frame(height: 1)
         ScrollView {
           VStack(alignment: .leading, spacing: 10) { if let to { mateNow(to) } }
             .padding(20).frame(maxWidth: .infinity, alignment: .leading)
         }.defaultScrollAnchor(.bottom).clairScroller()
-        if !skills.isEmpty {
+        if !mates.isEmpty || Mate.mateQuery(newText) != nil {
+          mateList(mates)
+            .padding(6).frame(width: 420, alignment: .leading)
+            .background(C.overlayGround, in: RoundedRectangle(cornerRadius: Radius.overlay, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Radius.overlay, style: .continuous).strokeBorder(L.strong))
+            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14)
+        } else if !skills.isEmpty {
           MateSkillList(skills: skills, highlight: pickAt) { newText = Mate.insertSkill($0.name, into: newText); asking = true }
             .padding(6).frame(width: 420, alignment: .leading)
             .background(C.overlayGround, in: RoundedRectangle(cornerRadius: Radius.overlay, style: .continuous))
@@ -588,10 +594,13 @@
         MateBox(placeholder: to.map { tr("%@ に頼むことを書く(Markdown で書けます)", Mate.name($0)) } ?? tr("宛先の Mate を選ぶ"),
                 text: $newText, images: $newImages, focus: $asking,
                 canSend: to != nil && !newText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, send: submitNew, lines: 4...14) { EmptyView() }
-          .onKeyPress(.downArrow) { guard !skills.isEmpty else { return .ignored }; pickAt = min(pickAt + 1, skills.count - 1); return .handled }
-          .onKeyPress(.upArrow) { guard !skills.isEmpty else { return .ignored }; pickAt = max(pickAt - 1, 0); return .handled }
+          .onKeyPress(.downArrow) {
+            let n = max(mates.count, skills.count); guard n > 0 else { return .ignored }; pickAt = min(pickAt + 1, n - 1); return .handled
+          }
+          .onKeyPress(.upArrow) { guard !mates.isEmpty || !skills.isEmpty else { return .ignored }; pickAt = max(pickAt - 1, 0); return .handled }
       }
       .onChange(of: Mate.skillQuery(newText)) { pickAt = 0 }
+      .onChange(of: Mate.mateQuery(newText)) { pickAt = 0 }
       .onAppear { if to == nil { draftTo = projects.first ?? channels.first ?? "" } }
       .task { asking = true }
     }
@@ -636,7 +645,41 @@
       .background(W.soft, in: box).overlay(box.strokeBorder(L.strong))
     }
 
+    /// The Mates matching the `@` word being typed in the draft (owner, 2026-12-17), as ⌘⇧I picks them.
+    private var matePicks: [String] { Mate.mateQuery(newText).map { Mate.picks(projects: channels, open: nil, query: $0) } ?? [] }
+
+    private func chooseMate(_ p: String) {
+      draftTo = p
+      newText = Mate.dropMateQuery(newText)
+      asking = true
+    }
+
+    private func mateList(_ mates: [String]) -> some View {
+      VStack(alignment: .leading, spacing: 2) {
+        Text(verbatim: "Mate").font(Typography.font(Typography.micro)).foregroundStyle(C.textTertiary).padding(.horizontal, 10).padding(.vertical, 4)
+        ForEach(Array(mates.enumerated()), id: \.element) { i, p in
+          Button { chooseMate(p) } label: {
+            HStack(spacing: 8) {
+              MateFace(project: p, color: color(p), face: .idle, size: 18)
+              Text(verbatim: Mate.name(p)).font(Typography.font(Typography.sidebarStrong)).foregroundStyle(C.textPrimary).fixedSize()
+              Text(verbatim: matePlace(p)).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted).lineLimit(1)
+              Spacer(minLength: 0)
+              if i == pickAt { Kbd(keys: "↩") }
+            }
+            .padding(.horizontal, 10).frame(height: 32)
+            .background(i == pickAt ? W.strongest : .clear, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+            .contentShape(Rectangle())
+          }.buttonStyle(Press())
+        }
+        if mates.isEmpty {
+          Text(tr("その名前の Mate はいません")).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textTertiary).padding(.horizontal, 10).padding(.vertical, 6)
+        }
+      }
+    }
+
     private func submitNew() {
+      let mates = matePicks
+      if Mate.mateQuery(newText) != nil { if mates.indices.contains(pickAt) { chooseMate(mates[pickAt]) }; return }
       let skills = skillPicks(to)
       if skills.indices.contains(pickAt) { newText = Mate.insertSkill(skills[pickAt].name, into: newText); return }
       let t = newText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1653,6 +1696,36 @@
   }
 
   /// The `/` list in a request to a Mate: the skills in its repository, the one ↩ picks marked (owner, 2026-12-16).
+  /// Lays its children in rows, wrapping at the proposed width (the draft's 宛先 chips).
+  struct MateFlow: Layout {
+    var spacing: CGFloat = 6
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+      let rows = arrange(proposal.width ?? .infinity, subviews)
+      return CGSize(width: rows.map(\.width).max() ?? 0, height: rows.last.map { $0.y + $0.height } ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+      for row in arrange(bounds.width, subviews) {
+        for (i, x) in row.items { subviews[i].place(at: CGPoint(x: bounds.minX + x, y: bounds.minY + row.y), proposal: .unspecified) }
+      }
+    }
+
+    private func arrange(_ width: CGFloat, _ subviews: Subviews) -> [(items: [(Int, CGFloat)], y: CGFloat, width: CGFloat, height: CGFloat)] {
+      var rows: [(items: [(Int, CGFloat)], y: CGFloat, width: CGFloat, height: CGFloat)] = []
+      var x: CGFloat = 0, y: CGFloat = 0, line: [(Int, CGFloat)] = [], h: CGFloat = 0
+      for (i, v) in subviews.enumerated() {
+        let size = v.sizeThatFits(.unspecified)
+        if !line.isEmpty, x + size.width > width {
+          rows.append((line, y, x - spacing, h)); y += h + spacing; x = 0; line = []; h = 0
+        }
+        line.append((i, x)); x += size.width + spacing; h = max(h, size.height)
+      }
+      if !line.isEmpty { rows.append((line, y, x - spacing, h)) }
+      return rows
+    }
+  }
+
   struct MateSkillList: View {
     let skills: [Mate.Skill]
     let highlight: Int

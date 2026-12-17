@@ -222,9 +222,21 @@ public enum Mate {
   }
 
   /// The word being typed after a `/` at the end of a request (start of the text or after a space or line break), for the skill list.
-  public static func skillQuery(_ text: String) -> String? {
+  public static func skillQuery(_ text: String) -> String? { lastWord(text, after: "/") }
+
+  /// What follows `@` in the word being typed, while it picks the draft's Mate (owner, 2026-12-17: with many Projects
+  /// open the 宛先 chips ran past the column).
+  public static func mateQuery(_ text: String) -> String? { lastWord(text, after: "@") }
+
+  /// The request with the `@` word being typed taken out, once it has picked the Mate.
+  public static func dropMateQuery(_ text: String) -> String {
+    guard let q = mateQuery(text) else { return text }
+    return String(text.dropLast(q.count + 1))
+  }
+
+  private static func lastWord(_ text: String, after mark: Character) -> String? {
     let word = text.split(omittingEmptySubsequences: false, whereSeparator: \.isWhitespace).last.map(String.init) ?? ""
-    guard word.hasPrefix("/"), !word.dropFirst().contains("/") else { return nil }
+    guard word.first == mark, !word.dropFirst().contains(mark) else { return nil }
     return String(word.dropFirst())
   }
 
