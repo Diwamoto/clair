@@ -15,7 +15,7 @@ extension WorkbenchState {
     let dir = (t.path as NSString).deletingPathExtension
     let notes = t.project.flatMap { $0 == ClairTodo.noProject ? nil : mateNotes($0) }
     return [
-      "あなたは Clair の看板のカード1枚の担当(部下)で、ユーザーは上司です。skill `\(ClairCardSkill.name)` に従い、着手前の確認から自己レビュー・PR まで自律的に最後まで進めてください。", "",
+      "あなたは Clair の看板のカード1枚の担当(部下)で、ユーザーは上司です。skill `\(ClairCardSkill.name)` に従い、着手前の確認から自己レビュー・commit まで自律的に最後まで進めてください。branch・PR・push は上司に頼まれたときだけです。", "",
       "カード: \(t.path)", "成果物の置き場: \(dir)/", "", "# \(t.title)", body, "",
       "ユーザーに確認したいことは文章で聞かず `clair ask post card=\(t.path) questions='<JSON>' --compact` の判断シートで聞き、ターンを終えて回答を待ってください。",
       "上司の意図を満たしたら `clair todo update path=\(t.path) result=ok|failed note=\"<結果>\" checked=\"<確認>\" output=\"<成果物>\" pending=\"<未了>\" [pr=<URL>] --compact` で skill の 4 行の完了報告を出し、ペインにも同じ 4 行だけを書いてください。",

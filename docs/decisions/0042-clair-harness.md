@@ -50,13 +50,13 @@ Clair で動く agent を「世に出ている優秀なハーネスを噛ませ�
   - レビュー: 完了前のレビューは agent が規模で決める(軽微なら無し)。観点に握りつぶしたエラーを含める(公式 pr-review-toolkit の
     silent-failure-hunter、Apache-2.0)。
   - 確かめる: 報告の前にテストを流して「確認」に書く。PR を上げたら CI を確かめる。
-  - git: PR は聞かずに上げてよい。force push はしない。worktree は指示されたときだけ作る。権限の確認はリポジトリの設定と Claude の自動モードに任せ、
+  - git: 今のブランチ(main でよい)に commit する。branch・PR は指示されたときだけ、push は頼まれたときだけ(2026-12-17 改、ADR-0038 追記)。force push はしない。worktree は指示されたときだけ作る。権限の確認はリポジトリの設定と Claude の自動モードに任せ、
     ハーネスでは足さない。
   - 道具: ローカルで Python と Node は使わない(版の管理の手間)。小さい道具はシェルか Go、要るなら Docker。上司に見せる道具は単体の HTML。
     ライブラリの資料は Context7 の公開 API を curl で引く(インストール不要)。
   - 記録: 前の仕事はカードと `decisions.md` / `plan.md` を grep して読む(会話の記憶の仕組みは足さない)。上司が決めたことは CLAUDE.md ではなく
     `~/.clair/rules/` に1ルール1ファイルで書き、次の起動から全 agent に渡る。
-  - Clair を育てる: 足りない機能は「Clair への要望」カードを起こす。Clair の skill とハーネスは agent が直して PR を上げてよい。
+  - Clair を育てる: 足りない機能は「Clair への要望」カードを起こす。Clair の skill とハーネスは agent が直して commit してよい(PR・push は頼まれたときだけ)。
 - 取り込まなかった部品: 公式 code-review の4並列ルール、テストの抜け・型の設計の専用レビュー(TDD と ponytail で足りる)、feature-dev の subagent、
   編集ごとの危ない書き方の検出と毎ターンの LLM 安全レビュー(Python が要る)、ralph-loop、commit コマンド、claude-mem、LSP、
   終わったら統合の仕方を聞く・worktree を必ず作る。

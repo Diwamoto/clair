@@ -55,6 +55,7 @@ import Testing
     let l = try #require(Self.launch(s, key))
     #expect(l.card == path && l.profile == "claude" && l.resume == nil)
     #expect(l.opening?.contains("カード: \(path)") == true && l.opening?.contains(ClairCardSkill.name) == true)
+    #expect(l.opening?.contains("PR まで") == false && ClairHarness.markdown.contains("PR を上げる") == false, "PR only when asked")
     #expect(s.cardAgent(key, path: path) && !s.cardAgent(key, path: "/other.md"))
     #expect(l.cwd == s.projects[0].path, "in the Project itself, no worktree")
   }
