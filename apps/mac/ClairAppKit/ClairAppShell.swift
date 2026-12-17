@@ -1952,6 +1952,8 @@ import Observation
       var review: ReviewSession?
       var reviewFile: ReviewFile?
       var sendFrame: CGRect = .zero
+      /// The window's size, so a screen laid over the workbench draws the window's wallpaper without a seam.
+      var windowSize: CGSize = .zero
       var diff: DiffTarget?
       /// History chats opened as editor tabs, by id; a restored tab looks its chat up on first show.
       var historyTabs: [String: AgentHistory] = [:]
@@ -2005,9 +2007,6 @@ import Observation
     // U05: sidebar mode + source-control view. GUI-local (no command); the stage buttons go through git.stage/unstage.
     /// The concierge screen is the chat beside the board; the board's TODOs are polled while it is up.
     private var conciergeBoard: Bool { ui.sidebarMode == "concierge" }
-    /// The tab column shows folded only in the IDE: the Mate screen has no activity bar for the traffic lights to sit on,
-    /// so the column stays open there and the screen reaches the window's top (owner, 2026-12-17).
-    private var tabColumnFolded: Bool { tabColumnCollapsed && !conciergeBoard }
     @AppStorage("clair.sidebarWidth") private var sidebarWidth = 242.0
     /// タブの配置 = 縦: the tab column's width when open, whether it is folded to its icon rail, and the hover peek.
     @AppStorage("clair.tabColumnWidth") private var tabColumnWidth = 240.0
@@ -2069,7 +2068,8 @@ import Observation
             HStack(spacing: 0) {
               // zIndex outside the region: the peek floats over the activity bar and sidebar, which are HStack siblings of the region.
               region { tabColumnSlot }.zIndex(1)
-              if ui.sidebarMode != "concierge" { region { activityBar } }
+              // On the Mate screen too: the traffic lights then sit on the same column widths as in the IDE (owner, 2026-12-17).
+              region { activityBar }
               // The concierge is its own screen (the control plane), not a panel of a Project's workspace.
               let sidebarShown = !st.sidebarHidden && ui.sidebarMode != "concierge"
               if sidebarShown {
@@ -2103,6 +2103,7 @@ import Observation
         region { statusBar }
       }
       .background { GlassWallpaper() }
+      .onGeometryChange(for: CGSize.self, of: { $0.size }) { ui.windowSize = $0 }
       .frame(minWidth: 900, minHeight: 560)
       .clairMenuHost(menus)
       .environment(menus)  // pane headers below take their menu from here
@@ -2334,20 +2335,20 @@ import Observation
     /// bottom. The column is resizable; folded it is an icon rail as wide as the activity bar, and hovering the rail
     /// floats the full column over the workbench until the pointer leaves.
     private var tabColumnSlot: some View {
-      let open = !tabColumnFolded || ui.tabColumnPeek
-      return Color.clear.frame(width: tabColumnFolded ? ChromeBudget.activityBarWidth : tabColumnWidth)
+      let open = !tabColumnCollapsed || ui.tabColumnPeek
+      return Color.clear.frame(width: tabColumnCollapsed ? ChromeBudget.activityBarWidth : tabColumnWidth)
         .overlay(alignment: .leading) {
           tabColumn(compact: !open).frame(width: open ? tabColumnWidth : ChromeBudget.activityBarWidth)
             .background {
               // The peek floats over the activity bar and sidebar, so it needs a ground of its own.
-              if tabColumnFolded && ui.tabColumnPeek {
+              if tabColumnCollapsed && ui.tabColumnPeek {
                 GlassWallpaper()
                   .shadow(color: .black.opacity(0.35), radius: 12, x: 4)
               }
             }
             .onHover { inside in
               ui.tabColumnPeekTask?.cancel()
-              guard tabColumnFolded else { ui.tabColumnPeek = false; return }
+              guard tabColumnCollapsed else { ui.tabColumnPeek = false; return }
               // A short dwell so sweeping the pointer past the rail does not flash the column open.
               ui.tabColumnPeekTask = Task { @MainActor in
                 if inside { try? await Task.sleep(for: .milliseconds(60)) }
@@ -2357,12 +2358,12 @@ import Observation
             }
         }
         .overlay(alignment: .trailing) {
-          if !tabColumnFolded {
+          if !tabColumnCollapsed {
             SplitHandle(horizontal: true, ratio: tabColumnWidth, total: 1, onRatio: { w in tabColumnWidth = min(max(w, 140), 480) })
               .frame(width: 6).offset(x: 3)
           }
         }
-        .animation(reduceMotion ? nil : .easeOut(duration: Motion.screenDuration), value: tabColumnFolded)
+        .animation(reduceMotion ? nil : .easeOut(duration: Motion.screenDuration), value: tabColumnCollapsed)
     }
 
     private func tabColumn(compact: Bool) -> some View {
@@ -2379,11 +2380,9 @@ import Observation
         }.clairScroller()
         VStack(alignment: .leading, spacing: 4) {
           screenSwitch(compact: compact)
-          if !conciergeBoard {
-            titlebarAction("sidebar.left", tabColumnCollapsed ? tr("タブ列を広げる") : tr("タブ列をたたむ"), on: false) {
-              ui.tabColumnPeekTask?.cancel(); ui.tabColumnPeek = false
-              tabColumnCollapsed.toggle()
-            }
+          titlebarAction("sidebar.left", tabColumnCollapsed ? tr("タブ列を広げる") : tr("タブ列をたたむ"), on: false) {
+            ui.tabColumnPeekTask?.cancel(); ui.tabColumnPeek = false
+            tabColumnCollapsed.toggle()
           }
           titlebarActions
         }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 8)
@@ -4563,8 +4562,7 @@ import Observation
           .frame(maxHeight: .infinity)
           // Opaque: the panes stay mounted underneath, and the translucent divider let their terminal text show through.
           // Each column is its own card (like the workbench panes) with the wallpaper between them.
-          // ponytail: the wallpaper restarts at this frame, so its glow sits a little off the window's; fine at a 10pt gap.
-          .background { GlassWallpaper() }
+          .background { GlassWallpaper(window: ui.windowSize) }
           .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.98)))
         }
         }

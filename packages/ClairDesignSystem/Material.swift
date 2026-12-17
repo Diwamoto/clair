@@ -33,13 +33,26 @@ extension DesignTokens {
 
 /// The black wallpaper glass panels float over.
 public struct GlassWallpaper: View {
-  public init() {}
+  /// Set for a wallpaper laid over part of the window (a screen covering the workbench): it draws the window's own
+  /// gradients cut to its frame, so no seam shows where it meets the window's wallpaper (owner, 2026-12-17).
+  var window: CGSize?
+  public init(window: CGSize? = nil) { self.window = window }
   public var body: some View {
+    if let window {
+      GeometryReader { g in
+        let o = g.frame(in: .global).origin
+        gradients.frame(width: window.width, height: window.height).offset(x: -o.x, y: -o.y)
+      }
+      .clipped()
+    } else {
+      gradients.ignoresSafeArea()
+    }
+  }
+  private var gradients: some View {
     ZStack {
       LinearGradient(colors: [DesignTokens.Glass.wallpaperTop, DesignTokens.Glass.wallpaperBottom], startPoint: .topLeading, endPoint: .bottomTrailing)
       RadialGradient(colors: [DesignTokens.Glass.wallpaperGlow, .clear], center: UnitPoint(x: 0.15, y: 0.1), startRadius: 0, endRadius: 700)
     }
-    .ignoresSafeArea()
   }
 }
 
