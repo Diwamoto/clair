@@ -73,9 +73,14 @@ operation, or deletion of user work — ask first for each.
 4. **Verify proportionally** (see `AGENTS.md` → Verification):
    - fast: the relevant `swift test --filter …` or `make test`;
    - real subprocess / PTY / Ghostty: `make test-integration` or a filter of it;
-   - visible behaviour: run the app and look at it. Reuse a running
-     `make dev` if one is up; if another session owns it, do not rebuild the
-     bundle under it — render the affected view offscreen or ask;
+   - visible behaviour: run the app and look at it. `make dev` is one
+     instance per checkout: the main checkout is `Clair Dev`, a git worktree
+     gets its own `Clair Dev (<folder>)` (data dir, sockets, daemon), so in a
+     worktree just run it. In a checkout whose `make dev` is already up, a
+     second one exits — reuse the running one (it hot-reloads). If another
+     session owns it, do not rebuild the bundle under it — render the
+     affected view offscreen or ask. Drive an instance with `clair …` only
+     after `source scripts/dev-env.sh` inside its checkout;
    - before committing a larger slice: `make foundation` / `make lint`.
    Stop every server or app you started. Once verification passes, run
    `make clean` to delete the build output (`.build`); it refuses while any
