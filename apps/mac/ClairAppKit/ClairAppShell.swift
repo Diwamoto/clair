@@ -2040,6 +2040,9 @@ import Observation
       var mateAsk: String?
       var mateSent: (project: String, title: String, path: String)?
       var todos: [ClairTodo] = []
+      /// Bumped by every poll: `todos` alone is Equatable, so an unchanged list notifies nobody, yet the board also
+      /// reads files outside the cards (decision sheets, artifacts, the card's mtime) that change on their own.
+      var todosPolled = 0
     }
     @State private var ui = UI()
     @State private var paneScroll = PaneAreaScroll()
@@ -2250,6 +2253,7 @@ import Observation
         // Card agents rewrite the TODO files while the board is open.
         while conciergeBoard, !Task.isCancelled {
           ui.todos = ClairTodo.list()
+          ui.todosPolled &+= 1
           try? await Task.sleep(for: .seconds(2))
         }
       }
@@ -4544,6 +4548,7 @@ import Observation
           GeometryReader { g in
           HStack(spacing: 0) {
             // ADR-0044: the Mate screen in the board's place — the list of requests and the open one's thread.
+            let _ = ui.todosPolled  // re-read the cards' other files each poll (see `todosPolled`)
             let board = store.board(ui.todos)
             MateScreen(
               cards: board.cards.filter(\.todo.mate), archived: board.archived.filter(\.todo.mate), agent: boardAgent,
