@@ -1345,7 +1345,19 @@
       let stop: (() -> Void)? = a.flatMap { a in
         [.idle, .done].contains(a.session.status) ? nil : { _ = ClairGhosttySurfaceView.pressEscape(key: a.key) || ClairDaemonLauncher.pressEscape(key: a.key) }
       }
-      return MateReply(card: c.todo.path, placeholder: hint, focused: $replying, deliver: deliver, stop: stop)
+      return MateReply(card: c.todo.path, placeholder: hint, focused: $replying, root: c.project.flatMap { roots[$0] }, deliver: deliver, stop: stop,
+                       clear: { clear(c, a) })
+    }
+
+    /// `/clear` in a thread (Mate only, owner 2026-12-17): the thread goes to the Trash and a new request to the same Mate opens.
+    private func clear(_ c: TodoBoardCard, _ a: BoardAgent?) {
+      if let a { _ = run("agent.close", ["key": .string(a.key)]) }
+      do { try FileManager.default.trashItem(at: URL(fileURLWithPath: c.todo.path), resultingItemURL: nil) } catch {
+        return confirm(ClairDialog(title: tr("消せません"), message: error.localizedDescription) { _ in })
+      }
+      if let p = c.project, channels.contains(p) { draftTo = p }
+      reload()
+      startDraft()
     }
 
     // MARK: Actions
@@ -1814,22 +1826,48 @@
     let card: String
     let placeholder: String
     var focused: FocusState<Bool>.Binding
+    /// The Mate's folder, for the `/` skill suggestions.
+    let root: String?
     let deliver: (String) -> Bool
     let stop: (() -> Void)?
+    /// `/clear`: delete this thread and open a new request.
+    let clear: () -> Void
     @State private var text = ""
     @State private var images: [ClaudeChat.Image] = []
+    @State private var pick = 0
     /// Unsent words by card, while Clair runs.
     @MainActor private static var drafts: [String: (text: String, images: [ClaudeChat.Image])] = [:]
 
+    private var skills: [Mate.Skill] {
+      guard let root, let q = Mate.skillQuery(text) else { return [] }
+      return Mate.skillPicks(Mate.skills(root: root), query: q)
+    }
+
     var body: some View {
       let empty = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && images.isEmpty
-      MateBox(placeholder: placeholder, text: $text, images: $images, focus: focused, canSend: !empty, send: send, stop: stop) { EmptyView() }
+      let skills = skills
+      VStack(alignment: .leading, spacing: 0) {
+        if !skills.isEmpty {
+          MateSkillList(skills: skills, highlight: pick) { text = Mate.insertSkill($0.name, into: text); focused.wrappedValue = true }
+            .padding(6).frame(width: 420, alignment: .leading)
+            .background(C.overlayGround, in: RoundedRectangle(cornerRadius: Radius.overlay, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Radius.overlay, style: .continuous).strokeBorder(L.strong))
+            .padding(.horizontal, 14).padding(.bottom, 6)
+        }
+        MateBox(placeholder: placeholder, text: $text, images: $images, focus: focused, canSend: !empty, send: send, stop: stop) { EmptyView() }
+          .onKeyPress(.downArrow) { guard !skills.isEmpty else { return .ignored }; pick = min(pick + 1, skills.count - 1); return .handled }
+          .onKeyPress(.upArrow) { guard !skills.isEmpty else { return .ignored }; pick = max(pick - 1, 0); return .handled }
+      }
+        .onChange(of: Mate.skillQuery(text)) { pick = 0 }
         .onAppear { if let d = Self.drafts[card] { text = d.text; images = d.images } }
         .onDisappear { Self.drafts[card] = empty ? nil : (text, images) }
         .task { focused.wrappedValue = true }
     }
 
     private func send() {
+      if text.trimmingCharacters(in: .whitespacesAndNewlines) == "/clear" { text = ""; images = []; return clear() }
+      let skills = skills
+      if skills.indices.contains(pick) { text = Mate.insertSkill(skills[pick].name, into: text); return }
       let pics = MateImages.save(images, card: card)
       let words = [text.trimmingCharacters(in: .whitespacesAndNewlines), pics].filter { !$0.isEmpty }.joined(separator: "\n")
       guard !words.isEmpty, deliver(words) else { return }
