@@ -216,7 +216,7 @@ extension LocalizedStrings {
     "その他のエージェント": "Other agents", "カードを検索": "Search cards", "過去の完了 %@ 件": "%@ earlier completed",
     "失敗": "Failed", "完了にする": "Mark as done", "アーカイブ": "Archive", "アーカイブから戻す": "Unarchive", "未読にする": "Mark as unread",
     // Mate screen sections and ＋'s draft (canvas MateRichA / MateRichANew2).
-    "あなたへ": "For you", "聞かれている・止まった": "Asked or stopped", "頼んでいる": "Asked", "Mate が作業中": "Mates at work",
+    "あなたへ": "For you", "聞かれている・止まった": "Asked or stopped", "新しい返信・完了": "New replies or done", "頼んでいる": "Asked", "Mate が作業中": "Mates at work",
     "終わった": "Done", "すべてアーカイブ": "Archive all", "開いている": "Expanded", "たたんでいる": "Collapsed",
     "%@ が質問": "%@ asks", "%@ が確認待ち": "%@ waits for approval", "返信 %@": "%@ replies", "新しい依頼": "New request",
     "下書き": "Draft", "%@ 宛て": "To %@", "宛先の Mate を選んで、頼むことを書く": "Pick a Mate, then write what you need",

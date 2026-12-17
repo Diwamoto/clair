@@ -284,7 +284,7 @@
     /// The requests by section (canvas MateRichA, owner 2026-12-16): あなたへ / 頼んでいる / 終わった, the latest first.
     /// A search reaches archived ones too.
     private var sections: [Mate.Section: [TodoBoardCard]] {
-      Mate.sections(Mate.filter(Mate.visible(cards + archived, query: query), project: nil, query: query), when: when)
+      Mate.sections(Mate.filter(Mate.visible(cards + archived, query: query), project: nil, query: query), when: when, unread: unread)
     }
 
     private var folded: Set<String> { Set(foldedList.split(separator: " ").map(String.init)) }
@@ -379,6 +379,7 @@
         let open = !folded.contains(sec.rawValue)
         let (title, note, tint): (String, String, Color) = switch sec {
         case .you: (tr("あなたへ"), tr("聞かれている・止まった"), C.attention)
+        case .unread: (tr("未読"), tr("新しい返信・完了"), C.textSecondary)
         case .asked: (tr("頼んでいる"), tr("Mate が作業中"), C.textSecondary)
         case .done: (tr("終わった"), "", C.textSecondary)
         }

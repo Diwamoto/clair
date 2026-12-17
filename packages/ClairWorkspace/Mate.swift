@@ -112,15 +112,16 @@ public enum Mate {
 
   /// The list's sections, top to bottom (canvas MateRichA, owner 2026-12-16): what a Mate asks of the owner or where it
   /// stopped, what the owner asked that is still going, and what is done.
-  public enum Section: String, CaseIterable, Sendable { case you, asked, done }
+  public enum Section: String, CaseIterable, Sendable { case you, unread, asked, done }
 
-  public static func section(_ c: TodoBoardCard) -> Section {
-    needsYou(c) ? .you : c.state == .done ? .done : .asked
+  /// Unread threads (done or still going) have their own section, apart from the read 終わった (owner, 2026-12-17).
+  public static func section(_ c: TodoBoardCard, unread: Bool = false) -> Section {
+    needsYou(c) ? .you : unread ? .unread : c.state == .done ? .done : .asked
   }
 
   /// The cards of each section, the latest activity first.
-  public static func sections(_ cards: [TodoBoardCard], when: (TodoBoardCard) -> Date?) -> [Section: [TodoBoardCard]] {
-    Dictionary(grouping: recent(cards, when: when), by: section)
+  public static func sections(_ cards: [TodoBoardCard], when: (TodoBoardCard) -> Date?, unread: (TodoBoardCard) -> Bool = { _ in false }) -> [Section: [TodoBoardCard]] {
+    Dictionary(grouping: recent(cards, when: when)) { section($0, unread: unread($0)) }
   }
 
   /// The thread list (owner, 2026-12-15): every request in one list, the latest activity first — no あなた宛て tab;
