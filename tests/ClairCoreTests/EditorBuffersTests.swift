@@ -40,41 +40,32 @@
 
     func testMatePreviewsShowOnlyWithTheirThread() {
       let store = ClairWorkbenchStore(persistAt: nil)
-      store.conciergeFiles = [.init(project: "p", root: "/p", path: "a.swift")]
       store.openConciergePreview("/t/a/plan.md", card: "/t/a.md")
-      store.openConciergePreview("/t/a/plan.md", card: "/t/a.md")
-      XCTAssertEqual(store.conciergeTabs.map(\.path), ["a.swift", "/t/a/plan.md"])
-      // Another thread: its preview leaves the column, and the column falls back to what is still shown.
+      XCTAssertEqual(store.conciergeFile?.path, "/t/a/plan.md")
+      // Another thread: its preview leaves the column.
       store.conciergeCard = "/t/b.md"
-      XCTAssertEqual(store.conciergeTabs.map(\.path), ["a.swift"])
-      XCTAssertNotEqual(store.conciergeFile?.preview, true)
+      XCTAssertNil(store.conciergeFile)
       store.openConciergePreview("/t/b/page.html", card: "/t/b.md")
-      store.closeConciergeFile(store.conciergeFile!)
-      XCTAssertEqual(store.conciergeFiles.count, 2)
-      store.conciergeCard = "/t/a.md"
-      XCTAssertEqual(store.conciergeTabs.map(\.path), ["a.swift", "/t/a/plan.md"])
+      store.openConciergePreview("/t/b/next.html", card: "/t/b.md")
+      XCTAssertEqual(store.conciergeFile?.path, "/t/b/next.html")
     }
 
-    func testMateShellsAreTheLastTabsOfTheRightColumn() {
+    func testMateColumnHoldsOneThingAndTheShellToggles() {
       let store = ClairWorkbenchStore(persistAt: nil)
       store.conciergeShown = true
       store.openConciergePreview("/t/a/plan.md", card: "/t/a.md")
+      // ⌘J replaces the preview with the shell; ⌘D and Ctrl-Tab have nothing to add or cycle.
       _ = store.run("terminal.show")
-      XCTAssertEqual(store.conciergeTabs.map(\.shell), [false, true])
-      XCTAssertEqual(store.conciergeFile?.shell, true)
+      XCTAssertEqual(store.conciergeFile, ClairWorkbenchStore.conciergeShell)
       _ = store.run("pane.splitRight")
-      let added = store.conciergeFile!
-      XCTAssertEqual(store.conciergeTabs.filter(\.shell).count, 2)
-      // ⌘W ends the shell in front (a random key, never the shared scratch shell) and falls back to its neighbour.
+      _ = store.run("tab.next")
+      XCTAssertEqual(store.conciergeFile, ClairWorkbenchStore.conciergeShell)
+      // ⌘J with the shell in front empties the column; ⌘W empties it too.
+      _ = store.run("terminal.show")
+      XCTAssertNil(store.conciergeFile)
+      store.openConciergePreview("/t/a/plan.md", card: "/t/a.md")
       _ = store.run("pane.close")
-      XCTAssertFalse(store.conciergeShells.contains(added.path))
-      XCTAssertEqual(store.conciergeFile?.path, ClairAppShell.scratchKey)
-      // ⌘J with a shell in front hides the shells; the column falls back to the preview, and ⌘J brings them back.
-      _ = store.run("terminal.show")
-      XCTAssertEqual(store.conciergeTabs.map(\.path), ["/t/a/plan.md"])
-      XCTAssertEqual(store.conciergeFile?.path, "/t/a/plan.md")
-      _ = store.run("terminal.show")
-      XCTAssertEqual(store.conciergeFile?.path, ClairAppShell.scratchKey)
+      XCTAssertNil(store.conciergeFile)
     }
 
     func testMateScreenFilesLeaveTheIDEWithTheScreen() throws {
@@ -87,8 +78,7 @@
       _ = store.run("file.open", ["path": .string(a + "/kept.md")])
       _ = store.run("file.open", ["path": .string(a + "/mate.md")])
       _ = store.run("file.open", ["path": .string(b + "/other.md")])
-      store.closeConciergeFile(store.conciergeFile!)
-      XCTAssertEqual(store.conciergeFiles.map(\.path), ["kept.md", "mate.md"])
+      _ = store.run("file.open", ["path": .string(a + "/mate.md")])
       // Leaving: only what the column opened goes, in the current Project and in the one behind it.
       store.conciergeShown = false
       let tabs = store.state.layouts.mapValues(\.tabs).merging([store.state.project: store.state.tabs]) { $1 }
