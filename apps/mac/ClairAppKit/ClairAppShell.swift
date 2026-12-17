@@ -363,15 +363,19 @@ import Observation
       if changed { ClairSchedule.save(all) }
     }
 
-    /// Launches into the schedule's Project without switching the shown one; a failure is a notice, not silence.
+    /// Launches into the schedule's Project without switching the shown one; either outcome is a notice, so a run
+    /// the user did not watch start is never silent (2026-12-17 owner).
     private func runSchedule(_ schedule: ClairSchedule) {
       let result = schedule.key.map { run("agent.send", ["key": .string($0), "text": .string(schedule.prompt)], confirmed: true) }
         ?? schedule.profile.map {
           run("agent.launch", ["profile": .string($0), "prompt": .string(schedule.prompt), "project": .string(schedule.project)], confirmed: true)
         }
+      let project = state.projects.contains { $0.name == schedule.project } ? schedule.project : state.project
+      let when = String(format: "%02d:%02d", schedule.hour, schedule.minute)
       if case .failure(let e)? = result {
-        let project = state.projects.contains { $0.name == schedule.project } ? schedule.project : state.project
         run("notice.post", ["title": .string(tr("スケジュールを実行できませんでした")), "body": .string(e.message), "project": .string(project)])
+      } else {
+        run("notice.post", ["title": .string(tr("%@ のスケジュールを開始しました", when)), "body": .string(schedule.prompt), "project": .string(project)])
       }
     }
 
@@ -1907,6 +1911,7 @@ import Observation
       /// File tab being dragged from the titlebar; editor panes show edge drop zones meanwhile (`tab.split`).
       var draggingTab: String?
       var integrationNotes: [String: String] = [:]  // V16: last install result per row
+      var schedules: [ClairSchedule] = []  // 設定 › スケジュール, read from the file when the section opens
       var query = ""
       var selection = 0
       /// The palette highlight's visual row, driven separately from `selection`
@@ -2828,7 +2833,7 @@ import Observation
     }
 
     /// The sections as System Settings groups them; together they are `WorkbenchState.sections`.
-    private static let settingsGroups = [["一般", "エディタ", "ターミナル"], ["AIプロバイダー", "通知", "モバイル"], ["使用状況", "アップデート"]]
+    private static let settingsGroups = [["一般", "エディタ", "ターミナル"], ["AIプロバイダー", "通知", "スケジュール", "モバイル"], ["使用状況", "アップデート"]]
 
     /// ⌘, opens this on the section list; a section's rows replace it, ‹ goes back. The search is the palette's
     /// 400, not ADR-0040's 330: the notes ran four lines deep and a three-option segmented did not fit (owner, 2026-12-07).
@@ -4815,6 +4820,8 @@ import Observation
             }
           case "アップデート":
             updateSection
+          case "スケジュール":
+            scheduleSection
           case "モバイル":
             SettingsCard(title: tr("モバイル")) {
               SettingsRow(title: tr("セッションの確認"), note: tr("同じネットワーク上の端末からセッションを確認します。")) { EmptyView() }
@@ -4910,6 +4917,24 @@ import Observation
           switchRow(tr(title), WorkbenchState.autoApproveKey(id), note: id)
         }
       }
+    }
+
+    /// #72: `~/.clair/schedules.json` as a list with delete; adding stays `clair schedule add` (no form yet).
+    @ViewBuilder private var scheduleSection: some View {
+      SettingsCard(title: tr("スケジュール")) {
+        if ui.schedules.isEmpty {
+          SettingsRow(title: tr("スケジュールはありません"), note: tr("ターミナルで clair schedule add time=09:00 days=weekdays project=… profile=claude prompt=… で追加します。")) { EmptyView() }
+        }
+        ForEach(ui.schedules, id: \.id) { s in
+          let days = s.days.isEmpty ? tr("毎日") : s.days == [2, 3, 4, 5, 6] ? tr("平日") : s.days.map { AgentUsageView.weekdays[$0 - 1] }.joined(separator: ",")
+          let target = s.profile.map { tr("新しいペイン(%@)", $0) } ?? tr("ペイン %@ に送る", s.key ?? "")
+          let approval = s.isApproved ? "" : " · " + tr("初回の実行前に承認を求めます")
+          SettingsRow(title: String(format: "%@ %02d:%02d · %@", days, s.hour, s.minute, s.project), note: "\(target)\(approval)\n\(s.prompt)") {
+            Button(tr("削除")) { _ = store.run("schedule.remove", ["id": .string(s.id)]); ui.schedules = ClairSchedule.load() }
+          }
+        }
+      }
+      .onAppear { ui.schedules = ClairSchedule.load() }
     }
 
     @ViewBuilder private var updateSection: some View {

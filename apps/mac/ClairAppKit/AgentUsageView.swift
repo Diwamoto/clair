@@ -153,7 +153,7 @@ struct AgentUsageView: View {
   // MARK: ③ 曜日 × 時間帯
 
   /// Short names in the app's language (not the system locale), Sunday first.
-  private static var weekdays: [String] {
+  static var weekdays: [String] {
     ClairLanguage.current == .english ? englishCalendar.shortWeekdaySymbols : ["日", "月", "火", "水", "木", "金", "土"]
   }
 

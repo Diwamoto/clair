@@ -132,7 +132,7 @@
     static let glyphs: [String: (symbol: String, color: DesignTokens.GroupColor?)] = [
       "一般": ("gearshape", nil), "エディタ": ("chevron.left.forwardslash.chevron.right", .blue), "ターミナル": ("terminal", nil),
       "AIプロバイダー": ("sparkles", .purple), "通知": ("bell", .red), "モバイル": ("iphone", .blue),
-      "使用状況": ("chart.bar", .green), "アップデート": ("arrow.down.circle", .amber),
+      "使用状況": ("chart.bar", .green), "アップデート": ("arrow.down.circle", .amber), "スケジュール": ("clock", nil),
     ]
     var body: some View {
       let g = Self.glyphs[section] ?? ("gearshape", nil)
