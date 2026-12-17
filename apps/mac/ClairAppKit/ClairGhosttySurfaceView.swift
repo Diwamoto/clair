@@ -932,6 +932,14 @@ import Foundation
       return true
     }
     @discardableResult static func pressEscape(key: String) -> Bool { press(53, on: kept[key]?.ghosttySurface) }
+    /// Types `!` as a key (Shift-1) on the kept surface of `key`: a pasted `!` does not open Claude Code's bash mode.
+    static func typeBang(key: String) -> Bool {
+      guard let surface = kept[key]?.ghosttySurface else { return false }
+      for action in [GhosttyKeyAction.press, .release] {
+        _ = try? surface.sendKey(GhosttyKeyEvent(action: action, mods: .shift, consumedMods: .shift, keyCode: 18, text: action == .press ? "!" : nil, unshiftedCodepoint: 0x31))
+      }
+      return true
+    }
 
     private static func press(_ keyCode: UInt32, on surface: GhosttySurfaceHandle?) -> Bool {
       guard let surface else { return false }

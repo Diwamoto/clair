@@ -102,6 +102,11 @@ import Foundation
       return true
     }
 
+    /// Writes `text` raw into the daemon shell for `key`, no Return.
+    static func type(_ text: String, key: String) -> Bool {
+      if case .accepted? = try? client.terminal(.inputKey(key: key, bytes: Data(text.utf8))) { true } else { false }
+    }
+
     /// Presses Escape in the daemon shell for `key` when no surface shows it: Claude Code stops its running turn.
     static func pressEscape(key: String) -> Bool {
       if case .accepted? = try? client.terminal(.inputKey(key: key, bytes: Data([0x1b]))) { true } else { false }

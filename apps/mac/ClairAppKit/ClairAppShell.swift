@@ -458,6 +458,14 @@ import Observation
       WorkbenchState.keyInput = { key, text in
         // ADR-0042: a chat asked through the decision sheet; its answers arrive as chat messages. Commands run on main.
         if key.hasPrefix("chat:") { return MainActor.assumeIsolated { store.chats.sessions[String(key.dropFirst(5))]?.deliver(text) ?? false } }
+        // `!cmd`: Claude Code's bash mode starts only from a typed `!`, a pasted one stays text. Type it, then the rest.
+        if text.count > 1, text.hasPrefix("!") {
+          guard ClairGhosttySurfaceView.typeBang(key: key) || ClairDaemonLauncher.type("!", key: key) else { return false }
+          DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            _ = ClairGhosttySurfaceView.submit(String(text.dropFirst()), key: key) || ClairDaemonLauncher.submit(String(text.dropFirst()), key: key)
+          }
+          return true
+        }
         return ClairGhosttySurfaceView.submit(text, key: key) || ClairDaemonLauncher.submit(text, key: key)
       }
       let server = WorkbenchIPCServer(callerOf: { pid in
