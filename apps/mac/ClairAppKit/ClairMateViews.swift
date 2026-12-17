@@ -692,11 +692,6 @@
       case .unreported: return (c.note ?? tr("報告せずに止まりました"), C.danger)
       case .done: return ([c.note, c.todo.checked].compactMap { $0 }.joined(separator: " · "), C.textSecondary)
       case .running: return (tr("進めています"), C.textSecondary)
-    /// The row's clock (owner 2026-12-17): how long since the card or its transcript was last written — for a request
-    /// waiting on the owner, how long it has waited. `when` stays the sort key.
-    private func lastWrite(_ c: TodoBoardCard) -> Date? {
-      [when(c), c.todo.session.flatMap { replyCounts[$0]?.at }].compactMap { $0 }.max()
-    }
       case .idle: return (tr("まだ始めていません"), C.textSecondary)
       }
     }
@@ -704,6 +699,11 @@
     // ponytail: the card's own files date a request; the transcript's mtime would reorder the list on every tool call.
     private func when(_ c: TodoBoardCard) -> Date? {
       c.doneAt ?? (c.asking > 0 ? modified(DecisionSheet.folder(card: c.todo.path) + "/ask.json") : nil) ?? modified(c.todo.path)
+    }
+    /// The row's clock (owner 2026-12-17): how long since the card or its transcript was last written — for a request
+    /// waiting on the owner, how long it has waited. `when` stays the sort key.
+    private func lastWrite(_ c: TodoBoardCard) -> Date? {
+      [when(c), c.todo.session.flatMap { replyCounts[$0]?.at }].compactMap { $0 }.max()
     }
     /// Answers right on the row: a single-choice question's options and 任せる; a stopped request's 再開する.
     @ViewBuilder private func chips(_ c: TodoBoardCard) -> some View {
