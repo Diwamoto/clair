@@ -335,7 +335,7 @@
         }.padding(.horizontal, 14).frame(height: 52)
         ScrollViewReader { proxy in
           ScrollView {
-            LazyVStack(alignment: .leading, spacing: 2) {
+            LazyVStack(alignment: .leading, spacing: 6) {
               if hasDraft, query.isEmpty { draftRow }
               ForEach(requests, id: \.todo.path) { c in
                 if Mate.needsYou(c) { waiting(c).id(c.todo.path) } else { row(c).id(c.todo.path) }
@@ -382,7 +382,7 @@
       let box = RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
       return HStack(alignment: .top, spacing: 10) {
         MateFace(project: c.project ?? "", color: color(c.project), face: Mate.face(c.state), size: 28)
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 6) {
           HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(c.todo.title).font(Typography.font(Typography.sidebarStrong)).foregroundStyle(C.textPrimary).lineLimit(1)
             Spacer(minLength: 4)
@@ -395,7 +395,7 @@
           chips(c)
         }
       }
-      .padding(.horizontal, 10).padding(.vertical, 9)
+      .padding(.horizontal, 10).padding(.vertical, 13)
       .background(on ? DesignTokens.Glass.cardSelected : tint.opacity(0.07), in: box)
       .overlay(box.strokeBorder(tint.opacity(on ? 0.8 : 0.45)))
       .contentShape(Rectangle())
@@ -417,7 +417,7 @@
       let sub = [Mate.name(c.project), detail, n > 0 ? tr("返信 %@", n) : nil].compactMap { $0 }.joined(separator: " · ")
       return HStack(spacing: 10) {
         MateFace(project: c.project ?? "", color: color(c.project), face: Mate.face(c.state), size: 24)
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: 4) {
           HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(c.todo.title).font(Typography.font(fresh || on ? Typography.sidebarStrong : Typography.sidebar))
               .foregroundStyle(c.state == .done && !fresh && !on ? C.textSecondary : C.textPrimary).lineLimit(1)
@@ -428,7 +428,7 @@
           Text(verbatim: sub).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted).lineLimit(1)
         }
       }
-      .padding(.horizontal, 10).padding(.vertical, 7)
+      .padding(.horizontal, 10).padding(.vertical, 12)
       .sidebarSelection(on).modifier(HoverWash(radius: Radius.card))
       .contentShape(Rectangle())
       .onTapGesture { selected = c.todo.path }
@@ -484,7 +484,7 @@
       return HStack(spacing: 10) {
         Image(systemName: "plus").font(.system(size: 10, weight: .semibold)).foregroundStyle(C.textSecondary).frame(width: 24, height: 24)
           .overlay(Circle().strokeBorder(C.textMuted, style: StrokeStyle(lineWidth: 1.5, dash: [3, 3])))
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: 4) {
           HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(tr("新しい依頼")).font(Typography.font(Typography.sidebarStrong)).foregroundStyle(C.textPrimary).lineLimit(1)
             Spacer(minLength: 4)
@@ -493,7 +493,7 @@
           if !sub.isEmpty { Text(verbatim: sub).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary).lineLimit(1) }
         }
       }
-      .padding(.horizontal, 10).padding(.vertical, 7)
+      .padding(.horizontal, 10).padding(.vertical, 12)
       .sidebarSelection(drafting).modifier(HoverWash(radius: Radius.card))
       .contentShape(Rectangle())
       .onTapGesture(perform: startDraft)
@@ -864,7 +864,7 @@
               .frame(width: 36, height: 36).background(W.strongest, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
           }
         }.frame(width: 36, height: head ? 36 : 1)
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 6) {
           if head {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
               Text(verbatim: mate.map { Mate.name($0) } ?? NSUserName()).font(.system(size: 14, weight: .bold)).foregroundStyle(C.textPrimary)
@@ -875,7 +875,7 @@
         }
         Spacer(minLength: 0)
       }
-      .padding(.horizontal, 20).padding(.top, head ? 8 : 2).padding(.bottom, 4)
+      .padding(.horizontal, 20).padding(.top, head ? 14 : 6).padding(.bottom, 6)
       .modifier(HoverWash())
     }
 
