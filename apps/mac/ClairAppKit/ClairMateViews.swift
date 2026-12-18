@@ -2013,6 +2013,7 @@
     @ViewBuilder var extra: () -> Extra
     @AppStorage(MateModel.modelKey) private var model: String?
     @AppStorage(MateModel.effortKey) private var effort: String?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
       let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -2045,13 +2046,24 @@
               .background(canSend ? Color.white.opacity(0.92) : W.medium, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
               .foregroundStyle(canSend ? Color.black : C.textMuted)
           }.buttonStyle(Press()).disabled(!canSend).help(tr("送る") + " ↩").accessibilityLabel(tr("送る"))
+            .scaleEffect(canSend || reduceMotion ? 1 : 0.86).animation(reduceMotion ? nil : .spring(duration: 0.28, bounce: 0.45), value: canSend)
         }.padding(6)
       }
       .modifier(MateImageInput(images: $images, text: $text, active: focus.wrappedValue, tray: false))
       // A click anywhere on the box, not only on the line of words, puts the cursor in it.
-      .background { shape.fill(C.panel.opacity(0.6)).onTapGesture { focus.wrappedValue = true } }
-      .overlay(shape.strokeBorder(focus.wrappedValue ? L.ring : L.strong))
+      .background {
+        shape.fill(C.panel.opacity(focus.wrappedValue ? 0.92 : 0.6)).shadow(color: .black.opacity(focus.wrappedValue ? 0.28 : 0), radius: 12, y: 3)
+          .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: focus.wrappedValue).onTapGesture { focus.wrappedValue = true }
+      }
+      .overlay(
+        shape.strokeBorder(focus.wrappedValue ? L.ring : L.strong, lineWidth: focus.wrappedValue ? 1.5 : 1)
+          .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: focus.wrappedValue))
       .padding(.horizontal, 14).padding(.bottom, 14).padding(.top, 4)
+      .overlay(alignment: .bottomTrailing) {
+        Text(tr("⇧↩ で改行")).font(Typography.font(Typography.micro)).foregroundStyle(C.textMuted)
+          .frame(height: 14).padding(.trailing, 22)
+          .opacity(text.isEmpty ? 0 : 1).animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: text.isEmpty)
+      }
     }
 
     private func attach() {
