@@ -6,6 +6,11 @@ All notable changes to Clair are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.89.0] - 2026-12-18
+
+### Changed
+- The Mate list is one list without section headings: the latest request sits at the bottom, and each row shows its state with a coloured icon (working, not started, done, asking, stopped) next to the red unread dot. Archiving all read done requests moves to the top of the list.
+
 ## [0.88.2] - 2026-12-18
 
 ### Fixed
@@ -1483,7 +1488,8 @@ First public release of Clair, a native macOS workbench for coding with AI agent
 - **Mobile companion (preview)**: iOS app that pairs with the Mac to follow agent conversations, review diffs and attach to terminal sessions.
 - **Updates**: installed apps check for signed updates and install them on restart.
 
-[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.88.2...HEAD
+[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.89.0...HEAD
+[0.89.0]: https://github.com/Diwamoto/clair/compare/v0.88.2...v0.89.0
 [0.88.2]: https://github.com/Diwamoto/clair/compare/v0.88.1...v0.88.2
 [0.88.1]: https://github.com/Diwamoto/clair/compare/v0.88.0...v0.88.1
 [0.88.0]: https://github.com/Diwamoto/clair/compare/v0.87.0...v0.88.0
