@@ -258,7 +258,7 @@
               .overlay(alignment: .leading) {
                 SplitHandle(horizontal: true, ratio: -threadShare, total: room, onRatio: { threadShare = min(max(-$0, 360 / room), 1 - 360 / room) },
                             onDoubleClick: { threadShare = 0.5 })
-                  .frame(width: gap).offset(x: -gap)
+                  .frame(width: gap + 4).offset(x: -gap)
               }
           }
         }

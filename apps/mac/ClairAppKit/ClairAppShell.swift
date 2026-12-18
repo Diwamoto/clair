@@ -4717,8 +4717,12 @@ import Observation
       }
       .frame(width: width)
       .overlay(alignment: .leading) {
-        SplitHandle(horizontal: true, ratio: -width, total: 1, onRatio: { conciergeEditorWidth = min(max(-$0, 320), 1400) })
-          .frame(width: 6).offset(x: -3)
+        SplitHandle(horizontal: true, ratio: -width, total: 1,
+                    onRatio: {
+                      if -$0 < 200 { store.conciergeHidden = true } else { conciergeEditorWidth = min(max(-$0, 320), max(min(room, 1400), 320)) }
+                    },
+                    onDoubleClick: { conciergeEditorWidth = 560 })
+          .frame(width: DesignTokens.Glass.inset + 4).offset(x: -DesignTokens.Glass.inset)
       }
     }
 
