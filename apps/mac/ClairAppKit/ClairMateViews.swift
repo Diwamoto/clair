@@ -12,13 +12,16 @@
   // ADR-0044: the Mate screen (in place of the board) and the ⌘⇧I request bar. Phase 1 draws the threads from the
   // cards' own files: the request, the decision sheet, the 4-line report.
 
-  /// A Mate's face (canvas round 6, 「目だけ」): its group colour, and eyes that say the state. Working bobs, asking tilts.
+  /// A Mate's face (canvas round 6, 「目だけ」, plus a mouth and a state badge, owner 2026-12-18): its group colour, and
+  /// eyes and mouth that say the state. Working bobs, asking tilts.
   struct MateFace: View {
     let project: String
     /// The Project's group colour; nil wears the name's colour.
     let color: Color?
     let face: Mate.Face
     var size: CGFloat = 28
+    /// A request's row: the state also as a symbol on the bottom-right, so it reads at a glance (owner, 2026-12-18).
+    var badge = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let ink = Color(red: 0x1e / 255, green: 0x22 / 255, blue: 0x27 / 255)
@@ -29,33 +32,68 @@
       Canvas { g, _ in
         g.scaleBy(x: size / 40, y: size / 40)
         g.fill(Path(ellipseIn: CGRect(x: 2, y: 2, width: 36, height: 36)), with: .color(fill))
+        let y: CGFloat = 18.5
         for x in [13.5, 26.5] as [CGFloat] {
           var p = Path()
           switch face {
           case .ask:
             let rx = [4, 3.2, 4.6][shape] as CGFloat, ry = [4, 5.2, 3.4][shape] as CGFloat
-            g.fill(Path(ellipseIn: CGRect(x: x - rx, y: 20 - ry, width: rx * 2, height: ry * 2)), with: .color(Self.ink))
-            g.fill(Path(ellipseIn: CGRect(x: x + 1.4 - 1.4, y: 18.4 - 1.4, width: 2.8, height: 2.8)), with: .color(.white))
+            g.fill(Path(ellipseIn: CGRect(x: x - rx, y: y - ry, width: rx * 2, height: ry * 2)), with: .color(Self.ink))
+            g.fill(Path(ellipseIn: CGRect(x: x, y: y - 3, width: 2.8, height: 2.8)), with: .color(.white))
             continue
-          case .done: p.move(to: CGPoint(x: x - 4.25, y: 22)); p.addLine(to: CGPoint(x: x, y: 17.75)); p.addLine(to: CGPoint(x: x + 4.25, y: 22))
-          case .work: p.move(to: CGPoint(x: x - 4.25, y: 20)); p.addLine(to: CGPoint(x: x + 4.25, y: 20))
+          case .done: p.move(to: CGPoint(x: x - 4.25, y: y + 2)); p.addLine(to: CGPoint(x: x, y: y - 2.25)); p.addLine(to: CGPoint(x: x + 4.25, y: y + 2))
+          case .work: p.move(to: CGPoint(x: x - 4.25, y: y)); p.addLine(to: CGPoint(x: x + 4.25, y: y))
           case .fail:
-            p.move(to: CGPoint(x: x - 3.25, y: 16.75)); p.addLine(to: CGPoint(x: x + 3.25, y: 23.25))
-            p.move(to: CGPoint(x: x + 3.25, y: 16.75)); p.addLine(to: CGPoint(x: x - 3.25, y: 23.25))
-          case .idle: p.move(to: CGPoint(x: x - 3.75, y: 20)); p.addQuadCurve(to: CGPoint(x: x + 3.75, y: 20), control: CGPoint(x: x, y: 23.25))
+            p.move(to: CGPoint(x: x - 3.25, y: y - 3.25)); p.addLine(to: CGPoint(x: x + 3.25, y: y + 3.25))
+            p.move(to: CGPoint(x: x + 3.25, y: y - 3.25)); p.addLine(to: CGPoint(x: x - 3.25, y: y + 3.25))
+          case .idle: p.move(to: CGPoint(x: x - 3.75, y: y)); p.addQuadCurve(to: CGPoint(x: x + 3.75, y: y), control: CGPoint(x: x, y: y + 3.25))
           }
           let width: CGFloat = face == .work ? 3.5 : face == .done ? 3 : 2.8
           g.stroke(p, with: .color(Self.ink), style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round))
         }
-        if face == .done {
+        var mouth = Path()
+        switch face {
+        case .done:
+          mouth.move(to: CGPoint(x: 14.5, y: 25.5)); mouth.addQuadCurve(to: CGPoint(x: 25.5, y: 25.5), control: CGPoint(x: 20, y: 33)); mouth.closeSubpath()
+          g.fill(mouth, with: .color(Self.ink))
           for x in [8.5, 31.5] as [CGFloat] {
             g.fill(Path(ellipseIn: CGRect(x: x - 2.75, y: 25.6 - 2.75, width: 5.5, height: 5.5)), with: .color(DesignTokens.GroupColor.red.color.opacity(0.55)))
           }
+        case .ask: g.fill(Path(ellipseIn: CGRect(x: 18, y: 26.1, width: 4, height: 4.8)), with: .color(Self.ink))
+        case .work:
+          mouth.move(to: CGPoint(x: 17, y: 28)); mouth.addLine(to: CGPoint(x: 23, y: 28))
+          var drop = Path()
+          drop.move(to: CGPoint(x: 33, y: 8)); drop.addQuadCurve(to: CGPoint(x: 33, y: 12.5), control: CGPoint(x: 35, y: 11))
+          drop.addQuadCurve(to: CGPoint(x: 33, y: 8), control: CGPoint(x: 31, y: 11))
+          g.fill(drop, with: .color(Color(red: 0x9f / 255, green: 0xd0 / 255, blue: 1)))
+        case .fail:
+          mouth.move(to: CGPoint(x: 14.5, y: 29)); mouth.addQuadCurve(to: CGPoint(x: 20, y: 29), control: CGPoint(x: 17.25, y: 26.5))
+          mouth.addQuadCurve(to: CGPoint(x: 25.5, y: 29), control: CGPoint(x: 22.75, y: 31.5))
+        case .idle: mouth.move(to: CGPoint(x: 18, y: 27.5)); mouth.addQuadCurve(to: CGPoint(x: 22, y: 27.5), control: CGPoint(x: 20, y: 29))
+        }
+        if face == .work || face == .fail || face == .idle {
+          g.stroke(mouth, with: .color(Self.ink), style: StrokeStyle(lineWidth: face == .idle ? 2.2 : 2.4, lineCap: .round))
         }
       }
       .frame(width: size, height: size)
       .modifier(Motion(face: reduceMotion ? .idle : face, size: size))
+      .overlay(alignment: .bottomTrailing) { if badge { stateBadge } }
       .accessibilityHidden(true)
+    }
+
+    private var stateBadge: some View {
+      let (symbol, tint): (String, Color) = switch face {
+      case .done: ("checkmark", C.success)
+      case .work: ("ellipsis", C.success)
+      case .ask: ("questionmark", DesignTokens.GroupColor.amber.color)
+      case .fail: ("exclamationmark", C.danger)
+      case .idle: ("minus", C.textMuted)
+      }
+      let d = size * 0.42
+      return Image(systemName: symbol).font(.system(size: d * 0.55, weight: .black)).foregroundStyle(Self.ink)
+        .frame(width: d, height: d).background(tint, in: Circle())
+        .overlay(Circle().strokeBorder(C.surface, lineWidth: max(1.5, size / 20)))
+        .offset(x: size * 0.06, y: size * 0.06)
     }
 
     /// Bob and tilt are read off the clock, not animated: a phaseAnimator's transaction also animated the face's own
@@ -381,7 +419,7 @@
       let lead = c.state != .blocked ? tr("止まった") : c.asking > 0 ? tr("%@ が質問", Mate.name(c.project)) : tr("%@ が確認待ち", Mate.name(c.project))
       let box = RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
       return HStack(alignment: .top, spacing: 10) {
-        MateFace(project: c.project ?? "", color: color(c.project), face: Mate.face(c.state), size: 28)
+        MateFace(project: c.project ?? "", color: color(c.project), face: Mate.face(c.state), size: 28, badge: true)
         VStack(alignment: .leading, spacing: 6) {
           HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(c.todo.title).font(Typography.font(Typography.sidebarStrong)).foregroundStyle(C.textPrimary).lineLimit(1)
@@ -416,7 +454,7 @@
       let detail = c.state == .done ? line(c).summary.flatMap { $0.isEmpty ? nil : $0 } : c.project.map(matePlace)
       let sub = [Mate.name(c.project), detail, n > 0 ? tr("返信 %@", n) : nil].compactMap { $0 }.joined(separator: " · ")
       return HStack(spacing: 10) {
-        MateFace(project: c.project ?? "", color: color(c.project), face: Mate.face(c.state), size: 24)
+        MateFace(project: c.project ?? "", color: color(c.project), face: Mate.face(c.state), size: 28, badge: true)
         VStack(alignment: .leading, spacing: 4) {
           HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(c.todo.title).font(Typography.font(fresh || on ? Typography.sidebarStrong : Typography.sidebar))
