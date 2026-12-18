@@ -6,6 +6,12 @@ All notable changes to Clair are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.91.0] - 2026-12-18
+
+### Changed
+- The Mate message box reacts while you write: it lifts and its edge brightens when focused, the send button pops in once there are words, and "⇧↩ for a new line" appears below it while you type.
+- A Mate's question in the thread does the same: its fields brighten while you write in them, "Ask about this question" puts the cursor in its field, choices change smoothly, and the decide and send buttons pop in once they can be pressed.
+
 ## [0.90.0] - 2026-12-18
 
 ### Changed
@@ -1511,7 +1517,8 @@ First public release of Clair, a native macOS workbench for coding with AI agent
 - **Mobile companion (preview)**: iOS app that pairs with the Mac to follow agent conversations, review diffs and attach to terminal sessions.
 - **Updates**: installed apps check for signed updates and install them on restart.
 
-[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.90.0...HEAD
+[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.91.0...HEAD
+[0.91.0]: https://github.com/Diwamoto/clair/compare/v0.90.0...v0.91.0
 [0.90.0]: https://github.com/Diwamoto/clair/compare/v0.89.3...v0.90.0
 [0.89.3]: https://github.com/Diwamoto/clair/compare/v0.89.2...v0.89.3
 [0.89.2]: https://github.com/Diwamoto/clair/compare/v0.89.1...v0.89.2
