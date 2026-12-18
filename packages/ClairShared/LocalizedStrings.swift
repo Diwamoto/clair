@@ -480,6 +480,7 @@ extension LocalizedStrings {
     "準備中": "Coming soon",
     "閉じる": "Close", "クイックルック": "Quick Look", "このペインのターミナルはもう動いていません": "This pane's terminal is no longer running",
     "パネルを閉じる": "Close Panel",
+    "開いているタブ": "Open Tabs",
     "開いているペインはありません": "No open panes",
     "エディタを開く": "Open Editor",
     "⌘W でエディタを開けます": "⌘W opens an editor",

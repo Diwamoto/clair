@@ -6321,9 +6321,12 @@ import Observation
       // row's own minimum used to widen the card over its neighbours in a narrow window (owner, 2026-12-16).
       GeometryReader { g in
         if CGFloat(tabs.count) * 74 + 10 <= g.size.width { row.frame(maxHeight: .infinity) } else {
-          ScrollViewReader { proxy in
-            ScrollView(.horizontal, showsIndicators: false) { row.frame(maxHeight: .infinity) }
-              .onChange(of: selected, initial: true) { _, id in proxy.scrollTo(id) }
+          HStack(spacing: 0) {
+            ScrollViewReader { proxy in
+              ScrollView(.horizontal, showsIndicators: false) { row.frame(maxHeight: .infinity) }
+                .onChange(of: selected, initial: true) { _, id in proxy.scrollTo(id) }
+            }
+            allTabs
           }
         }
       }
@@ -6344,6 +6347,21 @@ import Observation
         }
         return true
       }
+    }
+
+    private var allTabs: some View {
+      Menu {
+        ForEach(tabs, id: \.id) { t in
+          Button { onSelect(t.id) } label: {
+            if t.id == selected { Label(t.label, systemImage: "checkmark") } else { Text(t.label) }
+          }
+        }
+      } label: {
+        Text(verbatim: "\(tabs.count)").font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textSecondary)
+          .padding(.horizontal, 6).frame(minWidth: 22, minHeight: 20).background(W.strong, in: Capsule())
+      }
+      .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().padding(.horizontal, 6)
+      .help(tr("開いているタブ")).accessibilityLabel(tr("開いているタブ")).accessibilityValue("\(tabs.count)")
     }
 
     private func tab(_ t: Tab) -> some View {
