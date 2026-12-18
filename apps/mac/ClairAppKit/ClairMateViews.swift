@@ -1357,12 +1357,14 @@
         [.idle, .done].contains(a.session.status) ? nil : { _ = interrupt(a.key) }
       }
       return MateReply(card: c.todo.path, placeholder: hint, focused: $replying, root: c.project.flatMap { roots[$0] }, deliver: deliver, stop: stop,
-                       clear: { clear(c, a) })
+                       clear: { clear(c) })
     }
 
     /// `/clear` in a thread (Mate only, owner 2026-12-17): the thread goes to the Trash and a new request to the same Mate opens.
-    private func clear(_ c: TodoBoardCard, _ a: BoardAgent?) {
-      if let a { _ = run("agent.close", ["key": .string(a.key)]) }
+    private func clear(_ c: TodoBoardCard) {
+      if case .failure(let e) = run("todo.update", ["path": .string(c.todo.path), "archived": .bool(true)]) {
+        return confirm(ClairDialog(title: tr("消せません"), message: e.message) { _ in })
+      }
       do { try FileManager.default.trashItem(at: URL(fileURLWithPath: c.todo.path), resultingItemURL: nil) } catch {
         return confirm(ClairDialog(title: tr("消せません"), message: error.localizedDescription) { _ in })
       }
