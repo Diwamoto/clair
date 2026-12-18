@@ -619,11 +619,13 @@
   /// A pasted image waiting to be sent: thumbnail with ×.
   struct ImageChip: View {
     let image: ClaudeChat.Image
+    var height: CGFloat? = nil
     let remove: () -> Void
     var body: some View {
       ZStack(alignment: .topTrailing) {
         if let data = Data(base64Encoded: image.base64), let ns = NSImage(data: data) {
-          Image(nsImage: ns).resizable().scaledToFill().frame(width: 52, height: 52)
+          let h = height ?? 52, w = height == nil || ns.size.height <= 0 ? h : min(max(ns.size.width / ns.size.height * h, h / 2), h * 2)
+          Image(nsImage: ns).resizable().scaledToFill().frame(width: w, height: h)
             .clipShape(RoundedRectangle(cornerRadius: Radius.control)).accessibilityLabel(tr("添付画像"))
         }
         Button(action: remove) { Image(systemName: "xmark.circle.fill").symbolRenderingMode(.palette).foregroundStyle(C.textPrimary, C.chromeRaised) }
