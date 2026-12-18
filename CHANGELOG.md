@@ -6,6 +6,11 @@ All notable changes to Clair are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.89.3] - 2026-12-18
+
+### Fixed
+- The editor on the Mate screen no longer lags when typing, pasting, switching or closing tabs.
+
 ## [0.89.2] - 2026-12-18
 
 ### Fixed
@@ -1500,7 +1505,8 @@ First public release of Clair, a native macOS workbench for coding with AI agent
 - **Mobile companion (preview)**: iOS app that pairs with the Mac to follow agent conversations, review diffs and attach to terminal sessions.
 - **Updates**: installed apps check for signed updates and install them on restart.
 
-[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.89.2...HEAD
+[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.89.3...HEAD
+[0.89.3]: https://github.com/Diwamoto/clair/compare/v0.89.2...v0.89.3
 [0.89.2]: https://github.com/Diwamoto/clair/compare/v0.89.1...v0.89.2
 [0.89.1]: https://github.com/Diwamoto/clair/compare/v0.89.0...v0.89.1
 [0.89.0]: https://github.com/Diwamoto/clair/compare/v0.88.2...v0.89.0
