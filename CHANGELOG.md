@@ -6,6 +6,12 @@ All notable changes to Clair are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.90.0] - 2026-12-18
+
+### Changed
+- Each request's face in the Mate list is larger, shows its state with a mouth as well as its eyes, and carries a badge on the bottom-right (check, dots, question mark, exclamation mark, dash), so done, working, asking, stopped and not started read at a glance.
+- The small status icon beside each request's time matches the text size.
+
 ## [0.89.3] - 2026-12-18
 
 ### Fixed
@@ -1505,7 +1511,8 @@ First public release of Clair, a native macOS workbench for coding with AI agent
 - **Mobile companion (preview)**: iOS app that pairs with the Mac to follow agent conversations, review diffs and attach to terminal sessions.
 - **Updates**: installed apps check for signed updates and install them on restart.
 
-[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.89.3...HEAD
+[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.90.0...HEAD
+[0.90.0]: https://github.com/Diwamoto/clair/compare/v0.89.3...v0.90.0
 [0.89.3]: https://github.com/Diwamoto/clair/compare/v0.89.2...v0.89.3
 [0.89.2]: https://github.com/Diwamoto/clair/compare/v0.89.1...v0.89.2
 [0.89.1]: https://github.com/Diwamoto/clair/compare/v0.89.0...v0.89.1
