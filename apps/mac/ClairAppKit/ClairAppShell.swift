@@ -142,6 +142,8 @@ import Observation
     nonisolated subscript(stateSlot slot: Int) -> Int { slot }
     /// `state` without depending on it, for a read whose dependencies the caller registered itself.
     var unobservedState: WorkbenchState { _state }
+    /// `board`'s cache of what each card keeps on disk, valid while `decisionSheetVersion` is.
+    @ObservationIgnored var cardFiles: (version: Int, files: [String: (todo: ClairTodo, files: TodoCardFiles)]) = (0, [:])
 
     /// Writes `state` without re-rendering anything, for values no view shows that change on every keystroke or
     /// caret move (the editor context Claude Code and `editor.context` read).
@@ -2293,7 +2295,13 @@ import Observation
       .task(id: conciergeBoard) {
         // Card agents rewrite the TODO files while the board is open.
         while conciergeBoard, !Task.isCancelled {
-          ui.todos = ClairTodo.list()
+          let (todos, files) = await Task.detached(priority: .userInitiated) {
+            let todos = ClairTodo.list()
+            return (todos, ClairWorkbenchStore.readCardFiles(todos))
+          }.value
+          guard conciergeBoard, !Task.isCancelled else { break }
+          store.cardFilesRead(files)
+          ui.todos = todos
           ui.todosPolled &+= 1
           try? await Task.sleep(for: .seconds(2))
         }
@@ -4630,7 +4638,6 @@ import Observation
           GeometryReader { g in
           HStack(spacing: 0) {
             // ADR-0044: the Mate screen in the board's place — the list of requests and the open one's thread.
-            let _ = ui.todosPolled  // re-read the cards' other files each poll (see `todosPolled`)
             let board = store.board(ui.todos)
             MateScreen(
               cards: board.cards.filter(\.todo.mate), archived: board.archived.filter(\.todo.mate), agent: boardAgent,
@@ -4641,7 +4648,8 @@ import Observation
               openPreview: { store.openConciergePreview($0, card: $1) }, previewing: store.conciergeFile.flatMap { $0.card != nil ? $0.path : nil },
               request: { makeMateRequest($0, $1, Mate.title($1), $2) },
               addProject: addMateProject,
-              selected: bind.boardSelected)
+              selected: bind.boardSelected, poll: ui.todosPolled)
+              .equatable()
             if let f = store.conciergeFile {
               conciergeGap
               // A narrow window narrows the files column (to 320pt) before the Mate screen drops under 480pt.

@@ -57,6 +57,23 @@
       XCTAssertTrue(notifies({ _ = store.read(\.findTargetsFocusedPane) }) { touchFiles() })
     }
 
+    func testTheBoardReadsCardFilesOncePerPollOrSheetChange() throws {
+      let store = ClairWorkbenchStore(persistAt: nil)
+      let dir = URL.temporaryDirectory.appending(path: "clair-board-\(UUID().uuidString)")
+      try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+      let card = dir.appending(path: "c.md").path
+      try Data("---\ntitle: c\n---\nfirst\n".utf8).write(to: URL(fileURLWithPath: card))
+      let todo = ClairTodo(path: card, title: "c")
+      XCTAssertEqual(store.board([todo]).cards.first?.body, "first")
+      try Data("---\ntitle: c\n---\nsecond\n".utf8).write(to: URL(fileURLWithPath: card))
+      XCTAssertEqual(store.board([todo]).cards.first?.body, "first", "a render does not touch the disk")
+      store.cardFilesRead(ClairWorkbenchStore.readCardFiles([todo]))
+      XCTAssertEqual(store.board([todo]).cards.first?.body, "second", "the poll's read replaces it")
+      try DecisionSheet.validate(#"{"questions":[{"id":"q","kind":"text","prompt":"?"}]}"#, card: card).save(card: card)
+      store.state.decisionSheetVersion += 1
+      XCTAssertEqual(store.board([todo]).cards.first?.asking, 1, "a sheet change is read at once")
+    }
+
     func testTitlesAreCoalescedAndKeyedByTheirOwnProject() async throws {
       let store = ClairWorkbenchStore(persistAt: nil)
       for frame in ["◐ build", "◓ build", "◑ build"] { store.title(project: "hidden", pane: 1, frame) }

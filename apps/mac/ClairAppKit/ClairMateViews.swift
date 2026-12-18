@@ -149,7 +149,13 @@
   /// What stands beside a Mate's name: its Project, or 専任 for a specialist (owner, 2026-12-17).
   func matePlace(_ project: String) -> String { project.hasPrefix(Mate.Specialist.prefix) ? tr("専任") : project }
 
-  struct MateScreen: View {
+  /// Equatable on its data: the closures only reach the store. Without it every render of the shell (a keystroke, a paste or
+  /// a tab change in the files column) re-ran this body and re-parsed the open thread.
+  struct MateScreen: View, @MainActor Equatable {
+    static func == (l: Self, r: Self) -> Bool {
+      l.cards == r.cards && l.archived == r.archived && l.projects == r.projects && l.colors == r.colors && l.roots == r.roots
+        && l.previewing == r.previewing && l.selected == r.selected && l.poll == r.poll
+    }
     let cards: [TodoBoardCard]
     let archived: [TodoBoardCard]
     let agent: (TodoBoardCard) -> BoardAgent?
@@ -175,6 +181,8 @@
     /// Opens `path` (nil: a folder the owner picks) as a Project without leaving this screen; its name, or nil when none.
     let addProject: (_ path: String?) -> String?
     @Binding var selected: String?
+    /// The TODO poll's count: the body also reads the cards' sheets and times itself, so each poll still redraws it.
+    var poll = 0
     /// The search words.
     @State private var query = ""
     /// The archive section at the list's bottom is unfolded (closed by default).
@@ -218,7 +226,13 @@
       if drafting { draft.paneCard(focused: true) } else { thread.paneCard(focused: false) }
     }
 
-    private func unread(_ c: TodoBoardCard) -> Bool { Mate.unread(c, replies: replies(c), seen: Mate.seen(readList)) }
+    private func unread(_ c: TodoBoardCard) -> Bool { Mate.unread(c, replies: replies(c), seen: seen) }
+    /// `readList` parsed once, not once per row.
+    private static var seenMemo: (list: String, seen: [String: Int?]) = ("", [:])
+    private var seen: [String: Int?] {
+      if Self.seenMemo.list != readList { Self.seenMemo = (readList, Mate.seen(readList)) }
+      return Self.seenMemo.seen
+    }
     /// Its reply count has been read (a thread without a session has nothing more to count).
     private func counted(_ c: TodoBoardCard) -> Bool { c.todo.session.map { replyCounts[$0] != nil } ?? true }
     /// Records the thread as seen up to `replies` (nil: up to now, its count not read yet), the latest 500 kept.
@@ -230,7 +244,7 @@
     /// The open thread, kept seen as it gets new replies (so 「未読にする」 on it holds until it does); a path whose count
     /// was not read yet gets it once read.
     private func markOpenSeen() {
-      let all = cards + archived, seen = Mate.seen(readList)
+      let all = cards + archived
       if let path = selected, let c = all.first(where: { $0.todo.path == path }) {
         let n = counted(c) ? replies(c) : nil, mark = "\(path)\t\(n.map(String.init) ?? "")"
         if mark != openSeen { openSeen = mark; markSeen(path, n) }

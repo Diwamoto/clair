@@ -60,6 +60,27 @@ public struct TodoBoardCard: Equatable, Sendable {
   }
 }
 
+/// What a board card reads from disk for its TODO: the open decision sheet, the card folder, the body, when it finished.
+public struct TodoCardFiles: Sendable {
+  /// Questions on the card's unanswered decision sheet (ADR-0041: only what waits on the owner).
+  public var asking = 0
+  public var artifacts: [String] = []
+  public var body = ""
+  /// The TODO's `doneAt`, else the file's mtime.
+  public var doneAt: Date?
+
+  public static func read(_ t: ClairTodo) -> TodoCardFiles {
+    let sheet = DecisionSheet.load(card: t.path).flatMap { $0.state == .pending && $0.owed > 0 ? $0 : nil }
+    let text = (try? String(contentsOfFile: t.path, encoding: .utf8)) ?? ""
+    return TodoCardFiles(
+      asking: sheet?.owed ?? 0,
+      artifacts: TodoBoardCard.artifacts(folder: (t.path as NSString).deletingPathExtension, output: t.output),
+      body: ClairTodo.split(text).body.trimmingCharacters(in: .whitespacesAndNewlines),
+      doneAt: t.doneAt.flatMap { ISO8601DateFormatter().date(from: $0) }
+        ?? (try? FileManager.default.attributesOfItem(atPath: t.path)[.modificationDate]) as? Date)
+  }
+}
+
 extension WorkbenchState {
   /// Days a done card stays in its column (`board.doneDays`).
   var doneDays: Int { Int(choices["board.doneDays"] ?? "") ?? 7 }
@@ -84,25 +105,20 @@ extension WorkbenchState {
   }
 
   /// Every TODO as a card. Done cards older than `board.doneDays` go to `archived`; Inbox is priority, then due.
-  public func board(_ todos: [ClairTodo], now: Date = .now) -> (cards: [TodoBoardCard], archived: [TodoBoardCard]) {
+  /// `files` reads what the card keeps on disk; the app passes a cache, as the board is rebuilt on every render.
+  public func board(
+    _ todos: [ClairTodo], files: (ClairTodo) -> TodoCardFiles = TodoCardFiles.read, now: Date = .now
+  ) -> (cards: [TodoBoardCard], archived: [TodoBoardCard]) {
     let sessions = agentSessions
     let all = todos.map { t -> TodoBoardCard in
       let live = t.agent.flatMap { cardAgent($0, path: t.path) ? terminal($0) : nil }  // a forged agent= shows no pane
       let session = live.flatMap { l in sessions.first { $0.project == l.project && $0.pane == l.pane } }
       let named = t.project.flatMap { p in projects.first { $0.name == p || $0.path == p }?.name }
-      let sheet = DecisionSheet.load(card: t.path).flatMap { $0.state == .pending && $0.owed > 0 ? $0 : nil }  // ADR-0041: only what waits on the owner
-      let state = cardState(t, session: session, sheet: sheet != nil)
-      let dir = (t.path as NSString).deletingPathExtension
-      let artifacts = TodoBoardCard.artifacts(folder: dir, output: t.output)
-      let text = (try? String(contentsOfFile: t.path, encoding: .utf8)) ?? ""
-      let doneAt = state == .done
-        ? t.doneAt.flatMap { ISO8601DateFormatter().date(from: $0) }
-          ?? (try? FileManager.default.attributesOfItem(atPath: t.path)[.modificationDate]) as? Date
-        : nil
+      let f = files(t)
+      let state = cardState(t, session: session, sheet: f.asking > 0)
       return TodoBoardCard(
-        todo: t, project: live?.project ?? named ?? t.project, pane: live?.pane, state: state, doneAt: doneAt,
-        body: ClairTodo.split(text).body.trimmingCharacters(in: .whitespacesAndNewlines),
-        artifacts: artifacts, asking: sheet?.owed ?? 0)
+        todo: t, project: live?.project ?? named ?? t.project, pane: live?.pane, state: state,
+        doneAt: state == .done ? f.doneAt : nil, body: f.body, artifacts: f.artifacts, asking: f.asking)
     }
     let cutoff = now.addingTimeInterval(-Double(doneDays) * 86400)
     func old(_ c: TodoBoardCard) -> Bool { c.state == .done && (c.doneAt ?? .distantPast) < cutoff }
