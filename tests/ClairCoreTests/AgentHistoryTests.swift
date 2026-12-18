@@ -133,6 +133,17 @@ final class AgentHistoryTests: XCTestCase {
     XCTAssertEqual(rows, ["Go", "[Skill\tclair:clair-card,[Skill loaded: clair-card]]", "Looking", "[Bash\tls,Read\ta.swift]"])
   }
 
+  func testChatShowsOnlyTheNewWordsOfAPromptMergedWithAStoppedOne() {
+    // Esc before the first reply puts the prompt back in Claude Code's box; the next words are sent appended to it.
+    let messages = ["user:commit it", "user:commit itno, stop", "assistant:Stopped", "user:again", "user:again"]
+      .enumerated().map { i, s in
+        let parts = s.split(separator: ":", maxSplits: 1).map(String.init)
+        return AgentHistory.Message(id: "\(i)", role: parts[0], text: parts[1], date: .distantPast)
+      }
+    let rows = AgentHistory.chatItems(messages).compactMap { if case .message(let m) = $0 { m.text } else { nil } }
+    XCTAssertEqual(rows, ["commit it", "no, stop", "Stopped", "again"])
+  }
+
   func testBenchRealHome() throws {
     try XCTSkipUnless(ProcessInfo.processInfo.environment["CLAIR_HISTORY_BENCH"] != nil)
     let period = AgentHistoryStore.period(.recent)
