@@ -50,6 +50,9 @@
       XCTAssertEqual(colored(0), ["// あいう"])
       XCTAssertTrue(colored(1).contains("let"))
       XCTAssertTrue(colored(1).joined().hasSuffix("\"s\""), "\(colored(1))")
+      // A query a Mate leaves in its card folder is coloured the same way.
+      let sql = CodeReviewView.highlight(["SELECT id FROM users WHERE name = 'a';"], path: "q.sql")[0]
+      XCTAssertTrue(sql.runs.filter { $0.foregroundColor != nil }.map { String(sql[$0.range].characters) }.contains("SELECT"))
       // No grammar: plain lines, no colour.
       XCTAssertTrue(CodeReviewView.highlight(["x"], path: "a.unknownext")[0].runs.allSatisfy { $0.foregroundColor == nil })
     }

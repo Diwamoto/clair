@@ -1433,6 +1433,7 @@
     let openInEditor: () -> Void
     /// A Markdown file shown as its code instead of rendered (the corner button switches).
     @State private var source = false
+    @State private var code: AttributedString?
 
     static func icon(_ path: String) -> String {
       switch (path as NSString).pathExtension.lowercased() {
@@ -1467,12 +1468,26 @@
               .frame(maxWidth: image.size.width).padding(16).frame(maxWidth: .infinity)
           }.clairScroller()
         } else if let text = try? String(contentsOfFile: path, encoding: .utf8) {
-          // Any other text the Mate left (a query, a diff, a log), as it is.
-          // ponytail: one Text view, the first 200k characters; open it in the editor (top right) for more.
-          ScrollView {
-            Text(verbatim: String(text.prefix(200_000))).font(.system(size: 12, design: .monospaced)).foregroundStyle(C.textPrimary)
-              .padding(16).frame(maxWidth: .infinity, alignment: .topLeading)
-          }.textSelection(.enabled).clairScroller()
+          // Any other text the Mate left (a query, a diff, a log), coloured as the editor colours it.
+          // ponytail: the first `CodeReviewView.maxLines` lines in one Text; open it in the editor (top right) for more.
+          let rows = text.components(separatedBy: "\n").prefix(CodeReviewView.maxLines)
+          let shown = code ?? AttributedString(rows.joined(separator: "\n"))
+          GeometryReader { viewport in
+            ScrollView([.vertical, .horizontal]) {
+              HStack(alignment: .top, spacing: 12) {
+                Text(verbatim: (1...rows.count).map(String.init).joined(separator: "\n"))
+                  .foregroundStyle(C.lineNumber).multilineTextAlignment(.trailing)
+                Text(shown).foregroundStyle(C.code).fixedSize().textSelection(.enabled)
+              }
+              .font(.system(size: 12, design: .monospaced)).padding(16)
+              .frame(minWidth: viewport.size.width, minHeight: viewport.size.height, alignment: .topLeading)
+            }.clairScroller()
+          }
+          .task(id: path) {
+            let lines = Array(rows), file = path
+            let colored = await Task.detached(priority: .userInitiated) { CodeReviewView.highlight(lines, path: file) }.value
+            code = colored.dropFirst().reduce(into: colored.first ?? AttributedString()) { $0 += AttributedString("\n"); $0 += $1 }
+          }
         } else {
           Text(tr("開けません")).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textTertiary)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
