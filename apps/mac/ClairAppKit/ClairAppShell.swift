@@ -5411,36 +5411,33 @@ import Observation
       return VStack(alignment: .leading, spacing: 0) {
         // Esc closes even when focus stayed in the terminal (a key equivalent runs before keyDown).
         Button("") { store.run("notice.toggle") }.keyboardShortcut(.cancelAction).opacity(0).frame(width: 0, height: 0)
-        HStack(spacing: 10) {
-          Text(tr("通知")).font(Typography.font(Typography.title)).foregroundStyle(C.textPrimary)
-          if unread > 0 { Text(tr("未読 %@", unread)).foregroundStyle(C.attention) }
-          Spacer()
-          Button(tr("すべて既読")) { store.run("notice.markRead", [:]) }.disabled(unread == 0)
-          Button(tr("消去")) { store.run("notice.clear", [:]) }.disabled(st.notices.items.isEmpty)
+        SidebarPanelHead(icon: "bell", title: tr("通知"), badge: unread) {
+          ForEach([("checkmark.circle", tr("すべて既読"), "notice.markRead", unread == 0),
+                   ("trash", tr("消去"), "notice.clear", st.notices.items.isEmpty)], id: \.2) { icon, label, command, off in
+            Button { store.run(command, [:]) } label: {
+              Image(systemName: icon).foregroundStyle(off ? C.textMuted : C.textSecondary).frame(width: RowHeight.compact, height: RowHeight.compact)
+            }.buttonStyle(HoverWashStyle(radius: Radius.pill)).disabled(off).help(label).accessibilityLabel(label)
+          }
         }
-        .buttonStyle(.borderless).font(Typography.font(Typography.chrome)).padding(.horizontal, 12).padding(.vertical, 12)
-        Divider()
         if st.notices.items.isEmpty {
-          Text(tr("通知はありません")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted).padding(12)
+          SidebarState(icon: "bell.slash", title: tr("通知はありません"))
           Spacer()
         } else {
           ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
+            LazyVStack(alignment: .leading, spacing: 2) {
               ForEach(st.notices.items) { n in
                 Button { openNotice(n) } label: {
-                  noticeContent(n).padding(.horizontal, 12).padding(.vertical, 10).contentShape(Rectangle())
+                  noticeContent(n).padding(.horizontal, 10).padding(.vertical, 8).contentShape(Rectangle())
                 }
-                .buttonStyle(.hoverWash)
-                Divider().opacity(0.5)
+                .buttonStyle(.hoverWash).padding(.horizontal, SidebarStyle.inset)
               }
-            }
+            }.padding(.bottom, 8).clairScroller()
           }
         }
       }
       .frame(width: 360).frame(maxHeight: .infinity, alignment: .top)
-      .background(C.chromeRaised)
-      .overlay(alignment: .leading) { Rectangle().fill(L.strong).frame(width: 1) }
-      .transition(.move(edge: .trailing))
+      .glassPanel()
+      .transition(.move(edge: .trailing).combined(with: .opacity))
     }
 
     private var changeCounts: String {
