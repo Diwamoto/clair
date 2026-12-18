@@ -283,16 +283,16 @@
     /// The 「アーカイブ済み」 box: what the owner put away (`archived: true`, still in `cards`) and the done ones past `board.doneDays`.
     private var shelved: [TodoBoardCard] { (cards.filter { $0.todo.mate && $0.todo.archived }) + archived.filter(\.todo.mate) }
 
-    /// The requests in one list, the latest at the bottom (owner 2026-12-18). A search reaches archived ones too.
+    /// The requests in one list, the latest at the top (owner 2026-12-18). A search reaches archived ones too.
     private var requests: [TodoBoardCard] {
-      Mate.recent(Mate.filter(Mate.visible(cards + archived, query: query), project: nil, query: query), when: when).reversed()
+      Mate.recent(Mate.filter(Mate.visible(cards + archived, query: query), project: nil, query: query), when: when)
     }
 
-    /// The archive, opened above the oldest request.
-    private var shelf: [TodoBoardCard] { showArchived && query.isEmpty ? Mate.recent(shelved, when: when).reversed() : [] }
+    /// The archive, opened below the oldest request (its bar stays at the column's foot).
+    private var shelf: [TodoBoardCard] { showArchived && query.isEmpty ? Mate.recent(shelved, when: when) : [] }
 
     /// The list as shown, top to bottom.
-    private var shown: [TodoBoardCard] { shelf + requests }
+    private var shown: [TodoBoardCard] { requests + shelf }
 
     /// Slack's keys, also while typing: ⌥↑ / ⌥↓ open the request above / below, ⌥⇧↑ / ⌥⇧↓ the nearest one that waits
     /// on you or is unread (2026-12-16 owner).
@@ -336,39 +336,39 @@
         ScrollViewReader { proxy in
           ScrollView {
             LazyVStack(alignment: .leading, spacing: 2) {
-              let done = requests.filter { $0.state == .done && !$0.todo.archived && !unread($0) }
-              if query.isEmpty, !shelved.isEmpty || !done.isEmpty {
-                HStack(spacing: 6) {
-                  if !shelved.isEmpty {
-                    Button { showArchived.toggle() } label: {
-                      HStack(spacing: 6) {
-                        Image(systemName: showArchived ? "chevron.down" : "chevron.right").font(.system(size: 9, weight: .semibold)).frame(width: 10)
-                        Text(tr("アーカイブ")).font(Typography.font(Typography.sidebarStrong))
-                        Text(verbatim: "\(shelved.count)").font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
-                      }.foregroundStyle(C.textTertiary).contentShape(Rectangle())
-                    }.buttonStyle(Press()).help(tr("アーカイブした依頼は検索で出ます"))
-                  }
-                  Spacer(minLength: 4)
-                  if !done.isEmpty {
-                    Button { archive(done, true) } label: { Text(tr("完了をすべてアーカイブ")).lineLimit(1) }
-                      .buttonStyle(HoverWashStyle(radius: Radius.control)).font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textTertiary)
-                      .help(tr("アーカイブした依頼は検索で出ます"))
-                  }
-                }.padding(.horizontal, 8).frame(height: 30)
-                ForEach(shelf, id: \.todo.path) { row($0).id($0.todo.path) }
-              }
+              if hasDraft, query.isEmpty { draftRow }
               ForEach(requests, id: \.todo.path) { c in
                 if Mate.needsYou(c) { waiting(c).id(c.todo.path) } else { row(c).id(c.todo.path) }
               }
-              if hasDraft, query.isEmpty { draftRow }
+              ForEach(shelf, id: \.todo.path) { row($0).id($0.todo.path) }
               if shown.isEmpty, !hasDraft {
                 Text(!query.isEmpty ? tr("見つかりません") : tr("まだありません"))
                   .font(Typography.font(Typography.sidebar)).foregroundStyle(C.textTertiary).padding(14)
               }
             }.padding(.horizontal, 8).padding(.vertical, 12)
-          }.defaultScrollAnchor(.bottom).clairScroller()
+          }.clairScroller()
           // ⌥↑↓ can open a request scrolled out of sight.
           .onChange(of: selected) { _, p in if let p { withAnimation(.snappy) { proxy.scrollTo(p) } } }
+        }
+        let done = requests.filter { $0.state == .done && !$0.todo.archived && !unread($0) }
+        if query.isEmpty, !shelved.isEmpty || !done.isEmpty {
+          HStack(spacing: 6) {
+            if !shelved.isEmpty {
+              Button { showArchived.toggle() } label: {
+                HStack(spacing: 6) {
+                  Image(systemName: showArchived ? "chevron.down" : "chevron.up").font(.system(size: 9, weight: .semibold)).frame(width: 10)
+                  Text(tr("アーカイブ")).font(Typography.font(Typography.sidebarStrong))
+                  Text(verbatim: "\(shelved.count)").font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
+                }.foregroundStyle(C.textTertiary).contentShape(Rectangle())
+              }.buttonStyle(Press()).help(tr("アーカイブした依頼は検索で出ます"))
+            }
+            Spacer(minLength: 4)
+            if !done.isEmpty {
+              Button { archive(done, true) } label: { Text(tr("完了をすべてアーカイブ")).lineLimit(1) }
+                .buttonStyle(HoverWashStyle(radius: Radius.control)).font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textTertiary)
+                .help(tr("アーカイブした依頼は検索で出ます"))
+            }
+          }.padding(.horizontal, 16).frame(height: 36)
         }
       }
     }
@@ -477,7 +477,7 @@
       return Mate.skillPicks(Mate.skills(root: root), query: q)
     }
 
-    /// The draft's row at the bottom of the list: it stays until sent or emptied, so a half-written request is not lost.
+    /// The draft's row at the top of the list: it stays until sent or emptied, so a half-written request is not lost.
     private var draftRow: some View {
       let words = Mate.title(newText)
       let sub = [to.map { tr("%@ 宛て", Mate.name($0)) }, words.isEmpty ? nil : words].compactMap { $0 }.joined(separator: " · ")

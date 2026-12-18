@@ -110,8 +110,8 @@ public enum Mate {
     }
   }
 
-  /// The latest activity first. The Mate list shows it reversed (owner 2026-12-18): one list with no sections, the
-  /// latest at the bottom where the owner reads, each row's state told by its colour and icon.
+  /// The latest activity first: the Mate list (owner 2026-12-18), one list with no sections, each row's state told by its
+  /// colour and icon.
   public static func recent(_ cards: [TodoBoardCard], when: (TodoBoardCard) -> Date?) -> [TodoBoardCard] {
     cards.map { ($0, when($0) ?? .distantPast) }.sorted { $0.1 > $1.1 }.map(\.0)
   }
