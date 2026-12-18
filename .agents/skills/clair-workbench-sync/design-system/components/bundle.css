@@ -230,10 +230,8 @@
 .cl-notice-indent { padding-left: 14px; display: flex; flex-direction: column; gap: 4px; }
 .cl-notice-more { display: inline-flex; align-items: center; height: var(--row-default); padding: 0 10px; border-radius: 999px; color: var(--text-tertiary);
   background: var(--chrome-raised); box-shadow: inset 0 0 0 1px var(--line-strong); }
-.cl-notice-panel { width: 360px; box-sizing: border-box; background: var(--chrome-raised); box-shadow: inset 1px 0 0 var(--line-strong); display: flex; flex-direction: column; font-family: var(--font-sans); }
-.cl-notice-panel-head { display: flex; align-items: center; gap: 10px; padding: 12px; }
-.cl-notice-panel-rule { height: 1px; background: var(--divider); }
-.cl-notice-panel-row { padding: 10px 12px; box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--divider) 50%, transparent); }
+.cl-notice-panel-row { margin: 0 8px 2px; padding: 8px 10px; border-radius: var(--radius-card); }
+.cl-notice-panel-row:hover { background: var(--wash-selected); }
 
 /* Update toast, popover */
 .cl-toast { width: 300px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }

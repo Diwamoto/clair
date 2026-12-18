@@ -53,6 +53,9 @@ var GLYPH = {
   "arrow.triangle.2.circlepath": "M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3M18 3v4h-4M6 21v-4h4",
   "sidebar.left": "M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM9 4v16",
   "bell": "M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0",
+  "bell.slash": "M6 16V11a6 6 0 0 1 9.5-4.9M18 11v5l1.5 2H8M10 20.5a2 2 0 0 0 4 0M4 4l16 16",
+  "checkmark.circle": "M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16zM8.5 12.2l2.4 2.4 4.6-4.8",
+  "trash": "M4 7h16M10 7V4.5h4V7M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5",
   "doc.text": "M7 3h7l5 5v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM14 3v5h5M8.5 13h7M8.5 16.5h7",
   "sparkles": "M10 3l1.6 4.4L16 9l-4.4 1.6L10 15l-1.6-4.4L4 9l4.4-1.6zM18 14l.8 2.2L21 17l-2.2.8L18 20l-.8-2.2L15 17l2.2-.8z",
   "square.split.2x1": "M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM12 4v16",
@@ -504,17 +507,17 @@ C.NoticeMore = function NoticeMore(p) {
   return h("span", { className: "cl-notice-more chrome" }, "ほか " + p.count + " 件 · ⇧⌘H で一覧");
 };
 
-// noticePanel: a 360 pt column on chrome-raised at the window's right edge with a line-strong left rule.
+// noticePanel: a 360 pt glass panel (SidebarPanel) at the window's right edge. Head: bell tile, 通知, the unread count as
+// a badge, then すべて既読 / 消去 as icon buttons (muted when there is nothing to do). Rows are NoticeCard content on the
+// sidebar's inset, hover-washed rows; empty is a SidebarState.
 C.NoticePanel = function NoticePanel(p) {
   var items = p.items || [], unread = items.filter(function (n) { return !n.read; }).length;
-  return h("aside", { className: "cl-notice-panel", style: p.style },
-    h("div", { className: "cl-notice-panel-head chrome" }, h("span", { className: "title", style: { color: "var(--text-primary)" } }, "通知"),
-      unread ? h("span", { style: { color: "var(--attention)" } }, "未読 " + unread) : null, h("span", { style: { flex: 1 } }),
-      h("span", { className: "cl-link", "aria-disabled": !unread || undefined }, "すべて既読"), h("span", { className: "cl-link", "aria-disabled": !items.length || undefined }, "消去")),
-    h("div", { className: "cl-notice-panel-rule" }),
+  var act = function (icon, label, off) { return h(C.IconButton, { icon: icon, label: label, size: 13, className: "is-bare", style: off ? { color: "var(--text-muted)" } : null }); };
+  return h(C.SidebarPanel, { title: "通知", icon: "bell", badge: unread || null, width: 360, style: p.style,
+    trailing: h("span", { className: "cl-row-gap" }, act("checkmark.circle", "すべて既読", !unread), act("trash", "消去", !items.length)) },
     items.length ? items.map(function (n, i) {
       return h("div", { key: i, className: "cl-notice-panel-row" }, h(C.NoticeCard, Object.assign({ bare: true, closable: false }, n)));
-    }) : h("div", { className: "chrome", style: { padding: 12, color: "var(--text-muted)" } }, "通知はありません"));
+    }) : h(C.SidebarState, { icon: "bell.slash", title: "通知はありません" }));
 };
 
 // updateToast: a 300 pt sheet in the bottom-right: 「Clair X が利用できます」 with あとで / 適用して再起動, or the installing note.
