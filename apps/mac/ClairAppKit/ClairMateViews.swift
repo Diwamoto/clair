@@ -386,7 +386,7 @@
           HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(c.todo.title).font(Typography.font(Typography.sidebarStrong)).foregroundStyle(C.textPrimary).lineLimit(1)
             Spacer(minLength: 4)
-            Image(systemName: c.state == .blocked ? "questionmark.circle.fill" : "exclamationmark.triangle.fill").font(.system(size: 10)).foregroundStyle(tint)
+            Image(systemName: c.state == .blocked ? "questionmark.circle.fill" : "exclamationmark.triangle.fill").font(Typography.font(Typography.chrome)).foregroundStyle(tint)
               .accessibilityHidden(true)
             Text(verbatim: mateAgo(lastWrite(c))).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
           }
@@ -2089,6 +2089,6 @@
 /// A Mate row's state at its right end (owner 2026-12-18): a small coloured icon before the words.
 private struct MateStatusLabel: LabelStyle {
   func makeBody(configuration: Configuration) -> some View {
-    HStack(spacing: 4) { configuration.icon.font(.system(size: 8)); configuration.title }
+    HStack(spacing: 4) { configuration.icon; configuration.title }
   }
 }
