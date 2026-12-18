@@ -110,24 +110,8 @@ public enum Mate {
     }
   }
 
-  /// The list's sections, top to bottom (owner 2026-12-17: read from the bottom up — the owner's side is below, the
-  /// agents' above): what is still going (a new request lands on top), done (a finish drops in on top), unread (owner
-  /// 2026-12-18: below done, nearer the owner), and
-  /// last what waits on the owner (a Mate asks or stopped; new ones come in at the front of it).
-  public enum Section: String, CaseIterable, Sendable { case asked, done, unread, you }
-
-  /// Unread threads (done or still going) have their own section, apart from the read 終わった (owner, 2026-12-17).
-  public static func section(_ c: TodoBoardCard, unread: Bool = false) -> Section {
-    needsYou(c) ? .you : unread ? .unread : c.state == .done ? .done : .asked
-  }
-
-  /// The cards of each section, the latest activity first.
-  public static func sections(_ cards: [TodoBoardCard], when: (TodoBoardCard) -> Date?, unread: (TodoBoardCard) -> Bool = { _ in false }) -> [Section: [TodoBoardCard]] {
-    Dictionary(grouping: recent(cards, when: when)) { section($0, unread: unread($0)) }
-  }
-
-  /// The thread list (owner, 2026-12-15): every request in one list, the latest activity first — no あなた宛て tab;
-  /// what waits on the owner is framed instead.
+  /// The latest activity first. The Mate list shows it reversed (owner 2026-12-18): one list with no sections, the
+  /// latest at the bottom where the owner reads, each row's state told by its colour and icon.
   public static func recent(_ cards: [TodoBoardCard], when: (TodoBoardCard) -> Date?) -> [TodoBoardCard] {
     cards.map { ($0, when($0) ?? .distantPast) }.sorted { $0.1 > $1.1 }.map(\.0)
   }

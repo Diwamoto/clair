@@ -59,21 +59,6 @@ final class MateTests: XCTestCase {
     XCTAssertEqual(Mate.recent(cards) { c in at[c.todo.title].map { now.addingTimeInterval($0) } }.map(\.todo.title), ["new", "ask", "old", "never"])
   }
 
-  func testSections() {
-    let now = Date(timeIntervalSince1970: 1_800_000_000)
-    let cards = [card("old", .done), card("ask", .blocked), card("run", .running), card("stop", .failed), card("new", .done), card("idle", .idle)]
-    let at = ["old": -3600.0, "ask": -60, "run": -5, "stop": -120, "new": -10, "idle": -30]
-    let s = Mate.sections(cards) { c in at[c.todo.title].map { now.addingTimeInterval($0) } }
-    XCTAssertEqual(s[.you]?.map(\.todo.title), ["ask", "stop"])
-    XCTAssertEqual(s[.asked]?.map(\.todo.title), ["run", "idle"])
-    XCTAssertEqual(s[.done]?.map(\.todo.title), ["new", "old"])
-    XCTAssertEqual(Mate.section(card("u", .unreported)), .you)
-    XCTAssertEqual(Mate.Section.allCases, [.asked, .done, .unread, .you])  // read from the bottom up: the owner's side last
-    let u = Mate.sections(cards, when: { c in at[c.todo.title].map { now.addingTimeInterval($0) } }, unread: { $0.todo.title == "new" || $0.todo.title == "run" })
-    XCTAssertEqual(u[.unread]?.map(\.todo.title), ["run", "new"])
-    XCTAssertEqual(u[.done]?.map(\.todo.title), ["old"])
-  }
-
   func testStep() {
     let o = ["a", "b", "c", "d"]
     XCTAssertEqual(Mate.step(o, from: "b", by: -1), "a")

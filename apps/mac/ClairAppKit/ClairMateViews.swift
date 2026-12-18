@@ -188,8 +188,6 @@
     @FocusState private var asking: Bool
     /// The open thread's reply box has the cursor.
     @FocusState private var replying: Bool
-    /// List sections the owner folded (`Mate.Section` raw values).
-    @AppStorage("clair.mateFolded") private var foldedList = ""
     /// The threads the owner has opened and how many replies each had then (the unread dot, `Mate.seen`).
     @AppStorage("clair.mateRead") private var readList = ""
     /// The open thread and the reply count it was last marked seen at.
@@ -285,20 +283,16 @@
     /// The 「アーカイブ済み」 box: what the owner put away (`archived: true`, still in `cards`) and the done ones past `board.doneDays`.
     private var shelved: [TodoBoardCard] { (cards.filter { $0.todo.mate && $0.todo.archived }) + archived.filter(\.todo.mate) }
 
-    /// The requests by section (canvas MateRichA, owner 2026-12-16): あなたへ / 頼んでいる / 終わった, the latest first.
-    /// A search reaches archived ones too.
-    private var sections: [Mate.Section: [TodoBoardCard]] {
-      Mate.sections(Mate.filter(Mate.visible(cards + archived, query: query), project: nil, query: query), when: when, unread: unread)
+    /// The requests in one list, the latest at the bottom (owner 2026-12-18). A search reaches archived ones too.
+    private var requests: [TodoBoardCard] {
+      Mate.recent(Mate.filter(Mate.visible(cards + archived, query: query), project: nil, query: query), when: when).reversed()
     }
 
-    private var folded: Set<String> { Set(foldedList.split(separator: " ").map(String.init)) }
+    /// The archive, opened above the oldest request.
+    private var shelf: [TodoBoardCard] { showArchived && query.isEmpty ? Mate.recent(shelved, when: when).reversed() : [] }
 
-    /// The list as shown, top to bottom: the open sections in order, or the archive.
-    private var shown: [TodoBoardCard] {
-      let s = sections
-      let open = Mate.Section.allCases.filter { !folded.contains($0.rawValue) }.flatMap { s[$0] ?? [] }
-      return showArchived && query.isEmpty ? open + Mate.recent(shelved, when: when) : open
-    }
+    /// The list as shown, top to bottom.
+    private var shown: [TodoBoardCard] { shelf + requests }
 
     /// Slack's keys, also while typing: ⌥↑ / ⌥↓ open the request above / below, ⌥⇧↑ / ⌥⇧↓ the nearest one that waits
     /// on you or is unread (2026-12-16 owner).
@@ -317,8 +311,7 @@
     }
 
     private var list: some View {
-      let s = sections
-      return VStack(alignment: .leading, spacing: 0) {
+      VStack(alignment: .leading, spacing: 0) {
         HStack(spacing: 8) {
           Text(verbatim: "Mate").font(Typography.font(Typography.title)).foregroundStyle(C.textPrimary).fixedSize()
           HStack(spacing: 6) {
@@ -343,23 +336,37 @@
         ScrollViewReader { proxy in
           ScrollView {
             LazyVStack(alignment: .leading, spacing: 2) {
-              ForEach(Mate.Section.allCases, id: \.self) { section($0, s[$0] ?? []) }
-              if query.isEmpty, !shelved.isEmpty {
-                Button { showArchived.toggle() } label: {
-                    HStack(spacing: 6) {
-                      Image(systemName: showArchived ? "chevron.down" : "chevron.right").font(.system(size: 9, weight: .semibold)).frame(width: 10)
-                      Text(tr("アーカイブ")).font(Typography.font(Typography.sidebarStrong))
-                      Text(verbatim: "\(shelved.count)").font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
-                    }.foregroundStyle(C.textTertiary).padding(.horizontal, 8).frame(height: 30).contentShape(Rectangle())
-                  }.buttonStyle(Press()).padding(.top, 8).help(tr("アーカイブした依頼は検索で出ます"))
-                if showArchived { ForEach(Mate.recent(shelved, when: when), id: \.todo.path) { row($0).id($0.todo.path) } }
+              let done = requests.filter { $0.state == .done && !$0.todo.archived && !unread($0) }
+              if query.isEmpty, !shelved.isEmpty || !done.isEmpty {
+                HStack(spacing: 6) {
+                  if !shelved.isEmpty {
+                    Button { showArchived.toggle() } label: {
+                      HStack(spacing: 6) {
+                        Image(systemName: showArchived ? "chevron.down" : "chevron.right").font(.system(size: 9, weight: .semibold)).frame(width: 10)
+                        Text(tr("アーカイブ")).font(Typography.font(Typography.sidebarStrong))
+                        Text(verbatim: "\(shelved.count)").font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
+                      }.foregroundStyle(C.textTertiary).contentShape(Rectangle())
+                    }.buttonStyle(Press()).help(tr("アーカイブした依頼は検索で出ます"))
+                  }
+                  Spacer(minLength: 4)
+                  if !done.isEmpty {
+                    Button { archive(done, true) } label: { Text(tr("完了をすべてアーカイブ")).lineLimit(1) }
+                      .buttonStyle(HoverWashStyle(radius: Radius.control)).font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textTertiary)
+                      .help(tr("アーカイブした依頼は検索で出ます"))
+                  }
+                }.padding(.horizontal, 8).frame(height: 30)
+                ForEach(shelf, id: \.todo.path) { row($0).id($0.todo.path) }
               }
+              ForEach(requests, id: \.todo.path) { c in
+                if Mate.needsYou(c) { waiting(c).id(c.todo.path) } else { row(c).id(c.todo.path) }
+              }
+              if hasDraft, query.isEmpty { draftRow }
               if shown.isEmpty, !hasDraft {
                 Text(!query.isEmpty ? tr("見つかりません") : tr("まだありません"))
                   .font(Typography.font(Typography.sidebar)).foregroundStyle(C.textTertiary).padding(14)
               }
-            }.padding(.horizontal, 8).padding(.bottom, 12)
-          }.clairScroller()
+            }.padding(.horizontal, 8).padding(.vertical, 12)
+          }.defaultScrollAnchor(.bottom).clairScroller()
           // ⌥↑↓ can open a request scrolled out of sight.
           .onChange(of: selected) { _, p in if let p { withAnimation(.snappy) { proxy.scrollTo(p) } } }
         }
@@ -367,47 +374,6 @@
     }
 
     private var channels: [String] { projects + Set(cards.compactMap(\.project)).subtracting(projects).sorted() }
-
-    /// One section: its heading (fold, count, and 終わった's すべてアーカイブ), then its rows.
-    @ViewBuilder private func section(_ sec: Mate.Section, _ list: [TodoBoardCard]) -> some View {
-      let draft = sec == .asked && hasDraft && query.isEmpty
-      if !list.isEmpty || draft {
-        let open = !folded.contains(sec.rawValue)
-        let (title, note, tint): (String, String, Color) = switch sec {
-        case .you: (tr("あなたへ"), tr("聞かれている・止まった"), C.attention)
-        case .unread: (tr("未読"), tr("新しい返信・完了"), C.textSecondary)
-        case .asked: (tr("頼んでいる"), tr("Mate が作業中"), C.textSecondary)
-        case .done: (tr("終わった"), "", C.textSecondary)
-        }
-        HStack(spacing: 6) {
-          Button {
-            foldedList = (open ? folded.union([sec.rawValue]) : folded.subtracting([sec.rawValue])).sorted().joined(separator: " ")
-          } label: {
-            HStack(spacing: 6) {
-              Image(systemName: open ? "chevron.down" : "chevron.right").font(.system(size: 9, weight: .semibold)).frame(width: 10)
-              Text(title).font(Typography.font(Typography.sidebarStrong))
-              Text(verbatim: "\(list.count)").font(Typography.font(Typography.chromeStrong))
-                .padding(.horizontal, 6).frame(minWidth: 18, minHeight: 18)
-                .background(sec == .you ? tint.opacity(0.18) : W.strong, in: Capsule())
-            }.foregroundStyle(tint).contentShape(Rectangle())
-          }.buttonStyle(Press()).accessibilityLabel(title).accessibilityValue(open ? tr("開いている") : tr("たたんでいる"))
-          Spacer(minLength: 4)
-          if sec == .done {
-            Button { archive(list.filter { !$0.todo.archived }, true) } label: { Text(tr("すべてアーカイブ")).lineLimit(1) }
-              .buttonStyle(HoverWashStyle(radius: Radius.control)).font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textTertiary)
-              .help(tr("アーカイブした依頼は検索で出ます"))
-          } else {
-            Text(note).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted).lineLimit(1)
-          }
-        }.padding(.horizontal, 8).frame(height: 30).padding(.top, sec == .you ? 0 : 8)
-        if open {
-          if draft { draftRow }
-          ForEach(list, id: \.todo.path) { c in
-            if sec == .you { waiting(c).id(c.todo.path) } else { row(c).id(c.todo.path) }
-          }
-        }
-      }
-    }
 
     /// あなたへ: what the Mate asks or where it stopped, framed in its colour, with the answers right on it.
     private func waiting(_ c: TodoBoardCard) -> some View {
@@ -420,6 +386,8 @@
           HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(c.todo.title).font(Typography.font(Typography.sidebarStrong)).foregroundStyle(C.textPrimary).lineLimit(1)
             Spacer(minLength: 4)
+            Image(systemName: c.state == .blocked ? "questionmark.circle.fill" : "exclamationmark.triangle.fill").font(.system(size: 10)).foregroundStyle(tint)
+              .accessibilityHidden(true)
             Text(verbatim: mateAgo(lastWrite(c))).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
           }
           (Text(lead).fontWeight(.semibold).foregroundStyle(tint) + Text(verbatim: summary.map { " " + $0 } ?? "").foregroundStyle(C.textSecondary))
@@ -436,13 +404,14 @@
       .accessibilityElement(children: .contain).accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
 
-    /// 頼んでいる / 終わった / the archive: one compact row — the Mate's face, the title, and what it is at.
+    /// A request that does not wait on the owner, or an archived one: one compact row — the Mate's face, the title, and what it is at.
     private func row(_ c: TodoBoardCard) -> some View {
       let on = selected == c.todo.path, fresh = unread(c), n = replies(c)
-      let (trailing, tint): (String, Color) = switch c.state {
-      case .running: (tr("作業中 %@", mateAgo(lastWrite(c))), C.success)
-      case .idle: (tr("未着手"), C.textMuted)
-      default: (mateAgo(lastWrite(c)), C.textMuted)
+      let (icon, trailing, tint): (String, String, Color) = switch c.state {
+      case .running: ("circle.fill", tr("作業中 %@", mateAgo(lastWrite(c))), C.success)
+      case .idle: ("circle.dashed", tr("未着手"), C.textMuted)
+      case .done: ("checkmark.circle.fill", tr("完了 %@", mateAgo(lastWrite(c))), fresh ? C.textSecondary : C.textMuted)
+      default: ("circle", mateAgo(lastWrite(c)), C.textMuted)
       }
       let detail = c.state == .done ? line(c).summary.flatMap { $0.isEmpty ? nil : $0 } : c.project.map(matePlace)
       let sub = [Mate.name(c.project), detail, n > 0 ? tr("返信 %@", n) : nil].compactMap { $0 }.joined(separator: " · ")
@@ -454,7 +423,7 @@
               .foregroundStyle(c.state == .done && !fresh && !on ? C.textSecondary : C.textPrimary).lineLimit(1)
             Spacer(minLength: 4)
             if fresh { unreadDot }
-            Text(verbatim: trailing).font(Typography.font(Typography.chrome)).foregroundStyle(tint).lineLimit(1).fixedSize()
+            Label(trailing, systemImage: icon).labelStyle(MateStatusLabel()).font(Typography.font(Typography.chrome)).foregroundStyle(tint).lineLimit(1).fixedSize()
           }
           Text(verbatim: sub).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted).lineLimit(1)
         }
@@ -508,7 +477,7 @@
       return Mate.skillPicks(Mate.skills(root: root), query: q)
     }
 
-    /// The draft's row at the top of 頼んでいる: it stays until sent or emptied, so a half-written request is not lost.
+    /// The draft's row at the bottom of the list: it stays until sent or emptied, so a half-written request is not lost.
     private var draftRow: some View {
       let words = Mate.title(newText)
       let sub = [to.map { tr("%@ 宛て", Mate.name($0)) }, words.isEmpty ? nil : words].compactMap { $0 }.joined(separator: " · ")
@@ -2114,3 +2083,10 @@
     }
   }
 #endif
+
+/// A Mate row's state at its right end (owner 2026-12-18): a small coloured icon before the words.
+private struct MateStatusLabel: LabelStyle {
+  func makeBody(configuration: Configuration) -> some View {
+    HStack(spacing: 4) { configuration.icon.font(.system(size: 8)); configuration.title }
+  }
+}
