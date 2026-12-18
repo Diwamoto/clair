@@ -698,6 +698,9 @@ import Observation
       return Self.canonical(URL(fileURLWithPath: root).appending(path: p).path) == Self.canonical(f.path)
     }
 
+    /// Whether the editor's active file is one the Mate screen's column shows; when not, the IDE comes back.
+    var conciergeHoldsActive: Bool { conciergeItems.contains(where: isActive) }
+
     private static func canonical(_ path: String) -> String { URL(fileURLWithPath: path).standardizedFileURL.resolvingSymlinksInPath().path }
 
     private func putConciergeInFront(_ f: ConciergeFile) {
@@ -2285,7 +2288,7 @@ import Observation
       .onChange(of: ui.boardSelected, initial: true) { _, card in store.conciergeCard = card }
       .onChange(of: st.shellRequests) { answerShellRequests($0, $1) }
       .onChange(of: st.active) {
-        if !store.conciergeItems.contains(where: { $0.project == st.project && $0.path == st.active }) { leaveConciergeOverlay() }
+        if !store.conciergeHoldsActive { leaveConciergeOverlay() }
       }
       .task(id: conciergeBoard) {
         // Card agents rewrite the TODO files while the board is open.

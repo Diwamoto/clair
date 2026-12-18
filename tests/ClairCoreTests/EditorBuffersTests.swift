@@ -120,6 +120,7 @@
       XCTAssertTrue(store.openFromMate("file.open", ["path": .string(q)], caller: "/r#3", todos: [card]))
       XCTAssertEqual(store.conciergeStack.map(\.editing), [true])
       XCTAssertTrue(store.isActive(try XCTUnwrap(store.conciergeFile)))
+      XCTAssertTrue(store.conciergeHoldsActive)
       // Switched to how it reads in the same tab; opening it from the thread again keeps that.
       store.showMatePreview(q, card: "/t/a.md", editing: false)
       store.openConciergePreview(q, card: "/t/a.md")
