@@ -1995,8 +1995,7 @@
       let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
       VStack(alignment: .leading, spacing: 0) {
         if !images.isEmpty {
-          HStack(spacing: 10) { ForEach(images.indices, id: \.self) { i in ImageChip(image: images[i]) { images.remove(at: i) } } }
-            .padding(.horizontal, 12).padding(.top, 12)
+          MateImageInput.tray($images).padding(.horizontal, 12).padding(.top, 12)
         }
         // One row, Slack-like (owner, 2026-12-16): + and the 宛先 left of the words, send on the right; the row grows with the words.
         HStack(alignment: .bottom, spacing: 4) {
@@ -2069,9 +2068,7 @@
       VStack(alignment: .leading, spacing: 6) {
         content
         if tray, !images.isEmpty {
-          HStack(spacing: 8) {
-            ForEach(images.indices, id: \.self) { i in ImageChip(image: images[i]) { images.remove(at: i) } }
-          }
+          Self.tray($images)
         }
       }
       .onDrop(of: [.fileURL], isTargeted: nil) { providers in
@@ -2098,6 +2095,16 @@
     }
 
     private func take(_ urls: [URL]) { Self.take(urls, images: &images, text: &text) }
+
+    static func tray(_ images: Binding<[ClaudeChat.Image]>) -> some View {
+      ScrollView(.horizontal) {
+        HStack(spacing: 10) {
+          ForEach(images.wrappedValue.indices, id: \.self) { i in
+            ImageChip(image: images.wrappedValue[i], height: 120) { images.wrappedValue.remove(at: i) }
+          }
+        }
+      }.scrollIndicators(.never)
+    }
 
     /// Pictures join the images; any other file goes into the words as its path.
     static func take(_ urls: [URL], images: inout [ClaudeChat.Image], text: inout String) {
