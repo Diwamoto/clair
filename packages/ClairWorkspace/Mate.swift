@@ -178,6 +178,18 @@ public enum Mate {
     return q.isEmpty ? ordered : ordered.filter { $0.lowercased().contains(q) || name($0).lowercased().contains(q) }
   }
 
+  /// The `@` list's folders to add as a Project (owner, 2026-12-18): `base`'s visible subfolders holding `query`, not open yet.
+  public static func folderPicks(query: String, in base: String, open: Set<String>, limit: Int = 5) -> [String] {
+    let q = query.lowercased()
+    guard !q.isEmpty else { return [] }
+    let names = (try? FileManager.default.contentsOfDirectory(atPath: base)) ?? []
+    let paths = names.filter { !$0.hasPrefix(".") && $0.lowercased().contains(q) }.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }.map { base + "/" + $0 }.filter { p in
+      var dir: ObjCBool = false
+      return !open.contains(p) && FileManager.default.fileExists(atPath: p, isDirectory: &dir) && dir.boolValue
+    }
+    return Array(paths.prefix(limit))
+  }
+
   /// A skill in the Project's repository, suggested after `/` in a request (owner, 2026-12-16).
   public struct Skill: Hashable, Sendable {
     public let name: String

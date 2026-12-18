@@ -2311,6 +2311,23 @@ import Observation
       Dictionary(st.projects.filter { $0.origin == nil }.map { ($0.name, $0.path) } + Mate.Specialist.all().map { ($0.key, $0.dir) }) { a, _ in a }
     }
 
+    /// The Mate screen's 「Project を追加」 (owner, 2026-12-18): the folder opens as a Project — a new Mate — and the active
+    /// Project stays, as ⌘⇧N would have switched it.
+    private func addMateProject(_ path: String?) -> String? {
+      let picked: String? = path ?? { () -> String? in
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false; panel.canChooseDirectories = true; panel.prompt = tr("追加")
+        return panel.runModal() == .OK ? panel.url?.path : nil
+      }()
+      guard let path = picked.flatMap(WorkbenchProject.normalized) else { return nil }
+      if let open = st.projects.first(where: { $0.path == path }) { return open.name }
+      let here = st.project
+      store.run("project.open", ["path": .string(path)])
+      guard let added = st.projects.first(where: { $0.path == path }) else { return nil }
+      if !here.isEmpty { store.run("project.switch", ["name": .string(here)]) }
+      return added.name
+    }
+
     /// Every Mate to ask: the open Projects', most recent first, then the specialists the owner wrote.
     /// ponytail: reads ~/.clair/specialists on each render (a few small files); cache with the TODO reload if it shows.
     private var mateProjects: [String] {
@@ -4590,6 +4607,7 @@ import Observation
               openFile: { path in store.run("file.open", ["path": .string(path)]) },
               openPreview: { store.openConciergePreview($0, card: $1) }, previewing: store.conciergeFile.flatMap { $0.preview ? $0.path : nil },
               request: { makeMateRequest($0, $1, Mate.title($1), $2) },
+              addProject: addMateProject,
               selected: bind.boardSelected)
             if let f = store.conciergeFile {
               conciergeGap
