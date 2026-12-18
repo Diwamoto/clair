@@ -6,6 +6,21 @@ All notable changes to Clair are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.88.0] - 2026-12-18
+
+### Added
+- The new-request draft can add a Project: a 「Project を追加」 chip on the 宛先 row picks a folder, and the `@` list offers folders under ~/Projects that are not Projects yet.
+
+### Changed
+- The notice panel matches the other glass side panels, with an unread badge, icon buttons and an empty state.
+- Images pasted into a Mate's reply box show as 120pt thumbnails that keep their shape.
+
+### Fixed
+- Stopping a Mate stops it at once, and the next words no longer repeat the stopped prompt in the thread.
+- A Mate thread's file switches between preview and editor in its own tab instead of opening a second tab, and the thread's attachments stay listed while the Mate works.
+- Text files in the Mate file view are coloured like the editor, with line numbers.
+- When a stack's tab row overflows, it shows the tab count with a menu of every tab.
+
 ## [0.87.0] - 2026-12-17
 
 ### Added
@@ -1458,7 +1473,8 @@ First public release of Clair, a native macOS workbench for coding with AI agent
 - **Mobile companion (preview)**: iOS app that pairs with the Mac to follow agent conversations, review diffs and attach to terminal sessions.
 - **Updates**: installed apps check for signed updates and install them on restart.
 
-[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.87.0...HEAD
+[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.88.0...HEAD
+[0.88.0]: https://github.com/Diwamoto/clair/compare/v0.87.0...v0.88.0
 [0.87.0]: https://github.com/Diwamoto/clair/compare/v0.86.0...v0.87.0
 [0.86.0]: https://github.com/Diwamoto/clair/compare/v0.85.0...v0.86.0
 [0.85.0]: https://github.com/Diwamoto/clair/compare/v0.83.0...v0.85.0
