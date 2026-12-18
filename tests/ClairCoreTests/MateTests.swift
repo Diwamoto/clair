@@ -184,6 +184,21 @@ final class MateTests: XCTestCase {
     XCTAssertEqual(Mate.insertSkill("clair-task", into: "直して /cl"), "直して /clair-task ")
   }
 
+  func testFolderPicks() throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: "mate-folders-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    for d in ["clair", "Clairvoyant", "house", ".hidden-cl", "work"] {
+      try FileManager.default.createDirectory(at: root.appending(path: d), withIntermediateDirectories: true)
+    }
+    try "x".write(to: root.appending(path: "clair.txt"), atomically: true, encoding: .utf8)
+    let base = root.path
+    XCTAssertEqual(Mate.folderPicks(query: "cl", in: base, open: ["\(base)/clair"]), ["\(base)/Clairvoyant"])
+    XCTAssertEqual(Mate.folderPicks(query: "CL", in: base, open: []), ["\(base)/clair", "\(base)/Clairvoyant"])
+    XCTAssertEqual(Mate.folderPicks(query: "", in: base, open: []), [])
+    XCTAssertEqual(Mate.folderPicks(query: "o", in: base, open: [], limit: 1), ["\(base)/Clairvoyant"])
+    XCTAssertEqual(Mate.folderPicks(query: "cl", in: "/nonexistent", open: []), [])
+  }
+
   func testReply() {
     let text = "結果: shuho スキルを追加した\n確認: `clair schedule list` で確認\n\n成果物: commit c00e99a\n未了: なし\n"
     XCTAssertEqual(Mate.reply(text), Mate.Reply(note: "shuho スキルを追加した", checked: "`clair schedule list` で確認", output: "commit c00e99a", pending: "なし"))

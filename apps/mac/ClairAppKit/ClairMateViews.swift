@@ -170,6 +170,8 @@
     let previewing: String?
     /// Makes a new request to a Mate (its Project) and starts it; the new card's path, or nil when it could not.
     let request: (_ project: String, _ body: String, _ images: [ClaudeChat.Image]) -> String?
+    /// Opens `path` (nil: a folder the owner picks) as a Project without leaving this screen; its name, or nil when none.
+    let addProject: (_ path: String?) -> String?
     @Binding var selected: String?
     /// The search words.
     @State private var query = ""
@@ -530,7 +532,7 @@
     /// ＋'s draft in the right column (canvas MateRichANew2, owner 2026-12-17): who to ask, what that Mate has going, the
     /// words. 頼む turns it into the request's thread.
     private var draft: some View {
-      let skills = skillPicks(to), mates = matePicks
+      let skills = skillPicks(to), mates = matePicks, folders = folderPicks
       return VStack(spacing: 0) {
         HStack(spacing: 10) {
           Image(systemName: "plus").font(.system(size: 14, weight: .semibold)).foregroundStyle(C.textSecondary).frame(width: 34, height: 34)
@@ -564,6 +566,14 @@
                 .contentShape(Capsule())
               }.buttonStyle(Press()).accessibilityAddTraits(on ? .isSelected : [])
             }
+            // A Project's Mate without going back to the IDE (owner, 2026-12-18).
+            Button { pickProject(nil) } label: {
+              Label(tr("Project を追加"), systemImage: "plus")
+                .font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
+                .padding(.horizontal, 10).frame(height: 28)
+                .overlay(Capsule().strokeBorder(L.strong, style: StrokeStyle(lineWidth: 1, dash: [3, 3])))
+                .contentShape(Capsule())
+            }.buttonStyle(Press()).help(tr("フォルダを選んで Project として開き、その Mate に頼む"))
           }.frame(maxWidth: .infinity, alignment: .leading)
         }.padding(.horizontal, 20).padding(.vertical, 12)
         Rectangle().fill(L.hairline).frame(height: 1)
@@ -572,7 +582,7 @@
             .padding(20).frame(maxWidth: .infinity, alignment: .leading)
         }.defaultScrollAnchor(.bottom).clairScroller()
         if !mates.isEmpty || Mate.mateQuery(newText) != nil {
-          mateList(mates)
+          mateList(mates, folders)
             .padding(6).frame(width: 420, alignment: .leading)
             .background(C.overlayGround, in: RoundedRectangle(cornerRadius: Radius.overlay, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: Radius.overlay, style: .continuous).strokeBorder(L.strong))
@@ -588,9 +598,9 @@
                 text: $newText, images: $newImages, focus: $asking,
                 canSend: to != nil && !newText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, send: submitNew, lines: 4...14) { EmptyView() }
           .onKeyPress(.downArrow) {
-            let n = max(mates.count, skills.count); guard n > 0 else { return .ignored }; pickAt = min(pickAt + 1, n - 1); return .handled
+            let n = max(mates.count + folders.count, skills.count); guard n > 0 else { return .ignored }; pickAt = min(pickAt + 1, n - 1); return .handled
           }
-          .onKeyPress(.upArrow) { guard !mates.isEmpty || !skills.isEmpty else { return .ignored }; pickAt = max(pickAt - 1, 0); return .handled }
+          .onKeyPress(.upArrow) { guard !mates.isEmpty || !folders.isEmpty || !skills.isEmpty else { return .ignored }; pickAt = max(pickAt - 1, 0); return .handled }
       }
       .onChange(of: Mate.skillQuery(newText)) { pickAt = 0 }
       .onChange(of: Mate.mateQuery(newText)) { pickAt = 0 }
@@ -647,7 +657,17 @@
       asking = true
     }
 
-    private func mateList(_ mates: [String]) -> some View {
+    /// Folders in ~/Projects that the `@` word names and no Mate has yet: picking one adds it as a Project (owner, 2026-12-18).
+    private var folderPicks: [String] {
+      Mate.mateQuery(newText).map { Mate.folderPicks(query: $0, in: WorkbenchState.workdir, open: Set(roots.values)) } ?? []
+    }
+
+    /// `path` (nil: a folder the owner picks) as a Project, and its Mate as the 宛先.
+    private func pickProject(_ path: String?) {
+      if let p = addProject(path) { chooseMate(p) } else { asking = true }
+    }
+
+    private func mateList(_ mates: [String], _ folders: [String]) -> some View {
       VStack(alignment: .leading, spacing: 2) {
         Text(verbatim: "Mate").font(Typography.font(Typography.micro)).foregroundStyle(C.textTertiary).padding(.horizontal, 10).padding(.vertical, 4)
         ForEach(Array(mates.enumerated()), id: \.element) { i, p in
@@ -664,7 +684,22 @@
             .contentShape(Rectangle())
           }.buttonStyle(Press())
         }
-        if mates.isEmpty {
+        ForEach(Array(folders.enumerated()), id: \.element) { i, path in
+          let on = mates.count + i == pickAt
+          Button { pickProject(path) } label: {
+            HStack(spacing: 8) {
+              Image(systemName: "folder.badge.plus").font(Typography.font(Typography.chrome)).foregroundStyle(C.textSecondary).frame(width: 18, height: 18)
+              Text(verbatim: (path as NSString).lastPathComponent).font(Typography.font(Typography.sidebarStrong)).foregroundStyle(C.textPrimary).fixedSize()
+              Text(tr("Project として追加")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted).lineLimit(1)
+              Spacer(minLength: 0)
+              if on { Kbd(keys: "↩") }
+            }
+            .padding(.horizontal, 10).frame(height: 32)
+            .background(on ? W.strongest : .clear, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+            .contentShape(Rectangle())
+          }.buttonStyle(Press()).help((path as NSString).abbreviatingWithTildeInPath)
+        }
+        if mates.isEmpty, folders.isEmpty {
           Text(tr("その名前の Mate はいません")).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textTertiary).padding(.horizontal, 10).padding(.vertical, 6)
         }
       }
@@ -672,7 +707,12 @@
 
     private func submitNew() {
       let mates = matePicks
-      if Mate.mateQuery(newText) != nil { if mates.indices.contains(pickAt) { chooseMate(mates[pickAt]) }; return }
+      if Mate.mateQuery(newText) != nil {
+        let folders = folderPicks
+        if mates.indices.contains(pickAt) { chooseMate(mates[pickAt]) }
+        else if folders.indices.contains(pickAt - mates.count) { pickProject(folders[pickAt - mates.count]) }
+        return
+      }
       let skills = skillPicks(to)
       if skills.indices.contains(pickAt) { newText = Mate.insertSkill(skills[pickAt].name, into: newText); return }
       let t = newText.trimmingCharacters(in: .whitespacesAndNewlines)
