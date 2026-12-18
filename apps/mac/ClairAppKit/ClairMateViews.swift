@@ -990,13 +990,13 @@
             // in its own words): not said twice. An earlier one is set as the card's rows.
             // ponytail: assumes each round's `todo update` came with its pane lines; a round without it hides its lines too.
             if i != reported(c) {
-              message(mate: p, face: .idle, time: m.date, head: head) { replyCard(r) }
+              message(mate: p, face: Mate.face(c.state), time: m.date, head: head) { replyCard(r) }
             }
           } else {
-            message(mate: p, face: .idle, time: m.date, head: head) { markdown(m.text) }
+            message(mate: p, face: Mate.face(c.state), time: m.date, head: head) { markdown(m.text) }
           }
         case .progress(let steps):
-          message(mate: p, face: .work, time: steps[0].date, head: head) { progress(steps) }
+          message(mate: p, face: Mate.face(c.state), time: steps[0].date, head: head) { progress(steps) }
         }
       }
     }
@@ -1090,7 +1090,7 @@
       case .idle, .running:
         // The files it left stay in the thread while it works on the next reply (they went with the report or question).
         if !c.artifacts.isEmpty || c.todo.pr != nil {
-          message(mate: p, face: .work, time: nil, head: head) { attachments(c) }
+          message(mate: p, face: Mate.face(c.state), time: nil, head: head) { attachments(c) }
         }
       case .blocked:
         let sheet = c.asking > 0 ? DecisionSheet.load(card: c.todo.path) : nil
