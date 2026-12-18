@@ -68,7 +68,7 @@ final class MateTests: XCTestCase {
     XCTAssertEqual(s[.asked]?.map(\.todo.title), ["run", "idle"])
     XCTAssertEqual(s[.done]?.map(\.todo.title), ["new", "old"])
     XCTAssertEqual(Mate.section(card("u", .unreported)), .you)
-    XCTAssertEqual(Mate.Section.allCases, [.asked, .unread, .done, .you])  // read from the bottom up: the owner's side last
+    XCTAssertEqual(Mate.Section.allCases, [.asked, .done, .unread, .you])  // read from the bottom up: the owner's side last
     let u = Mate.sections(cards, when: { c in at[c.todo.title].map { now.addingTimeInterval($0) } }, unread: { $0.todo.title == "new" || $0.todo.title == "run" })
     XCTAssertEqual(u[.unread]?.map(\.todo.title), ["run", "new"])
     XCTAssertEqual(u[.done]?.map(\.todo.title), ["old"])
