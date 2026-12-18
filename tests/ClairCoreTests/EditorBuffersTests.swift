@@ -106,6 +106,32 @@
       XCTAssertNil(store.conciergeFile)
     }
 
+    func testAMatesFileSwitchesBetweenPreviewAndEditorInItsOwnTab() throws {
+      let a = try root(["q.sql": Data("select 1".utf8)])
+      let store = ClairWorkbenchStore(persistAt: nil)
+      _ = store.run("project.open", ["path": .string(a)])
+      var card = ClairTodo(path: "/t/a.md", title: "a")
+      card.mate = true
+      card.agent = "/r#3"
+      store.conciergeShown = true
+      store.conciergeCard = "/t/a.md"
+      let q = a + "/q.sql"
+      // The Mate's `file.open` wants it written in: the editor, as one tab.
+      XCTAssertTrue(store.openFromMate("file.open", ["path": .string(q)], caller: "/r#3", todos: [card]))
+      XCTAssertEqual(store.conciergeStack.map(\.editing), [true])
+      XCTAssertTrue(store.isActive(try XCTUnwrap(store.conciergeFile)))
+      // Switched to how it reads in the same tab; opening it from the thread again keeps that.
+      store.showMatePreview(q, card: "/t/a.md", editing: false)
+      store.openConciergePreview(q, card: "/t/a.md")
+      XCTAssertEqual(store.conciergeStack.map(\.preview), [true])
+      store.showMatePreview(q, card: "/t/a.md", editing: true)
+      XCTAssertEqual(store.conciergeStack.map(\.editing), [true])
+      XCTAssertEqual(store.conciergeFile?.editing, true)
+      // Another thread does not show it.
+      store.conciergeCard = "/t/b.md"
+      XCTAssertNil(store.conciergeFile)
+    }
+
     func testMateScreenFilesLeaveTheIDEWithTheScreen() throws {
       let a = try root(["kept.md": Data("k".utf8), "mate.md": Data("m".utf8)])
       let b = try root(["other.md": Data("o".utf8)])

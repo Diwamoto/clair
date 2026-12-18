@@ -1024,7 +1024,10 @@
       let head = after != .mate
       switch c.state {
       case .idle, .running:
-        EmptyView()
+        // The files it left stay in the thread while it works on the next reply (they went with the report or question).
+        if !c.artifacts.isEmpty || c.todo.pr != nil {
+          message(mate: p, face: .work, time: nil, head: head) { attachments(c) }
+        }
       case .blocked:
         let sheet = c.asking > 0 ? DecisionSheet.load(card: c.todo.path) : nil
         message(mate: p, face: .ask, time: c.asking > 0 ? modified(DecisionSheet.folder(card: c.todo.path) + "/ask.json") : nil, head: head) {

@@ -607,11 +607,14 @@ import Observation
     /// `card`: a page, picture or note a Mate made (`path` absolute), shown as it reads rather than in the editor, and only
     /// while that request's thread is open (owner, 2026-12-16).
     /// `shell`: one of ⌘J's shells, `path` its daemon key.
+    /// `editing`: a Mate's file in the real editor instead of as it reads, switched in place in the same tab — the Mate
+    /// opens it that way when it wants the owner to write in it (`file.open`), as it reads to review (owner, 2026-12-18).
     struct ConciergeFile: Hashable {
       let project: String, root: String, path: String
       var card: String? = nil
       var shell = false
-      var preview: Bool { card != nil }
+      var editing = false
+      var preview: Bool { card != nil && !editing }
     }
     /// The concierge screen's right column: one display with everything the Mate screen opens stacked in it, as the
     /// IDE's ⌃⌘D stack — files of any Project (shown with the Project's own buffers), a Mate's previews and shells
@@ -623,7 +626,7 @@ import Observation
     var conciergeHidden = false
     /// The column's stack as shown: a preview only with its own thread.
     var conciergeStack: [ConciergeFile] {
-      conciergeHidden ? [] : conciergeItems.filter { !$0.preview || $0.card == conciergeCard }
+      conciergeHidden ? [] : conciergeItems.filter { $0.card == nil || $0.card == conciergeCard }
     }
     var conciergeFile: ConciergeFile? {
       let stack = conciergeStack
@@ -634,11 +637,11 @@ import Observation
     var conciergeCard: String? {
       didSet {
         guard conciergeCard != oldValue else { return }
-        if conciergeFront?.shell != true, conciergeFront?.preview != false,
+        if conciergeFront?.shell != true, conciergeFront.map({ $0.card != nil }) ?? true,
           let p = conciergeItems.last(where: { $0.card != nil && $0.card == conciergeCard })
         { conciergeFront = p }
         // The stack's last came forward: a file shows only once it is its Project's active one.
-        if conciergeShown, let f = conciergeFile, !f.preview, !f.shell, f.project != state.project || f.path != state.active {
+        if conciergeShown, let f = conciergeFile, !f.preview, !f.shell, !isActive(f) {
           selectConciergeFile(f)
         }
       }
@@ -684,9 +687,18 @@ import Observation
 
     /// In front of the stack (added if new); a file through `file.open`, so it is its Project's active one.
     func selectConciergeFile(_ f: ConciergeFile) {
-      guard !f.preview, !f.shell else { return putConciergeInFront(f) }
-      run("file.open", ["path": .string(URL(fileURLWithPath: f.root).appending(path: f.path).standardizedFileURL.path)])
+      // A Mate's file in the editor opens as its Project's tab only while the screen is up; showing it opens it then.
+      guard !f.preview, !f.shell, !f.editing || conciergeShown else { return putConciergeInFront(f) }
+      run("file.open", ["path": .string(f.editing ? f.path : URL(fileURLWithPath: f.root).appending(path: f.path).standardizedFileURL.path)])
     }
+
+    /// Whether the editor's active file is `f` (a Mate's file in the editor, by its absolute path).
+    func isActive(_ f: ConciergeFile) -> Bool {
+      guard f.editing, let p = state.active, let root = activeRoot else { return f.project == state.project && f.path == state.active }
+      return Self.canonical(URL(fileURLWithPath: root).appending(path: p).path) == Self.canonical(f.path)
+    }
+
+    private static func canonical(_ path: String) -> String { URL(fileURLWithPath: path).standardizedFileURL.resolvingSymlinksInPath().path }
 
     private func putConciergeInFront(_ f: ConciergeFile) {
       if !conciergeItems.contains(f) { conciergeItems.append(f) }
@@ -706,10 +718,13 @@ import Observation
       showMatePreview(path, card: card)
     }
 
-    /// A preview of `card`'s thread: in the column now if that thread is open, else when it is opened next.
-    func showMatePreview(_ path: String, card: String) {
-      let f = ConciergeFile(project: "", root: "", path: path, card: card)
-      if conciergeCard == card { selectConciergeFile(f) } else if !conciergeItems.contains(f) { conciergeItems.append(f) }
+    /// A file of `card`'s thread, as it reads or in the editor: in the column now if that thread is open, else when it is
+    /// opened next. A file already there switches in its own tab; `editing` nil keeps how it is shown.
+    func showMatePreview(_ path: String, card: String, editing: Bool? = nil) {
+      let i = conciergeItems.firstIndex { $0.card == card && $0.path == path }
+      let f = ConciergeFile(project: "", root: "", path: path, card: card, editing: editing ?? i.map { conciergeItems[$0].editing } ?? false)
+      if let i { conciergeItems[i] = f } else { conciergeItems.append(f) }
+      if conciergeCard == card { selectConciergeFile(f) }
     }
 
     /// A Mate's agent showing a file — `clair open`, `file.preview`, `tool.add` / `tool.open` — shows it in its request's
@@ -730,7 +745,8 @@ import Observation
       else { return false }
       // `tool.add` still keeps its copy among the HTML tools; only the pane is not opened.
       if command == "tool.add" { var i = input; i["open"] = .bool(false); _ = run(command, i, confirmed: confirmed) }
-      showMatePreview(path, card: card.path)
+      // `file.open` asks the owner to write in it, so it opens in the editor; the others are to read.
+      showMatePreview(path, card: card.path, editing: command == "file.open")
       return true
     }
 
@@ -839,7 +855,8 @@ import Observation
         if id == "file.open", conciergeShown, let p = state.active, let root = activeRoot {
           let f = ConciergeFile(project: state.project, root: root, path: p)
           if tabsBefore[state.project]?.contains(p) != true { conciergeOwned.insert(f) }
-          putConciergeInFront(f)
+          // A Mate's file switched to the editor stays its own tab.
+          putConciergeInFront(conciergeStack.first { $0.editing && isActive($0) } ?? f)
         }
         if id == "file.open", case .int(let line)? = input["line"], let p = state.active {
           let column: Int = if case .int(let c)? = input["column"] { c } else { 0 }
@@ -4588,7 +4605,7 @@ import Observation
               run: { store.run($0, $1) }, confirm: { menus.ask($0) }, reload: { ui.todos = ClairTodo.list() },
               openAgent: focusConciergeChild,
               openFile: { path in store.run("file.open", ["path": .string(path)]) },
-              openPreview: { store.openConciergePreview($0, card: $1) }, previewing: store.conciergeFile.flatMap { $0.preview ? $0.path : nil },
+              openPreview: { store.openConciergePreview($0, card: $1) }, previewing: store.conciergeFile.flatMap { $0.card != nil ? $0.path : nil },
               request: { makeMateRequest($0, $1, Mate.title($1), $2) },
               selected: bind.boardSelected)
             if let f = store.conciergeFile {
@@ -4648,7 +4665,13 @@ import Observation
           // A plain shell in ~: the command stays empty, since `ClairGhosttySurface` wraps it in `clair attach` itself.
           ClairGhosttySurface(launch: ("", NSHomeDirectory()), sessionKey: f.path, focused: true).id(f.path)
         } else if f.preview {
-          MateArtifactView(path: f.path, openInEditor: { store.run("file.open", ["path": .string(f.path)]) }).id(f.path)
+          MateArtifactView(path: f.path, openInEditor: { store.showMatePreview(f.path, card: f.card ?? "", editing: true) }).id(f.path)
+        } else if f.editing, store.isActive(f) {
+          activeEditor().overlay(alignment: .topTrailing) {
+            Button { store.showMatePreview(f.path, card: f.card ?? "", editing: false) } label: { Image(systemName: "eye").frame(width: 26, height: 26) }
+              .buttonStyle(HoverWashStyle(radius: 13)).foregroundStyle(C.textSecondary).padding(8)
+              .help(tr("プレビューを表示")).accessibilityLabel(tr("プレビューを表示"))
+          }
         } else if f.project == st.project, f.path == st.active {
           // Markdown switches between rendered and code in this column; a CSV / HTML preview pane sits hidden under it.
           {
