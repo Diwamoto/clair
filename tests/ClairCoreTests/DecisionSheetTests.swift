@@ -94,9 +94,9 @@ import Testing
     try DecisionSheet.validate(#"{"questions":[{"id":"q","kind":"text","prompt":"?"}]}"#, card: card).save(card: card)
     let c = WorkbenchState().board([ClairTodo(path: card, title: "c").with { $0.agent = "/gone#1" }]).cards.first
     #expect(c?.state == .blocked && c?.asking == 1)
-    // A done card still says the owner has something to decide.
-    let done = WorkbenchState().board([ClairTodo(path: card, title: "c").with { $0.result = "ok"; $0.doneAt = ISO8601DateFormatter().string(from: .now) }]).cards.first
-    #expect(done?.state == .done && done?.asking == 1)
+    // A reported card asking again waits on the owner.
+    let reported = WorkbenchState().board([ClairTodo(path: card, title: "c").with { $0.result = "ok"; $0.doneAt = ISO8601DateFormatter().string(from: .now) }]).cards.first
+    #expect(reported?.state == .blocked && reported?.asking == 1)
   }
 
   /// ADR-0041: one question at a time; a consult waits at the end, a send-back leaves the queue until rewritten.
