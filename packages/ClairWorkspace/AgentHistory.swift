@@ -121,8 +121,17 @@ public struct AgentHistory: Sendable, Identifiable {
       } else if !run.isEmpty { items.append(.progress(run)) }
       run = []
     }
-    for message in messages {
-      if message.role == "user", !message.text.hasPrefix("[Skill loaded") { flush(); items.append(.message(message)) } else { run.append(message) }
+    for var message in messages {
+      if message.role == "user", !message.text.hasPrefix("[Skill loaded") {
+        // Esc before the first reply puts the prompt back in Claude Code's box, and the next words go out appended to it:
+        // show only what was added, not the stopped prompt twice (owner, 2026-12-18).
+        if run.isEmpty, case .message(let previous)? = items.last, previous.role == "user", message.text.hasPrefix(previous.text) {
+          let added = String(message.text.dropFirst(previous.text.count))
+          if added.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { continue }
+          message = Message(id: message.id, role: message.role, text: added, date: message.date)
+        }
+        flush(); items.append(.message(message))
+      } else { run.append(message) }
     }
     flush()
     return items

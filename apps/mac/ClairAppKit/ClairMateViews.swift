@@ -162,6 +162,8 @@
     let run: (String, CommandInput) -> Result<CommandResult, CommandError>
     let confirm: (ClairDialog) -> Void
     let reload: () -> Void
+    /// Esc in a Mate's terminal (its 止める), settled as stopped at once (`ClairWorkbenchStore.interruptAgent`).
+    let interrupt: (String) -> Bool
     let openAgent: (AgentSession) -> Void
     let openFile: (String) -> Void
     /// A page, picture or note the Mate made (path, its request), as a tab in the right column shown only while that
@@ -1320,7 +1322,7 @@
           // The owner's word comes first, like typing into the terminal: a Mate mid-turn (writing, running a tool, or
           // asking to run one) stops there (Esc) and reads this at once instead of after the turn (owner, 2026-12-16).
           if ![.idle, .done].contains(a.session.status) {
-            _ = ClairGhosttySurfaceView.pressEscape(key: a.key) || ClairDaemonLauncher.pressEscape(key: a.key)
+            _ = interrupt(a.key)
             // Pasted in the same breath, the paste's own escape sequence followed the Esc and the words did not arrive:
             // give Claude Code a moment to stop first. Words that still cannot go are kept on the card, not lost.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
@@ -1343,7 +1345,7 @@
       }
       // 止める: a Mate mid-turn stops where it is (Esc), as in the terminal (owner, 2026-12-16).
       let stop: (() -> Void)? = a.flatMap { a in
-        [.idle, .done].contains(a.session.status) ? nil : { _ = ClairGhosttySurfaceView.pressEscape(key: a.key) || ClairDaemonLauncher.pressEscape(key: a.key) }
+        [.idle, .done].contains(a.session.status) ? nil : { _ = interrupt(a.key) }
       }
       return MateReply(card: c.todo.path, placeholder: hint, focused: $replying, root: c.project.flatMap { roots[$0] }, deliver: deliver, stop: stop,
                        clear: { clear(c, a) })

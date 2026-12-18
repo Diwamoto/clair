@@ -1705,6 +1705,19 @@ import Observation
       }
     }
 
+    /// Presses Esc in agent terminal `key` (the Mate's 止める) and settles its `working` report at once: a turn stopped
+    /// before its first reply leaves no interrupt line for `settleInterruptedAgents`, so it read 作業中 until the next words.
+    @discardableResult func interruptAgent(_ key: String) -> Bool {
+      guard ClairGhosttySurfaceView.pressEscape(key: key) || ClairDaemonLauncher.pressEscape(key: key) else { return false }
+      guard let t = state.terminal(key) else { return true }
+      let pane = NotificationLog.paneKey(t.project, t.pane)
+      if state.agentReports[pane]?.state == .working {
+        state.agentReports[pane]?.state = .done
+        state.agentReports[pane]?.seen = true
+      }
+      return true
+    }
+
     /// The agent's name and the terminal's own title (OSC 0/2, e.g. Claude Code's "✳ topic") for a notice.
     private func noticeSource(_ project: String, _ pane: Int) -> (agent: String, session: String) {
       if !pendingTitles.isEmpty { flushTitles() }  // a notice names the title the agent set just before it
@@ -4602,7 +4615,7 @@ import Observation
             MateScreen(
               cards: board.cards.filter(\.todo.mate), archived: board.archived.filter(\.todo.mate), agent: boardAgent,
               projects: mateProjects, colors: mateColors, roots: mateRoots,
-              run: { store.run($0, $1) }, confirm: { menus.ask($0) }, reload: { ui.todos = ClairTodo.list() },
+              run: { store.run($0, $1) }, confirm: { menus.ask($0) }, reload: { ui.todos = ClairTodo.list() }, interrupt: { store.interruptAgent($0) },
               openAgent: focusConciergeChild,
               openFile: { path in store.run("file.open", ["path": .string(path)]) },
               openPreview: { store.openConciergePreview($0, card: $1) }, previewing: store.conciergeFile.flatMap { $0.card != nil ? $0.path : nil },
