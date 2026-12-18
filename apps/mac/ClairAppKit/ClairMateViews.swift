@@ -245,6 +245,7 @@
     /// The question whose 「この問について聞く」 field is open, and what is typed in it.
     @State private var consulting: String?
     @State private var consultText = ""
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// A card whose terminal is asked for before its agent is back: opened once its pane shows up.
     @State private var openWhenLive: String?
     /// The open thread's conversation as Claude Code recorded it (its session's transcript), and when the file was read.
@@ -1156,6 +1157,7 @@
             .padding(10).frame(maxWidth: .infinity, alignment: .leading)
             .background(on ? W.strongest : .clear, in: card)
             .overlay(card.strokeBorder(on ? L.ring : .clear))
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: on)
             .contentShape(Rectangle())
           }.buttonStyle(Press()).accessibilityAddTraits(on ? .isSelected : [])
           // A choice's look opens beside the thread, as an attachment does.
@@ -1170,8 +1172,7 @@
         // A text question's answer, or a choice's 補足 (`ask.answer`'s `notes`, ADR-0030).
         TextField(q.kind == .text ? tr("答えを書く") : tr("補足(任意)"), text: Binding(get: { notes[key] ?? "" }, set: { notes[key] = $0 }), axis: .vertical)
           .lineLimit(1...6).textFieldStyle(.plain).font(Typography.font(Typography.chrome)).foregroundStyle(C.textPrimary)
-          .modifier(ShiftReturnNewline())
-          .padding(.horizontal, 10).padding(.vertical, 8).overlay(card.strokeBorder(L.strong))
+          .modifier(ShiftReturnNewline()).modifier(SheetField())
         // ADR-0041's exchange on this question: the owner's asks and the Mate's replies.
         ForEach(q.thread.indices, id: \.self) { i in
           let m = q.thread[i]
@@ -1185,10 +1186,10 @@
           HStack(alignment: .bottom, spacing: 6) {
             TextField(tr("この問について聞く"), text: $consultText, axis: .vertical)
               .lineLimit(1...6).textFieldStyle(.plain).font(Typography.font(Typography.chrome)).foregroundStyle(C.textPrimary)
-              .padding(.horizontal, 10).padding(.vertical, 8).overlay(card.strokeBorder(L.ring))
-              .modifier(ShiftReturnNewline(sends: { consult(c, q) }))
-            Button { consult(c, q) } label: { Text(tr("送る")).modifier(Pill(on: true)) }.buttonStyle(Press())
-              .disabled(consultText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+              .modifier(ShiftReturnNewline(sends: { consult(c, q) })).modifier(SheetField(autofocus: true))
+            let asks = !consultText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            Button { consult(c, q) } label: { Text(tr("送る")).modifier(Pill(on: true)) }.buttonStyle(Press()).disabled(!asks)
+              .scaleEffect(asks || reduceMotion ? 1 : 0.86).animation(reduceMotion ? nil : .spring(duration: 0.28, bounce: 0.45), value: asks)
           }
         }
         HStack(spacing: 6) {
@@ -1200,6 +1201,7 @@
               .font(Typography.font(Typography.chromeStrong)).foregroundStyle(.black)
               .padding(.horizontal, 12).frame(height: 26).background(Color.white.opacity(ready ? 0.92 : 0.4), in: Capsule())
           }.buttonStyle(Press()).keyboardShortcut(.return, modifiers: .command).disabled(!ready)
+            .scaleEffect(ready || reduceMotion ? 1 : 0.92).animation(reduceMotion ? nil : .spring(duration: 0.28, bounce: 0.45), value: ready)
         }
       }
       .padding(12).background(W.soft, in: RoundedRectangle(cornerRadius: Radius.overlay, style: .continuous))
@@ -1955,6 +1957,21 @@
     }
   }
 
+  /// A question sheet's field: it fills in and its edge brightens while you write in it, as the message box does.
+  private struct SheetField: ViewModifier {
+    var autofocus = false
+    @FocusState private var on: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+      let shape = RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+      content.focused($on).padding(.horizontal, 10).padding(.vertical, 8)
+        .background(shape.fill(C.panel.opacity(on ? 0.92 : 0)).animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: on))
+        .overlay(shape.strokeBorder(on ? L.ring : L.strong, lineWidth: on ? 1.5 : 1).animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: on))
+        .task { if autofocus { on = true } }
+    }
+  }
+
   /// Calls `focus` after a plain click inside this view's frame that left the keyboard where it was: not a drag or a
   /// double-click (selecting words), and not one that moved the cursor into a field, an editor or a terminal.
   /// ponytail: a 0.1s wait for the click's own focus change; a button whose target takes focus later than that loses it.
@@ -2013,6 +2030,7 @@
     @ViewBuilder var extra: () -> Extra
     @AppStorage(MateModel.modelKey) private var model: String?
     @AppStorage(MateModel.effortKey) private var effort: String?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
       let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -2045,13 +2063,24 @@
               .background(canSend ? Color.white.opacity(0.92) : W.medium, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
               .foregroundStyle(canSend ? Color.black : C.textMuted)
           }.buttonStyle(Press()).disabled(!canSend).help(tr("送る") + " ↩").accessibilityLabel(tr("送る"))
+            .scaleEffect(canSend || reduceMotion ? 1 : 0.86).animation(reduceMotion ? nil : .spring(duration: 0.28, bounce: 0.45), value: canSend)
         }.padding(6)
       }
       .modifier(MateImageInput(images: $images, text: $text, active: focus.wrappedValue, tray: false))
       // A click anywhere on the box, not only on the line of words, puts the cursor in it.
-      .background { shape.fill(C.panel.opacity(0.6)).onTapGesture { focus.wrappedValue = true } }
-      .overlay(shape.strokeBorder(focus.wrappedValue ? L.ring : L.strong))
+      .background {
+        shape.fill(C.panel.opacity(focus.wrappedValue ? 0.92 : 0.6)).shadow(color: .black.opacity(focus.wrappedValue ? 0.28 : 0), radius: 12, y: 3)
+          .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: focus.wrappedValue).onTapGesture { focus.wrappedValue = true }
+      }
+      .overlay(
+        shape.strokeBorder(focus.wrappedValue ? L.ring : L.strong, lineWidth: focus.wrappedValue ? 1.5 : 1)
+          .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: focus.wrappedValue))
       .padding(.horizontal, 14).padding(.bottom, 14).padding(.top, 4)
+      .overlay(alignment: .bottomTrailing) {
+        Text(tr("⇧↩ で改行")).font(Typography.font(Typography.micro)).foregroundStyle(C.textMuted)
+          .frame(height: 14).padding(.trailing, 22)
+          .opacity(text.isEmpty ? 0 : 1).animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: text.isEmpty)
+      }
     }
 
     private func attach() {

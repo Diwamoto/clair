@@ -1091,7 +1091,7 @@ extension LocalizedStrings {
     "報告せずに止まりました": "Stopped without a report", "報告はありません": "No report", "新しいセッション": "new session",
     "最近の依頼": "Recent requests", "未着手": "Not started", "止まった": "Stopped", "止まりました。": "Stopped.", "残り: %@": "Left: %@",
     "決める": "Pick", "添える": "Attach", "相手": "Mate", "相手を選ぶ": "Pick a Mate", "終わりました。": "Done.",
-    "続けて頼む（同じスレッドで再開）": "Ask more (resumes this thread)", "送る": "Send", "送れません": "Cannot send", "文は依頼の本文に残しました。": "The words were kept in the request.",
+    "続けて頼む（同じスレッドで再開）": "Ask more (resumes this thread)", "送る": "Send", "⇧↩ で改行": "⇧↩ for a new line", "送れません": "Cannot send", "文は依頼の本文に残しました。": "The words were kept in the request.",
     "進めています。途中の様子はターミナルで見られます。": "Working on it. The terminal shows the progress.",
     "選ぶ": "Move", "選んだ %@〜%@ 行": "Selected lines %@–%@", "選んだ行: %@:%@-%@": "Selected lines: %@:%@-%@",
     "開いている Project の Mate が先頭": "The open Project's Mate comes first", "頼む": "Ask", "頼むことを書く": "Write what you need",
