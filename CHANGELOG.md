@@ -6,6 +6,13 @@ All notable changes to Clair are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.91.1] - 2026-12-19
+
+### Fixed
+- Terminals stay responsive while a build keeps every core busy, instead of occasionally stalling for five seconds before catching up.
+- Closing Settings no longer slides the panel away behind the workbench.
+- The Mate message box's newline hint reads "New line" in English.
+
 ## [0.91.0] - 2026-12-18
 
 ### Changed
@@ -1517,7 +1524,8 @@ First public release of Clair, a native macOS workbench for coding with AI agent
 - **Mobile companion (preview)**: iOS app that pairs with the Mac to follow agent conversations, review diffs and attach to terminal sessions.
 - **Updates**: installed apps check for signed updates and install them on restart.
 
-[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.91.0...HEAD
+[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.91.1...HEAD
+[0.91.1]: https://github.com/Diwamoto/clair/compare/v0.91.0...v0.91.1
 [0.91.0]: https://github.com/Diwamoto/clair/compare/v0.90.0...v0.91.0
 [0.90.0]: https://github.com/Diwamoto/clair/compare/v0.89.3...v0.90.0
 [0.89.3]: https://github.com/Diwamoto/clair/compare/v0.89.2...v0.89.3
