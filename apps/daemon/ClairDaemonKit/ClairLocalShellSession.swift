@@ -157,7 +157,9 @@ import Foundation
         let owned = spawned
         // A dedicated thread: this loop lives as long as the shell, and parking one per shell
         // on GCD's capped pool starved the control socket (clair attach: transportTimedOut).
-        Thread.detachNewThread { [self] in pump(owned) }
+        let thread = Thread { [self] in pump(owned) }
+        thread.qualityOfService = .userInitiated  // like the control socket's threads (#81)
+        thread.start()
       }
     }
 

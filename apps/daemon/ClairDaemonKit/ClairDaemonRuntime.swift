@@ -308,7 +308,9 @@
       let listener = try ClairDaemonSocketSupport.openListener(at: paths.socketURL)
       let newSource = DispatchSource.makeReadSource(
         fileDescriptor: listener.descriptor,
-        queue: DispatchQueue.global(qos: .utility)
+        // Terminal I/O is interactive: at .utility, a build saturating the cores delayed accepts past
+        // the 5 s control timeout (#81). ponytail: a QoS guess; the stall report says if it holds.
+        queue: DispatchQueue.global(qos: .userInitiated)
       )
       newSource.setEventHandler { [weak self] in
         self?.acceptAvailable()
@@ -382,9 +384,9 @@
             timeout: ClairDaemonSocketSupport.controlTimeout
           )
           // Terminal reads long-poll for up to 2 s; a thread each keeps them off GCD's capped pool.
-          Thread.detachNewThread { [weak self] in
-            self?.handle(client: client)
-          }
+          let thread = Thread { [weak self] in self?.handle(client: client) }
+          thread.qualityOfService = .userInitiated
+          thread.start()
           continue
         }
         if errno == EINTR {
