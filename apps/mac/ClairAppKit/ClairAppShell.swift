@@ -2177,16 +2177,16 @@ import Observation
             // A click on the workbench closes settings, like Esc and ✕.
             Color.black.opacity(0.001).contentShape(Rectangle()).onTapGesture { store.run("settings.close") }
               .accessibilityHidden(true)
-            settingsInspector
-              .background(ResignWorkbenchFocus())
-              .transition(.move(edge: .trailing).combined(with: .opacity))
-              // A ZStack child being removed loses its place on top, so closing played behind the workbench (unseen).
             SettingsModeBadge()
               .frame(maxWidth: .infinity)
               .padding(.top, DesignTokens.Glass.inset + 10)
               .padding(.trailing, Self.settingsInspectorWidth + 20)
               .transition(.move(edge: .top).combined(with: .opacity))
               .zIndex(1)
+            settingsInspector
+              .background(ResignWorkbenchFocus())
+              .transition(.move(edge: .trailing).combined(with: .opacity))
+              // A ZStack child being removed loses its place on top, so closing played behind the workbench (unseen).
               .zIndex(1)
           }
         }
@@ -2937,13 +2937,13 @@ import Observation
       func updateNSView(_ nsView: NSView, context: Context) {}
     }
 
+    /// 400, not ADR-0040's 330: the notes ran four lines deep and a three-option segmented did not fit (owner, 2026-12-07).
+    private static let settingsInspectorWidth: CGFloat = 400
+
     /// The sections as System Settings groups them; together they are `WorkbenchState.sections`.
     private static let settingsGroups = [["一般", "エディタ", "ターミナル"], ["AIプロバイダー", "通知", "スケジュール", "モバイル"], ["使用状況", "アップデート"]]
 
     /// ⌘, opens this on the section list; a section's rows replace it, ‹ goes back. The search is the palette's
-    /// 400, not ADR-0040's 330: the notes ran four lines deep and a three-option segmented did not fit (owner, 2026-12-07).
-    private static let settingsInspectorWidth: CGFloat = 400
-
     /// settings index (spec §9), so a result row does what the palette row does.
     private var settingsInspector: some View {
       let section = st.section
