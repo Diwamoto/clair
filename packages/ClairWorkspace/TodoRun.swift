@@ -38,11 +38,14 @@ extension WorkbenchState {
 
   /// A Mate pane `todo.run` started whose request reported done (`result: ok`) with nothing left to answer: the GUI closes
   /// it when its turn ends, and the owner's next words resume the card's conversation (owner, 2026-12-17).
-  public func finishedMateAgent(_ key: String) -> Bool {
-    guard let t = terminal(key), let path = withLayoutCopy(t.project).launches[t.pane]?.card,
+  /// Not while a background task it started still runs: closing would kill it before its notification wakes the agent.
+  public func finishedMateAgent(_ key: String, home: URL = .homeDirectory) -> Bool {
+    guard let t = terminal(key), let launch = withLayoutCopy(t.project).launches[t.pane], let path = launch.card,
           let text = try? String(contentsOfFile: path, encoding: .utf8) else { return false }
     let c = ClairTodo.parse(path: path, text: text)
-    return c.mate && c.result == "ok" && c.agent == key && DecisionSheet.load(card: path)?.state != .pending
+    guard c.mate && c.result == "ok" && c.agent == key && DecisionSheet.load(card: path)?.state != .pending else { return false }
+    let file = (launch.session ?? c.session).flatMap { AgentHistoryReader.claudeTranscript(session: $0, home: home) }
+    return !(file.map(AgentHistoryReader.waitsOnBackground) ?? false)
   }
 
   func cardAgent(_ key: String, path: String) -> Bool {

@@ -521,6 +521,22 @@ public enum AgentHistoryReader {
     return false
   }
 
+  /// The Claude Code session started a background task (`run_in_background`) whose `<task-notification>` has not come:
+  /// the task still runs inside that `claude`, and closing its pane would kill it.
+  public static func waitsOnBackground(file: URL) -> Bool {
+    guard let text = try? String(contentsOf: file, encoding: .utf8) else { return false }
+    var started = Set<String>()
+    for line in text.split(separator: "\n") where line.contains(#""run_in_background":true"#) {
+      guard let o = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
+            let parts = (o["message"] as? [String: Any])?["content"] as? [[String: Any]] else { continue }
+      for p in parts where p["type"] as? String == "tool_use" && (p["input"] as? [String: Any])?["run_in_background"] as? Bool == true {
+        if let id = p["id"] as? String { started.insert(id) }
+      }
+    }
+    let notified = Set(text.matches(of: /<tool-use-id>([^<]+)<\/tool-use-id>/).map { String($0.1) })
+    return !started.isSubset(of: notified)
+  }
+
   /// A Claude Code session in full, with each tool call as a `tool` message
   /// whose text is `name\targument` (see `toolLine`), plus the cost and latest model.
   public static func chat(file: URL) -> AgentHistory? {
