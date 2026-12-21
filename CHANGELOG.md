@@ -6,6 +6,22 @@ All notable changes to Clair are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.92.0] - 2026-12-21
+
+### Added
+- The Mate screen's right column splits like the IDE's panes: ⌘D and ⌘⇧D put a shell to the right of or below the focused pane, ⌃⌘D stacks one onto it, pane headers drag to another pane's edge or centre, and the dividers resize (double-click to even them out).
+- A Mate's question in the thread can be sent back with an optional reason, so the Mate rewrites and asks again, or set aside.
+- A Mate's choice question ends with a "My own answer" row, so you can answer in your own words instead of picking one of its options.
+
+### Changed
+- Searching the Mate list keeps up with typing: a card's notes are read again only when they change.
+
+### Fixed
+- Sending words to a Mate whose Claude Code has already ended resumes its thread instead of failing.
+- Double-clicking anywhere across the top of the window zooms it, not only over the tab row.
+- A done Mate's pane stays open while a background task it started is still running, so the task's notification can still wake the Mate.
+- A Mate's messages in the thread show the same face as the list and the header.
+
 ## [0.91.1] - 2026-12-19
 
 ### Fixed
@@ -1524,7 +1540,8 @@ First public release of Clair, a native macOS workbench for coding with AI agent
 - **Mobile companion (preview)**: iOS app that pairs with the Mac to follow agent conversations, review diffs and attach to terminal sessions.
 - **Updates**: installed apps check for signed updates and install them on restart.
 
-[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.91.1...HEAD
+[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.92.0...HEAD
+[0.92.0]: https://github.com/Diwamoto/clair/compare/v0.91.1...v0.92.0
 [0.91.1]: https://github.com/Diwamoto/clair/compare/v0.91.0...v0.91.1
 [0.91.0]: https://github.com/Diwamoto/clair/compare/v0.90.0...v0.91.0
 [0.90.0]: https://github.com/Diwamoto/clair/compare/v0.89.3...v0.90.0
