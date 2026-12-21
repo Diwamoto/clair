@@ -50,36 +50,57 @@
       XCTAssertEqual(store.conciergeFile?.path, "/t/b/next.html")
     }
 
-    func testMateColumnStacksWhatItOpensAndSplitsOnlyByStacking() {
+    func testMateColumnSplitsLikeTheIDE() {
       let store = ClairWorkbenchStore(persistAt: nil)
       store.conciergeShown = true
       store.conciergeCard = "/t/a.md"
       store.openConciergePreview("/t/a/plan.md", card: "/t/a.md")
-      // ⌘J stacks the shell in front of the preview; ⌘D / ⌘⇧D / ⌃⌘D stack another shell each.
+      let shown = { PaneTree.frames(store.conciergeShownTree!.root).map { store.conciergeItems[$0.id]!.path } }
+      // ⌘J stacks the shell onto the preview; ⌘D puts another right of it, ⌘⇧D one below that, ⌃⌘D stacks one there.
       _ = store.run("terminal.show")
       XCTAssertEqual(store.conciergeFile, ClairWorkbenchStore.conciergeShell)
+      XCTAssertEqual(shown(), ["concierge-scratch"])
       _ = store.run("pane.splitRight")
-      _ = store.run("pane.splitStacked")
-      XCTAssertEqual(store.conciergeStack.map(\.path), ["/t/a/plan.md", "concierge-scratch", "concierge-scratch-2", "concierge-scratch-3"])
-      XCTAssertEqual(store.conciergeFile?.path, "concierge-scratch-3")
-      // ⌥⌘→ wraps to the first, ⌃⇧Tab back to the last.
-      _ = store.run("pane.stackNext")
-      XCTAssertEqual(store.conciergeFile?.path, "/t/a/plan.md")
-      _ = store.run("tab.previous")
-      XCTAssertEqual(store.conciergeFile?.path, "concierge-scratch-3")
-      // ⌘J with a shell in front hides the column and brings it back; the stack stays.
-      _ = store.run("terminal.show")
-      XCTAssertNil(store.conciergeFile)
-      _ = store.run("terminal.show")
-      XCTAssertEqual(store.conciergeFile?.path, "concierge-scratch-3")
-      // ⌘W closes the front and shows its neighbour; a freed key is taken by the next split.
-      _ = store.run("pane.close")
-      XCTAssertEqual(store.conciergeFile?.path, "concierge-scratch-2")
       _ = store.run("pane.splitDown")
+      _ = store.run("pane.splitStacked")
+      XCTAssertEqual(shown(), ["concierge-scratch", "concierge-scratch-2", "concierge-scratch-4"])
+      XCTAssertEqual(store.conciergeFile?.path, "concierge-scratch-4")
+      guard case .split(.horizontal, _, _, .split(.vertical, _, _, .stack)) = store.conciergeTree!.root else {
+        return XCTFail("\(store.conciergeTree!.root)")
+      }
+      // ⌥⌘→ cycles the focused stack, wrapping; the pane focus keys move between panes.
+      _ = store.run("pane.stackNext")
       XCTAssertEqual(store.conciergeFile?.path, "concierge-scratch-3")
+      _ = store.run("tab.next")
+      XCTAssertEqual(store.conciergeFile?.path, "concierge-scratch-4")
+      _ = store.run("pane.focusNext")
+      XCTAssertEqual(store.conciergeFile?.path, "concierge-scratch")
+      // A thread's preview opens stacked onto the focused pane; another thread takes it away, and the pane keeps the focus.
+      store.openConciergePreview("/t/a/more.md", card: "/t/a.md")
+      XCTAssertEqual(shown().first, "/t/a/more.md")
+      store.conciergeCard = "/t/b.md"
+      XCTAssertEqual(store.conciergeFile?.path, "concierge-scratch")
+      // ⌘J with a shell in front hides the column and brings it back; the panes stay.
+      _ = store.run("terminal.show")
+      XCTAssertNil(store.conciergeShownTree)
+      _ = store.run("terminal.show")
+      XCTAssertEqual(store.conciergeFile?.path, "concierge-scratch")
+      // A header dragged beside another pane moves there.
+      let two = store.conciergeItems.first { $0.value.path == "concierge-scratch-2" }!.key
+      let one = store.conciergeItems.first { $0.value.path == "concierge-scratch" }!.key
+      store.moveConcierge(two, to: one, .bottom)
+      XCTAssertEqual(shown(), ["concierge-scratch", "concierge-scratch-2", "concierge-scratch-4"])
+      XCTAssertEqual(store.conciergeFile?.path, "concierge-scratch-2")
+      // ⌘W closes the focused pane; a freed key is taken by the next split; the last close empties the column.
+      _ = store.run("pane.close")
+      _ = store.run("pane.splitRight")
+      XCTAssertEqual(store.conciergeFile?.path, "concierge-scratch-2")
       for _ in 0..<4 { _ = store.run("pane.close") }
-      XCTAssertNil(store.conciergeFile)
+      XCTAssertNil(store.conciergeShownTree)
       XCTAssertTrue(store.conciergeItems.isEmpty)
+      // The thread's previews come back with it.
+      store.conciergeCard = "/t/a.md"
+      XCTAssertEqual(Set(store.conciergeItems.values.map(\.path)), ["/t/a/plan.md", "/t/a/more.md"])
     }
 
     func testAMatesOpenShowsInItsThreadNotTheIDE() throws {

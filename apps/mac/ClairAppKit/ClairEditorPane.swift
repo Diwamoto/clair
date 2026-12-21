@@ -475,7 +475,7 @@
   /// The editor leaf of the pane tree: the active tab's file, or an explicit empty / error state.
   struct EditorPane: View {
     let buffers: EditorBuffers
-    let root: String?
+    var root: String?
     var path: String?
     var focused = false
     /// The concierge column's editor is never a focused workspace pane but still offers the preview button.
