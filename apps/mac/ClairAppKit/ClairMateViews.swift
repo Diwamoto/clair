@@ -223,7 +223,7 @@
     var poll = 0
     /// The search words.
     @State private var query = ""
-    /// The archive section at the list's bottom is unfolded (closed by default).
+    /// The archive is pulled up from the list's foot (closed by default).
     @State private var showArchived = false
     /// ＋'s draft of a new request, open in the right column; its words and Mate stay until sent, across restarts.
     @State private var drafting = false
@@ -348,7 +348,7 @@
       Mate.recent(Mate.filter(Mate.visible(cards + archived, query: query), project: nil, query: query), when: when)
     }
 
-    /// The archive, opened below the oldest request (its bar stays at the column's foot).
+    /// The archive, pulled up from the column's foot under its bar.
     private var shelf: [TodoBoardCard] { showArchived && query.isEmpty ? Mate.recent(shelved, when: when) : [] }
 
 
@@ -392,43 +392,61 @@
             }.buttonStyle(Press()).help(tr("新しい依頼")).accessibilityLabel(tr("新しい依頼"))
           }
         }.padding(.horizontal, 14).frame(height: 52)
+        // One reader for both lists: ⌥↑↓ can open a request scrolled out of sight, in the archive too.
         ScrollViewReader { proxy in
-          ScrollView {
-            LazyVStack(alignment: .leading, spacing: 6) {
-              if hasDraft, query.isEmpty { draftRow }
-              ForEach(requests, id: \.todo.path) { c in
-                if Mate.needsYou(c) { waiting(c).id(c.todo.path) } else { row(c).id(c.todo.path) }
-              }
-              ForEach(shelf, id: \.todo.path) { row($0).id($0.todo.path) }
-              if shown.isEmpty, !hasDraft {
-                Text(!query.isEmpty ? tr("見つかりません") : tr("まだありません"))
-                  .font(Typography.font(Typography.sidebar)).foregroundStyle(C.textTertiary).padding(14)
-              }
-            }.padding(.horizontal, 8).padding(.vertical, 12)
-          }.clairScroller()
-          // ⌥↑↓ can open a request scrolled out of sight.
+          VStack(spacing: 0) {
+            ScrollView {
+              LazyVStack(alignment: .leading, spacing: 6) {
+                if hasDraft, query.isEmpty { draftRow }
+                ForEach(requests, id: \.todo.path) { c in
+                  if Mate.needsYou(c) { waiting(c).id(c.todo.path) } else { row(c).id(c.todo.path) }
+                }
+                if shown.isEmpty, !hasDraft {
+                  Text(!query.isEmpty ? tr("見つかりません") : tr("まだありません"))
+                    .font(Typography.font(Typography.sidebar)).foregroundStyle(C.textTertiary).padding(14)
+                }
+              }.padding(.horizontal, 8).padding(.vertical, 12)
+            }.clairScroller()
+            archiveBar(requests)
+            // The archive slides up from the column's foot under its bar, which is the line between the two (owner 2026-12-21).
+            // ponytail: an open drawer takes half the column however few rows it holds; size it to its rows if that reads empty.
+            if !shelf.isEmpty {
+              ScrollView {
+                LazyVStack(alignment: .leading, spacing: 6) {
+                  ForEach(shelf, id: \.todo.path) { row($0).id($0.todo.path) }
+                }.padding(.horizontal, 8).padding(.vertical, 8)
+              }.clairScroller()
+              .transition(.move(edge: .bottom))
+            }
+          }.clipped()
           .onChange(of: selected) { _, p in if let p { withAnimation(.snappy) { proxy.scrollTo(p) } } }
         }
-        let done = requests.filter { $0.state == .done && !$0.todo.archived && !unread($0) }
-        if query.isEmpty, !shelved.isEmpty || !done.isEmpty {
-          HStack(spacing: 6) {
-            if !shelved.isEmpty {
-              Button { showArchived.toggle() } label: {
-                HStack(spacing: 6) {
-                  Image(systemName: showArchived ? "chevron.down" : "chevron.up").font(.system(size: 9, weight: .semibold)).frame(width: 10)
-                  Text(tr("アーカイブ")).font(Typography.font(Typography.sidebarStrong))
-                  Text(verbatim: "\(shelved.count)").font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
-                }.foregroundStyle(C.textTertiary).contentShape(Rectangle())
-              }.buttonStyle(Press()).help(tr("アーカイブした依頼は検索で出ます"))
-            }
-            Spacer(minLength: 4)
-            if !done.isEmpty {
-              Button { archive(done, true) } label: { Text(tr("完了をすべてアーカイブ")).lineLimit(1) }
-                .buttonStyle(HoverWashStyle(radius: Radius.control)).font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textTertiary)
-                .help(tr("アーカイブした依頼は検索で出ます"))
-            }
-          }.padding(.horizontal, 16).frame(height: 36)
-        }
+      }
+    }
+
+    /// The bar at the list's foot: 「アーカイブ N」 pulls the archive up under it, 「完了をすべてアーカイブ」 puts the read done ones away.
+    @ViewBuilder private func archiveBar(_ requests: [TodoBoardCard]) -> some View {
+      let done = requests.filter { $0.state == .done && !$0.todo.archived && !unread($0) }
+      if query.isEmpty, !shelved.isEmpty || !done.isEmpty {
+        HStack(spacing: 6) {
+          if !shelved.isEmpty {
+            Button { withAnimation(.snappy) { showArchived.toggle() } } label: {
+              HStack(spacing: 6) {
+                Image(systemName: showArchived ? "chevron.down" : "chevron.up").font(.system(size: 9, weight: .semibold)).frame(width: 10)
+                Text(tr("アーカイブ")).font(Typography.font(Typography.sidebarStrong))
+                Text(verbatim: "\(shelved.count)").font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
+              }.foregroundStyle(C.textTertiary).contentShape(Rectangle())
+            }.buttonStyle(Press()).help(tr("アーカイブした依頼は検索で出ます"))
+          }
+          Spacer(minLength: 4)
+          if !done.isEmpty {
+            Button { archive(done, true) } label: { Text(tr("完了をすべてアーカイブ")).lineLimit(1) }
+              .buttonStyle(HoverWashStyle(radius: Radius.control)).font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textTertiary)
+              .help(tr("アーカイブした依頼は検索で出ます"))
+          }
+        }.padding(.horizontal, 16).frame(height: 36)
+        .overlay(alignment: .top) { if !shelf.isEmpty { Rectangle().fill(L.hairline).frame(height: 1) } }
+        .overlay(alignment: .bottom) { if !shelf.isEmpty { Rectangle().fill(L.hairline).frame(height: 1) } }
       }
     }
 
