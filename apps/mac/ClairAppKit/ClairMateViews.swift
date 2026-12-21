@@ -1379,7 +1379,7 @@
       // A Mate whose Claude Code has exited takes no input: calling it back is what answers.
       let a = a.flatMap { $0.session.status.isExited ? nil : $0 }
       let hint = a != nil ? tr("%@ に返信", Mate.name(c.project)) : c.state == .idle ? tr("頼む内容を足して始める") : tr("続けて頼む（同じスレッドで再開）")
-      /// Hands the owner's words to the Mate; false (the box keeps them) when they could not go.
+      /// Hands the owner's words to the Mate, or calls it back with them when its shell is gone.
       func deliver(_ text: String) -> Bool {
         if let a {
           // The owner's word comes first, like typing into the terminal: a Mate mid-turn (writing, running a tool, or
@@ -1389,22 +1389,23 @@
             // Pasted in the same breath, the paste's own escape sequence followed the Esc and the words did not arrive:
             // give Claude Code a moment to stop first. Words that still cannot go are kept on the card, not lost.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-              guard case .failure(let e) = run("agent.send", ["key": .string(a.key), "text": .string(text)]) else { return }
-              _ = run("todo.update", ["path": .string(c.todo.path), "appendBody": .string("\n\(text)\n")])
-              sent[c.todo.path]?.removeAll { $0.text == text }
-              confirm(ClairDialog(title: tr("送れません"), message: e.message + "\n" + tr("文は依頼の本文に残しました。")) { _ in })
+              guard case .failure = run("agent.send", ["key": .string(a.key), "text": .string(text)]) else { return }
+              resumeWith(text)
             }
-          } else if case .failure(let e) = run("agent.send", ["key": .string(a.key), "text": .string(text)]) {
-            confirm(ClairDialog(title: tr("送れません"), message: e.message) { _ in })
-            return false
+          } else if case .failure = run("agent.send", ["key": .string(a.key), "text": .string(text)]) {
+            // The pane's Claude Code ended before the board saw it exit: call it back with the words instead.
+            resumeWith(text)
           }
         } else {
-          // The card keeps the owner's words; a resumed conversation gets them as its next message.
-          _ = run("todo.update", ["path": .string(c.todo.path), "appendBody": .string("\n\(text)\n")])
-          resume(c, message: text)
+          resumeWith(text)
         }
         sent[c.todo.path, default: []].append((text, .now))
         return true
+      }
+      func resumeWith(_ text: String) {
+        // The card keeps the owner's words; a resumed conversation gets them as its next message.
+        _ = run("todo.update", ["path": .string(c.todo.path), "appendBody": .string("\n\(text)\n")])
+        resume(c, message: text)
       }
       // 止める: a Mate mid-turn stops where it is (Esc), as in the terminal (owner, 2026-12-16).
       let stop: (() -> Void)? = a.flatMap { a in
