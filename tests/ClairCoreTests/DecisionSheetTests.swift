@@ -47,6 +47,16 @@ import Testing
     #expect(try #require(DecisionSheet.load(card: card)).summary.contains("— 補足: 理由"))
   }
 
+  @Test func wordsWithNoOptionPickedAreTheOwnersOwnAnswer() throws {
+    let card = try Self.card(), r = CommandRegistry.workbench
+    try DecisionSheet.validate(#"{"questions":[{"id":"q","prompt":"?","options":[{"id":"a","label":"A"},{"id":"b","label":"B"}]}]}"#, card: card).save(card: card)
+    var s = WorkbenchState()
+    _ = try r.execute("ask.answer", ["card": .string(card), "answers": .string(#"{"q":[]}"#), "notes": .string(#"{"q":"C にする"}"#)],
+                      confirmed: true, state: &s).get()
+    let loaded = try #require(DecisionSheet.load(card: card))
+    #expect(loaded.state == .answered && loaded.summary == "1. ? → 自分の答え: C にする")
+  }
+
   @Test func dismissingSetsTheSheetAsideUnanswered() throws {
     let card = try Self.card(), r = CommandRegistry.workbench
     try DecisionSheet.validate(#"{"questions":[{"id":"q","kind":"text","prompt":"?"}]}"#, card: card).save(card: card)

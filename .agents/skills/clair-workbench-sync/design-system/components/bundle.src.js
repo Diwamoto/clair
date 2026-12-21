@@ -600,7 +600,7 @@ C.PermissionCard = function PermissionCard(p) {
 // question crosses in. When all are settled, 回答済み is a payoff: a success check, 「M 問すべて決めました」 and each
 // decision as a ✓ row (`decisions`).
 // queue: [{prompt, status: open|waiting|replied|returned|answered|delegated, current}]. background: the sheet's そもそも.
-// question: {prompt, kicker, context, impact, kind, reason, material, options:[{label, detail, recommended, picked, hovered, look}], thread:[{owner, text}]}.
+// question: {prompt, kicker, context, impact, kind, reason, material, own (自分の答え picked), options:[{label, detail, recommended, picked, hovered, look}], thread:[{owner, text}]}.
 // mode: consult | sendBack (the answer controls are shaded and unpicked — asking is not answering); reason: the picked send-back chip; draft. finished: answered | rewriting, with summary.
 var DQ_TAG = { answered: ["✓", "var(--success)"], delegated: ["任せた", "var(--success)"], returned: ["書き直し中", "var(--danger)"],
   waiting: ["相談中", "var(--attention)"], replied: ["返事あり", "var(--code-func)"] };
@@ -669,7 +669,7 @@ C.DecisionSheet = function DecisionSheet(p) {
         p.background ? h("div", { className: "sidebar-micro cl-dq-history" }, "経緯: " + p.background) : null),
       q.kind === "text" ? h("div", { key: "t", className: cx("cl-decision-field chrome", mode && "is-shaded") }, "任意(空なら agent が決める)") :
         (q.options || []).map(function (o, j) {
-          var on = !mode && (o.picked != null ? o.picked : !!o.recommended);
+          var on = !mode && !q.own && (o.picked != null ? o.picked : !!o.recommended);
           var glyph = p.decided && on ? "checkmark" : q.kind === "multi" ? (on ? "checkmark.square.fill" : "square") : (on ? "largecircle.fill.circle" : "circle");
           return h("div", { key: j, className: cx("cl-decision-option", on && "is-on", on && p.decided && "is-decided", p.decided && !on && "is-shaded", o.hovered && !mode && "is-hover", mode && "is-shaded") },
             h("span", { style: { color: p.decided && on ? "var(--success)" : on ? "var(--text-primary)" : "var(--text-muted)", paddingTop: 1 } }, h(C.Icon, { name: glyph, size: 12, weight: p.decided && on ? 2.6 : undefined })),
@@ -679,7 +679,13 @@ C.DecisionSheet = function DecisionSheet(p) {
               o.detail ? h("div", { className: "chrome", style: { color: "var(--text-tertiary)" } }, o.detail) : null,
               j === recIdx ? h("div", { className: "chrome", style: { color: "var(--success)" } }, "推奨の理由: " + q.reason) : null));
         }),
-      q.kind === "text" ? null : h("div", { key: "n", className: cx("cl-decision-field chrome", mode && "is-shaded") }, "補足(任意)"),
+      // The third answer (owner, 2026-12-21): none of the agent's options; picking it turns 補足 into the answer field.
+      q.kind === "text" ? null : h("div", { key: "own", className: cx("cl-decision-option", q.own && !mode && "is-on", (mode || p.decided && !q.own) && "is-shaded") },
+        h("span", { style: { color: q.own && !mode ? "var(--text-primary)" : "var(--text-muted)", paddingTop: 1 } }, h(C.Icon, { name: q.own && !mode ? "largecircle.fill.circle" : "circle", size: 12 })),
+        h("div", { style: { flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 6 } },
+          h("span", { className: "chrome", style: { color: "var(--text-primary)" } }, "自分の答え"),
+          h("div", { className: "chrome", style: { color: "var(--text-tertiary)" } }, "どの選択肢でもない答えを下に書く"))),
+      q.kind === "text" ? null : h("div", { key: "n", className: cx("cl-decision-field chrome", mode && "is-shaded") }, q.own && !mode ? "答えを書く" : "補足(任意)"),
       q.reason && recIdx < 0 ? h("div", { key: "r", className: "cl-dq-why" }, note("推奨の理由", q.reason, "var(--success)")) : null,
       q.thread && q.thread.length ? h("div", { key: "th", className: "cl-dq-thread" }, q.thread.map(function (m, i) {
         return h("div", { key: i, className: cx("cl-dq-msg", m.owner && "is-owner") },

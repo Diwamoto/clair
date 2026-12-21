@@ -242,6 +242,8 @@
     /// the 補足 that goes with a choice as `ask.answer`'s `notes` (ADR-0030).
     @State private var choice: [String: [String]] = [:]
     @State private var notes: [String: String] = [:]
+    /// Questions answered in the owner's own words instead of an option (「自分の答え」, owner 2026-12-21): the field is the answer.
+    @State private var own: Set<String> = []
     /// The question whose 「この問について聞く」 field is open, and what is typed in it.
     @State private var consulting: String?
     @State private var consultText = ""
@@ -1121,9 +1123,10 @@
     /// 2026-12-16). Pick (one or several) or write, decide, ask about it right here, or leave it to the Mate.
     private func decision(_ c: TodoBoardCard, _ sheet: DecisionSheet, _ q: DecisionSheet.Question) -> some View {
       let key = c.todo.path + "#" + q.id
-      let picked = choice[key] ?? q.recommended ?? []
+      let mine = own.contains(key)
+      let picked = mine ? [] : choice[key] ?? q.recommended ?? []
       let typed = notes[key]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-      let ready = q.kind == .text ? !typed.isEmpty : !picked.isEmpty
+      let ready = q.kind == .text || mine ? !typed.isEmpty : !picked.isEmpty
       let card = RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
       return VStack(alignment: .leading, spacing: 8) {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -1142,6 +1145,7 @@
         ForEach(q.options ?? [], id: \.id) { o in
           let on = picked.contains(o.id)
           Button {
+            own.remove(key)
             choice[key] = q.kind == .multi ? (on ? picked.filter { $0 != o.id } : picked + [o.id]) : [o.id]
           } label: {
             VStack(alignment: .leading, spacing: 3) {
@@ -1173,8 +1177,21 @@
             }
           }
         }
-        // A text question's answer, or a choice's 補足 (`ask.answer`'s `notes`, ADR-0030).
-        TextField(q.kind == .text ? tr("答えを書く") : tr("補足(任意)"), text: Binding(get: { notes[key] ?? "" }, set: { notes[key] = $0 }), axis: .vertical)
+        // The third answer: none of the Mate's options, the owner's own (sent as `notes` with no option picked).
+        if q.kind != .text {
+          Button { own.insert(key) } label: {
+            VStack(alignment: .leading, spacing: 3) {
+              Label(tr("自分の答え"), systemImage: "pencil").font(Typography.font(Typography.sidebarStrong)).foregroundStyle(C.textPrimary)
+              Text(tr("どの選択肢でもない答えを下に書く")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
+            }
+            .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+            .background(mine ? W.strongest : .clear, in: card)
+            .overlay(card.strokeBorder(mine ? L.ring : .clear))
+            .contentShape(Rectangle())
+          }.buttonStyle(Press()).accessibilityAddTraits(mine ? .isSelected : [])
+        }
+        // A text question's answer, the owner's own answer, or a choice's 補足 (`ask.answer`'s `notes`, ADR-0030).
+        TextField(q.kind == .text || mine ? tr("答えを書く") : tr("補足(任意)"), text: Binding(get: { notes[key] ?? "" }, set: { notes[key] = $0 }), axis: .vertical)
           .lineLimit(1...6).textFieldStyle(.plain).font(Typography.font(Typography.chrome)).foregroundStyle(C.textPrimary)
           .modifier(ShiftReturnNewline()).modifier(SheetField())
         // ADR-0041's exchange on this question: the owner's asks and the Mate's replies.
@@ -1453,7 +1470,7 @@
       if case .failure(let e) = run("ask.answer", input) {
         return confirm(ClairDialog(title: tr("回答できません"), message: e.message) { _ in })
       }
-      choice[key] = nil; notes[key] = nil; reload()
+      choice[key] = nil; notes[key] = nil; own.remove(key); reload()
     }
 
     /// 「この問について聞く」 in the thread: `ask.consult` types it into the Mate's pane; the reply comes back on the question.

@@ -20,6 +20,7 @@
     h(X.DecisionSheet,{key:1,title:'ペインのスタックの件について',background:bg,queue:queue,question:q1}),
     h(X.DecisionSheet,{key:2,title:'ペインのスタックの件について',queue:[{prompt:'閉じる操作',status:'answered'},{prompt:'既定の分割方向',status:'replied',current:true}],question:q2,mode:'consult',draft:'右なら縦長の画面でも同じですか？'}),
     h(X.DecisionSheet,{key:3,title:'ペインのスタックの件について',queue:[{prompt:'スタックの並び順',current:true}],question:q3,mode:'sendBack',reason:'選択肢が足りない',draft:'最近使った順も選べるようにしてください'}),
+    h(X.DecisionSheet,{key:8,title:'ペインのスタックの件について — 自分の答え',queue:[{prompt:'スタックの並び順',current:true}],question:Object.assign({},q3,{own:true})}),
     h(X.DecisionSheet,{key:5,title:'pane-split の判断 — 2つ目の選択肢にホバー(下見)',background:bg,queue:queue,question:q1peek}),
     h(X.DecisionSheet,{key:6,title:'pane-split の判断 — これで決めた直後',background:bg,queue:queue,question:q1,decided:true}),
     h(X.DecisionSheet,{key:7,title:'ペインのスタックの件について',queue:[{prompt:'スタックのタブ幅',status:'answered'},{prompt:'閉じる操作',status:'answered'},{prompt:'スタックの並び順',status:'answered'},{prompt:'既定の分割方向',status:'delegated'}],finished:'answered',

@@ -64,7 +64,7 @@ export interface ApprovalCardProps { id: string; input?: Record<string, string |
 export interface PermissionCardProps { tool?: string; detail: string; verdict?: string; canAlways?: boolean }
 export interface DecisionSheetProps { title?: string; background?: string; style?: CSSProperties;
   queue?: { prompt: string; status?: "open" | "waiting" | "replied" | "returned" | "answered" | "delegated"; current?: boolean }[];
-  question?: { prompt: string; kicker?: string; context?: string; impact?: string; kind?: "single" | "multi" | "text"; reason?: string;
+  question?: { prompt: string; kicker?: string; context?: string; impact?: string; kind?: "single" | "multi" | "text"; reason?: string; own?: boolean;
     options?: { label: string; detail?: string; recommended?: boolean; picked?: boolean; hovered?: boolean; look?: ReactNode }[]; thread?: { owner?: boolean; text: string }[] };
   mode?: "consult" | "sendBack"; reason?: string; draft?: string; decided?: boolean; finished?: "answered" | "rewriting"; summary?: string; decisions?: { prompt: string; choice: string }[] }
 export interface FindBarProps { query?: string; status?: string; caseSensitive?: boolean; regex?: boolean; options?: boolean; replace?: string; replaceOpen?: boolean }

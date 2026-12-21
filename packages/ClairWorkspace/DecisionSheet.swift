@@ -209,6 +209,8 @@ public struct DecisionSheet: Codable, Equatable, Sendable {
     for (i, q) in questions.enumerated() where ids?.contains(q.id) ?? true {
       if q.status == .delegated { lines.append("\(i + 1). \(q.prompt) → 任せる(agent が決める)"); continue }
       let picked = answers[q.id] ?? []
+      // No option picked but words written: the owner's own answer, none of the options (owner, 2026-12-21).
+      if q.kind != .text, picked.isEmpty, let own = notes[q.id] { lines.append("\(i + 1). \(q.prompt) → 自分の答え: \(own)"); continue }
       let value = q.kind == .text
         ? (picked.first ?? "(回答なし — agent が決める)")
         : picked.isEmpty ? "(回答なし — agent が決める)" : picked.compactMap { p in q.options?.first { $0.id == p }?.label }.joined(separator: " / ")
