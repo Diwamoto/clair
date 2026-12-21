@@ -263,6 +263,20 @@ import Testing
     #expect(TodoBoardCard.search(cards, "").count == cards.count)
   }
 
+  @Test func searchReReadsAnArtifactOnceItChanges() throws {
+    let dir = FileManager.default.temporaryDirectory.appending(path: "clair-search-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let note = dir.appending(path: "research.md")
+    try "first Finding".write(to: note, atomically: true, encoding: .utf8)
+    let card = [TodoBoardCard(todo: ClairTodo(path: "/x.md", title: "x"), project: nil, pane: nil, state: .idle, artifacts: [note.path])]
+    #expect(TodoBoardCard.search(card, "finding").count == 1)
+    try "second".write(to: note, atomically: true, encoding: .utf8)
+    try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(60)], ofItemAtPath: note.path)
+    #expect(TodoBoardCard.search(card, "finding").isEmpty)
+    #expect(TodoBoardCard.search(card, "second").count == 1)
+  }
+
   @Test func cardSkillMatchesTheRepoFile() throws {
     let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appending(path: "../../.agents/skills/\(ClairCardSkill.name)/SKILL.md")
     #expect(ClairCardSkill.markdown == (try String(contentsOf: repo, encoding: .utf8)))

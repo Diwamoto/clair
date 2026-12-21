@@ -48,16 +48,28 @@ public struct TodoBoardCard: Equatable, Sendable {
   }
 
   /// Cards containing every word of `query` in the title, body, the card folder's notes, note, branch or PR URL.
-  // ponytail: reads the artifacts on every call; index them if a board of hundreds feels slow.
   public static func search(_ cards: [TodoBoardCard], _ query: String) -> [TodoBoardCard] {
     let words = query.lowercased().split(whereSeparator: \.isWhitespace)
     guard !words.isEmpty else { return cards }
     return cards.filter { c in
-      let text = ([c.todo.title, c.body, c.todo.note ?? "", c.todo.branch ?? "", c.todo.pr ?? ""]
-        + c.artifacts.map { (try? String(contentsOfFile: $0, encoding: .utf8)) ?? "" }).joined(separator: "\n").lowercased()
-      return words.allSatisfy { text.contains($0) }
+      let text = [c.todo.title, c.body, c.todo.note ?? "", c.todo.branch ?? "", c.todo.pr ?? ""].joined(separator: "\n").lowercased()
+      return words.allSatisfy { w in text.contains(w) || c.artifacts.contains { artifactText($0).contains(w) } }
     }
   }
+
+  /// An artifact's lowercased text, read once per modification (a picture or other non-UTF-8 file reads as "").
+  // ponytail: one stat per artifact per search and every artifact's text kept for the app's life; index on disk if
+  // card folders grow to many megabytes.
+  static func artifactText(_ path: String) -> String {
+    let at = (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date
+    artifactLock.lock(); defer { artifactLock.unlock() }
+    if let hit = artifactCache[path], hit.at == at { return hit.text }
+    let text = ((try? String(contentsOfFile: path, encoding: .utf8)) ?? "").lowercased()
+    artifactCache[path] = (at, text)
+    return text
+  }
+  private static let artifactLock = NSLock()
+  nonisolated(unsafe) private static var artifactCache: [String: (at: Date?, text: String)] = [:]
 }
 
 /// What a board card reads from disk for its TODO: the open decision sheet, the card folder, the body, when it finished.

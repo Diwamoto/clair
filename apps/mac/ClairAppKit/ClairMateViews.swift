@@ -300,13 +300,15 @@
     @AppStorage("clair.mateThreadShare") private var threadShare = 0.5
 
     var body: some View {
+      // Narrowed once per render: a search reads every card's notes.
+      let reqs = requests, order = reqs + shelf
       // Every request in one list, by section (canvas MateRichA, owner 2026-12-16), and the open thread or ＋'s draft.
       GeometryReader { geo in
         let gap = DesignTokens.Glass.inset
         let room = max(geo.size.width - gap, 1)
         HStack(spacing: gap) {
           // minWidth 0: the header's fixed-size words get clipped instead of widening the list over the thread.
-          list.frame(minWidth: 0, maxWidth: .infinity, alignment: .leading).paneCard(focused: false)
+          list(reqs, order).frame(minWidth: 0, maxWidth: .infinity, alignment: .leading).paneCard(focused: false)
           if drafting || current != nil {
             // The list keeps 280pt while there is room for it; a narrower screen splits evenly.
             threadColumn.frame(width: min(room * threadShare, max(room - 280, room / 2)))
@@ -318,9 +320,10 @@
           }
         }
       }
-      .background { listKeys }
-      .task(id: shown.compactMap(\.todo.session)) {
-        while !Task.isCancelled { await countReplies(shown.compactMap(\.todo.session)); try? await Task.sleep(for: .seconds(5)) }
+      .background { listKeys(order) }
+      .task(id: order.compactMap(\.todo.session)) {
+        let sessions = order.compactMap(\.todo.session)
+        while !Task.isCancelled { await countReplies(sessions); try? await Task.sleep(for: .seconds(5)) }
       }
       .onAppear {
         if selected == nil { selected = Mate.recent(cards.filter(Mate.needsYou), when: when).first?.todo.path }
@@ -346,14 +349,12 @@
     /// The archive, opened below the oldest request (its bar stays at the column's foot).
     private var shelf: [TodoBoardCard] { showArchived && query.isEmpty ? Mate.recent(shelved, when: when) : [] }
 
-    /// The list as shown, top to bottom.
-    private var shown: [TodoBoardCard] { requests + shelf }
 
     /// Slack's keys, also while typing: ⌥↑ / ⌥↓ open the request above / below, ⌥⇧↑ / ⌥⇧↓ the nearest one that waits
     /// on you or is unread (2026-12-16 owner).
     /// ponytail: they also win over a focused ⌘J shell, as the diff's ⌥↑↓ do; gate on the shell's focus if a shell needs them.
-    private var listKeys: some View {
-      let order = shown, paths = order.map(\.todo.path)
+    private func listKeys(_ order: [TodoBoardCard]) -> some View {
+      let paths = order.map(\.todo.path)
       let flagged = Set(order.filter { Mate.needsYou($0) || unread($0) }.map(\.todo.path))
       return ZStack {
         ForEach([(KeyEquivalent.upArrow, -1), (.downArrow, 1)], id: \.1) { key, d in
@@ -365,7 +366,8 @@
       }.opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
     }
 
-    private var list: some View {
+    /// Takes the requests narrowed once by `body` (a search reads every card's notes) and the list as shown.
+    private func list(_ requests: [TodoBoardCard], _ shown: [TodoBoardCard]) -> some View {
       VStack(alignment: .leading, spacing: 0) {
         HStack(spacing: 8) {
           Text(verbatim: "Mate").font(Typography.font(Typography.title)).foregroundStyle(C.textPrimary).fixedSize()
