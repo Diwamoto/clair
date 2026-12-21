@@ -75,10 +75,10 @@
         }
         .padding(.leading, 12).padding(.trailing, 6).frame(height: RowHeight.control).background(W.soft)
         Rectangle().fill(L.hairline).frame(height: 1)
-        ScrollView(.horizontal, showsIndicators: false) {
-          Text(verbatim: text).font(.system(size: size, design: .monospaced)).lineSpacing(3).foregroundStyle(C.code)
-            .padding(.horizontal, 12).padding(.vertical, 12)
-        }
+        // Long lines wrap so a command is never cut off at the card's edge (2026-12-21 owner).
+        Text(verbatim: text).font(.system(size: size, design: .monospaced)).lineSpacing(3).foregroundStyle(C.code)
+          .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+          .padding(.horizontal, 12).padding(.vertical, 12)
       }
       .background(C.panel)
       .clipShape(RoundedRectangle(cornerRadius: Radius.overlay, style: .continuous))
