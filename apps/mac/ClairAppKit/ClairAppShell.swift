@@ -2226,13 +2226,18 @@ import Observation
               region { tabColumnSlot }.zIndex(1)
               // On the Mate screen too: the traffic lights then sit on the same column widths as in the IDE (owner, 2026-12-17).
               region { activityBar }
-              // The concierge is its own screen (the control plane), not a panel of a Project's workspace.
-              let sidebarShown = !st.sidebarHidden && ui.sidebarMode != "concierge"
-              if sidebarShown {
-                region { sidebar }
+              // The concierge is its own screen (the control plane), not a panel of a Project's workspace. It covers the
+              // sidebar's room instead of taking it away: the panes underneath keep their size, where a resize on every
+              // switch reflowed each terminal and made every agent's TUI redraw (owner, 2026-12-21: switching was heavy).
+              HStack(spacing: 0) {
+                if !st.sidebarHidden {
+                  if ui.sidebarMode == "concierge" { Color.clear.frame(width: sidebarWidth + 2 * DesignTokens.Glass.inset) }
+                  else { region { sidebar } }
+                }
+                region { main }.readingPanel(tiled: ui.review == nil && !st.panesClosed)
+                  .padding(.leading, st.sidebarHidden ? DesignTokens.Glass.inset : 0)
               }
-              region { main }.readingPanel(tiled: ui.review == nil && !st.panesClosed)
-                .padding(.leading, sidebarShown ? 0 : DesignTokens.Glass.inset)
+              .overlay { region { mateScreen } }
             }
             // The glass gaps above and between the panels are titlebar too, not only the tab column's and activity bar's tops.
             .background(alignment: .top) { TitlebarArea().frame(height: ChromeBudget.titlebar) }
@@ -4696,43 +4701,46 @@ import Observation
       .onChange(of: ui.review?.chatKey) { old, new in
         if let old, old != new { store.closeTerminal(old) }
       }
-      .overlay(alignment: .leading) {
-        // The board screen (2026-11-24 owner request): the board, plus an editor column for the files opened from it.
-        // Talking to agents happens in the IDE's own terminals; a card's "頼む" / "PR を作る" is typed into the focused one.
-        // A persistent ZStack so the screen recedes and emerges (Motion `depth`) instead of popping.
-        ZStack {
-        if ui.sidebarMode == "concierge" {
-          GeometryReader { g in
-          HStack(spacing: 0) {
-            // ADR-0044: the Mate screen in the board's place — the list of requests and the open one's thread.
-            let board = store.board(ui.todos)
-            MateScreen(
-              cards: board.cards.filter(\.todo.mate), archived: board.archived.filter(\.todo.mate), agent: boardAgent,
-              projects: mateProjects, colors: mateColors, roots: mateRoots,
-              run: { store.run($0, $1) }, confirm: { menus.ask($0) }, reload: { ui.todos = ClairTodo.list() }, interrupt: { store.interruptAgent($0) },
-              openAgent: focusConciergeChild,
-              openFile: { path in store.run("file.open", ["path": .string(path)]) },
-              openPreview: { store.openConciergePreview($0, card: $1) }, previewing: store.conciergeFile.flatMap { $0.card != nil ? $0.path : nil },
-              request: { makeMateRequest($0, $1, Mate.title($1), $2) },
-              addProject: addMateProject,
-              selected: bind.boardSelected, poll: ui.todosPolled)
-              .equatable()
-            if let t = store.conciergeShownTree {
-              conciergeGap
-              // A narrow window narrows the files column (to 320pt) before the Mate screen drops under 480pt.
-              conciergeEditorColumn(t, room: g.size.width - DesignTokens.Glass.inset - 480)
-            }
+    }
+
+    /// The board screen (2026-11-24 owner request): the board, plus an editor column for the files opened from it.
+    /// Over the sidebar's room and the panes, inset like the panes' card.
+    private var mateScreen: some View {
+      // Talking to agents happens in the IDE's own terminals; a card's "頼む" / "PR を作る" is typed into the focused one.
+      // A persistent ZStack so the screen recedes and emerges (Motion `depth`) instead of popping.
+      ZStack {
+      if ui.sidebarMode == "concierge" {
+        GeometryReader { g in
+        HStack(spacing: 0) {
+          // ADR-0044: the Mate screen in the board's place — the list of requests and the open one's thread.
+          let board = store.board(ui.todos)
+          MateScreen(
+            cards: board.cards.filter(\.todo.mate), archived: board.archived.filter(\.todo.mate), agent: boardAgent,
+            projects: mateProjects, colors: mateColors, roots: mateRoots,
+            run: { store.run($0, $1) }, confirm: { menus.ask($0) }, reload: { ui.todos = ClairTodo.list() }, interrupt: { store.interruptAgent($0) },
+            openAgent: focusConciergeChild,
+            openFile: { path in store.run("file.open", ["path": .string(path)]) },
+            openPreview: { store.openConciergePreview($0, card: $1) }, previewing: store.conciergeFile.flatMap { $0.card != nil ? $0.path : nil },
+            request: { makeMateRequest($0, $1, Mate.title($1), $2) },
+            addProject: addMateProject,
+            selected: bind.boardSelected, poll: ui.todosPolled)
+            .equatable()
+          if let t = store.conciergeShownTree {
+            conciergeGap
+            // A narrow window narrows the files column (to 320pt) before the Mate screen drops under 480pt.
+            conciergeEditorColumn(t, room: g.size.width - DesignTokens.Glass.inset - 480)
           }
-          }
-          .frame(maxHeight: .infinity)
-          // Opaque: the panes stay mounted underneath, and the translucent divider let their terminal text show through.
-          // Each column is its own card (like the workbench panes) with the wallpaper between them.
-          .background { GlassWallpaper(window: ui.windowSize) }
-          .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.98)))
         }
         }
-        .animation(reduceMotion ? nil : .easeOut(duration: Motion.screenDuration), value: ui.sidebarMode == "concierge")
+        .frame(maxHeight: .infinity)
+        // Opaque: the panes stay mounted underneath, and the translucent divider let their terminal text show through.
+        // Each column is its own card (like the workbench panes) with the wallpaper between them.
+        .background { GlassWallpaper(window: ui.windowSize) }
+        .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.98)))
       }
+      }
+      .animation(reduceMotion ? nil : .easeOut(duration: Motion.screenDuration), value: ui.sidebarMode == "concierge")
+      .padding(DesignTokens.Glass.inset)
     }
 
     static let scratchKey = "concierge-scratch"
