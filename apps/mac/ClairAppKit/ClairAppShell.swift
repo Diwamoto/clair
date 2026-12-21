@@ -2169,6 +2169,8 @@ import Observation
               region { main }.readingPanel(tiled: ui.review == nil && !st.panesClosed)
                 .padding(.leading, sidebarShown ? 0 : DesignTokens.Glass.inset)
             }
+            // The glass gaps above and between the panels are titlebar too, not only the tab column's and activity bar's tops.
+            .background(alignment: .top) { TitlebarArea().frame(height: ChromeBudget.titlebar) }
           }
           .allowsHitTesting(!st.settingsOpen)
           .accessibilityHidden(st.settingsOpen)
@@ -5937,12 +5939,21 @@ import Observation
       override func mouseDown(with event: NSEvent) {
         guard let w = window else { return }
         guard event.clickCount == 2 else { return w.performDrag(with: event) }
-        switch UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") {
-        case "Minimize": w.miniaturize(nil)
-        case "None": break
-        default: w.zoom(nil)  // "Maximize" / "Fill" / unset
-        }
+        TitlebarArea.doubleClick(w)
       }
+    }
+    static func doubleClick(_ w: NSWindow) {
+      switch UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") {
+      case "Minimize": w.miniaturize(nil)
+      case "None": break
+      default: w.zoom(nil)  // "Maximize" / "Fill" / unset
+      }
+    }
+    /// A pane header's double-click: only one in the window's top band stands in for the titlebar, so a lower pane's
+    /// header does not zoom the window (2026-12-21 owner request: the top of the window zooms, not only the tab column).
+    static func paneHeaderDoubleClick() {
+      guard let e = NSApp.currentEvent, let w = e.window, e.locationInWindow.y >= w.frame.height - ChromeBudget.titlebar else { return }
+      doubleClick(w)
     }
     func makeNSView(context: Context) -> Area { Area() }
     func updateNSView(_ nsView: Area, context: Context) {}
@@ -6278,6 +6289,7 @@ import Observation
       .background(C.canvas)
       .overlay(Rectangle().fill(isDropTarget ? L.ring : L.hairlineFaint).frame(height: 1), alignment: .bottom)
       .contentShape(Rectangle())
+      .onTapGesture(count: 2) { TitlebarArea.paneHeaderDoubleClick() }
       .clairContextMenu(terminalKey.map { .terminal(label, key: $0) })
       .onHover { isHovered = $0 }
       .animation(reduceMotion ? nil : .easeOut(duration: Motion.overlayDuration), value: isHovered)
@@ -6346,7 +6358,7 @@ import Observation
         }
       }
       .frame(height: 34).frame(minWidth: 0, maxWidth: .infinity).clipped()
-      .background(C.canvas)
+      .background { C.canvas.onTapGesture(count: 2) { TitlebarArea.paneHeaderDoubleClick() } }
       .overlay(Rectangle().fill(isDropTarget ? L.ring : L.hairlineFaint).frame(height: 1), alignment: .bottom)
       .animation(reduceMotion ? nil : .easeOut(duration: Motion.overlayDuration), value: hovered)
       .onDrop(of: [.text], isTargeted: $isDropTarget) { providers in
