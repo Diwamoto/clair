@@ -246,6 +246,8 @@
     @State private var consulting: String?
     @State private var consultText = ""
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The open field under a question sends it back (`ask.return` with the reason) instead of asking about it.
+    @State private var sendingBack = false
     /// A card whose terminal is asked for before its agent is back: opened once its pane shows up.
     @State private var openWhenLive: String?
     /// The open thread's conversation as Claude Code recorded it (its session's transcript), and when the file was read.
@@ -1184,17 +1186,24 @@
         }
         if consulting == key {
           HStack(alignment: .bottom, spacing: 6) {
-            TextField(tr("この問について聞く"), text: $consultText, axis: .vertical)
+            TextField(sendingBack ? tr("突き返す理由(agent が問を書き直して出し直します)") : tr("この問について聞く"), text: $consultText, axis: .vertical)
               .lineLimit(1...6).textFieldStyle(.plain).font(Typography.font(Typography.chrome)).foregroundStyle(C.textPrimary)
-              .modifier(ShiftReturnNewline(sends: { consult(c, q) })).modifier(SheetField(autofocus: true))
-            let asks = !consultText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            Button { consult(c, q) } label: { Text(tr("送る")).modifier(Pill(on: true)) }.buttonStyle(Press()).disabled(!asks)
-              .scaleEffect(asks || reduceMotion ? 1 : 0.86).animation(reduceMotion ? nil : .spring(duration: 0.28, bounce: 0.45), value: asks)
+              .modifier(ShiftReturnNewline(sends: { sendingBack ? sendBack(c, q) : consult(c, q) })).modifier(SheetField(autofocus: true))
+            // The reason is optional when sending back (`ask.return`'s `reason`); a question needs words.
+            let ready = sendingBack || !consultText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            Button { sendingBack ? sendBack(c, q) : consult(c, q) } label: { Text(tr(sendingBack ? "突き返す" : "送る")).modifier(Pill(on: true)) }.buttonStyle(Press())
+              .disabled(!ready)
+              .scaleEffect(ready || reduceMotion ? 1 : 0.86).animation(reduceMotion ? nil : .spring(duration: 0.28, bounce: 0.45), value: ready)
           }
         }
         HStack(spacing: 6) {
-          Button { consulting = consulting == key ? nil : key } label: { Text(tr("この問について聞く")).modifier(Pill(on: consulting == key)) }.buttonStyle(Press())
+          let asking = consulting == key && !sendingBack, returning = consulting == key && sendingBack
+          Button { consulting = asking ? nil : key; sendingBack = false } label: { Text(tr("この問について聞く")).modifier(Pill(on: asking)) }.buttonStyle(Press())
+          Button { consulting = returning ? nil : key; sendingBack = true } label: { Text(tr("突き返す")).modifier(Pill(on: returning)) }.buttonStyle(Press())
+            .help(tr("前提が違う・選択肢が足りない・何を決めたいか分からない問を Mate に書き直させる"))
           Button { delegate(c, q) } label: { Text(tr("任せる")).modifier(Pill()) }.buttonStyle(Press())
+          Button { setAside(c) } label: { Text(tr("見送る")).modifier(Pill()) }.buttonStyle(Press())
+            .help(tr("答えずにシートを片付ける(agent には何も送らない)"))
           Spacer(minLength: 0)
           Button { answer(c, q, q.kind == .text ? [typed] : picked) } label: {
             HStack(spacing: 6) { Text(tr("これで決める")); Text(verbatim: "⌘↩").foregroundStyle(Color.black.opacity(0.45)) }
@@ -1464,6 +1473,23 @@
         }
         // An archived thread leaves the screen with its row (owner, 2026-12-16).
         if on, c.todo.path == selected { selected = nil }
+      }
+      reload()
+    }
+
+    /// 「突き返す」: `ask.return` with the reason; the question leaves the queue until the Mate rewrites it.
+    private func sendBack(_ c: TodoBoardCard, _ q: DecisionSheet.Question) {
+      let t = consultText.trimmingCharacters(in: .whitespacesAndNewlines)
+      if case .failure(let e) = run("ask.return", ["card": .string(c.todo.path), "question": .string(q.id), "reason": .string(t)]) {
+        return confirm(ClairDialog(title: tr("突き返せません"), message: e.message) { _ in })
+      }
+      consultText = ""; consulting = nil; sendingBack = false; reload()
+    }
+
+    /// 「見送る」: `ask.dismiss` sets the whole sheet aside unanswered; nothing reaches the Mate.
+    private func setAside(_ c: TodoBoardCard) {
+      if case .failure(let e) = run("ask.dismiss", ["card": .string(c.todo.path)]) {
+        confirm(ClairDialog(title: tr("見送れません"), message: e.message) { _ in })
       }
       reload()
     }

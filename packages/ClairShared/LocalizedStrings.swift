@@ -1086,7 +1086,7 @@ extension LocalizedStrings {
     "⌘V で画像 · ドロップでファイル": "⌘V for images · drop files", "ファイルを添える": "Attach files",
     "その名前の Mate はいません": "No Mate by that name", "もっと前": "Earlier", "今日の完了": "Done today", "進めています": "In progress",
     "ターミナルで確認を待っています": "Waiting for approval in the terminal", "ターミナルで確認を待っています。": "Waiting for approval in the terminal.",
-    "今のファイル": "Current file", "今のファイル: %@": "Current file: %@", "任せられません": "Cannot leave it to the Mate", "任せる": "Delegate",
+    "今のファイル": "Current file", "今のファイル: %@": "Current file: %@", "任せられません": "Cannot leave it to the Mate", "突き返せません": "Cannot send it back", "見送れません": "Cannot set it aside", "前提が違う・選択肢が足りない・何を決めたいか分からない問を Mate に書き直させる": "Have the Mate rewrite a question with a wrong premise, missing options or an unclear point", "任せる": "Delegate",
     "作業中": "Working", "作業中 %@": "Working %@", "再開する": "Resume", "回答できません": "Cannot answer",
     "報告せずに止まりました": "Stopped without a report", "報告はありません": "No report", "新しいセッション": "new session",
     "最近の依頼": "Recent requests", "未着手": "Not started", "止まった": "Stopped", "止まりました。": "Stopped.", "残り: %@": "Left: %@",
