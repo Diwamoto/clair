@@ -143,6 +143,12 @@ public enum Mate {
     AgentHistory.chatItems(messages).dropFirst().filter { if case .message = $0 { true } else { false } }.count + (status ? 1 : 0)
   }
 
+  /// When the owner last wrote in the thread after the request (`messages` as for `replies`): a thread the owner just
+  /// wrote in goes to the top of the list, as in Slack (owner 2026-12-21).
+  public static func lastSaid(_ messages: [AgentHistory.Message]) -> Date? {
+    AgentHistory.chatItems(messages).dropFirst().last { if case .message(let m) = $0 { m.role == "user" } else { false } }?.anchor.date
+  }
+
   /// Per Project: how many of its requests are working and how many wait on the owner (the Mate list's 「作業中 1 · あなた待ち 2」).
   public static func totals(_ cards: [TodoBoardCard]) -> [String: (working: Int, waiting: Int)] {
     var out: [String: (working: Int, waiting: Int)] = [:]

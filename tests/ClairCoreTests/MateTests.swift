@@ -35,6 +35,16 @@ final class MateTests: XCTestCase {
     XCTAssertEqual(Mate.replies([], status: true), 1)
   }
 
+  func testLastSaid() {
+    func m(_ role: String, _ t: Double, _ text: String = "x") -> AgentHistory.Message {
+      .init(id: UUID().uuidString, role: role, text: text, date: Date(timeIntervalSince1970: t))
+    }
+    // The opening is the request, not a reply; a loaded skill is not the owner's word.
+    XCTAssertNil(Mate.lastSaid([m("user", 1), m("assistant", 2)]))
+    XCTAssertEqual(Mate.lastSaid([m("user", 1), m("assistant", 2), m("user", 3), m("assistant", 4), m("user", 5, "[Skill loaded x]")]),
+                   Date(timeIntervalSince1970: 3))
+  }
+
   func testUnread() {
     let seen = Mate.seen("/t/old.md\n/t/done.md\t3\n/t/run.md\t2\n/t/ask.md\t0")
     XCTAssertEqual(seen["/t/done.md"], .some(3))

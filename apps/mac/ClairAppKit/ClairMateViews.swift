@@ -262,7 +262,7 @@
     /// What the owner sent into a thread, shown as on its way until the transcript has it (owner, 2026-12-15).
     @State private var sent: [String: [(text: String, at: Date)]] = [:]
     /// Each session's 「N 件の返信」 and its transcript's time when counted (owner, 2026-12-16).
-    @State private var replyCounts: [String: (at: Date, count: Int)] = [:]
+    @State private var replyCounts: [String: (at: Date, count: Int, said: Date?)] = [:]
 
     /// The open thread, or ＋'s draft. ⌘J's shells are tabs of the column right of this screen (owner, 2026-12-17).
     @ViewBuilder private var threadColumn: some View {
@@ -524,14 +524,15 @@
     private func countReplies(_ sessions: [String]) async {
       let known = replyCounts
       let fresh = await Task.detached(priority: .utility) {
-        sessions.compactMap { s -> (String, Date, Int)? in
+        sessions.compactMap { s -> (String, Date, Int, Date?)? in
           guard let file = AgentHistoryReader.claudeTranscript(session: s),
                 let at = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate,
                 known[s]?.at != at else { return nil }
-          return (s, at, Mate.replies(AgentHistoryReader.transcript(file: file, provider: .claude), status: false))
+          let log = AgentHistoryReader.transcript(file: file, provider: .claude)
+          return (s, at, Mate.replies(log, status: false), Mate.lastSaid(log))
         }
       }.value
-      for (s, at, n) in fresh { replyCounts[s] = (at, n) }
+      for (s, at, n, said) in fresh { replyCounts[s] = (at, n, said) }
       markOpenSeen()
     }
 
@@ -784,9 +785,12 @@
       }
     }
 
-    // ponytail: the card's own files date a request; the transcript's mtime would reorder the list on every tool call.
+    // ponytail: the card's own files and the owner's words date a request; the transcript's mtime would reorder the list
+    // on every tool call.
     private func when(_ c: TodoBoardCard) -> Date? {
-      c.doneAt ?? (c.asking > 0 ? modified(DecisionSheet.folder(card: c.todo.path) + "/ask.json") : nil) ?? modified(c.todo.path)
+      let own = c.doneAt ?? (c.asking > 0 ? modified(DecisionSheet.folder(card: c.todo.path) + "/ask.json") : nil) ?? modified(c.todo.path)
+      // What the owner just sent jumps the thread to the top at once; the transcript keeps it there (owner 2026-12-21).
+      return [own, c.todo.session.flatMap { replyCounts[$0]?.said }, sent[c.todo.path]?.last?.at].compactMap { $0 }.max()
     }
     /// The row's clock (owner 2026-12-17): how long since the card or its transcript was last written — for a request
     /// waiting on the owner, how long it has waited. `when` stays the sort key.
