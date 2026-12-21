@@ -777,7 +777,8 @@ import Observation
       let id = conciergeItems.first { same($0.value) }?.key, parked = conciergeParked.firstIndex(where: same)
       let was = id.flatMap { conciergeItems[$0] } ?? parked.map { conciergeParked[$0] }
       let f = ConciergeFile(project: "", root: "", path: path, card: card, editing: editing ?? was?.editing ?? false)
-      if let id { conciergeItems[id] = f }
+      // In the column before `file.open` runs, so the opened file lands in this pane, not a new one.
+      if let id { conciergeItems[id] = f } else if conciergeCard == card { addConciergeLeaf(f) }
       if conciergeCard == card { selectConciergeFile(f) }
       else if let parked { conciergeParked[parked] = f } else if id == nil { conciergeParked.append(f) }
     }

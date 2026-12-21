@@ -139,15 +139,15 @@
       let q = a + "/q.sql"
       // The Mate's `file.open` wants it written in: the editor, as one tab.
       XCTAssertTrue(store.openFromMate("file.open", ["path": .string(q)], caller: "/r#3", todos: [card]))
-      XCTAssertEqual(store.conciergeStack.map(\.editing), [true])
+      XCTAssertEqual(store.conciergeItems.values.map(\.editing), [true])
       XCTAssertTrue(store.isActive(try XCTUnwrap(store.conciergeFile)))
       XCTAssertTrue(store.conciergeHoldsActive)
       // Switched to how it reads in the same tab; opening it from the thread again keeps that.
       store.showMatePreview(q, card: "/t/a.md", editing: false)
       store.openConciergePreview(q, card: "/t/a.md")
-      XCTAssertEqual(store.conciergeStack.map(\.preview), [true])
+      XCTAssertEqual(store.conciergeItems.values.map(\.preview), [true])
       store.showMatePreview(q, card: "/t/a.md", editing: true)
-      XCTAssertEqual(store.conciergeStack.map(\.editing), [true])
+      XCTAssertEqual(store.conciergeItems.values.map(\.editing), [true])
       XCTAssertEqual(store.conciergeFile?.editing, true)
       // Another thread does not show it.
       store.conciergeCard = "/t/b.md"
