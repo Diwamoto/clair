@@ -6,6 +6,15 @@ All notable changes to Clair are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.93.0] - 2026-12-21
+
+### Changed
+- Opening the Mate list's archive slides it up from the column's foot into its own scrolling area below the 「アーカイブ」 bar, instead of adding it after the oldest request.
+- Switching between the IDE and the Mate screen no longer resizes the terminals, so agents' screens don't redraw on every switch.
+
+### Fixed
+- Long lines in a Mate chat's code blocks wrap instead of being cut off.
+
 ## [0.92.0] - 2026-12-21
 
 ### Added
@@ -1540,7 +1549,8 @@ First public release of Clair, a native macOS workbench for coding with AI agent
 - **Mobile companion (preview)**: iOS app that pairs with the Mac to follow agent conversations, review diffs and attach to terminal sessions.
 - **Updates**: installed apps check for signed updates and install them on restart.
 
-[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.92.0...HEAD
+[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.93.0...HEAD
+[0.93.0]: https://github.com/Diwamoto/clair/compare/v0.92.0...v0.93.0
 [0.92.0]: https://github.com/Diwamoto/clair/compare/v0.91.1...v0.92.0
 [0.91.1]: https://github.com/Diwamoto/clair/compare/v0.91.0...v0.91.1
 [0.91.0]: https://github.com/Diwamoto/clair/compare/v0.90.0...v0.91.0
