@@ -128,6 +128,55 @@ final class WorkbenchProjectTests: XCTestCase {
     XCTAssertNil(WorkbenchState.restore(from: url))
   }
 
+  /// An agent of a Project whose folder is gone stayed at the top of the Mate list, and a click on it did nothing.
+  func testADroppedProjectTakesItsAgentsAlong() throws {
+    let a = try folder("a", []), b = try folder("b", [])
+    var s = WorkbenchState()
+    open(a, &s)
+    s.tree = PaneTree(single: .terminal)
+    s.launches[s.tree.focused] = AgentLaunch(profile: "claude", cwd: a)
+    open(b, &s)
+    let url = tmp.appending(path: "ws.json")
+    try s.save(to: url)
+    XCTAssertEqual(try XCTUnwrap(WorkbenchState.restore(from: url)).agentSessions.map(\.project), ["a"])
+    try FileManager.default.removeItem(atPath: a)
+    let got = try XCTUnwrap(WorkbenchState.restore(from: url))
+    XCTAssertEqual(got.agentSessions, [])
+    XCTAssertEqual(got.runningAgents, 0, "nor does it keep the Mac awake")
+  }
+
+  /// A past chat (or a file) opened behind a maximized pane or a pane stacked onto its editor looked like a dead click.
+  func testAnOpenedTabIsInSight() throws {
+    func front(_ n: PaneTree.Node) -> [Int] {
+      switch n {
+      case .leaf(let id, _): [id]
+      case .split(_, _, let x, let y): front(x) + front(y)
+      case .stack(let selected, _): [selected]
+      }
+    }
+    let root = try folder("a", ["one.txt"]), chat = AgentHistory.tabPrefix + "x"
+    for before in [nil, "one.txt", chat] {
+      for stacked in [false, true] {
+        for maximized in [false, true] {
+          var s = WorkbenchState()
+          open(root, &s)
+          s.tree = PaneTree(single: .editor)
+          let editor = s.tree.focused
+          if let before { s.openTab(before) }
+          let other = s.tree.split(editor, .horizontal, kind: .mate)
+          if stacked { s.tree.stackLeaf(other, onto: editor) }
+          s.tree.focus(other)
+          if maximized { s.tree.toggleMaximize() }
+          try r.execute("history.open", ["id": .string("x")], state: &s).get()
+          let label = "before \(before ?? "-"), stacked \(stacked), maximized \(maximized)"
+          let pane = try XCTUnwrap(s.editorPane(showing: chat), label)
+          XCTAssertTrue(front(s.tree.maximized.flatMap(s.tree.frame(of:)) ?? s.tree.root).contains(pane), label)
+          if !stacked { XCTAssertEqual(s.tree.focused, other, "the keyboard stays: \(label)") }
+        }
+      }
+    }
+  }
+
   func testAutoApproveTogglesSurviveRestore() throws {
     var s = WorkbenchState()
     s.toggles[WorkbenchState.autoApproveKey("agent.launch")] = true

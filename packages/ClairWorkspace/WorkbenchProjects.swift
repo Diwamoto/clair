@@ -263,29 +263,31 @@ extension WorkbenchState {
     guard let current = editors.first(where: { editorFiles[$0] == nil }), let shown = active, shown != path, tabs.contains(shown),
       !panesClosed
     else { return showInCurrentEditor(path) }
-    let keep = tree.leaves.first { $0.id == tree.focused }?.kind == .editor ? nil : tree.focused
-    let target: Int
+    let before = tree.focused
     if let pinned = editorFiles.first(where: { $0.value == path })?.key {
       editorFiles[pinned] = nil
-      target = pinned
     } else {
-      target = tree.split(current, .horizontal, kind: .editor)
-      tree.stackLeaf(target, onto: current)
+      tree.stackLeaf(tree.split(current, .horizontal, kind: .editor), onto: current)
     }
     editorFiles[current] = shown
-    tree.focus(target)  // selects it in its stack
-    // A pane stacked with the new editor would hide it again.
-    if let keep, tree.stack(of: target)?.contains(keep) != true { tree.focus(keep) }
+    tree.focus(before)  // the split took it
     showInCurrentEditor(path)
   }
 
-  /// The current editor (or a new one on the left edge) shows `path`.
+  /// The current editor (or a new one on the left edge) shows `path`, in sight: not behind a maximized pane or its stack.
   private mutating func showInCurrentEditor(_ path: String) {
     if active != path { editorContext = nil }
     panesClosed = false
     tree.ensureEditorAtLeft()
     if !tabs.contains(path) { tabs.append(path) }
     active = path; activeDiff = nil; settingsOpen = false; palette = nil
+    guard let target = editorPane(showing: path) else { return }
+    let keep = tree.leaves.first { $0.id == tree.focused }?.kind == .editor ? nil : tree.focused
+    let mates = tree.stack(of: target) ?? [target]
+    if let m = tree.maximized, !mates.contains(m) { tree.toggleMaximize() }
+    tree.focus(target)  // selects it in its stack
+    // A pane stacked with the editor would hide it again.
+    if let keep, !mates.contains(keep) { tree.focus(keep) }
   }
 
   /// The editor pane showing `path`: one that keeps it, or the current one when it is active.
@@ -707,7 +709,8 @@ extension WorkbenchState {
     }
     guard let current = s.projects.first(where: { $0.name == snap.project }) ?? s.projects.first else { return s }
     if s.toggles["restoreLayout"] == true {
-      s.layouts = snap.layouts.mapValues { var l = $0; l.dirty = []; return l }
+      // A dropped Project's layout goes with it: its agents would stay listed as running, with no pane to open.
+      s.layouts = snap.layouts.filter { name, _ in s.projects.contains { $0.name == name } }.mapValues { var l = $0; l.dirty = []; return l }
     }
     s.switchProject(to: current, scanFiles: scanFiles)
     return s
