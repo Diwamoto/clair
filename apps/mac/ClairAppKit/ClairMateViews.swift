@@ -9,10 +9,10 @@
   private typealias L = DesignTokens.Line
   private typealias W = DesignTokens.Wash
 
-  // ADR-0044: the Mate screen (in place of the board) and the ⌘⇧I request bar. Phase 1 draws the threads from the
-  // cards' own files: the request, the decision sheet, the 4-line report.
+  // ADR-0044 / ADR-0045: the sidebar's list of requests, a request's conversation as a pane, and the ⌘⇧I request bar.
+  // A conversation is drawn from its card's own files (the request, the decision sheet, the 4-line report) and transcript.
 
-  /// A Mate's face (canvas round 6, 「目だけ」, plus a mouth and a state badge, owner 2026-12-18): its group colour, and
+  /// A Mate's face (canvas round 6, 「目だけ」, plus a mouth, owner 2026-12-18): its group colour, and
   /// eyes and mouth that say the state. Working bobs, asking tilts.
   struct MateFace: View {
     let project: String
@@ -20,8 +20,6 @@
     let color: Color?
     let face: Mate.Face
     var size: CGFloat = 28
-    /// A request's row: the state also as a symbol on the bottom-right, so it reads at a glance (owner, 2026-12-18).
-    var badge = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let ink = Color(red: 0x1e / 255, green: 0x22 / 255, blue: 0x27 / 255)
@@ -77,23 +75,7 @@
       }
       .frame(width: size, height: size)
       .modifier(Motion(face: reduceMotion ? .idle : face, size: size))
-      .overlay(alignment: .bottomTrailing) { if badge { stateBadge } }
       .accessibilityHidden(true)
-    }
-
-    private var stateBadge: some View {
-      let (symbol, tint): (String, Color) = switch face {
-      case .done: ("checkmark", C.success)
-      case .work: ("ellipsis", C.success)
-      case .ask: ("questionmark", DesignTokens.GroupColor.amber.color)
-      case .fail: ("exclamationmark", C.danger)
-      case .idle: ("minus", C.textMuted)
-      }
-      let d = size * 0.42
-      return Image(systemName: symbol).font(.system(size: d * 0.55, weight: .black)).foregroundStyle(Self.ink)
-        .frame(width: d, height: d).background(tint, in: Circle())
-        .overlay(Circle().strokeBorder(C.surface, lineWidth: max(1.5, size / 20)))
-        .offset(x: size * 0.06, y: size * 0.06)
     }
 
     /// Bob and tilt are read off the clock, not animated: a phaseAnimator's transaction also animated the face's own
@@ -251,7 +233,7 @@
     }
   }
 
-  // MARK: - The Mate screen
+  // MARK: - The list and the conversation
 
   /// A wash while the pointer is on a thread's message, as in Slack.
   private struct HoverWash: ViewModifier {
@@ -266,8 +248,8 @@
   /// What stands beside a Mate's name: its Project, or 専任 for a specialist (owner, 2026-12-17).
   func matePlace(_ project: String) -> String { project.hasPrefix(Mate.Specialist.prefix) ? tr("専任") : project }
 
-  /// Every Mate session's reply count, kept for the app's life and shared by the Mate screen and the conversation panes:
-  /// kept in the screen, each opening of it read every transcript again before a single row had its count.
+  /// Every Mate session's reply count, kept for the app's life and shared by the list and the conversation panes:
+  /// kept in a view, each opening of it read every transcript again before a single row had its count.
   @MainActor @Observable final class MateTallies {
     struct Count: Equatable { let at: Date, count: Int, said: Date?, word: Date? }
     static let shared = MateTallies()
@@ -363,14 +345,9 @@
     let send: (_ card: String, _ text: String, _ settled: @escaping @MainActor (String?) -> Void) -> Void
     let openAgent: (AgentSession) -> Void
     let openFile: (String) -> Void
-    /// A page, picture or note the Mate made (path, its request), as a tab in the right column shown only while that
-    /// request's thread is open; and the one the column shows now.
-    let openPreview: (_ path: String, _ card: String) -> Void
+    /// A page, picture or note the Mate made, in a pane left of the conversation; and the one a pane shows now.
+    let openPreview: (_ path: String) -> Void
     let previewing: String?
-    /// Makes a new request to a Mate (its Project) and starts it; the new card's path, or nil when it could not.
-    let request: (_ project: String, _ body: String, _ images: [ClaudeChat.Image]) -> String?
-    /// Opens `path` (nil: a folder the owner picks) as a Project without leaving this screen; its name, or nil when none.
-    let addProject: (_ path: String?) -> String?
     @Binding var selected: String?
     /// The TODO poll's count: the body also reads the cards' sheets and times itself, so each poll still redraws it.
     var poll = 0
@@ -418,15 +395,6 @@
     @State private var showArchived = false
     /// 「後で見る」 at the list's end is unfolded, kept on this Mac.
     @AppStorage("clair.mateLaterOpen") private var showLater = true
-    /// How the open archive groups its rows: none, by Mate or by day (owner 2026-12-22), kept on this Mac.
-    @AppStorage("clair.mateArchiveGroup") private var archiveGroup = Mate.ArchiveGrouping.none
-    /// ＋'s draft of a new request, open in the right column; its words and Mate stay until sent, across restarts.
-    @State private var drafting = false
-    @AppStorage("clair.mateDraft") private var newText = ""
-    @AppStorage("clair.mateDraftTo") private var draftTo = ""
-    @State private var newImages: [ClaudeChat.Image] = []
-    @State private var pickAt = 0
-    @FocusState private var asking: Bool
     /// The open thread's reply box has the cursor.
     @FocusState private var replying: Bool
     /// The threads the owner has opened and how many replies each had then (the unread dot, `Mate.seen`).
@@ -455,11 +423,6 @@
     @State private var filesOpen = false
     /// Each session's 「N 件の返信」 and its transcript's time when counted (owner, 2026-12-16).
     private var replyCounts: [String: MateTallies.Count] { MateTallies.shared.counts }
-
-    /// The open thread, or ＋'s draft. ⌘J's shells are tabs of the column right of this screen (owner, 2026-12-17).
-    @ViewBuilder private var threadColumn: some View {
-      if drafting { draft.modifier(Arrive(y: 10)).paneCard(focused: true) } else { thread.paneCard(focused: false) }
-    }
 
     private func unread(_ c: TodoBoardCard) -> Bool { Mate.unread(c, replies: replies(c), seen: seen) }
     /// `readList` parsed once, not once per row.
@@ -490,44 +453,8 @@
     /// An unread thread (`Mate.unread`): a red dot, as an unread badge (2026-12-16 owner).
     private var unreadDot: some View { Circle().fill(C.danger).frame(width: 8, height: 8).accessibilityLabel(tr("未読")) }
 
-    /// The thread's share of the room beside the list, dragged at the gap (2026-12-16 owner).
-    @AppStorage("clair.mateThreadShare") private var threadShare = 0.5
-
     var body: some View {
-      if pane != nil { paneThread } else if let side { sideList(side) } else { screen }
-    }
-
-    @ViewBuilder private var screen: some View {
-      // Narrowed once per render: a search reads every card's notes.
-      let (reqs, later) = split(requests), order = reqs + laterShown(later) + shelf
-      let sessions = (reqs + later.map(\.card) + shelf).compactMap(\.todo.session)
-      // Every request in one list, by section (canvas MateRichA, owner 2026-12-16), and the open thread or ＋'s draft.
-      GeometryReader { geo in
-        let gap = DesignTokens.Glass.inset
-        let room = max(geo.size.width - gap, 1)
-        HStack(spacing: gap) {
-          // minWidth 0: the header's fixed-size words get clipped instead of widening the list over the thread.
-          list(reqs, later).frame(minWidth: 0, maxWidth: .infinity, alignment: .leading).paneCard(focused: false)
-          if drafting || current != nil {
-            // No ceiling: the thread may take the whole room, down to hiding the list (2026-12-22 owner).
-            threadColumn.frame(width: room * min(threadShare, 1)).modifier(Arrive(x: 20))
-              .overlay(alignment: .leading) {
-                SplitHandle(horizontal: true, ratio: -min(threadShare, 1), total: room, limits: -1...(-min(360 / room, 1)), onRatio: { threadShare = -$0 },
-                            onDoubleClick: { threadShare = 0.5 })
-                  .frame(width: gap + 4).offset(x: -gap)
-              }
-          }
-        }
-      }
-      .background { listKeys(order) }
-      .task(id: Set(sessions)) { await MateTallies.shared.follow(sessions) }
-      .onChange(of: replyCounts) { markOpenSeen() }
-      .onAppear {
-        if selected == nil { selected = Mate.recent(cards.filter { Mate.needsYou($0) && aside($0) == nil }, when: when).first?.todo.path }
-      }
-      .onChange(of: cards) { _, now in openLive(now); markOpenSeen() }
-      .onChange(of: selected) { _, path in if path != nil { drafting = false } }
-      .onChange(of: selected, initial: true) { markOpenSeen() }
+      if let side { sideList(side) } else { paneThread }
     }
 
     /// The conversation alone, as a pane (`pane`). The keyboard follows the pane's focus, and a click in its box focuses it.
@@ -598,12 +525,6 @@
       }
     }
 
-    /// The archive, pulled up from the column's foot under its bar, in `archiveGroup`'s groups.
-    private var shelfGroups: [[TodoBoardCard]] { showArchived && query.isEmpty ? Mate.grouped(shelved, by: archiveGroup, when: when) : [] }
-    /// The archive's rows top to bottom, as ⌥↑↓ walk them.
-    private var shelf: [TodoBoardCard] { shelfGroups.flatMap { $0 } }
-
-
     /// Slack's keys, also while typing: ⌥↑ / ⌥↓ open the request above / below, ⌥⇧↑ / ⌥⇧↓ the nearest one that waits
     /// on you or is unread (2026-12-16 owner).
     /// ponytail: they also win over a focused ⌘J shell, as the diff's ⌥↑↓ do; gate on the shell's focus if a shell needs them.
@@ -639,80 +560,6 @@
           .background(Color.white.opacity(0.92), in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
           .foregroundStyle(Color.black)
       }.buttonStyle(Press()).help(tr("新しい依頼")).accessibilityLabel(tr("新しい依頼"))
-    }
-
-    /// Takes the requests narrowed once by `body` (a search reads every card's notes) and those put aside for later.
-    private func list(_ requests: [TodoBoardCard], _ later: [Later]) -> some View {
-      VStack(alignment: .leading, spacing: 0) {
-        HStack(spacing: 8) {
-          Text(verbatim: "Mate").font(Typography.font(Typography.title)).foregroundStyle(C.textPrimary).fixedSize()
-          searchBox(tr("依頼・Mate・Project で検索"))
-          // Slack's 新規メッセージ: a draft in the right column that becomes the thread once sent (owner, 2026-12-17).
-          askButton(startDraft)
-        }.padding(.horizontal, 14).frame(height: 52)
-        // One reader for both lists: ⌥↑↓ can open a request scrolled out of sight, in the archive too.
-        ScrollViewReader { proxy in
-          VStack(spacing: 0) {
-            ScrollView {
-              LazyVStack(alignment: .leading, spacing: 6) {
-                if hasDraft, query.isEmpty { draftRow }
-                ForEach(requests, id: \.todo.path) { c in
-                  if Mate.needsYou(c) { waiting(c).id(c.todo.path) } else { row(c).id(c.todo.path) }
-                }
-                laterSection(later)
-                if requests.isEmpty, later.isEmpty, shelf.isEmpty, !hasDraft {
-                  Text(!query.isEmpty ? tr("見つかりません") : tr("まだありません"))
-                    .font(Typography.font(Typography.sidebar)).foregroundStyle(C.textTertiary).padding(14)
-                }
-              }.padding(.horizontal, 8).padding(.vertical, 12)
-            }.clairScroller()
-            archiveBar(requests)
-            // The archive slides up from the column's foot under its bar, which is the line between the two (owner 2026-12-21).
-            // ponytail: an open drawer takes half the column however few rows it holds; size it to its rows if that reads empty.
-            if !shelf.isEmpty {
-              ScrollView {
-                LazyVStack(alignment: .leading, spacing: 6) {
-                  ForEach(shelfGroups, id: \.first?.todo.path) { group in
-                    if archiveGroup != .none, let first = group.first { groupHead(archiveGroup, first.project, when(first)) }
-                    ForEach(group, id: \.todo.path) { row($0).id($0.todo.path) }
-                  }
-                }.padding(.horizontal, 8).padding(.vertical, 8)
-              }.clairScroller()
-              .transition(.move(edge: .bottom))
-            }
-          }.clipped()
-          .onChange(of: selected) { _, p in if let p { withAnimation(.snappy) { proxy.scrollTo(p) } } }
-        }
-      }
-    }
-
-    /// The bar at the list's foot: 「アーカイブ N」 pulls the archive up under it, 「完了をすべてアーカイブ」 puts the read done ones away.
-    @ViewBuilder private func archiveBar(_ requests: [TodoBoardCard]) -> some View {
-      let done = requests.filter { $0.state == .done && !$0.todo.archived && !unread($0) }
-      if query.isEmpty, !shelved.isEmpty || !done.isEmpty {
-        HStack(spacing: 6) {
-          if !shelved.isEmpty {
-            Button { withAnimation(.snappy) { showArchived.toggle() } } label: {
-              HStack(spacing: 6) {
-                Image(systemName: showArchived ? "chevron.down" : "chevron.up").font(.system(size: 9, weight: .semibold)).frame(width: 10)
-                Text(tr("アーカイブ")).font(Typography.font(Typography.sidebarStrong))
-                Text(verbatim: "\(shelved.count)").font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
-              }.foregroundStyle(C.textTertiary).contentShape(Rectangle())
-            }.buttonStyle(Press()).help(tr("アーカイブした依頼は検索で出ます"))
-            if showArchived {
-              groupMenu($archiveGroup)
-            }
-          }
-          Spacer(minLength: 4)
-          if !done.isEmpty {
-            Button { archive(done, true) } label: { Text(tr("完了をすべてアーカイブ")).lineLimit(1) }
-              .buttonStyle(HoverWashStyle(radius: Radius.control)).font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textTertiary)
-              .help(tr("アーカイブした依頼は検索で出ます"))
-          }
-        }.padding(.horizontal, 16).frame(height: 36)
-        .overlay(alignment: .top) { if !shelf.isEmpty { Rectangle().fill(L.hairline).frame(height: 1) } }
-        .overlay(alignment: .bottom) { if !shelf.isEmpty { Rectangle().fill(L.hairline).frame(height: 1) } }
-      }
     }
 
     private func groupMenu(_ group: Binding<Mate.ArchiveGrouping>) -> some View {
@@ -947,15 +794,13 @@
       }
     }
 
-    private var channels: [String] { projects + Set(cards.compactMap(\.project)).subtracting(projects).sorted() }
-
     /// あなたへ: what the Mate asks or where it stopped, framed in its colour, with the answers right on it.
     private func waiting(_ c: TodoBoardCard) -> some View {
       let on = selected == c.todo.path && side?.current == nil, (summary, tint) = line(c)
       let lead = c.state != .blocked ? tr("止まった") : c.asking > 0 ? tr("%@ が質問", Mate.name(c.project)) : tr("%@ が確認待ち", Mate.name(c.project))
       let box = RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
       return HStack(alignment: .top, spacing: 10) {
-        MateFace(project: c.project ?? "", color: color(c.project), face: Mate.face(c.state), size: side == nil ? 28 : 22, badge: side == nil)
+        MateFace(project: c.project ?? "", color: color(c.project), face: Mate.face(c.state), size: 22)
         VStack(alignment: .leading, spacing: 6) {
           HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(c.todo.title).font(Typography.font(Typography.sidebarStrong)).foregroundStyle(C.textPrimary).lineLimit(1)
@@ -969,7 +814,7 @@
           chips(c)
         }
       }
-      .padding(.horizontal, 10).padding(.vertical, side == nil ? 13 : 9)
+      .padding(.horizontal, 10).padding(.vertical, 9)
       .background(on ? DesignTokens.Glass.cardSelected : tint.opacity(0.07), in: box)
       .overlay(box.strokeBorder(tint.opacity(on ? 0.8 : 0.45)))
       .contentShape(Rectangle())
@@ -981,35 +826,30 @@
     /// A request that does not wait on the owner, or an archived one: one compact row — the Mate's face, the title, and what it is at.
     /// `clock`: the time a row of the sidebar's 過去 or of 「後で見る」 shows instead.
     private func row(_ c: TodoBoardCard, clock: String? = nil) -> some View {
-      let on = selected == c.todo.path && side?.current == nil, fresh = unread(c), n = replies(c)
-      let (icon, trailing, tint): (String, String, Color) = switch c.state {
-      case .running: ("circle.fill", tr("作業中 %@", mateAgo(lastWrite(c))), C.success)
-      case .idle: ("circle.dashed", tr("未着手"), C.textMuted)
-      case .done: ("checkmark.circle.fill", tr("完了 %@", mateAgo(lastWrite(c))), fresh ? C.textSecondary : C.textMuted)
-      default: ("circle", mateAgo(lastWrite(c)), C.textMuted)
+      let on = selected == c.todo.path && side?.current == nil, fresh = unread(c)
+      // The face and the colour already say the state.
+      let (trailing, tint): (String, Color) = switch c.state {
+      case .running: (tr("作業中 %@", mateAgo(lastWrite(c))), C.success)
+      case .idle: (tr("未着手"), C.textMuted)
+      default: (mateAgo(lastWrite(c)), fresh && c.state == .done ? C.textSecondary : C.textMuted)
       }
       let detail = c.state == .done ? line(c).summary.flatMap { $0.isEmpty ? nil : $0 } : c.project.map(matePlace)
       let doing = c.state == .running ? c.todo.session.flatMap { side?.doing[$0] } : nil
-      let sub = [Mate.name(c.project), doing ?? detail, n > 0 && side == nil ? tr("返信 %@", n) : nil].compactMap { $0 }.joined(separator: " · ")
+      let sub = [Mate.name(c.project), doing ?? detail].compactMap { $0 }.joined(separator: " · ")
       return HStack(spacing: 10) {
-        MateFace(project: c.project ?? "", color: color(c.project), face: Mate.face(c.state), size: side == nil ? 28 : 22, badge: side == nil)
+        MateFace(project: c.project ?? "", color: color(c.project), face: Mate.face(c.state), size: 22)
         VStack(alignment: .leading, spacing: 4) {
           HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(c.todo.title).font(Typography.font(fresh || on ? Typography.sidebarStrong : Typography.sidebar))
               .foregroundStyle(c.state == .done && !fresh && !on ? C.textSecondary : C.textPrimary).lineLimit(1)
             Spacer(minLength: 4)
             if fresh { unreadDot }
-            Group {
-              if side != nil {
-                // The face and the colour already say the state: the narrow panel gives the icon's room to the title.
-                Text(verbatim: clock ?? (c.state == .running || c.state == .idle ? trailing : mateAgo(lastWrite(c))))
-              } else { Label(clock ?? trailing, systemImage: clock == nil ? icon : "clock").labelStyle(MateStatusLabel()) }
-            }.font(Typography.font(Typography.chrome)).foregroundStyle(tint).lineLimit(1).fixedSize()
+            Text(verbatim: clock ?? trailing).font(Typography.font(Typography.chrome)).foregroundStyle(tint).lineLimit(1).fixedSize()
           }
           Text(verbatim: sub).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted).lineLimit(1)
         }
       }
-      .padding(.horizontal, 10).padding(.vertical, side == nil ? 12 : 6)
+      .padding(.horizontal, 10).padding(.vertical, 6)
       .sidebarSelection(on).modifier(HoverWash(radius: Radius.card))
       .contentShape(Rectangle())
       .modifier(PickOnPress { choose(c) })
@@ -1020,242 +860,6 @@
     /// Slack's 「N 件の返信」: the thread's words from its transcript, plus the Mate's report or question.
     private func replies(_ c: TodoBoardCard) -> Int {
       (c.todo.session.flatMap { replyCounts[$0]?.count } ?? 0) + (statusAt(c) == nil ? 0 : 1)
-    }
-
-    // MARK: Asking
-
-    /// The draft's Mate: the one picked, while it still has a Project.
-    private var to: String? { draftTo.isEmpty || !channels.contains(draftTo) ? nil : draftTo }
-    private var hasDraft: Bool { drafting || !newText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-
-    private func startDraft() {
-      selected = nil
-      drafting = true
-      asking = true
-    }
-
-    /// The Mate's repository skills matching the `/` word being typed (owner, 2026-12-16).
-    private func skillPicks(_ target: String?) -> [Mate.Skill] {
-      guard let q = Mate.skillQuery(newText), let root = target.flatMap({ roots[$0] }) else { return [] }
-      // ponytail: reads the SKILL.md files on each keystroke after `/`; cache per root if a repository has hundreds.
-      return Mate.skillPicks(Mate.skills(root: root), query: q)
-    }
-
-    /// The draft's row at the top of the list: it stays until sent or emptied, so a half-written request is not lost.
-    private var draftRow: some View {
-      let words = Mate.title(newText)
-      let sub = [to.map { tr("%@ 宛て", Mate.name($0)) }, words.isEmpty ? nil : words].compactMap { $0 }.joined(separator: " · ")
-      return HStack(spacing: 10) {
-        Image(systemName: "plus").font(.system(size: 10, weight: .semibold)).foregroundStyle(C.textSecondary).frame(width: 24, height: 24)
-          .overlay(Circle().strokeBorder(C.textMuted, style: StrokeStyle(lineWidth: 1.5, dash: [3, 3])))
-        VStack(alignment: .leading, spacing: 4) {
-          HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(tr("新しい依頼")).font(Typography.font(Typography.sidebarStrong)).foregroundStyle(C.textPrimary).lineLimit(1)
-            Spacer(minLength: 4)
-            Text(tr("下書き")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
-          }
-          if !sub.isEmpty { Text(verbatim: sub).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary).lineLimit(1) }
-        }
-      }
-      .padding(.horizontal, 10).padding(.vertical, 12)
-      .sidebarSelection(drafting).modifier(HoverWash(radius: Radius.card))
-      .contentShape(Rectangle())
-      .modifier(PickOnPress(pick: startDraft))
-      .accessibilityElement(children: .combine).accessibilityAddTraits(drafting ? [.isButton, .isSelected] : .isButton)
-    }
-
-    /// ＋'s draft in the right column (canvas MateRichANew2, owner 2026-12-17): who to ask, what that Mate has going, the
-    /// words. 頼む turns it into the request's thread.
-    private var draft: some View {
-      let skills = skillPicks(to), mates = matePicks, folders = folderPicks
-      return VStack(spacing: 0) {
-        HStack(spacing: 10) {
-          Image(systemName: "plus").font(.system(size: 14, weight: .semibold)).foregroundStyle(C.textSecondary).frame(width: 34, height: 34)
-            .overlay(Circle().strokeBorder(C.textMuted, style: StrokeStyle(lineWidth: 1.5, dash: [3, 3])))
-          VStack(alignment: .leading, spacing: 3) {
-            Text(tr("新しい依頼")).font(.system(size: 15, weight: .bold)).foregroundStyle(C.textPrimary)
-            Text(tr("宛先の Mate を選んで、頼むことを書く")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted).lineLimit(1)
-          }
-          Spacer(minLength: 8)
-          Text(tr("閉じても下書きは残ります")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted).lineLimit(1)
-          Button { drafting = false } label: { Image(systemName: "xmark").font(Typography.font(Typography.chrome)).frame(width: 24, height: 24) }
-            .buttonStyle(HoverWashStyle(radius: Radius.control)).foregroundStyle(C.textTertiary).help(tr("閉じる")).accessibilityLabel(tr("閉じる"))
-        }.padding(.leading, 20).padding(.trailing, 12).frame(height: 64)
-        Rectangle().fill(L.hairline).frame(height: 1)
-        HStack(alignment: .top, spacing: 8) {
-          Text(tr("宛先")).font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textTertiary).frame(width: 40, height: 28, alignment: .leading)
-          // Wrapped, not a sideways scroll: with many Projects open the chips past the column could not be reached
-          // (owner, 2026-12-17). `@` in the words picks one too.
-          MateFlow(spacing: 6) {
-            ForEach(channels, id: \.self) { p in
-              let on = to == p, tint = color(p) ?? C.debugBlue
-              Button { draftTo = p; asking = true } label: {
-                HStack(spacing: 6) {
-                  MateFace(project: p, color: color(p), face: .idle, size: 20)
-                  Text(verbatim: "\(Mate.name(p)) · \(matePlace(p))")
-                }
-                .font(Typography.font(on ? Typography.chromeStrong : Typography.chrome)).foregroundStyle(on ? C.textPrimary : C.textTertiary)
-                .padding(.leading, 4).padding(.trailing, 10).frame(height: 28)
-                .background(on ? tint.opacity(0.2) : .clear, in: Capsule())
-                .overlay(Capsule().strokeBorder(on ? tint.opacity(0.55) : L.strong))
-                .contentShape(Capsule())
-              }.buttonStyle(Press()).accessibilityAddTraits(on ? .isSelected : [])
-            }
-            // A Project's Mate without going back to the IDE (owner, 2026-12-18).
-            Button { pickProject(nil) } label: {
-              Label(tr("Project を追加"), systemImage: "plus")
-                .font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
-                .padding(.horizontal, 10).frame(height: 28)
-                .overlay(Capsule().strokeBorder(L.strong, style: StrokeStyle(lineWidth: 1, dash: [3, 3])))
-                .contentShape(Capsule())
-            }.buttonStyle(Press()).help(tr("フォルダを選んで Project として開き、その Mate に頼む"))
-          }.frame(maxWidth: .infinity, alignment: .leading)
-        }.padding(.horizontal, 20).padding(.vertical, 12)
-        Rectangle().fill(L.hairline).frame(height: 1)
-        ScrollView {
-          VStack(alignment: .leading, spacing: 10) { if let to { mateNow(to) } }
-            .padding(20).frame(maxWidth: .infinity, alignment: .leading)
-        }.defaultScrollAnchor(.bottom).clairScroller()
-        if !mates.isEmpty || Mate.mateQuery(newText) != nil {
-          mateList(mates, folders)
-            .padding(6).frame(width: 420, alignment: .leading)
-            .background(C.overlayGround, in: RoundedRectangle(cornerRadius: Radius.overlay, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Radius.overlay, style: .continuous).strokeBorder(L.strong))
-            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14)
-        } else if !skills.isEmpty {
-          MateSkillList(skills: skills, highlight: pickAt) { newText = Mate.insertSkill($0.name, into: newText); asking = true }
-            .padding(6).frame(width: 420, alignment: .leading)
-            .background(C.overlayGround, in: RoundedRectangle(cornerRadius: Radius.overlay, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Radius.overlay, style: .continuous).strokeBorder(L.strong))
-            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14)
-        }
-        MateBox(placeholder: to.map { tr("%@ に頼むことを書く(Markdown で書けます)", Mate.name($0)) } ?? tr("宛先の Mate を選ぶ"),
-                text: $newText, images: $newImages, focus: $asking,
-                canSend: to != nil && !newText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, send: submitNew, lines: 4...14) { EmptyView() }
-          .onKeyPress(.downArrow) {
-            let n = max(mates.count + folders.count, skills.count); guard n > 0 else { return .ignored }; pickAt = min(pickAt + 1, n - 1); return .handled
-          }
-          .onKeyPress(.upArrow) { guard !mates.isEmpty || !folders.isEmpty || !skills.isEmpty else { return .ignored }; pickAt = max(pickAt - 1, 0); return .handled }
-      }
-      .onChange(of: Mate.skillQuery(newText)) { pickAt = 0 }
-      .onChange(of: Mate.mateQuery(newText)) { pickAt = 0 }
-      .onAppear { if to == nil { draftTo = projects.first ?? channels.first ?? "" } }
-      .task { asking = true }
-    }
-
-    /// What a Mate has going, so the owner can tell whom to ask and whether now (canvas MateRichANew2).
-    private func mateNow(_ p: String) -> some View {
-      let mine = cards.filter { $0.project == p && $0.todo.mate && !$0.todo.archived }
-      let working = mine.filter { $0.state == .running }, waits = mine.filter(Mate.needsYou)
-      let done = Mate.recent(mine.filter { $0.state == .done }, when: when).first
-      let rows: [(String, Color, String)] = ([
-        working.isEmpty ? nil : (tr("作業中 %@", working.count), C.success, working.map(\.todo.title).joined(separator: " · ")),
-        waits.isEmpty ? nil : (tr("あなた待ち %@", waits.count), C.attention, waits.map(\.todo.title).joined(separator: " · ")),
-        done.map { (tr("最近の完了"), C.textTertiary, "\($0.todo.title)(\(mateAgo(when($0))))") },
-      ] as [(String, Color, String)?]).compactMap { $0 }
-      let box = RoundedRectangle(cornerRadius: 12, style: .continuous)
-      return HStack(alignment: .top, spacing: 12) {
-        MateFace(project: p, color: color(p), face: !waits.isEmpty ? .ask : working.isEmpty ? .idle : .work, size: 40)
-        VStack(alignment: .leading, spacing: 6) {
-          HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(verbatim: Mate.name(p)).font(.system(size: 14, weight: .bold)).foregroundStyle(C.textPrimary)
-            Text(verbatim: [Mate.Specialist.of(p).map { tr("/%@ の専任", $0.skill) } ?? tr("%@ の Mate", p), roots[p].map { ($0 as NSString).abbreviatingWithTildeInPath }].compactMap { $0 }.joined(separator: " · "))
-              .font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted).lineLimit(1)
-          }
-          if rows.isEmpty {
-            Text(tr("いまは手が空いています")).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textSecondary)
-          }
-          Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 4) {
-            ForEach(rows.indices, id: \.self) { i in
-              GridRow {
-                Text(verbatim: rows[i].0).font(Typography.font(Typography.chromeStrong)).foregroundStyle(rows[i].1)
-                Text(verbatim: rows[i].2).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textSecondary).lineLimit(1)
-              }
-            }
-          }
-          // TodoRun puts a request beside a working one of the same Project in its own worktree.
-          if !working.isEmpty {
-            Text(tr("ほかの依頼が動いているので、この依頼は自分の worktree で進めます")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
-          }
-        }
-      }
-      .padding(14).frame(maxWidth: 560, alignment: .leading)
-      .background(W.soft, in: box).overlay(box.strokeBorder(L.strong))
-    }
-
-    /// The Mates matching the `@` word being typed in the draft (owner, 2026-12-17), as ⌘⇧I picks them.
-    private var matePicks: [String] { Mate.mateQuery(newText).map { Mate.picks(projects: channels, open: nil, query: $0) } ?? [] }
-
-    private func chooseMate(_ p: String) {
-      draftTo = p
-      newText = Mate.dropMateQuery(newText)
-      asking = true
-    }
-
-    /// Folders in ~/Projects that the `@` word names and no Mate has yet: picking one adds it as a Project (owner, 2026-12-18).
-    private var folderPicks: [String] {
-      Mate.mateQuery(newText).map { Mate.folderPicks(query: $0, in: WorkbenchState.workdir, open: Set(roots.values)) } ?? []
-    }
-
-    /// `path` (nil: a folder the owner picks) as a Project, and its Mate as the 宛先.
-    private func pickProject(_ path: String?) {
-      if let p = addProject(path) { chooseMate(p) } else { asking = true }
-    }
-
-    private func mateList(_ mates: [String], _ folders: [String]) -> some View {
-      VStack(alignment: .leading, spacing: 2) {
-        Text(verbatim: "Mate").font(Typography.font(Typography.micro)).foregroundStyle(C.textTertiary).padding(.horizontal, 10).padding(.vertical, 4)
-        ForEach(Array(mates.enumerated()), id: \.element) { i, p in
-          Button { chooseMate(p) } label: {
-            HStack(spacing: 8) {
-              MateFace(project: p, color: color(p), face: .idle, size: 18)
-              Text(verbatim: Mate.name(p)).font(Typography.font(Typography.sidebarStrong)).foregroundStyle(C.textPrimary).fixedSize()
-              Text(verbatim: matePlace(p)).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted).lineLimit(1)
-              Spacer(minLength: 0)
-              if i == pickAt { Kbd(keys: "↩") }
-            }
-            .padding(.horizontal, 10).frame(height: 32)
-            .background(i == pickAt ? W.strongest : .clear, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
-            .contentShape(Rectangle())
-          }.buttonStyle(Press())
-        }
-        ForEach(Array(folders.enumerated()), id: \.element) { i, path in
-          let on = mates.count + i == pickAt
-          Button { pickProject(path) } label: {
-            HStack(spacing: 8) {
-              Image(systemName: "folder.badge.plus").font(Typography.font(Typography.chrome)).foregroundStyle(C.textSecondary).frame(width: 18, height: 18)
-              Text(verbatim: (path as NSString).lastPathComponent).font(Typography.font(Typography.sidebarStrong)).foregroundStyle(C.textPrimary).fixedSize()
-              Text(tr("Project として追加")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted).lineLimit(1)
-              Spacer(minLength: 0)
-              if on { Kbd(keys: "↩") }
-            }
-            .padding(.horizontal, 10).frame(height: 32)
-            .background(on ? W.strongest : .clear, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
-            .contentShape(Rectangle())
-          }.buttonStyle(Press()).help((path as NSString).abbreviatingWithTildeInPath)
-        }
-        if mates.isEmpty, folders.isEmpty {
-          Text(tr("その名前の Mate はいません")).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textTertiary).padding(.horizontal, 10).padding(.vertical, 6)
-        }
-      }
-    }
-
-    private func submitNew() {
-      let mates = matePicks
-      if Mate.mateQuery(newText) != nil {
-        let folders = folderPicks
-        if mates.indices.contains(pickAt) { chooseMate(mates[pickAt]) }
-        else if folders.indices.contains(pickAt - mates.count) { pickProject(folders[pickAt - mates.count]) }
-        return
-      }
-      let skills = skillPicks(to)
-      if skills.indices.contains(pickAt) { newText = Mate.insertSkill(skills[pickAt].name, into: newText); return }
-      let t = newText.trimmingCharacters(in: .whitespacesAndNewlines)
-      guard let p = to, !t.isEmpty, let path = request(p, t, newImages) else { return }
-      newText = ""; newImages = []
-      drafting = false
-      selected = path
-      reload()
     }
 
     /// The row's line under the title: what the request is at, and its colour.
@@ -1283,12 +887,11 @@
     private func lastWrite(_ c: TodoBoardCard) -> Date? {
       [when(c), c.todo.session.flatMap { replyCounts[$0]?.at }].compactMap { $0 }.max()
     }
-    /// Answers right on the row: a single-choice question's options and 任せる; a stopped request's 再開する. They wrap in
-    /// the sidebar, where a line of them would cut their words.
+    /// Answers right on the row: a single-choice question's options and 任せる; a stopped request's 再開する. They wrap:
+    /// a line of them would cut their words.
     @ViewBuilder private func chips(_ c: TodoBoardCard) -> some View {
-      let line = side == nil ? AnyLayout(HStackLayout(spacing: 6)) : AnyLayout(MateFlow(spacing: 6))
       if c.asking > 0, let sheet = DecisionSheet.load(card: c.todo.path), let q = sheet.current, q.kind == .single, let options = q.options {
-        line {
+        MateFlow(spacing: 6) {
           ForEach(options.prefix(3), id: \.id) { o in
             Button { answer(c, q, [o.id]) } label: {
               HStack(spacing: 5) {
@@ -1312,7 +915,7 @@
     }
 
     @ViewBuilder private func menu(_ c: TodoBoardCard) -> some View {
-      if let openPane { Button(side == nil ? tr("ペインで開く") : tr("新しいペインで開く")) { openPane(c.todo.path) } }
+      if let openPane { Button(tr("新しいペインで開く")) { openPane(c.todo.path) } }
       subagentMenu(c.todo.session)
       Button(tr("TODO を開く")) { openFile(c.todo.path) }
       // ~/.clair is hidden in Finder: open the card folder (Mate's HTML/CSV live there), or reveal the TODO without one.
@@ -1320,7 +923,7 @@
       if !c.artifacts.isEmpty {
         Menu(tr("この依頼のファイル")) {
           ForEach(c.artifacts, id: \.self) { path in
-            Button((path as NSString).lastPathComponent) { selected = c.todo.path; openPreview(path, c.todo.path) }
+            Button((path as NSString).lastPathComponent) { selected = c.todo.path; openPreview(path) }
           }
         }
       }
@@ -1744,7 +1347,7 @@
         let why = [q.context, q.impact].compactMap { $0 }.joined(separator: " ")
         if !why.isEmpty { Text(why).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary).fixedSize(horizontal: false, vertical: true) }
         if let html = q.html {
-          Button { openPreview(html, c.todo.path) } label: { Label(tr("資料を開く"), systemImage: MateArtifactView.icon(html)).modifier(Pill(on: previewing == html)) }.buttonStyle(Press())
+          Button { openPreview(html) } label: { Label(tr("資料を開く"), systemImage: MateArtifactView.icon(html)).modifier(Pill(on: previewing == html)) }.buttonStyle(Press())
         }
         ForEach(q.options ?? [], id: \.id) { o in
           let on = picked.contains(o.id)
@@ -1775,7 +1378,7 @@
           // A choice's look opens beside the thread, as an attachment does.
           .overlay(alignment: .topTrailing) {
             if let html = o.html {
-              Button { openPreview(html, c.todo.path) } label: { Image(systemName: MateArtifactView.icon(html)).frame(width: 24, height: 24) }
+              Button { openPreview(html) } label: { Image(systemName: MateArtifactView.icon(html)).frame(width: 24, height: 24) }
                 .buttonStyle(HoverWashStyle(radius: Radius.control)).foregroundStyle(C.textSecondary).padding(6)
                 .help(tr("見た目を開く")).accessibilityLabel(tr("見た目を開く"))
             }
@@ -1961,7 +1564,7 @@
     @ViewBuilder private func made(_ c: TodoBoardCard, _ files: Files, round: Int, words: String) -> some View {
       let (main, rest) = Mate.shown(files.round(round), all: files.all, words: words)
       ForEach(main.filter(\.isPicture)) { m in
-        MatePicture(path: m.paths[0], at: m.at, on: m.paths.contains { $0 == previewing }) { openPreview(m.paths[0], c.todo.path) } caption: {
+        MatePicture(path: m.paths[0], at: m.at, on: m.paths.contains { $0 == previewing }) { openPreview(m.paths[0]) } caption: {
           Text(verbatim: m.name).font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textSecondary).lineLimit(1).truncationMode(.middle)
           kinds(m, c)
         }
@@ -1998,7 +1601,7 @@
       HStack(spacing: 4) {
         ForEach(m.paths, id: \.self) { path in
           if path != m.paths[0] { Text(verbatim: "·") }
-          Button { filesOpen = false; openPreview(path, c.todo.path) } label: { Text(verbatim: look(path).kind).contentShape(Rectangle()) }
+          Button { filesOpen = false; openPreview(path) } label: { Text(verbatim: look(path).kind).contentShape(Rectangle()) }
             .buttonStyle(Press()).help((path as NSString).lastPathComponent)
         }
       }.font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted).fixedSize()
@@ -2007,13 +1610,13 @@
     /// A file as one line, in the folded rest and the header's list.
     private func fileRow(_ m: Mate.Made, _ c: TodoBoardCard) -> some View {
       HStack(spacing: 8) {
-        Button { filesOpen = false; openPreview(m.paths[0], c.todo.path) } label: {
+        Button { filesOpen = false; openPreview(m.paths[0]) } label: {
           HStack(spacing: 8) {
             Image(systemName: MateArtifactView.icon(m.paths[0])).font(.system(size: 11)).foregroundStyle(look(m.paths[0]).tint).frame(width: 14)
             Text(verbatim: m.name).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textPrimary).lineLimit(1).truncationMode(.middle)
             Spacer(minLength: 0)
           }.contentShape(Rectangle())
-        }.buttonStyle(Press()).help(tr("右に開く"))
+        }.buttonStyle(Press()).help(tr("ペインで開く"))
         kinds(m, c)
       }
       .padding(.horizontal, 8).frame(height: 28)
@@ -2050,7 +1653,7 @@
     private func fileCard(_ path: String, _ c: TodoBoardCard) -> some View {
       let (kind, tint) = look(path)
       let on = previewing == path
-      return Button { openPreview(path, c.todo.path) } label: {
+      return Button { openPreview(path) } label: {
         HStack(spacing: 10) {
           Image(systemName: MateArtifactView.icon(path)).font(.system(size: 14)).foregroundStyle(tint)
             .frame(width: 32, height: 32).background(tint.opacity(0.22), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -2064,7 +1667,7 @@
         .background(on ? W.strongest : W.soft, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(on ? L.stronger : L.strong))
         .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-      }.buttonStyle(Press()).help(tr("右に開く"))
+      }.buttonStyle(Press()).help(tr("ペインで開く"))
     }
 
     /// Slack's message box: the text, then a row with the hint and the send button.
@@ -2109,10 +1712,9 @@
       do { try FileManager.default.trashItem(at: URL(fileURLWithPath: c.todo.path), resultingItemURL: nil) } catch {
         return confirm(ClairDialog(title: tr("消せません"), message: error.localizedDescription) { _ in })
       }
-      if let p = c.project, channels.contains(p) { draftTo = p }
       reload()
-      // A pane has no draft: it closes, and ⌘⇧I's bar asks for the next request.
-      if pane != nil { selected = nil; _ = run("mate.ask", [:]) } else { startDraft() }
+      // The pane closes, and ⌘⇧I's bar asks for the next request.
+      selected = nil; _ = run("mate.ask", [:])
     }
 
     // MARK: Actions
@@ -2247,7 +1849,7 @@
                   .frame(maxWidth: min(width, image.size.width), maxHeight: min(260, image.size.height * min(1, width / image.size.width)))
               } else { Color.clear.frame(width: width, height: 160) }
             }.frame(minWidth: min(200, width)).background(C.panel).contentShape(Rectangle())
-          }.buttonStyle(Press()).help(tr("右に開く")).accessibilityLabel((path as NSString).lastPathComponent)
+          }.buttonStyle(Press()).help(tr("ペインで開く")).accessibilityLabel((path as NSString).lastPathComponent)
         }
         HStack(spacing: 6) { caption() }.padding(.horizontal, 10).frame(height: 28)
           .frame(maxWidth: width < 360 ? width : nil, alignment: .leading)
@@ -2275,8 +1877,8 @@
 
   /// ADR-0044: ask a Mate from anywhere. `@` picks the Mate (none chosen, nothing is sent); the selected lines or the
   /// open file can go along. Return asks; ⌘⇧Return asks and opens the thread.
-  /// A file a Mate made, as a tab in the concierge screen's right column: a page in the HTML preview's sandbox, a picture
-  /// at its size, a note rendered, any other text as it is. The tab carries its name and ×; the corner button opens it in the editor.
+  /// A file a Mate made, in a preview pane: a page in the HTML preview's sandbox, a picture
+  /// at its size, a note rendered, any other text as it is. The corner button opens it in the editor.
   struct MateArtifactView: View {
     let path: String
     let openInEditor: () -> Void
@@ -2369,12 +1971,14 @@
     let selection: EditorContext?
     let file: String?
     let preset: String?
-    /// Mate's Project, the request, what goes along, whether to open the thread.
-    let send: (_ project: String, _ body: String, _ title: String, _ openThread: Bool, _ images: [ClaudeChat.Image]) -> Void
+    /// Mate's Project, the request, what goes along, whether to open the thread; false when it could not be made.
+    let send: (_ project: String, _ body: String, _ title: String, _ openThread: Bool, _ images: [ClaudeChat.Image]) -> Bool
     let openCard: (String) -> Void
     let close: () -> Void
     @State private var mate: String?
-    @State private var text = ""
+    /// Kept until sent, with its Mate: closing the bar does not lose a half-written request.
+    @AppStorage("clair.mateDraft") private var text = ""
+    @AppStorage("clair.mateDraftTo") private var draftTo = ""
     @State private var highlight = 0
     @State private var withSelection = true
     @State private var withFile = false
@@ -2405,8 +2009,9 @@
         footer
       }
       .frame(width: 640)
-      .onAppear { mate = preset.flatMap { projects.contains($0) ? $0 : nil }; focused = true }
+      .onAppear { mate = [preset, text.isEmpty ? nil : draftTo].compactMap { $0 }.first(where: projects.contains); focused = true }
       .onChange(of: text) { highlight = 0 }
+      .onChange(of: mate) { _, p in draftTo = p ?? "" }
     }
 
     private var field: some View {
@@ -2461,7 +2066,7 @@
         if let code = s.selectedText, !code.isEmpty { body += ["```", code, "```"] }
       }
       if withFile, let file { body += ["", tr("今のファイル: %@", file)] }
-      send(mate, body.joined(separator: "\n"), Mate.title(t), openThread, images)
+      if send(mate, body.joined(separator: "\n"), Mate.title(t), openThread, images) { text = ""; draftTo = "" }
     }
 
     private func status(_ p: String) -> String {
@@ -2565,7 +2170,7 @@
           Kbd(keys: "/"); Text(tr("skill")); Kbd(keys: "⌘V"); Text(tr("画像を貼る")); Kbd(keys: "↩"); Text(tr("頼む")); Kbd(keys: "⇧↩"); Text(tr("改行")); Kbd(keys: "⌘⇧↩"); Text(tr("頼んでスレッドを開く")); Kbd(keys: "esc"); Text(tr("閉じる"))
         }
         Spacer(minLength: 0)
-        // ⌘⇧Return: ask and open the thread on the Mate screen.
+        // ⌘⇧Return: ask and open the conversation.
         Button("") { submit(openThread: true) }.keyboardShortcut(.return, modifiers: [.command, .shift]).opacity(0).frame(width: 0, height: 0)
           .accessibilityHidden(true)
       }
@@ -2574,7 +2179,7 @@
   }
 
   /// The `/` list in a request to a Mate: the skills in its repository, the one ↩ picks marked (owner, 2026-12-16).
-  /// Lays its children in rows, wrapping at the proposed width (the draft's 宛先 chips).
+  /// Lays its children in rows, wrapping at the proposed width (the answers on a row).
   struct MateFlow: Layout {
     var spacing: CGFloat = 6
 
@@ -2684,7 +2289,7 @@
     }
   }
 
-  /// A thread's reply box. Its words live here, not on the Mate screen, so a keystroke redraws the box alone instead of
+  /// A thread's reply box. Its words live here, not in `MateScreen`, so a keystroke redraws the box alone instead of
   /// the whole list and thread (owner: 入力しづらい, 2026-12-16). Each thread keeps its unsent words; opening one puts the
   /// cursor in its box.
   private struct MateReply: View {
@@ -2952,10 +2557,3 @@
     }
   }
 #endif
-
-/// A Mate row's state at its right end (owner 2026-12-18): a small coloured icon before the words.
-private struct MateStatusLabel: LabelStyle {
-  func makeBody(configuration: Configuration) -> some View {
-    HStack(spacing: 4) { configuration.icon; configuration.title }
-  }
-}

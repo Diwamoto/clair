@@ -99,7 +99,7 @@ Clair の操作はすべて Command Registry (ADR-0007) のコマンドです。
 | コマンド | ID | English | 日本語 | ショートカット | リスク | AI | ⌘K | 引数 |
 |---|---|---|---|---|---|---|---|---|
 | `mate open` | `mate.open` | Mate: Open | Mate の依頼をペインで開く |  | read |  |  | `path`: string<br>`beside?`: bool |
-| `mate preview` | `mate.preview` | Mate: Preview | Mate のファイルをプレビュー |  | read |  |  | `path`: string |
+| `mate preview` | `mate.preview` | Mate: Preview | Mate のファイルをプレビュー |  | read |  |  | `path`: string<br>`edit?`: bool<br>`focus?`: bool |
 | `mate thread` | `mate.thread` | Mate: Thread | Mate の依頼の会話を読む |  | read | ✓ |  | `path`: string |
 | `mate ask` | `mate.ask` | Mate: Ask | Mate に頼む | ⌘⇧I | read |  | ✓ |  |
 
@@ -320,12 +320,6 @@ Clair の操作はすべて Command Registry (ADR-0007) のコマンドです。
 | `debug restart` | `debug.restart` | Debug: Restart | デバッグを再起動 |  | external |  | ✓ |  |
 | `debug stop` | `debug.stop` | Debug: Stop | デバッグを終了 |  | write |  | ✓ |  |
 | `debug status` | `debug.status` | Debug: Status | デバッグの状態 |  | read |  |  |  |
-
-## board
-
-| コマンド | ID | English | 日本語 | ショートカット | リスク | AI | ⌘K | 引数 |
-|---|---|---|---|---|---|---|---|---|
-| `board toggle` | `board.toggle` | Board: Toggle | Mate と IDE を切り替え | ⌃⌘0 | read |  | ✓ |  |
 
 ## git
 

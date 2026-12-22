@@ -129,10 +129,10 @@ final class MateTests: XCTestCase {
     let at = ["a": -86400.0, "b": -60, "c": -120]
     let when = { (c: TodoBoardCard) in at[c.todo.title].map { noon.addingTimeInterval($0) } }
     let titles = { (g: [[TodoBoardCard]]) in g.map { $0.map(\.todo.title) } }
-    XCTAssertEqual(titles(Mate.grouped(cards, by: .none, calendar: cal, when: when)), [["b", "c", "a", "d"]])
-    XCTAssertEqual(titles(Mate.grouped(cards, by: .mate, calendar: cal, when: when)), [["b", "d"], ["c", "a"]])
-    XCTAssertEqual(titles(Mate.grouped(cards, by: .day, calendar: cal, when: when)), [["b", "c"], ["a"], ["d"]])
-    XCTAssertEqual(Mate.grouped([], by: .none, when: when).count, 0)
+    XCTAssertEqual(titles(Mate.grouped(cards, by: .none, calendar: cal, project: \.project, when: when)), [["b", "c", "a", "d"]])
+    XCTAssertEqual(titles(Mate.grouped(cards, by: .mate, calendar: cal, project: \.project, when: when)), [["b", "d"], ["c", "a"]])
+    XCTAssertEqual(titles(Mate.grouped(cards, by: .day, calendar: cal, project: \.project, when: when)), [["b", "c"], ["a"], ["d"]])
+    XCTAssertEqual(Mate.grouped([TodoBoardCard](), by: .none, project: \.project, when: when).count, 0)
   }
 
   /// ADR-0045: the sidebar's one list shows a conversation once, whoever holds it.
@@ -340,33 +340,11 @@ final class MateTests: XCTestCase {
     XCTAssertEqual(Mate.skillQuery("直して /cl"), "cl")
     XCTAssertEqual(Mate.skillQuery("直して\n/re"), "re")
     XCTAssertNil(Mate.skillQuery("直して"))
-    // `@` picks the draft's Mate (owner, 2026-12-17); the word goes once it has.
-    XCTAssertEqual(Mate.mateQuery("@"), "")
-    XCTAssertEqual(Mate.mateQuery("直して @ho"), "ho")
-    XCTAssertNil(Mate.mateQuery("a@b.c を直して"))
-    XCTAssertNil(Mate.mateQuery("@ho "))
-    XCTAssertEqual(Mate.dropMateQuery("直して @ho"), "直して ")
-    XCTAssertEqual(Mate.dropMateQuery("直して"), "直して")
     XCTAssertNil(Mate.skillQuery("/Users/daiki"))
     XCTAssertNil(Mate.skillQuery("/task "))
     XCTAssertEqual(Mate.skillPicks(skills, query: "ver").map(\.name), ["release"])
     XCTAssertEqual(Mate.skillPicks(skills, query: "a").map(\.name), ["bare", "clair-task", "release"])
     XCTAssertEqual(Mate.insertSkill("clair-task", into: "直して /cl"), "直して /clair-task ")
-  }
-
-  func testFolderPicks() throws {
-    let root = FileManager.default.temporaryDirectory.appending(path: "mate-folders-\(UUID().uuidString)")
-    defer { try? FileManager.default.removeItem(at: root) }
-    for d in ["clair", "Clairvoyant", "house", ".hidden-cl", "work"] {
-      try FileManager.default.createDirectory(at: root.appending(path: d), withIntermediateDirectories: true)
-    }
-    try "x".write(to: root.appending(path: "clair.txt"), atomically: true, encoding: .utf8)
-    let base = root.path
-    XCTAssertEqual(Mate.folderPicks(query: "cl", in: base, open: ["\(base)/clair"]), ["\(base)/Clairvoyant"])
-    XCTAssertEqual(Mate.folderPicks(query: "CL", in: base, open: []), ["\(base)/clair", "\(base)/Clairvoyant"])
-    XCTAssertEqual(Mate.folderPicks(query: "", in: base, open: []), [])
-    XCTAssertEqual(Mate.folderPicks(query: "o", in: base, open: [], limit: 1), ["\(base)/Clairvoyant"])
-    XCTAssertEqual(Mate.folderPicks(query: "cl", in: "/nonexistent", open: []), [])
   }
 
   func testReply() {

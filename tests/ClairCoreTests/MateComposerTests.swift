@@ -125,9 +125,11 @@
     }
 
     func testAskBar() throws {
-      var sent: [String] = [], closed = 0
+      func forget() { for k in ["clair.mateDraft", "clair.mateDraftTo"] { UserDefaults.standard.removeObject(forKey: k) } }
+      forget(); defer { forget() }
+      var sent: [String] = [], closed = 0, works = false
       let bar = MateAskBar(projects: ["clair", "life"], open: "clair", colors: [:], roots: [:], cards: [], selection: nil, file: nil, preset: nil,
-                           send: { p, body, _, _, _ in sent.append(p + ": " + body) }, openCard: { _ in }, close: { closed += 1 })
+                           send: { p, body, _, _, _ in sent.append(p + ": " + body); return works }, openCard: { _ in }, close: { closed += 1 })
       let win = window(bar.background(Color(white: 0.15)).frame(width: 680, height: 380), NSSize(width: 680, height: 380))
       defer { win.close() }
       let tv = try XCTUnwrap(win.firstResponder as? MateTextView.Editor)
@@ -143,6 +145,11 @@
       try shot(win, "mate-ask")
       key("\r", 36, in: win)
       XCTAssertEqual(sent, ["life: - 予定を見る\n- 返事を書く"])
+      XCTAssertEqual(UserDefaults.standard.string(forKey: "clair.mateDraft"), "- 予定を見る\n- 返事を書く", "a request that could not be made stays")
+      XCTAssertEqual(UserDefaults.standard.string(forKey: "clair.mateDraftTo"), "life")
+      works = true
+      key("\r", 36, in: win)
+      XCTAssertEqual(sent.count, 2); XCTAssertEqual(UserDefaults.standard.string(forKey: "clair.mateDraft"), "")
       key("\u{1b}", 53, in: win)
       XCTAssertEqual(closed, 1)
     }

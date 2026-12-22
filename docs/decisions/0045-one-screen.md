@@ -63,6 +63,13 @@ Mate の一覧とアーカイブに分かれている。オーナーは 2026-12-
 - 「過去」は日ごとが既定で、同じ日にオーナーが頼んだ「Mate ごと」「まとめない」も選べる。
 - エージェント パネルにあったもののうち、Project ごとの見出しとその ＋、行のホバーのボタンは無くした(右クリックにある)。subagent は会話の見出しと行の右クリックから開く。
 
+### 追記: 段階 3 で決めたこと(2026-12-22)
+
+- 切り替えボタン、⌃⌘0(`board.toggle`)、Mate 画面の右の列とその分割・退避、右の列の下書き、ホームディレクトリの一時ターミナル(⌘J)を消した。⌘J はいつも Project のターミナル。起動時は Mate パネルを開く。
+- Mate の agent が開くファイルは、その依頼の会話が画面にあれば隣にすぐ、無ければその会話を開いたときに出す。表示中の Project・会話・キーボードの位置は変えない。開いたペインはふつうのペインで、会話を替えても残る。
+- 下書きの画面にあった「Project を追加」と `@` のフォルダ候補は無くした(Project はタブ列の ＋ で足す)。書きかけの文と宛先は ⌘⇧I のバーが覚える。
+- 起動したときに、あなた待ちの依頼を自動で開くことはやめた(前回のレイアウトを崩さない)。
+
 ## Consequences
 
 ### Positive
@@ -80,7 +87,8 @@ Mate の一覧とアーカイブに分かれている。オーナーは 2026-12-
 
 - unit test: `testMateConversationPanes`(ペインの使い回し・⌘クリックで増やす・入れ替え・保存・閉じる・ファイルの場所)。
 - unit test: `testOneListHoldsEachConversationOnce`(依頼の agent・session と過去のチャットが二重に出ない)。
-- 描画: `CLAIR_SNAPSHOT=1` の `testMateThreadSnapshot` が、エディタと会話を並べたシェルを `/tmp/cmp/mate-pane*.png` に、サイドバーの一覧・過去・検索を `mate-side*.png` に出す。
+- 描画: `CLAIR_SNAPSHOT=1` の `testMateThreadSnapshot` が、エディタと会話を並べたシェルを `/tmp/cmp/mate-pane*.png` に、サイドバーの一覧・過去・検索を `mate-side*.png` に出す。一覧の行と activity bar のアイコンは実際のクリックで確かめる。
+- unit test: `testAMatesOpenShowsBesideItsConversation`・`testAMatesFileOpensBesideWithoutTakingTheKeyboard`(段階 3)。
 
 ## Revisit conditions
 

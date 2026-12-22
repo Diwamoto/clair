@@ -34,9 +34,9 @@ public struct ClairTodo: Equatable, Sendable {
   /// ADR-0042: the worktree the card's agent works in, when it made one. Clair removes it once the PR merged or closed and
   /// nothing is left in it (`ClairPRStatus.sweep`); skill `clair-sweep` handles the rest.
   public var worktree: String?
-  /// ADR-0044: the card is a request made to a Mate (⌘⇧I). The Mate screen shows only these; a plain TODO is not a Mate's.
+  /// ADR-0044: the card is a request made to a Mate (⌘⇧I). The Mate list shows only these; a plain TODO is not a Mate's.
   public var mate = false
-  /// The owner put the finished request away: the Mate screen leaves it out unless a search finds it.
+  /// The owner put the finished request away: the Mate list leaves it out unless a search finds it.
   public var archived = false
   /// 「後で見る」 (owner, 2026-12-22): when the owner put the request aside to wait on someone else (ISO 8601), or `false`
   /// once taken back by hand. `Mate.aside` says whether it still holds. Either way a done card no longer ages into 過去.

@@ -78,7 +78,7 @@ public enum Mate {
     }
   }
 
-  /// What the Mate screen lists (owner, 2026-12-15): only requests made to a Mate (`mate: true`), never the TODO list;
+  /// What the Mate list holds (owner, 2026-12-15): only requests made to a Mate (`mate: true`), never the TODO list;
   /// an archived one comes back only to a search.
   public static func visible(_ cards: [TodoBoardCard], query: String) -> [TodoBoardCard] {
     let searching = !query.allSatisfy(\.isWhitespace)
@@ -125,17 +125,12 @@ public enum Mate {
     cards.map { ($0, when($0) ?? .distantPast) }.sorted { $0.1 > $1.1 }.map(\.0)
   }
 
-  /// How the archive drawer groups its rows (owner 2026-12-22): not at all, by Mate (Project), or by day.
+  /// How 過去 groups its rows (owner 2026-12-22): not at all, by Mate (Project), or by day.
   public enum ArchiveGrouping: String, CaseIterable, Sendable { case none, mate, day }
 
-  /// The archive in groups, each in `recent` order, the group holding the latest row first: by Project, or by the calendar
-  /// day of `when` (no date: one group at the foot). `.none` is one group.
-  public static func grouped(_ cards: [TodoBoardCard], by g: ArchiveGrouping, calendar: Calendar = .current,
-                             when: (TodoBoardCard) -> Date?) -> [[TodoBoardCard]] {
-    grouped(cards, by: g, calendar: calendar, project: \.project, when: when)
-  }
-
-  /// The same for any row that has a Project and a date (`Entry`). `when` is asked once per row: it reads files.
+  /// Rows that have a Project and a date (`Entry`) in groups, each the latest first, the group holding the latest row first:
+  /// by Project, or by the calendar day of `when` (no date: one group at the foot). `.none` is one group. `when` is asked
+  /// once per row: it reads files.
   public static func grouped<T>(_ items: [T], by g: ArchiveGrouping, calendar: Calendar = .current,
                                 project: (T) -> String?, when: (T) -> Date?) -> [[T]] {
     let sorted = items.map { ($0, when($0)) }.sorted { $0.1 ?? .distantPast > $1.1 ?? .distantPast }
@@ -172,7 +167,7 @@ public enum Mate {
     return chats.filter { $0.messages.first?.text.hasPrefix(summaryAsk) != true && taken.insert($0.sessionID).inserted }
   }
 
-  /// The Mate screen's narrowing: one Mate's Project, then every word of `query` in the request (title, body, the card
+  /// The Mate list's narrowing: one Mate's Project, then every word of `query` in the request (title, body, the card
   /// folder's notes, note, branch, PR) or in the Mate's name or Project name.
   public static func filter(_ cards: [TodoBoardCard], project: String?, query: String) -> [TodoBoardCard] {
     let mine = project.map { p in cards.filter { $0.project == p } } ?? cards
@@ -225,18 +220,6 @@ public enum Mate {
     return q.isEmpty ? ordered : ordered.filter { $0.lowercased().contains(q) || name($0).lowercased().contains(q) }
   }
 
-  /// The `@` list's folders to add as a Project (owner, 2026-12-18): `base`'s visible subfolders holding `query`, not open yet.
-  public static func folderPicks(query: String, in base: String, open: Set<String>, limit: Int = 5) -> [String] {
-    let q = query.lowercased()
-    guard !q.isEmpty else { return [] }
-    let names = (try? FileManager.default.contentsOfDirectory(atPath: base)) ?? []
-    let paths = names.filter { !$0.hasPrefix(".") && $0.lowercased().contains(q) }.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }.map { base + "/" + $0 }.filter { p in
-      var dir: ObjCBool = false
-      return !open.contains(p) && FileManager.default.fileExists(atPath: p, isDirectory: &dir) && dir.boolValue
-    }
-    return Array(paths.prefix(limit))
-  }
-
   /// A skill in the Project's repository, suggested after `/` in a request (owner, 2026-12-16).
   public struct Skill: Hashable, Sendable {
     public let name: String
@@ -284,16 +267,6 @@ public enum Mate {
 
   /// The word being typed after a `/` at the end of a request (start of the text or after a space or line break), for the skill list.
   public static func skillQuery(_ text: String) -> String? { lastWord(text, after: "/") }
-
-  /// What follows `@` in the word being typed, while it picks the draft's Mate (owner, 2026-12-17: with many Projects
-  /// open the 宛先 chips ran past the column).
-  public static func mateQuery(_ text: String) -> String? { lastWord(text, after: "@") }
-
-  /// The request with the `@` word being typed taken out, once it has picked the Mate.
-  public static func dropMateQuery(_ text: String) -> String {
-    guard let q = mateQuery(text) else { return text }
-    return String(text.dropLast(q.count + 1))
-  }
 
   private static func lastWord(_ text: String, after mark: Character) -> String? {
     let word = text.split(omittingEmptySubsequences: false, whereSeparator: \.isWhitespace).last.map(String.init) ?? ""

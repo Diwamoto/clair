@@ -63,7 +63,7 @@ extension ClairWorkbenchStore {
 
   /// The board (#82) depending only on `boardFields`: through `state` it re-rendered the board screen and the ⌥⌘Y/N
   /// keys on every write, re-reading every card's files each time.
-  /// The cards' files come from `cardFiles`, read by the TODO poll: read per render, the Mate screen stalled on each keystroke.
+  /// The cards' files come from `cardFiles`, read by the TODO poll: read per render, the Mate list stalled on each keystroke.
   func board(_ todos: [ClairTodo]) -> (cards: [TodoBoardCard], archived: [TodoBoardCard]) {
     for slot in Set(Self.boardFields.flatMap { Self.slots(reading: $0) }) { access(keyPath: Self.stateSlot(slot)) }
     let version = unobservedState.decisionSheetVersion

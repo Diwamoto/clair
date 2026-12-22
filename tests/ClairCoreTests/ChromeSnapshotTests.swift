@@ -42,7 +42,7 @@
                            ("split", { store.run("pane.splitRight"); store.run("pane.splitDown") }),
                            ("chat", { store.run("agent.chat", [:], confirmed: true) }),
                            ("debug", { mode = "ladybug" }), ("agents", { mode = "mate" }),
-                           ("changes", { mode = "shield" }), ("concierge", { mode = "concierge" }),
+                           ("changes", { mode = "shield" }),
                            ("settings", { mode = "folder"; store.run("settings.open") })] as [(String, () -> Void)] {
         prep()
         let host = NSHostingView(rootView: ClairAppShell(store: store, sidebarMode: mode).frame(width: 1440, height: 900))
@@ -137,7 +137,6 @@
       try shot("CurrentDebug", "ladybug")
       try shot("CurrentFinder", ClairAppShell.browserMode) { store.run("finder.open", ["path": .string(base + "/clair")]) }
       try shot("CurrentHTMLTools", HTMLToolsSidebar.mode)
-      try shot("CurrentBoard", "concierge")
       try shot("CurrentDiff", "shield") {
         store.run("diff.open", ["path": .string("apps/mac/ProjectWorkspace.swift"), "staged": .bool(true), "untracked": .bool(false)])
       }
@@ -151,7 +150,7 @@
       }
     }
 
-    /// The Mate screen with a thread of several rounds whose card folder has piled up files: /tmp/cmp/mate-<state>.png.
+    /// A Mate's conversation of several rounds whose card folder has piled up files: /tmp/cmp/mate-<state>.png.
     /// Run it with `CFFIXED_USER_HOME=$(mktemp -d)` as `testCanvasCurrentBoards`; it seeds the card and its transcript there.
     func testMateThreadSnapshot() throws {
       try XCTSkipUnless(ProcessInfo.processInfo.environment["CLAIR_SNAPSHOT"] != nil, "opt-in: set CLAIR_SNAPSHOT=1")
@@ -220,8 +219,7 @@
         let view = MateScreen(
           cards: [c], archived: [], agent: { _ in nil }, projects: ["homelab"], colors: [:], roots: [:],
           run: { _, _ in .failure(CommandError(.denied, "snapshot")) }, confirm: { _ in }, reload: {}, interrupt: { _ in false },
-          sent: [:], send: { _, _, _ in }, openAgent: { _ in }, openFile: { _ in }, openPreview: { _, _ in }, previewing: nil,
-          request: { _, _, _ in nil }, addProject: { _ in nil }, selected: .constant(t.path)
+          sent: [:], send: { _, _, _ in }, openAgent: { _ in }, openFile: { _ in }, openPreview: { _ in }, previewing: nil, selected: .constant(t.path)
         ).frame(width: 1240, height: 1500).background(Color.black).environment(\.colorScheme, .dark)
         let host = NSHostingView(rootView: view)
         let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1240, height: 1500), styleMask: [.titled], backing: .buffered, defer: false)
@@ -251,11 +249,12 @@
         host.cacheDisplay(in: host.bounds, to: rep)
         try XCTUnwrap(rep.representation(using: .png, properties: [:])).write(to: URL(fileURLWithPath: "/tmp/cmp/mate-\(name).png"))
       }
-      try sidebarShots(store, home: home, root: root)
+      if #available(macOS 15.0, *) { try sidebarShots(store, home: home, root: root) }
     }
 
     /// ADR-0045 stage 2 (canvas OneMate / OnePast): the one list in the sidebar, then with 過去 pulled up and a past chat
     /// open, then a search: /tmp/cmp/mate-side*.png.
+    @available(macOS 15.0, *)
     private func sidebarShots(_ store: ClairWorkbenchStore, home: String, root: String) throws {
       let iso = ISO8601DateFormatter(), day = 86_400.0
       func chat(_ id: String, _ cwd: String, _ days: Double, _ ask: String, _ reply: String) throws {
@@ -295,8 +294,9 @@
       store.state.layouts["api"]?.launches[1] = AgentLaunch(profile: "codex", cwd: api)
       store.state.paneTitles[NotificationLog.paneKey("api", 1)] = "リリースノートの下書き"
 
-      let host = NSHostingView(rootView: ClairAppShell(store: store, sidebarMode: "mate").frame(width: 1440, height: 900))
-      let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1440, height: 900), styleMask: [.titled], backing: .buffered, defer: false)
+      // The panel Clair opens on.
+      let host = NSHostingView(rootView: ClairAppShell(store: store).allowsWindowActivationEvents(true).frame(width: 1440, height: 900))
+      let win = MateMotionTests.KeyWindow(contentRect: NSRect(x: 0, y: 0, width: 1440, height: 900), styleMask: [.titled], backing: .buffered, defer: false)
       win.contentView = host; win.orderBack(nil)
       func shot(_ name: String) throws {
         RunLoop.current.run(until: Date().addingTimeInterval(4))
@@ -314,9 +314,19 @@
         }
       }
       try shot("mate-side")
+      // A request's row turns the conversation pane to it; the panes, the file in front and the Project stay.
+      let panes = store.state.tree.leaves.map(\.id)
+      click(420, 427)
+      XCTAssertEqual(store.state.mates.values.map { ($0 as NSString).lastPathComponent }, ["nippou.md"])
+      XCTAssertEqual(store.state.tree.leaves.map(\.id), panes); XCTAssertEqual(store.state.project, here)
+      try shot("mate-side-row")
+      // The activity bar's folder turns only the sidebar, and its first icon brings the list back.
+      click(264, 114)
+      try shot("mate-side-folder")
+      XCTAssertEqual(store.state.tree.leaves.map(\.id), panes)
+      click(264, 78)
       click(330, 846)
       try shot("mate-side-past")
-      // As a row does: its press gesture takes no synthetic click.
       store.run("history.open", ["id": .string("Claude Code:c3")])
       try shot("mate-side-chat")
       XCTAssertEqual(store.state.project, here, "a past chat of another Project opens here")

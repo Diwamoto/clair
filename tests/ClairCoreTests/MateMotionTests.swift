@@ -26,8 +26,10 @@
         MateScreen(
           cards: cards, archived: [], agent: { _ in nil }, projects: ["p"], colors: [:], roots: [:],
           run: { id, _ in model.ran.append(id); return .failure(CommandError(.denied, "test")) }, confirm: { _ in }, reload: {},
-          interrupt: { _ in false }, sent: [:], send: { _, _, _ in }, openAgent: { _ in }, openFile: { _ in }, openPreview: { _, _ in },
-          previewing: nil, request: { _, _, _ in nil }, addProject: { _ in nil }, selected: $model.selected)
+          interrupt: { _ in false }, sent: [:], send: { _, _, _ in }, openAgent: { _ in }, openFile: { _ in }, openPreview: { _ in },
+          previewing: nil, selected: $model.selected,
+          side: .init(agents: [], doing: [:], current: nil, keys: false, focus: { _ in }, beside: { _ in }, close: { _ in }, terminal: { _ in },
+                      openChat: { _ in }, ask: {}))
           .equatable()
       }
     }
@@ -94,12 +96,13 @@
         let rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
         host.cacheDisplay(in: host.bounds, to: rep)
         let k = rep.pixelsWide / 1000
-        return (300..<480).reduce(0) { n, x in
-          n + (65..<110).filter { y in rep.colorAt(x: x * k, y: y * k).map { $0.redComponent > 0.7 && $0.greenComponent < 0.5 } ?? false }.count
+        // Right of the face, whose cheeks are red too.
+        return (100..<1000).reduce(0) { n, x in
+          n + (48..<100).filter { y in rep.colorAt(x: x * k, y: y * k).map { $0.redComponent > 0.7 && $0.greenComponent < 0.5 } ?? false }.count
         }
       }
       model.selected = nil; spin(0.3)
-      // Nothing is open: the row is as wide as the window, its dot further right.
+      XCTAssertGreaterThan(try red(), 0, "unread until opened")
       model.selected = card("c", .done).todo.path; spin(0.6)
       XCTAssertEqual(try red(), 0)
     }

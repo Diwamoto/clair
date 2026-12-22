@@ -298,14 +298,14 @@
   struct BoardApprovalKeys: View {
     /// Paths of the cards whose agent is blocked.
     let blocked: [String]
-    let onBoard: Bool
+    /// The request whose conversation has the keyboard: it is answered first, and ⌘] goes from it to the next blocked one.
     @Binding var selected: String?
     let answer: (String, Bool) -> Void
     @State private var since: [String: Date] = [:]
 
     // ponytail: "oldest" is first-seen blocked on this screen's clock, not the agent's own report time.
     private var target: String? {
-      if onBoard, let s = selected, blocked.contains(s) { return s }
+      if let s = selected, blocked.contains(s) { return s }
       return blocked.min { (since[$0] ?? .distantFuture) < (since[$1] ?? .distantFuture) }
     }
 
@@ -317,7 +317,7 @@
           guard !blocked.isEmpty else { return }
           let at = selected.flatMap { blocked.firstIndex(of: $0) } ?? -1
           selected = blocked[(at + 1) % blocked.count]
-        }.keyboardShortcut("]", modifiers: .command).disabled(!onBoard)
+        }.keyboardShortcut("]", modifiers: .command).disabled(selected == nil)
       }
       .opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
       .onChange(of: blocked, initial: true) { _, now in

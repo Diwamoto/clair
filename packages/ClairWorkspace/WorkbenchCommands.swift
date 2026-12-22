@@ -151,21 +151,6 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
     if active == nil { dropEmptyEditors(lastFileClosed: true) }  // no home screen beside other panes, in either layout
     untitled.remove(p)  // a closed ⌘N buffer is discarded
   }
-  /// Closes the clean tabs of `paths` in an open Project, the current one or not, without a ⌘⇧T entry: the Mate screen's
-  /// column lets go of the files it opened, so they never stay behind in the IDE (2026-12-16 owner request). An unsaved
-  /// tab stays.
-  public mutating func closeCleanTabs(_ paths: [String], project name: String) {
-    let saved = name == project ? nil : layout
-    if saved != nil {
-      guard let other = layouts[name] else { return }
-      layout = other
-    }
-    let closed = closedTabs
-    for p in paths where tabs.contains(p) && !dirty.contains(p) { closeFileTab(p) }
-    syncEditorFiles()  // as the registry does after a command
-    closedTabs = closed
-    if let saved { layouts[name] = layout; layout = saved }
-  }
   /// The file tab an editor pane closes with: its file, unless another editor shows it too (a ⌘D copy just closes).
   func fileClosing(withPane id: Int) -> String? {
     guard tree.leaves.contains(where: { $0.id == id && $0.kind == .editor }), let file = editorFiles[id] ?? active, tabs.contains(file),
@@ -333,7 +318,7 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
   /// Transient UI navigation request. The sidebar selection itself belongs to the app shell.
   public var debugNavigationGeneration = 0
   /// Screen and sidebar-panel requests by name (`board` flips board ⇄ IDE; `explorer` `tools` `changes` `chats` show
-  /// that panel), bumped by `board.toggle` and the `*.show…` commands; the shell owns the selection. Transient.
+  /// that panel), bumped by `mate.ask` and the `*.show…` commands; the shell owns the selection. Transient.
   public var shellRequests: [String: Int] = [:]
   /// HTML preview pane id → reload count (`preview.reload`); each bump loads the page and its sibling files again. Transient.
   public var previewReloads: [Int: Int] = [:]
@@ -839,7 +824,34 @@ extension CommandRegistry {
     s.mates[s.tree.focused] = card
   }
 
-  /// ADR-0045: a file from a conversation opens on the reading side, stacked onto the preview, editor or other pane there,
+  /// ADR-0045: a Mate's file beside its conversation, as it reads or in the editor; the Project shown never changes. A file
+  /// already in an editor stays there when the owner opens it again. Without `focus` the panes gain it, and all the owner
+  /// is on stays: the pane, the file in it, what is maximized.
+  static func openMateFile(_ s: inout WorkbenchState, _ path: String, edit: Bool = false, focus: Bool = true) -> CommandResult {
+    let file = WorkbenchFiles.relative(path, from: s.projects.first { $0.name == s.project }?.path ?? "")
+    if focus, !edit, !s.panesClosed, let pane = s.editorPane(showing: file) { s.tree.focus(pane); return .pane(pane) }
+    let was = s
+    let result = edit ? editMateFile(&s, path, as: file) : openMatePreview(&s, path)
+    guard !focus, !was.panesClosed else { return result }
+    if s.tree.leaves.first(where: { $0.id == was.tree.focused })?.kind == .editor, let shown = was.active, s.active != shown { s.openTab(shown) }
+    s.tree.focus(was.tree.focused)
+    if was.tree.maximized != nil, s.tree.maximized == nil { s.tree.toggleMaximize() }
+    s.activeDiff = was.activeDiff; s.settingsOpen = was.settingsOpen; s.palette = was.palette
+    return .ok
+  }
+
+  /// The file as a tab of the Project shown (`../…` when another one owns it), its preview pane given up for it.
+  private static func editMateFile(_ s: inout WorkbenchState, _ path: String, as file: String) -> CommandResult {
+    let preview = s.tree.leaves.first { $0.kind == .preview && s.previews[$0.id] == path }?.id
+    if s.tree.maximized != nil { s.tree.toggleMaximize() }
+    s.openTab(file)
+    if let preview { s.tree.close(preview); s.previews[preview] = nil }
+    if let pane = s.editorPane(showing: file) { s.tree.focus(pane) }
+    s.autoEqualize()
+    return .pane(s.tree.focused)
+  }
+
+  /// A file from a conversation opens on the reading side, stacked onto the preview, editor or other pane there,
   /// so it never narrows the conversation; with only conversations open it splits left of the focused one.
   static func openMatePreview(_ s: inout WorkbenchState, _ path: String) -> CommandResult {
     guard !s.panesClosed, !s.tree.leaves.contains(where: { $0.kind == .preview && s.previews[$0.id] == path }) else { return openToolPane(&s, path) }
@@ -1271,11 +1283,14 @@ extension CommandRegistry {
       openMatePane(&s, URL(fileURLWithPath: i["path"]!.string!).standardizedFileURL.path, beside: i["beside"]?.bool == true)
       return .pane(s.tree.focused)
     },
-    // A file a Mate made, as it reads, in a preview pane. User-only like `file.preview`: a page runs its JavaScript.
-    cmd("mate.preview", "Mate のファイルをプレビュー", .read, ai: false, params: [CommandParam("path", .string)], palette: false,
+    // A file a Mate made, as it reads, in a preview pane, or in the editor (`edit`). `focus=false`: a Mate opened it, and the
+    // keyboard stays where the owner has it. User-only like `file.preview`: a page runs its JavaScript.
+    cmd("mate.preview", "Mate のファイルをプレビュー", .read, ai: false, params: [CommandParam("path", .string), CommandParam("edit", .bool, required: false), CommandParam("focus", .bool, required: false)], palette: false,
         preflight: { _, i throws(CommandError) in
           try require(WorkbenchProject.normalizedFile(i["path"]!.string!) != nil, "not a file \(i["path"]!.string!)"); return .read
-        }) { s, i in openMatePreview(&s, WorkbenchProject.normalizedFile(i["path"]!.string!)!) },
+        }) { s, i in
+      openMateFile(&s, WorkbenchProject.normalizedFile(i["path"]!.string!)!, edit: i["edit"]?.bool == true, focus: i["focus"]?.bool != false)
+    },
     // 他の Mate の依頼の会話を読む: カードの `session` の記録から、発言(あなたと Mate の文章)だけを古い順に返す。
     cmd("mate.thread", "Mate の依頼の会話を読む", .read, params: [CommandParam("path", .string)], palette: false) { _, i throws(CommandError) in
       let path = i["path"]!.string!
@@ -2211,8 +2226,7 @@ extension CommandRegistry {
     cmd("debug.open", "実行とデバッグ", .read, ai: false) { s, _ in
       s.debugNavigationGeneration += 1; return .ok
     },
-    // The board ⇄ IDE switch and the activity bar's panels: the shell owns which is showing, so these only ask.
-    cmd("board.toggle", "Mate と IDE を切り替え", .read, ai: false, shortcut: "⌃⌘0") { s, _ in s.shellRequests["board", default: 0] += 1; return .ok },
+    // The activity bar's panels: the shell owns which is showing, so these only ask.
     // ADR-0044: the request bar, from any screen (⌘J stays terminal.show).
     cmd("mate.ask", "Mate に頼む", .read, ai: false, shortcut: "⌘⇧I") { s, _ in s.shellRequests["mate", default: 0] += 1; return .ok },
     cmd("explorer.show", "エクスプローラーを表示", .read, ai: false) { s, _ in s.shellRequests["explorer", default: 0] += 1; return .ok },

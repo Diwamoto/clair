@@ -38,141 +38,38 @@
       XCTAssertEqual(store.state.project, project)
     }
 
-    func testMatePreviewsShowOnlyWithTheirThread() {
-      let store = ClairWorkbenchStore(persistAt: nil)
-      store.openConciergePreview("/t/a/plan.md", card: "/t/a.md")
-      XCTAssertEqual(store.conciergeFile?.path, "/t/a/plan.md")
-      // Another thread: its preview leaves the column.
-      store.conciergeCard = "/t/b.md"
-      XCTAssertNil(store.conciergeFile)
-      store.openConciergePreview("/t/b/page.html", card: "/t/b.md")
-      store.openConciergePreview("/t/b/next.html", card: "/t/b.md")
-      XCTAssertEqual(store.conciergeFile?.path, "/t/b/next.html")
-    }
-
-    func testMateColumnSplitsLikeTheIDE() {
-      let store = ClairWorkbenchStore(persistAt: nil)
-      store.conciergeShown = true
-      store.conciergeCard = "/t/a.md"
-      store.openConciergePreview("/t/a/plan.md", card: "/t/a.md")
-      let shown = { PaneTree.frames(store.conciergeShownTree!.root).map { store.conciergeItems[$0.id]!.path } }
-      // ⌘J stacks the shell onto the preview; ⌘D puts another right of it, ⌘⇧D one below that, ⌃⌘D stacks one there.
-      _ = store.run("terminal.show")
-      XCTAssertEqual(store.conciergeFile, ClairWorkbenchStore.conciergeShell)
-      XCTAssertEqual(shown(), ["concierge-scratch"])
-      _ = store.run("pane.splitRight")
-      _ = store.run("pane.splitDown")
-      _ = store.run("pane.splitStacked")
-      XCTAssertEqual(shown(), ["concierge-scratch", "concierge-scratch-2", "concierge-scratch-4"])
-      XCTAssertEqual(store.conciergeFile?.path, "concierge-scratch-4")
-      guard case .split(.horizontal, _, _, .split(.vertical, _, _, .stack)) = store.conciergeTree!.root else {
-        return XCTFail("\(store.conciergeTree!.root)")
-      }
-      // ⌥⌘→ cycles the focused stack, wrapping; the pane focus keys move between panes.
-      _ = store.run("pane.stackNext")
-      XCTAssertEqual(store.conciergeFile?.path, "concierge-scratch-3")
-      _ = store.run("tab.next")
-      XCTAssertEqual(store.conciergeFile?.path, "concierge-scratch-4")
-      _ = store.run("pane.focusNext")
-      XCTAssertEqual(store.conciergeFile?.path, "concierge-scratch")
-      // A thread's preview opens stacked onto the focused pane; another thread takes it away, and the pane keeps the focus.
-      store.openConciergePreview("/t/a/more.md", card: "/t/a.md")
-      XCTAssertEqual(shown().first, "/t/a/more.md")
-      store.conciergeCard = "/t/b.md"
-      XCTAssertEqual(store.conciergeFile?.path, "concierge-scratch")
-      // ⌘J with a shell in front hides the column and brings it back; the panes stay.
-      _ = store.run("terminal.show")
-      XCTAssertNil(store.conciergeShownTree)
-      _ = store.run("terminal.show")
-      XCTAssertEqual(store.conciergeFile?.path, "concierge-scratch")
-      // A header dragged beside another pane moves there.
-      let two = store.conciergeItems.first { $0.value.path == "concierge-scratch-2" }!.key
-      let one = store.conciergeItems.first { $0.value.path == "concierge-scratch" }!.key
-      store.moveConcierge(two, to: one, .bottom)
-      XCTAssertEqual(shown(), ["concierge-scratch", "concierge-scratch-2", "concierge-scratch-4"])
-      XCTAssertEqual(store.conciergeFile?.path, "concierge-scratch-2")
-      // ⌘W closes the focused pane; a freed key is taken by the next split; the last close empties the column.
-      _ = store.run("pane.close")
-      _ = store.run("pane.splitRight")
-      XCTAssertEqual(store.conciergeFile?.path, "concierge-scratch-2")
-      for _ in 0..<4 { _ = store.run("pane.close") }
-      XCTAssertNil(store.conciergeShownTree)
-      XCTAssertTrue(store.conciergeItems.isEmpty)
-      // The thread's previews come back with it.
-      store.conciergeCard = "/t/a.md"
-      XCTAssertEqual(Set(store.conciergeItems.values.map(\.path)), ["/t/a/plan.md", "/t/a/more.md"])
-    }
-
-    func testAMatesOpenShowsInItsThreadNotTheIDE() throws {
-      let a = try root(["page.html": Data("<p>".utf8)])
-      let store = ClairWorkbenchStore(persistAt: nil)
-      var card = ClairTodo(path: "/t/a.md", title: "a")
-      card.mate = true
-      card.agent = "/r#3"
-      let tabs = store.state.tabs
-      // Another thread is open: the preview waits for its own, and nothing opens in the IDE.
-      store.conciergeCard = "/t/b.md"
-      XCTAssertTrue(store.openFromMate("file.preview", ["path": .string(a + "/page.html")], caller: "/r#3", todos: [card]))
-      XCTAssertNil(store.conciergeFile)
-      XCTAssertEqual(store.state.tabs, tabs)
-      store.conciergeCard = "/t/a.md"
-      XCTAssertEqual(store.conciergeFile?.path, a + "/page.html")
-      // Not a Mate's agent, or `clair open --wait`: the command runs as usual.
-      XCTAssertFalse(store.openFromMate("file.open", ["path": .string(a + "/page.html")], caller: "/r#4", todos: [card]))
-      XCTAssertFalse(store.openFromMate("file.open", ["path": .string(a + "/page.html"), "wait": .bool(true)], caller: "/r#3", todos: [card]))
-      // Closed, it does not come back with the thread.
-      store.closeConciergeFile()
-      store.conciergeCard = "/t/b.md"
-      store.conciergeCard = "/t/a.md"
-      XCTAssertNil(store.conciergeFile)
-    }
-
-    func testAMatesFileSwitchesBetweenPreviewAndEditorInItsOwnTab() throws {
-      let a = try root(["q.sql": Data("select 1".utf8)])
+    /// ADR-0045: what a Mate opens waits for its conversation, then shows beside it.
+    func testAMatesOpenShowsBesideItsConversation() throws {
+      let a = try root(["page.html": Data("<p>".utf8), "q.sql": Data("select 1".utf8)])
       let store = ClairWorkbenchStore(persistAt: nil)
       _ = store.run("project.open", ["path": .string(a)])
+      let elsewhere = try XCTUnwrap(store.state.projects.first { $0.path != a }).name, here = store.state.project
+      _ = store.run("project.switch", ["name": .string(elsewhere)])
       var card = ClairTodo(path: "/t/a.md", title: "a")
       card.mate = true
       card.agent = "/r#3"
-      store.conciergeShown = true
-      store.conciergeCard = "/t/a.md"
-      let q = a + "/q.sql"
-      // The Mate's `file.open` wants it written in: the editor, as one tab.
+      let before = store.state.layout
+      // As `mate.open`, which takes only a card in the real ~/.clair/todo; the next command finds the conversation shown.
+      func open() { CommandRegistry.openMatePane(&store.state, card.path, beside: false); store.run("palette.close") }
+      let page = a + "/page.html", q = a + "/q.sql"
+      // Its conversation is not on screen: nothing moves, in the editor (`file.open`) or as it reads.
+      XCTAssertTrue(store.openFromMate("file.preview", ["path": .string(page)], caller: "/r#3", todos: [card]))
       XCTAssertTrue(store.openFromMate("file.open", ["path": .string(q)], caller: "/r#3", todos: [card]))
-      XCTAssertEqual(store.conciergeItems.values.map(\.editing), [true])
-      XCTAssertTrue(store.isActive(try XCTUnwrap(store.conciergeFile)))
-      XCTAssertTrue(store.conciergeHoldsActive)
-      // Switched to how it reads in the same tab; opening it from the thread again keeps that.
-      store.showMatePreview(q, card: "/t/a.md", editing: false)
-      store.openConciergePreview(q, card: "/t/a.md")
-      XCTAssertEqual(store.conciergeItems.values.map(\.preview), [true])
-      store.showMatePreview(q, card: "/t/a.md", editing: true)
-      XCTAssertEqual(store.conciergeItems.values.map(\.editing), [true])
-      XCTAssertEqual(store.conciergeFile?.editing, true)
-      // Another thread does not show it.
-      store.conciergeCard = "/t/b.md"
-      XCTAssertNil(store.conciergeFile)
-    }
-
-    func testMateScreenFilesLeaveTheIDEWithTheScreen() throws {
-      let a = try root(["kept.md": Data("k".utf8), "mate.md": Data("m".utf8)])
-      let b = try root(["other.md": Data("o".utf8)])
-      let store = ClairWorkbenchStore(persistAt: nil)
-      for r in [b, a] { _ = store.run("project.open", ["path": .string(r)]) }
-      _ = store.run("file.open", ["path": .string(a + "/kept.md")])
-      store.conciergeShown = true
-      _ = store.run("file.open", ["path": .string(a + "/kept.md")])
-      _ = store.run("file.open", ["path": .string(a + "/mate.md")])
-      _ = store.run("file.open", ["path": .string(b + "/other.md")])
-      _ = store.run("file.open", ["path": .string(a + "/mate.md")])
-      // Leaving: only what the column opened goes, in the current Project and in the one behind it.
-      store.conciergeShown = false
-      let tabs = store.state.layouts.mapValues(\.tabs).merging([store.state.project: store.state.tabs]) { $1 }
-      XCTAssertEqual(tabs.values.flatMap { $0 }.filter { $0.hasSuffix(".md") }, ["kept.md"])
-      XCTAssertFalse(store.state.closedTabs.contains { $0.tab == .file("mate.md") })
-      // Coming back opens the shown file again.
-      store.conciergeShown = true
-      XCTAssertEqual(store.state.active, "mate.md")
+      XCTAssertEqual(store.state.layout, before)
+      // Opened: both come, the conversation keeps the keyboard, and the Project shown stays though another owns the files.
+      open()
+      XCTAssertEqual(store.state.mates[store.state.tree.focused], card.path)
+      XCTAssertTrue(store.state.previews.values.contains(page))
+      XCTAssertTrue(store.state.tabs.contains { $0.hasSuffix("/q.sql") })
+      XCTAssertEqual(store.state.project, elsewhere)
+      // Once shown, they do not come again.
+      let panes = store.state.tree.leaves.count
+      open()
+      XCTAssertEqual(store.state.tree.leaves.count, panes)
+      // Not a Mate's agent, or `clair open --wait`: the command runs as usual.
+      XCTAssertFalse(store.openFromMate("file.open", ["path": .string(q)], caller: "/r#4", todos: [card]))
+      XCTAssertFalse(store.openFromMate("file.open", ["path": .string(q), "wait": .bool(true)], caller: "/r#3", todos: [card]))
+      XCTAssertNotEqual(here, elsewhere)
     }
 
     // The store seeds its first project from the launch directory; keep that off the (large) repo root.

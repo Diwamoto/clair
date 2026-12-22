@@ -478,8 +478,6 @@
     var root: String?
     var path: String?
     var focused = false
-    /// The concierge column's editor is never a focused workspace pane but still offers the preview button.
-    var alwaysShowsPreview = false
     var onFocus: (() -> Void)? = nil
     var softWrap = false
     var style = EditorStyle()
@@ -570,7 +568,7 @@
                   EditorFindBar(buffers: buffers, path: path, request: request)
                 } else if buffers.highlightsLoading.contains(path) {
                   ProgressView().controlSize(.small).padding(8)
-                } else if focused || alwaysShowsPreview, let onPreview, MarkdownPreview.isMarkdown(path) || TableFile.separator(path) != nil || path.lowercased().hasSuffix(".html") || path.lowercased().hasSuffix(".htm") {
+                } else if focused, let onPreview, MarkdownPreview.isMarkdown(path) || TableFile.separator(path) != nil || path.lowercased().hasSuffix(".html") || path.lowercased().hasSuffix(".htm") {
                   let md = MarkdownPreview.isMarkdown(path)
                   Button(action: onPreview) { Image(systemName: "eye") }
                     .buttonStyle(.borderless).help(tr(md ? "プレビューを表示 (⌘⇧V)" : "プレビューを開く (⌘⇧V)"))

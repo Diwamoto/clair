@@ -19,11 +19,10 @@ final class WorkbenchCommandTests: XCTestCase {
     XCTAssertEqual(s.tree.leaves.count, 3)
   }
 
-  /// The board switch, the activity bar's panels and the HTML preview reload are commands (palette, keys, CLI).
+  /// The activity bar's panels and the HTML preview reload are commands (palette, keys, CLI).
   func testScreenPanelAndPreviewReloadAreCommands() throws {
     var s = WorkbenchState()
-    XCTAssertEqual(r.commands.first { $0.id == "board.toggle" }?.shortcut, "⌃⌘0")
-    for (id, name) in [("board.toggle", "board"), ("explorer.show", "explorer"), ("tool.showPanel", "tools"),
+    for (id, name) in [("explorer.show", "explorer"), ("tool.showPanel", "tools"),
                        ("git.showChanges", "changes"), ("history.showPanel", "chats")] {
       XCTAssertFalse(try XCTUnwrap(r.commands.first { $0.id == id }).aiAvailable, id)
       _ = try r.execute(id, state: &s).get()
@@ -836,6 +835,39 @@ final class WorkbenchCommandTests: XCTestCase {
     s.tree.focus(c)
     try r.execute("pane.close", state: &s).get()
     XCTAssertEqual(s.mates, [editor: "/t/b.md"])
+  }
+
+  /// A Mate's own open leaves the owner where they are; the owner's switches its preview to the editor and back in place.
+  func testAMatesFileOpensBesideWithoutTakingTheKeyboard() {
+    var s = WorkbenchState()
+    let editor = s.tree.focused
+    s.openTab("mine.md")
+    CommandRegistry.openMatePane(&s, "/t/a.md", beside: false)
+    let talk = s.tree.focused, project = s.project
+    func shows(_ kind: PaneKind) -> Int { s.tree.leaves.filter { $0.kind == kind }.count }
+    _ = CommandRegistry.openMateFile(&s, "/t/a/plan.md", focus: false)
+    XCTAssertEqual(s.tree.focused, talk); XCTAssertEqual(shows(.preview), 1)
+    XCTAssertEqual(PaneTree.columns(s.tree.root), 2, "stacked on the reading side")
+    // To write in: an editor tab of the Project shown, whichever Project owns the file. From an editor the file there stays.
+    for (from, file) in [(talk, "/t/a/q.sql"), (editor, "/t/a/r.sql")] {
+      s.tree.focus(from); s.syncEditorFiles()
+      let active = s.active
+      s.settingsOpen = true; s.tree.toggleMaximize()
+      _ = CommandRegistry.openMateFile(&s, file, edit: true, focus: false)
+      s.syncEditorFiles()
+      XCTAssertEqual(s.tree.focused, from); XCTAssertEqual(s.tree.maximized, from); XCTAssertTrue(s.settingsOpen)
+      if from == editor { XCTAssertEqual(s.active, active) }
+      XCTAssertTrue(s.tabs.contains { $0.hasSuffix(String(file.dropFirst())) }, file)
+      s.tree.toggleMaximize(); s.settingsOpen = false
+    }
+    // The owner's button on a preview: the editor takes its place; the attachment clicked again goes to that editor.
+    _ = CommandRegistry.openMateFile(&s, "/t/a/plan.md", edit: true)
+    XCTAssertEqual(shows(.preview), 0); XCTAssertEqual(s.active?.hasSuffix("t/a/plan.md"), true)
+    let there = s.tree.focused
+    s.tree.focus(talk)
+    _ = CommandRegistry.openMateFile(&s, "/t/a/plan.md")
+    XCTAssertEqual(s.tree.focused, there); XCTAssertEqual(shows(.preview), 0)
+    XCTAssertEqual(s.project, project); XCTAssertEqual(s.mates, [talk: "/t/a.md"])
   }
 
   func testLastPaneAndTabPreconditions() {

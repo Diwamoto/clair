@@ -33,24 +33,9 @@ extension DesignTokens {
 
 /// The black wallpaper glass panels float over.
 public struct GlassWallpaper: View {
-  /// Set for a wallpaper laid over part of the window (a screen covering the workbench): it draws the window's own
-  /// gradients cut to its frame, so no seam shows where it meets the window's wallpaper (owner, 2026-12-17).
-  var window: CGSize?
-  public init(window: CGSize? = nil) { self.window = window }
+  public init() {}
   public var body: some View {
-    if let window {
-      GeometryReader { g in
-        let o = g.frame(in: .global).origin
-        gradients.frame(width: window.width, height: window.height).offset(x: -o.x, y: -o.y)
-      }
-      .clipped()
-      // `clipped` cuts only the drawing: the gradients still took the clicks of whatever stands beside this frame (the
-      // activity bar on the Mate screen). The frame itself keeps taking them, so none reach the panes underneath.
-      .allowsHitTesting(false)
-      .background(Color.black.opacity(0.001))
-    } else {
-      gradients.ignoresSafeArea()
-    }
+    gradients.ignoresSafeArea()
   }
   private var gradients: some View {
     ZStack {
