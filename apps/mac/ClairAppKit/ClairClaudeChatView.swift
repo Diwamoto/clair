@@ -483,7 +483,7 @@
     }
 
     var body: some View {
-      let model = (settings.model ?? current).map { ClaudeChat.modelName($0, short: narrow) } ?? tr("既定のモデル")
+      let model = ClaudeChat.shownModel(chosen: settings.model, current: current).map { ClaudeChat.modelName($0, short: narrow) } ?? tr("既定のモデル")
       Button { open.toggle() } label: {
         HStack(spacing: 4) {
           Text(verbatim: model).lineLimit(1)
@@ -496,11 +496,12 @@
             header(tr("モデル"))
             PopoverRow(selected: settings.model == nil, fontSize: fontSize) { setModel(nil) } label: {
               Text(tr("既定")).foregroundStyle(C.textPrimary)
-              if let m = current { Text(verbatim: ClaudeChat.modelName(m)).foregroundStyle(C.textTertiary) }
+              if settings.model == nil, let m = current { Text(verbatim: ClaudeChat.modelName(m)).foregroundStyle(C.textTertiary) }
             }
             ForEach(ClaudeChat.models, id: \.self) { m in
               PopoverRow(selected: settings.model == m, fontSize: fontSize) { setModel(m) } label: {
                 Text(verbatim: ClaudeChat.modelName(m)).foregroundStyle(C.textPrimary)
+                if ClaudeChat.isAlias(m) { Text(tr("最新")).foregroundStyle(C.textTertiary) }
               }
             }
             header("effort").padding(.top, 6)

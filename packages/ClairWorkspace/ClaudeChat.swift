@@ -28,8 +28,24 @@ public enum ClaudeChat {
 
   public enum Effort: String, Sendable, CaseIterable { case low, medium, high, xhigh, max }
 
-  /// Model aliases `claude --model` takes; nil is the user's own default.
-  public static let models = ["opus", "sonnet", "haiku"]
+  /// What `claude --model` takes, by family: the alias (always that family's newest), then its versions. nil is the
+  /// user's own default.
+  /// ponytail: a fixed list, so a new version waits for a Clair release (its alias reaches it at once); read `models`
+  /// from Claude Code's `initialize` control response if that lags too often.
+  public static let models = [
+    "opus", "claude-opus-5-5", "claude-opus-5", "claude-opus-4-8", "claude-opus-4-7", "claude-opus-4-6",
+    "sonnet", "claude-sonnet-5-5", "claude-sonnet-5",
+    "fable", "claude-fable-5-2", "claude-fable-5-1", "claude-fable-5",
+    "haiku", "claude-haiku-5-5", "claude-haiku-4-5",
+  ]
+
+  public static func isAlias(_ model: String) -> Bool { !model.hasPrefix("claude-") }
+
+  /// The model to name on the button: the one chosen, or for an alias the version Claude Code says it runs.
+  public static func shownModel(chosen: String?, current: String?) -> String? {
+    guard let chosen else { return current }
+    return isAlias(chosen) && current?.hasPrefix("claude-\(chosen)-") == true ? current : chosen
+  }
 
   /// What a chat starts with. Every value is from a closed list, so nothing free-form reaches the shell line.
   public struct Settings: Sendable, Equatable {

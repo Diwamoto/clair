@@ -227,6 +227,18 @@ final class ClaudeChatTests: XCTestCase {
     XCTAssertEqual(ClaudeChat.modelName("haiku"), "Haiku")
   }
 
+  func testPicksAVersion() {
+    XCTAssertEqual(ClaudeChat.Settings(model: "claude-opus-4-8").model, "claude-opus-4-8")
+    XCTAssertTrue(ClaudeChat.setModel(id: "r", "claude-opus-4-8").contains(#""model":"claude-opus-4-8""#))
+    XCTAssertTrue(ClaudeChat.models.allSatisfy { $0.wholeMatch(of: /[a-z0-9-]+/) != nil }, "goes on the shell line unquoted")
+    XCTAssertEqual(Set(ClaudeChat.models.filter { !ClaudeChat.isAlias($0) }.map { ClaudeChat.modelName($0) }).count, 12)
+    // An alias is named by the version it runs, a chosen version by itself, and a switch not yet in force by the choice.
+    XCTAssertEqual(ClaudeChat.shownModel(chosen: "opus", current: "claude-opus-5-5"), "claude-opus-5-5")
+    XCTAssertEqual(ClaudeChat.shownModel(chosen: "sonnet", current: "claude-opus-5-5"), "sonnet")
+    XCTAssertEqual(ClaudeChat.shownModel(chosen: "claude-opus-5", current: "claude-opus-5-5"), "claude-opus-5")
+    XCTAssertEqual(ClaudeChat.shownModel(chosen: nil, current: "claude-opus-5-5"), "claude-opus-5-5")
+  }
+
   func testArguments() {
     XCTAssertEqual(ClaudeChat.arguments(session: "abc", resume: false).suffix(2), ["--session-id", "abc"])
     XCTAssertEqual(ClaudeChat.arguments(session: "abc", resume: true).suffix(2), ["--resume", "abc"])

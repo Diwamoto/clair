@@ -669,7 +669,7 @@ extension LocalizedStrings {
     "ファイルの変更もコマンドも確認する": "Confirm file changes and commands", "ファイルの変更は聞かない": "Don't ask about file changes",
     "安全かどうかを Claude Code が判断し、危ないものだけ聞く": "Claude Code judges what is safe and asks only about risky actions",
     "読んで計画を出す。変更はしない": "Reads and proposes a plan; changes nothing",
-    "既定": "Default", "既定のモデル": "Default model", "作業中に変えると、次の依頼から効く": "A change while it works applies from the next request", "次の依頼から効く": "Applies from the next request",
+    "既定": "Default", "既定のモデル": "Default model", "最新": "Latest", "作業中に変えると、次の依頼から効く": "A change while it works applies from the next request", "次の依頼から効く": "Applies from the next request",
     "低": "Low", "中": "Medium", "高": "High", "特高": "Extra high", "最大": "Max",
     "文脈": "Context", "文脈 %@": "Context %@", "今すぐ要約する": "Compact now", "一杯に近づくと Claude Code が自動で要約する。": "Claude Code compacts automatically as it nears full.",
     "%@ つ読み": "%@ read", "%@ つ書き換え": "%@ edited", "%@ 回実行": "%@ ran", "ほか %@ つ": "%@ other", "、": ", ",
