@@ -649,6 +649,8 @@ adapter は追加層である([ADR-0002](decisions/0002-layered-agent-remote-con
 - pane の focus、移動、close、最大化、幅/高さ/全体均等(均等は同じ軸に並ぶ pane を等分する。設定 `autoEqualize`
   が on なら分割・close のたびに自動で均等化する。設定 `focusExpand` が on ならフォーカス移動のたびに、フォーカスした
   pane が並ぶ向きの `focusExpandRatio`(50〜90%、既定 60%)を占め、他の pane が残りを等分する。どちらも既定は off。pane の境界線のダブルクリックは全体均等)
+- パネルと pane の境界(sidebar・タブ列・pane・Mate 画面の列・commit graph)のドラッグ中は、動かす先を示す線だけを動かし、
+  大きさは離したときに一度だけ変える(動かすたびにスレッド・editor・terminal を組み直して重かった。2026-12-22 オーナー依頼)
 - ⌘⇧T(`tab.reopenClosed`)は閉じたタブだけでなく閉じた pane も表示していたもので開き直す(2026-12-05 オーナー依頼): プレビュー
   (Markdown / CSV / HTML / HTML ツール)はそのファイルで、分割 editor はそのファイルの分割で、diff はその diff タブで、terminal は
   動いていた対話 agent の会話を resume して(`claude --resume` など。agent が報告した session、報告の無い手起動の Claude Code は

@@ -328,7 +328,7 @@
             // No ceiling: the thread may take the whole room, down to hiding the list (2026-12-22 owner).
             threadColumn.frame(width: room * min(threadShare, 1))
               .overlay(alignment: .leading) {
-                SplitHandle(horizontal: true, ratio: -threadShare, total: room, onRatio: { threadShare = min(max(-$0, 360 / room), 1) },
+                SplitHandle(horizontal: true, ratio: -min(threadShare, 1), total: room, limits: -1...(-min(360 / room, 1)), onRatio: { threadShare = -$0 },
                             onDoubleClick: { threadShare = 0.5 })
                   .frame(width: gap + 4).offset(x: -gap)
               }

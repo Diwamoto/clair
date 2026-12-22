@@ -2152,8 +2152,6 @@ import Observation
       var sidebarMode = "folder"
       var tabColumnPeek = false
       var tabColumnPeekTask: Task<Void, Never>?
-      /// Width when the current drag began, so a drag that snaps the sidebar shut reopens (⌘B) at it.
-      var sidebarDragFrom: Double?
       var debugMode = "debug"
       var debugPID = ""
       var associationRows: [AssociationDraft] = []
@@ -2617,7 +2615,7 @@ import Observation
         }
         .overlay(alignment: .trailing) {
           if !tabColumnCollapsed {
-            SplitHandle(horizontal: true, ratio: tabColumnWidth, total: 1, onRatio: { w in tabColumnWidth = min(max(w, 140), 480) })
+            SplitHandle(horizontal: true, ratio: tabColumnWidth, total: 1, limits: 140...480, onRatio: { tabColumnWidth = $0 })
               .frame(width: 6).offset(x: 3)
           }
         }
@@ -3067,14 +3065,9 @@ import Observation
       .glassPanel()
       // total 1 turns SplitHandle's ratio into a width in points. Dragged under 20pt it closes like ⌘B.
       .overlay(alignment: .trailing) {
-        SplitHandle(horizontal: true, ratio: sidebarWidth, total: 1, onRatio: { w in
-          guard !st.sidebarHidden else { return }
-          if ui.sidebarDragFrom == nil { ui.sidebarDragFrom = sidebarWidth }
-          if w < 20 {
-            sidebarWidth = ui.sidebarDragFrom ?? sidebarWidth; ui.sidebarDragFrom = nil
-            store.run("sidebar.toggle")
-          } else { sidebarWidth = min(w, 600) }
-        }, onEnd: { ui.sidebarDragFrom = nil })
+        SplitHandle(horizontal: true, ratio: sidebarWidth, total: 1, limits: 0...600, onRatio: { w in
+          if w < 20 { store.run("sidebar.toggle") } else { sidebarWidth = w }
+        })
           .frame(width: 6).offset(x: 3)
       }
     }
@@ -4841,10 +4834,8 @@ import Observation
         .frame(width: width)
         .overlay(alignment: .leading) {
           // The whole gap left of the column grabs; dragged under 200pt it hides the column, a double-click resets it.
-          SplitHandle(horizontal: true, ratio: -width, total: 1,
-                      onRatio: {
-                        if -$0 < 200 { store.conciergeHidden = true } else { conciergeEditorWidth = min(max(-$0, 320), max(min(room, 1400), 320)) }
-                      },
+          SplitHandle(horizontal: true, ratio: -width, total: 1, limits: -max(min(room, 1400), 320)...0,
+                      onRatio: { if -$0 < 200 { store.conciergeHidden = true } else { conciergeEditorWidth = max(-$0, 320) } },
                       onDoubleClick: { conciergeEditorWidth = 560 })
             .frame(width: DesignTokens.Glass.inset + 4).offset(x: -DesignTokens.Glass.inset)
         }
@@ -6767,18 +6758,25 @@ import Observation
   }
 
   /// AppKit strip over a pane divider: resize cursor, and a drag that keeps going over the panes either side.
+  /// The drag only moves a line; the size is applied once, on release (owner, 2026-12-22: laying out a thread, an
+  /// editor or a terminal again on every mouse move made the drag heavy).
   struct SplitHandle: NSViewRepresentable {
     let horizontal: Bool
     let ratio: Double
     let total: CGFloat
+    /// Where the line stops; `onRatio` never gets a value outside.
+    var limits: ClosedRange<Double> = PaneTree.ratioRange
+    /// Called once per drag, on release.
     let onRatio: (Double) -> Void
-    var onEnd: () -> Void = {}
     /// Double-click: pane dividers equalize the layout (undoes `focusExpand` or a manual drag).
     var onDoubleClick: () -> Void = {}
 
     final class Handle: NSView {
       var parent: SplitHandle!
       private var start: (point: NSPoint, ratio: Double)?
+      private var dragged: Double?
+      /// On the content view's layer, over the panes' own layers (Metal terminals included), without joining the view tree.
+      private(set) var line: CALayer?
       override var mouseDownCanMoveWindow: Bool { false }
       override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
       override func resetCursorRects() { addCursorRect(bounds, cursor: parent.horizontal ? .resizeLeftRight : .resizeUpDown) }
@@ -6790,9 +6788,38 @@ import Observation
         guard let start, parent.total > 0 else { return }
         let p = event.locationInWindow
         let delta = parent.horizontal ? p.x - start.point.x : start.point.y - p.y  // window y grows upward
-        parent.onRatio(start.ratio + Double(delta / parent.total))
+        let ratio = min(max(start.ratio + Double(delta / parent.total), parent.limits.lowerBound), parent.limits.upperBound)
+        dragged = ratio
+        moveLine(by: CGFloat(ratio - start.ratio) * parent.total)
       }
-      override func mouseUp(with event: NSEvent) { start = nil; parent.onEnd() }
+      override func mouseUp(with event: NSEvent) {
+        let ratio = dragged
+        endDrag()
+        if let ratio { parent.onRatio(ratio) }
+      }
+      /// The divider went away under the drag (its pane closed): nothing to apply.
+      override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        if newWindow == nil { endDrag() }
+      }
+      private func endDrag() { start = nil; dragged = nil; line?.removeFromSuperlayer(); line = nil }
+      private func moveLine(by offset: CGFloat) {
+        guard let content = window?.contentView, let host = content.layer else { return }
+        let r = convert(bounds, to: content)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        let line = self.line ?? CALayer()
+        if self.line == nil {
+          line.backgroundColor = NSColor(L.ring).cgColor
+          line.zPosition = 1000
+          host.addSublayer(line)
+          self.line = line
+        }
+        line.frame = parent.horizontal
+          ? CGRect(x: r.midX + offset - 1, y: r.minY, width: 2, height: r.height)
+          : CGRect(x: r.minX, y: r.midY + (content.isFlipped ? offset : -offset) - 1, width: r.width, height: 2)
+      }
     }
 
     func makeNSView(context: Context) -> Handle { let v = Handle(); v.parent = self; return v }

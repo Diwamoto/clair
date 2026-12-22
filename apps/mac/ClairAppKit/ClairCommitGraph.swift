@@ -37,7 +37,7 @@
               list.frame(width: max(240, min(graphWidth, geo.size.width - 320)))
                 .overlay(alignment: .trailing) {
                   Rectangle().fill(DesignTokens.Line.hairline).frame(width: 1)
-                    .overlay { SplitHandle(horizontal: true, ratio: graphWidth, total: 1, onRatio: { graphWidth = min(max($0, 240), 1400) }).frame(width: 6) }
+                    .overlay { SplitHandle(horizontal: true, ratio: graphWidth, total: 1, limits: 240...1400, onRatio: { graphWidth = $0 }).frame(width: 6) }
                 }
               detailView(selected)
             } else {
