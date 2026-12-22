@@ -316,7 +316,7 @@
       try shot("mate-side")
       // A request's row turns the conversation pane to it; the panes, the file in front and the Project stay.
       let panes = store.state.tree.leaves.map(\.id)
-      click(420, 427)
+      click(420, 377)
       XCTAssertEqual(store.state.mates.values.map { ($0 as NSString).lastPathComponent }, ["nippou.md"])
       XCTAssertEqual(store.state.tree.leaves.map(\.id), panes); XCTAssertEqual(store.state.project, here)
       try shot("mate-side-row")

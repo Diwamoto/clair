@@ -395,6 +395,8 @@
     @State private var showArchived = false
     /// 「後で見る」 at the list's end is unfolded, kept on this Mac.
     @AppStorage("clair.mateLaterOpen") private var showLater = true
+    /// 「ほかの agent」 under it is unfolded, kept on this Mac.
+    @AppStorage("clair.mateAgentsOpen") private var showAgents = true
     /// The open thread's reply box has the cursor.
     @FocusState private var replying: Bool
     /// The threads the owner has opened and how many replies each had then (the unread dot, `Mate.seen`).
@@ -525,6 +527,14 @@
       }
     }
 
+    /// 「ほかの agent N」 under the requests (canvas OneMate; owner 2026-12-23): the agents started by hand, not mixed with them.
+    @ViewBuilder private func agentSection(_ agents: [Mate.Entry]) -> some View {
+      if !agents.isEmpty {
+        SidebarHeading(tr("ほかの agent"), count: agents.count, open: $showAgents).padding(.horizontal, -8)
+        if showAgents { ForEach(agents) { entry($0, clock: nil).id($0.id) } }
+      }
+    }
+
     /// Slack's keys, also while typing: ⌥↑ / ⌥↓ open the request above / below, ⌥⇧↑ / ⌥⇧↓ the nearest one that waits
     /// on you or is unread (2026-12-16 owner).
     /// ponytail: they also win over a focused ⌘J shell, as the diff's ⌥↑↓ do; gate on the shell's focus if a shell needs them.
@@ -619,13 +629,14 @@
       return words.allSatisfy { text.contains($0) }
     }
 
-    /// The Mate panel (canvas OneMate / OnePast): one list, the latest first, and 過去 pulled up from its foot. One search
-    /// reaches the requests, the agents and the past chats at once.
+    /// The Mate panel (canvas OneMate / OnePast): the requests, the latest first, the agents started by hand under them, and
+    /// 過去 pulled up from its foot. One search reaches the requests, the agents and the past chats at once.
     private func sideList(_ side: Side) -> some View {
       let (reqs, later) = split(requests)
       let past = Mate.past(searching ? found : chats, cards: cards + archived, agents: side.agents)
-      let now = Mate.grouped(reqs.map(Mate.Entry.request) + side.agents.filter(matches).map(Mate.Entry.agent) + (searching ? past.map(Mate.Entry.chat) : []),
+      let now = Mate.grouped(reqs.map(Mate.Entry.request) + (searching ? past.map(Mate.Entry.chat) : []),
                              by: .none, project: project, when: date).first ?? []
+      let others = Mate.grouped(side.agents.filter(matches).map(Mate.Entry.agent), by: .none, project: project, when: date).first ?? []
       let drawer = showArchived && !searching
         ? Mate.grouped(shelved.map(Mate.Entry.request) + past.map(Mate.Entry.chat), by: pastGroup, project: project, when: date) : []
       func requestsIn(_ e: [Mate.Entry]) -> [TodoBoardCard] { e.compactMap { if case .request(let c) = $0 { c } else { nil } } }
@@ -644,7 +655,8 @@
               LazyVStack(alignment: .leading, spacing: 4) {
                 ForEach(now) { entry($0, clock: nil).id($0.id) }
                 laterSection(later)
-                if now.isEmpty, later.isEmpty, poll > 0 {
+                agentSection(others)
+                if now.isEmpty, later.isEmpty, others.isEmpty, poll > 0 {
                   Text(searching ? tr("見つかりません") : tr("まだありません"))
                     .font(Typography.font(Typography.sidebar)).foregroundStyle(C.textTertiary).padding(14)
                 }
