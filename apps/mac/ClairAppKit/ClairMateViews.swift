@@ -179,6 +179,78 @@
     }
   }
 
+  /// Comes into place as it appears: fades in from a few points off within a screen change's time, so what takes a moment
+  /// to build arrives instead of popping (owner, 2026-12-22). Only drawn: no layout runs per frame, and nothing inside takes
+  /// the animation (a Mate's face would glide in behind its row).
+  struct Arrive: ViewModifier {
+    var x: CGFloat = 0
+    var y: CGFloat = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var here = false
+    func body(content: Content) -> some View {
+      content.transaction(value: here) { $0.animation = nil }
+        .modifier(Come(t: here || reduceMotion ? 1 : 0, x: x, y: y))
+        .animation(reduceMotion ? nil : .easeOut(duration: Motion.screenDuration), value: here)
+        .onAppear { here = true }
+    }
+
+    /// Both read off one interpolated `t`: an offset animated by itself has no start yet when the view appears, and jumped.
+    private struct Come: ViewModifier, Animatable {
+      var t: Double
+      let x: CGFloat, y: CGFloat
+      nonisolated var animatableData: Double { get { t } set { t = newValue } }
+      func body(content: Content) -> some View { content.opacity(t).offset(x: (1 - t) * x, y: (1 - t) * y) }
+    }
+  }
+
+  /// Draws a frame after what stands around it: laying out a long conversation holds the main thread, and the click that
+  /// opened it should light its row first.
+  private struct NextFrame: ViewModifier {
+    @State private var on = false
+    func body(content: Content) -> some View {
+      if on { content } else { Color.clear.task { on = true } }
+    }
+  }
+
+  /// Shows only once a wait can be felt, so a quick read does not flash it.
+  private struct LateSpinner: View {
+    @State private var on = false
+    var body: some View {
+      ProgressView().controlSize(.small).opacity(on ? 1 : 0).accessibilityLabel(tr("読み込み中…"))
+        .task { try? await Task.sleep(for: .milliseconds(150)); on = true }
+    }
+  }
+
+  /// A row picked as the mouse goes down, as Mail and Finder do, not once it is back up; a button on the row keeps its click.
+  private struct PickOnPress: ViewModifier {
+    let pick: () -> Void
+    @GestureState private var down = false
+    func body(content: Content) -> some View {
+      content.gesture(DragGesture(minimumDistance: 0).updating($down) { _, down, _ in down = true })
+        .onChange(of: down) { _, on in if on { pick() } }
+        .accessibilityAction { pick() }
+    }
+  }
+
+  /// What the threads' transcripts said when last read, kept while Clair runs: a thread opened again draws at once, and is
+  /// read again only if its file changed (a first read takes 25 ms to most of a second).
+  @MainActor @Observable final class MateLogs {
+    static let shared = MateLogs()
+    /// Each request's conversation, by card. A resumed one (a new session) stays until the new file is read.
+    // ponytail: all but the open thread are dropped past 30; drop the least recent instead if reopening old ones feels slow.
+    var logs: [String: (session: String, at: Date?, items: [AgentHistory.ChatItem])] = [:]
+
+    /// Whether `card`'s conversation has to be read: another session than the one kept, or a file written since.
+    func stale(_ card: String, session: String, at: Date?) -> Bool {
+      guard let kept = logs[card] else { return true }
+      return kept.session != session || kept.at != at
+    }
+    func keep(_ card: String, session: String, at: Date?, _ items: [AgentHistory.ChatItem]) {
+      if logs.count >= 30, logs[card] == nil { logs = [:] }
+      logs[card] = (session, at, items)
+    }
+  }
+
   // MARK: - The Mate screen
 
   /// A wash while the pointer is on a thread's message, as in Slack.
@@ -252,14 +324,24 @@
     }
   }
 
-  /// Equatable on its data: the closures only reach the store. Without it every render of the shell (a keystroke, a paste or
-  /// a tab change in the files column) re-ran this body and re-parsed the open thread.
-  struct MateScreen: View, @MainActor Equatable {
-    static func == (l: Self, r: Self) -> Bool {
-      l.cards == r.cards && l.archived == r.archived && l.projects == r.projects && l.colors == r.colors && l.roots == r.roots
+  /// Redrawn only when its data changes: the closures only reach the store. Without it every render of the shell (a
+  /// keystroke, a paste or a tab change in the files column) re-ran the screen's body and re-parsed the open thread.
+  /// Around the screen, not on it: SwiftUI also compares the `self` its body's closures capture, and an `==` that does not
+  /// see `@State` made it skip what only that changes (an opened 途中経過, a read thread's dot).
+  private struct MateScreenGate: View, @MainActor Equatable {
+    let screen: MateScreen
+    static func == (a: Self, b: Self) -> Bool {
+      let l = a.screen, r = b.screen
+      return l.cards == r.cards && l.archived == r.archived && l.projects == r.projects && l.colors == r.colors && l.roots == r.roots
         && l.previewing == r.previewing && l.selected == r.selected && l.poll == r.poll && l.sent == r.sent
         && l.pane?.focused == r.pane?.focused
     }
+    var body: some View { screen }
+  }
+
+  struct MateScreen: View {
+    /// See `MateScreenGate`.
+    func equatable() -> some View { EquatableView(content: MateScreenGate(screen: self)) }
     let cards: [TodoBoardCard]
     let archived: [TodoBoardCard]
     let agent: (TodoBoardCard) -> BoardAgent?
@@ -334,11 +416,8 @@
     @State private var sendingBack = false
     /// A card whose terminal is asked for before its agent is back: opened once its pane shows up.
     @State private var openWhenLive: String?
-    /// The open thread's conversation as Claude Code recorded it (its session's transcript), and when the file was read.
-    @State private var log: [AgentHistory.ChatItem] = []
-    @State private var logRead: Date?
-    /// The request `log` belongs to: a resumed conversation (a new session) keeps showing it until the new file is read.
-    @State private var logCard: String?
+    /// The open thread's conversation as Claude Code recorded it (its session's transcript).
+    private var log: [AgentHistory.ChatItem] { selected.flatMap { MateLogs.shared.logs[$0]?.items } ?? [] }
     /// The steps and the folded files the owner opened.
     @State private var unfolded: Set<String> = []
     /// The header's 「ファイル N」 list is open.
@@ -348,7 +427,7 @@
 
     /// The open thread, or ＋'s draft. ⌘J's shells are tabs of the column right of this screen (owner, 2026-12-17).
     @ViewBuilder private var threadColumn: some View {
-      if drafting { draft.paneCard(focused: true) } else { thread.paneCard(focused: false) }
+      if drafting { draft.modifier(Arrive(y: 10)).paneCard(focused: true) } else { thread.paneCard(focused: false) }
     }
 
     private func unread(_ c: TodoBoardCard) -> Bool { Mate.unread(c, replies: replies(c), seen: seen) }
@@ -396,7 +475,7 @@
           list(reqs, order).frame(minWidth: 0, maxWidth: .infinity, alignment: .leading).paneCard(focused: false)
           if drafting || current != nil {
             // No ceiling: the thread may take the whole room, down to hiding the list (2026-12-22 owner).
-            threadColumn.frame(width: room * min(threadShare, 1))
+            threadColumn.frame(width: room * min(threadShare, 1)).modifier(Arrive(x: 20))
               .overlay(alignment: .leading) {
                 SplitHandle(horizontal: true, ratio: -min(threadShare, 1), total: room, limits: -1...(-min(360 / room, 1)), onRatio: { threadShare = -$0 },
                             onDoubleClick: { threadShare = 0.5 })
@@ -619,7 +698,7 @@
       .background(on ? DesignTokens.Glass.cardSelected : tint.opacity(0.07), in: box)
       .overlay(box.strokeBorder(tint.opacity(on ? 0.8 : 0.45)))
       .contentShape(Rectangle())
-      .onTapGesture { choose(c) }
+      .modifier(PickOnPress { choose(c) })
       .contextMenu { menu(c) }
       .accessibilityElement(children: .contain).accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
@@ -651,7 +730,7 @@
       .padding(.horizontal, 10).padding(.vertical, 12)
       .sidebarSelection(on).modifier(HoverWash(radius: Radius.card))
       .contentShape(Rectangle())
-      .onTapGesture { choose(c) }
+      .modifier(PickOnPress { choose(c) })
       .contextMenu { menu(c) }
       .accessibilityElement(children: .contain).accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
@@ -699,7 +778,7 @@
       .padding(.horizontal, 10).padding(.vertical, 12)
       .sidebarSelection(drafting).modifier(HoverWash(radius: Radius.card))
       .contentShape(Rectangle())
-      .onTapGesture(perform: startDraft)
+      .modifier(PickOnPress(pick: startDraft))
       .accessibilityElement(children: .combine).accessibilityAddTraits(drafting ? [.isButton, .isSelected] : .isButton)
     }
 
@@ -1009,23 +1088,30 @@
             header(c, a, files).contentShape(Rectangle()).onDrag(pane.drag)
           } else { header(c, a, files) }
           Rectangle().fill(L.hairline).frame(height: 1)
-          ScrollViewReader { proxy in
-            ScrollView {
-              VStack(alignment: .leading, spacing: 0) {
-                // The report and the question sit where they happened, so what was said after them reads below them.
-                let status = statusAt(c).map { d in log.firstIndex { $0.anchor.date > d } ?? log.count }
-                let rows = Mate.rows(log, status: status, reported: [.done, .failed, .unreported].contains(c.state), running: c.state == .running)
-                ownerMessage(c)
-                conversation(c, rows.above, files)
-                mateMessages(c, a, rows, files)
-                conversation(c, rows.below, files)
-                pending(c, live: a.map { !$0.session.status.isExited } ?? false, after: (rows.below.last ?? rows.above.last)?.owner ?? true && (status == nil || !rows.below.isEmpty))
-                if c.state == .running { working(c, rows, files) }
-                Color.clear.frame(height: 1).id("end")
-              }.padding(.vertical, 14).frame(maxWidth: .infinity, alignment: .leading)
-            }.defaultScrollAnchor(.bottom).clairScroller()
-            .onChange(of: log.count) { proxy.scrollTo("end", anchor: .bottom) }
-            .onChange(of: sent[c.todo.path]?.count) { proxy.scrollTo("end", anchor: .bottom) }
+          // The frame and the box show at once, the messages once they are read: they come in whole and at their end
+          // instead of growing under the eye (owner, 2026-12-22).
+          if c.todo.session == nil || MateLogs.shared.logs[c.todo.path] != nil {
+            ScrollViewReader { proxy in
+              ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                  // The report and the question sit where they happened, so what was said after them reads below them.
+                  let status = statusAt(c).map { d in log.firstIndex { $0.anchor.date > d } ?? log.count }
+                  let rows = Mate.rows(log, status: status, reported: [.done, .failed, .unreported].contains(c.state), running: c.state == .running)
+                  ownerMessage(c)
+                  conversation(c, rows.above, files)
+                  mateMessages(c, a, rows, files)
+                  conversation(c, rows.below, files)
+                  pending(c, live: a.map { !$0.session.status.isExited } ?? false, after: (rows.below.last ?? rows.above.last)?.owner ?? true && (status == nil || !rows.below.isEmpty))
+                  if c.state == .running { working(c, rows, files) }
+                  Color.clear.frame(height: 1).id("end")
+                }.padding(.vertical, 14).frame(maxWidth: .infinity, alignment: .leading)
+              }.defaultScrollAnchor(.bottom).clairScroller()
+              .onChange(of: log.count) { toEnd(proxy) }
+              .onChange(of: sent[c.todo.path]?.count) { toEnd(proxy) }
+            }.modifier(Arrive(y: 10)).modifier(NextFrame())
+          } else {
+            // Only a long conversation, read for the first time, takes long enough to show this.
+            LateSpinner().frame(maxWidth: .infinity, maxHeight: .infinity)
           }
           composer(c, a)
         }.id(c.todo.path)
@@ -1144,21 +1230,31 @@
       Text(inline(text)).font(.system(size: 14)).lineSpacing(3).foregroundStyle(C.textPrimary).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
     }
 
-    /// Re-reads the thread's transcript every 2 seconds while it changes. Claude Code writes it; Clair only reads.
+    private func toEnd(_ proxy: ScrollViewProxy) {
+      withAnimation(reduceMotion ? nil : .easeOut(duration: Motion.screenDuration)) { proxy.scrollTo("end", anchor: .bottom) }
+    }
+
+    /// Re-reads the thread's transcript every 2 seconds while it changes. Claude Code writes it; Clair only reads. A
+    /// conversation read before draws at once and is brought up to date behind it.
     private func follow(_ card: String, _ session: String?) async {
-      if logCard != card { log = []; logCard = card }
-      logRead = nil
-      guard let session else { return }
+      let logs = MateLogs.shared
+      guard let session else {
+        // Kept empty, so the thread stays up when its Mate starts and the session's file is still to be read.
+        if logs.logs[card] == nil { logs.keep(card, session: "", at: nil, []) }
+        return
+      }
       while !Task.isCancelled {
         if let file = AgentHistoryReader.claudeTranscript(session: session) {
           let changed = modified(file.path)
-          if changed != logRead {
-            logRead = changed
-            log = await Task.detached(priority: .utility) {
+          if logs.stale(card, session: session, at: changed) {
+            let items = await Task.detached(priority: logs.logs[card] == nil ? .userInitiated : .utility) {
               // `chat` keeps the tool calls (for 途中経過); the first item is the card's opening.
               Array(AgentHistory.chatItems(AgentHistoryReader.chat(file: file)?.messages ?? []).dropFirst())
             }.value
+            logs.keep(card, session: session, at: changed, items)
           }
+        } else if logs.logs[card] == nil {
+          logs.keep(card, session: session, at: nil, [])  // no file yet: the request itself still shows
         }
         try? await Task.sleep(for: .seconds(2))
       }
@@ -1193,7 +1289,7 @@
             ProgressView().controlSize(.mini)
             Text(live && !waiting[i].recalled ? tr("%@ に届けました。今の作業を止めて読みます", Mate.name(c.project)) : tr("%@ を呼び戻して渡しています", Mate.name(c.project)))
           }.font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
-        }
+        }.modifier(Arrive(y: 12))
       }
     }
 
@@ -1211,12 +1307,14 @@
       if let first = work.first, unfolded.contains("work:" + first.id) {
         VStack(alignment: .leading, spacing: 4) { ForEach(work) { step($0) } }
           .padding(.leading, 10).overlay(alignment: .leading) { Rectangle().fill(L.strong).frame(width: 1) }
+          .modifier(Arrive(y: -6))
       }
     }
 
     private func toggle(_ id: String) { if unfolded.remove(id) == nil { unfolded.insert(id) } }
     private func chevron(_ open: Bool) -> some View {
       Image(systemName: "chevron.right").font(.system(size: 8, weight: .bold)).rotationEffect(.degrees(open ? 90 : 0))
+        .animation(reduceMotion ? nil : .easeOut(duration: Motion.overlayDuration), value: open)
     }
 
     /// What the Mate is doing now, from the tool it called last: 「plan.md を書いています」.

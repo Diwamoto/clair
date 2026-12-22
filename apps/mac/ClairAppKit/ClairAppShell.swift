@@ -4845,7 +4845,7 @@ import Observation
           if let t = store.conciergeShownTree {
             conciergeGap
             // A narrow window narrows the files column (to 320pt) before the Mate screen drops under 480pt.
-            conciergeEditorColumn(t, room: g.size.width - DesignTokens.Glass.inset - 480)
+            conciergeEditorColumn(t, room: g.size.width - DesignTokens.Glass.inset - 480).modifier(Arrive(x: 20))
           }
         }
         }
