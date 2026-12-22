@@ -116,6 +116,24 @@ public enum Mate {
     cards.map { ($0, when($0) ?? .distantPast) }.sorted { $0.1 > $1.1 }.map(\.0)
   }
 
+  /// How the archive drawer groups its rows (owner 2026-12-22): not at all, by Mate (Project), or by day.
+  public enum ArchiveGrouping: String, CaseIterable, Sendable { case none, mate, day }
+
+  /// The archive in groups, each in `recent` order, the group holding the latest row first: by Project, or by the calendar
+  /// day of `when` (no date: one group at the foot). `.none` is one group.
+  public static func grouped(_ cards: [TodoBoardCard], by g: ArchiveGrouping, calendar: Calendar = .current,
+                             when: (TodoBoardCard) -> Date?) -> [[TodoBoardCard]] {
+    let sorted = recent(cards, when: when)
+    guard g != .none else { return sorted.isEmpty ? [] : [sorted] }
+    var order: [String] = [], groups: [String: [TodoBoardCard]] = [:]
+    for c in sorted {
+      let k = g == .mate ? c.project ?? "" : when(c).map { "\(calendar.startOfDay(for: $0).timeIntervalSinceReferenceDate)" } ?? ""
+      if groups[k] == nil { order.append(k) }
+      groups[k, default: []].append(c)
+    }
+    return order.map { groups[$0]! }
+  }
+
   /// The Mate screen's narrowing: one Mate's Project, then every word of `query` in the request (title, body, the card
   /// folder's notes, note, branch, PR) or in the Mate's name or Project name.
   public static func filter(_ cards: [TodoBoardCard], project: String?, query: String) -> [TodoBoardCard] {

@@ -125,6 +125,16 @@
     return f.string(from: d)
   }
 
+  /// An archive group's day: 今日, 昨日, else the date with its weekday; 日付なし when there is none.
+  func mateDay(_ d: Date?, now: Date = .now) -> String {
+    guard let d else { return tr("日付なし") }
+    let cal = Calendar.current
+    if cal.isDate(d, inSameDayAs: now) { return tr("今日") }
+    if cal.isDateInYesterday(d) { return tr("昨日") }
+    let style = Date.FormatStyle.dateTime.month().day().weekday(.abbreviated)
+    return d.formatted(cal.isDate(d, equalTo: now, toGranularity: .year) ? style : style.year())
+  }
+
   /// A list row's age: いま, 18 分, 3 時間, 昨日, 12/3.
   func mateAgo(_ d: Date?, now: Date = .now) -> String {
     guard let d else { return "" }
@@ -225,6 +235,8 @@
     @State private var query = ""
     /// The archive is pulled up from the list's foot (closed by default).
     @State private var showArchived = false
+    /// How the open archive groups its rows: none, by Mate or by day (owner 2026-12-22), kept on this Mac.
+    @AppStorage("clair.mateArchiveGroup") private var archiveGroup = Mate.ArchiveGrouping.none
     /// ＋'s draft of a new request, open in the right column; its words and Mate stay until sent, across restarts.
     @State private var drafting = false
     @AppStorage("clair.mateDraft") private var newText = ""
@@ -348,8 +360,10 @@
       Mate.recent(Mate.filter(Mate.visible(cards + archived, query: query), project: nil, query: query), when: when)
     }
 
-    /// The archive, pulled up from the column's foot under its bar.
-    private var shelf: [TodoBoardCard] { showArchived && query.isEmpty ? Mate.recent(shelved, when: when) : [] }
+    /// The archive, pulled up from the column's foot under its bar, in `archiveGroup`'s groups.
+    private var shelfGroups: [[TodoBoardCard]] { showArchived && query.isEmpty ? Mate.grouped(shelved, by: archiveGroup, when: when) : [] }
+    /// The archive's rows top to bottom, as ⌥↑↓ walk them.
+    private var shelf: [TodoBoardCard] { shelfGroups.flatMap { $0 } }
 
 
     /// Slack's keys, also while typing: ⌥↑ / ⌥↓ open the request above / below, ⌥⇧↑ / ⌥⇧↓ the nearest one that waits
@@ -413,7 +427,10 @@
             if !shelf.isEmpty {
               ScrollView {
                 LazyVStack(alignment: .leading, spacing: 6) {
-                  ForEach(shelf, id: \.todo.path) { row($0).id($0.todo.path) }
+                  ForEach(shelfGroups, id: \.first?.todo.path) { group in
+                    if archiveGroup != .none, let first = group.first { groupHead(first) }
+                    ForEach(group, id: \.todo.path) { row($0).id($0.todo.path) }
+                  }
                 }.padding(.horizontal, 8).padding(.vertical, 8)
               }.clairScroller()
               .transition(.move(edge: .bottom))
@@ -437,6 +454,16 @@
                 Text(verbatim: "\(shelved.count)").font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
               }.foregroundStyle(C.textTertiary).contentShape(Rectangle())
             }.buttonStyle(Press()).help(tr("アーカイブした依頼は検索で出ます"))
+            if showArchived {
+              Menu {
+                Picker(tr("まとめ方"), selection: $archiveGroup) {
+                  ForEach(Mate.ArchiveGrouping.allCases, id: \.self) { Text(groupName($0)).tag($0) }
+                }.pickerStyle(.inline).labelsHidden()
+              } label: {
+                Text(groupName(archiveGroup)).font(Typography.font(Typography.chrome))
+              }.menuStyle(.button).buttonStyle(HoverWashStyle(radius: Radius.control)).menuIndicator(.visible).fixedSize()
+                .foregroundStyle(C.textTertiary).help(tr("まとめ方")).accessibilityLabel(tr("まとめ方"))
+            }
           }
           Spacer(minLength: 4)
           if !done.isEmpty {
@@ -448,6 +475,25 @@
         .overlay(alignment: .top) { if !shelf.isEmpty { Rectangle().fill(L.hairline).frame(height: 1) } }
         .overlay(alignment: .bottom) { if !shelf.isEmpty { Rectangle().fill(L.hairline).frame(height: 1) } }
       }
+    }
+
+    private func groupName(_ g: Mate.ArchiveGrouping) -> String {
+      switch g { case .none: tr("まとめない"); case .mate: tr("Mate ごと"); case .day: tr("日ごと") }
+    }
+
+    /// A group's heading in the open archive: the Mate's face, name and Project, or the day (今日, 昨日, 12月20日(日)).
+    @ViewBuilder private func groupHead(_ first: TodoBoardCard) -> some View {
+      Group {
+        if archiveGroup == .mate {
+          HStack(spacing: 6) {
+            MateFace(project: first.project ?? "", color: color(first.project), face: .idle, size: 16)
+            Text(verbatim: Mate.name(first.project)).font(Typography.font(Typography.sidebarStrong)).foregroundStyle(C.textSecondary)
+            if let p = first.project { Text(verbatim: matePlace(p)).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted) }
+          }
+        } else {
+          Text(verbatim: mateDay(when(first))).font(Typography.font(Typography.sidebarStrong)).foregroundStyle(C.textSecondary)
+        }
+      }.lineLimit(1).padding(.horizontal, 10).padding(.top, 8).accessibilityAddTraits(.isHeader)
     }
 
     private var channels: [String] { projects + Set(cards.compactMap(\.project)).subtracting(projects).sorted() }

@@ -69,6 +69,21 @@ final class MateTests: XCTestCase {
     XCTAssertEqual(Mate.recent(cards) { c in at[c.todo.title].map { now.addingTimeInterval($0) } }.map(\.todo.title), ["new", "ask", "old", "never"])
   }
 
+  func testArchiveGrouped() {
+    var cal = Calendar(identifier: .gregorian)
+    cal.timeZone = TimeZone(identifier: "UTC")!
+    let noon = Date(timeIntervalSince1970: 20_833 * 86400 + 43200)
+    let cards = [card("a", .done, project: "life"), card("b", .done), card("c", .done, project: "life"), card("d", .done)]
+    // b and c today, a yesterday, d undated.
+    let at = ["a": -86400.0, "b": -60, "c": -120]
+    let when = { (c: TodoBoardCard) in at[c.todo.title].map { noon.addingTimeInterval($0) } }
+    let titles = { (g: [[TodoBoardCard]]) in g.map { $0.map(\.todo.title) } }
+    XCTAssertEqual(titles(Mate.grouped(cards, by: .none, calendar: cal, when: when)), [["b", "c", "a", "d"]])
+    XCTAssertEqual(titles(Mate.grouped(cards, by: .mate, calendar: cal, when: when)), [["b", "d"], ["c", "a"]])
+    XCTAssertEqual(titles(Mate.grouped(cards, by: .day, calendar: cal, when: when)), [["b", "c"], ["a"], ["d"]])
+    XCTAssertEqual(Mate.grouped([], by: .none, when: when).count, 0)
+  }
+
   func testStep() {
     let o = ["a", "b", "c", "d"]
     XCTAssertEqual(Mate.step(o, from: "b", by: -1), "a")

@@ -1079,7 +1079,7 @@ extension LocalizedStrings {
     "Mate で見る": "View in Mate", "Mate に頼む": "Ask a Mate", "Mate に頼んだことがここに並びます": "What you ask your Mates shows up here",
     "あなた宛て": "For you", "いまあなた宛てのものはありません": "Nothing for you right now",
     "まだ始めていません": "Not started yet", "右に開く": "Open on the right", "%@ が作成": "Made by %@", "エディタで開く": "Open in Editor",
-    "すべての依頼": "All requests", "アーカイブ済み": "Archived", "チャンネル": "Channels", "Mate を追加（フォルダを Project として開く）": "Add a Mate (open a folder as a Project)", "Mate は開いている Project ごとに 1 人": "One Mate for each open Project",
+    "すべての依頼": "All requests", "アーカイブ済み": "Archived", "まとめ方": "Group by", "まとめない": "No grouping", "Mate ごと": "By Mate", "日ごと": "By day", "日付なし": "No date", "チャンネル": "Channels", "Mate を追加（フォルダを Project として開く）": "Add a Mate (open a folder as a Project)", "Mate は開いている Project ごとに 1 人": "One Mate for each open Project",
     "スレッドを見る": "View thread", "%@ 件の返信": "%@ replies", "最終 %@": "Last %@", "%@ に頼む（↩ で新しい依頼）": "Ask %@ (↩ starts a new request)",
     "%@ にまだ頼んでいません。下に書いて頼めます": "Nothing asked of %@ yet. Write below to ask",
     "@ 宛先": "@ To", "宛先": "To", "宛先を外す": "Clear recipient", "誰に頼む？": "Ask whom?",
