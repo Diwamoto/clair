@@ -241,6 +241,36 @@ final class MateTests: XCTestCase {
     XCTAssertNil(link("slack://open"))
   }
 
+  func testSentWordsAreFollowedUntilRead() throws {
+    let at = ISO8601DateFormatter().date(from: "2026-12-22T10:00:00Z")!
+    let file = URL.temporaryDirectory.appending(path: "clair-sent-\(UUID().uuidString).jsonl")
+    defer { try? FileManager.default.removeItem(at: file) }
+    func read(_ text: String, _ rows: String...) throws -> Bool {
+      try rows.joined(separator: "\n").write(to: file, atomically: true, encoding: .utf8)
+      return AgentHistoryReader.prompts(file: file, since: at).contains(where: Mate.Sent(text: text, at: at).isIn)
+    }
+    func user(_ text: String, _ time: String = "10:00:01") -> String {
+      #"{"type":"user","timestamp":"2026-12-22T\#(time).000Z","message":{"content":"\#(text)"}}"#
+    }
+    XCTAssertTrue(try read("直して\nください", user("直して ください")))
+    XCTAssertTrue(try read("直して", #"{"type":"attachment","timestamp":"2026-12-22T10:00:01.000Z","attachment":{"type":"queued_command","prompt":"直して"}}"#), "read mid-turn")
+    XCTAssertTrue(try read("/deploy now", user("<command-name>/deploy</command-name>")))
+    XCTAssertFalse(try read("直して", user("直して", "09:59:59")), "the same words, sent earlier")
+    XCTAssertFalse(try read("直して", #"{"type":"queue-operation","operation":"enqueue","timestamp":"2026-12-22T10:00:01.000Z","content":"直して"}"#), "queued, not read")
+    XCTAssertFalse(try read("/deploy", user("[Request interrupted by user]"), user("<task-notification>x</task-notification>")))
+
+    var words = [Mate.Sent(text: "a", at: at)]
+    XCTAssertEqual(Mate.relay([], gone: true), .wait)
+    XCTAssertEqual(Mate.relay(words, gone: false), .type)
+    XCTAssertEqual(Mate.relay(words, gone: true), .callBack)
+    words[0].typed = true
+    XCTAssertEqual(Mate.relay(words, gone: false), .wait)
+    XCTAssertEqual(Mate.relay(words, gone: true), .callBack, "its terminal ended before it read them")
+    words[0].recalled = true
+    XCTAssertEqual(Mate.relay(words, gone: true), .giveUp)
+    XCTAssertEqual(Mate.relay(words + [Mate.Sent(text: "b", at: at)], gone: true), .callBack)
+  }
+
   func testSummaryTitle() {
     XCTAssertEqual(Mate.summaryTitle("\n「Mate 依頼の題を要約に」\n"), "Mate 依頼の題を要約に")
     XCTAssertNil(Mate.summaryTitle("  \n"))

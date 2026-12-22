@@ -331,6 +331,36 @@ public enum Mate {
     return .file(path: file, line: line)
   }
 
+  /// The owner's words sent into a thread. Typed into a terminal is not delivered: a Claude Code that ends first takes them
+  /// with it, so they are followed until its transcript has them (owner, 2026-12-22).
+  public struct Sent: Equatable, Sendable {
+    public let text: String
+    public let at: Date
+    /// A terminal took them.
+    public var typed = false
+    /// They went with a conversation called back, and are in the card's body.
+    public var recalled = false
+    /// The transcript has them.
+    public var read = false
+    public init(text: String, at: Date) { self.text = text; self.at = at }
+
+    /// A prompt the transcript recorded after `at` carries these words. By their start, whitespace aside: Claude Code may join
+    /// them to others or set them differently. It records a `/skill` or `!command` in another form, so there any prompt counts.
+    public func isIn(_ prompt: String) -> Bool {
+      if text.hasPrefix("/") || text.hasPrefix("!") { return true }
+      return prompt.filter { !$0.isWhitespace }.contains(text.filter { !$0.isWhitespace }.prefix(40))
+    }
+  }
+
+  /// What to do next with a thread's unread words. `gone`: no shell of the thread's agent runs.
+  public enum Relay: Equatable, Sendable { case wait, type, callBack, giveUp }
+  public static func relay(_ unread: [Sent], gone: Bool) -> Relay {
+    if unread.isEmpty { return .wait }
+    // Once each: a Mate that ends every time it is called back must not be started forever.
+    if gone { return unread.contains { !$0.recalled } ? .callBack : .giveUp }
+    return unread.contains { !$0.typed } ? .type : .wait
+  }
+
   /// A request's card title: its first line, cut at 60 characters; the whole text stays in the card's body.
   public static func title(_ request: String) -> String {
     let line = request.split(separator: "\n").first.map(String.init)?.trimmingCharacters(in: .whitespaces) ?? ""

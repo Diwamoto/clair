@@ -914,27 +914,32 @@ import Foundation
     @discardableResult public static func pressEscape(inPane pane: Int) -> Bool { press(53, inPane: pane) }  // kVK_Escape
     private static func press(_ keyCode: UInt32, inPane pane: Int) -> Bool { press(keyCode, on: byPane[pane]?.view?.ghosttySurface) }
 
+    /// The kept surface of `key` while its `clair attach` runs: one that ended still takes text, and drops it.
+    private static func liveSurface(_ key: String) -> GhosttySurfaceHandle? {
+      kept[key].flatMap { $0.exitReported ? nil : $0.ghosttySurface }
+    }
+
     /// Return / Escape on the kept surface of daemon session `key`, mounted or not: the board's approval keys.
     /// Types "1": Claude Code's numbered "Yes" in its permission prompt, independent of the highlighted option.
     @discardableResult static func pressYes(key: String) -> Bool {
-      guard let surface = kept[key]?.ghosttySurface else { return false }
+      guard let surface = liveSurface(key) else { return false }
       return (try? surface.sendText("1")) != nil
     }
     /// Types `text` and presses Return on the kept surface of daemon session `key`: a line into an unshown concierge.
     /// Return waits 200ms like `ClairDaemonLauncher.submit`: one pressed in the same breath as a long paste (the decision
     /// sheet's send-back line) reached Claude Code while it was still taking the paste in, and it never submitted.
     @discardableResult static func submit(_ text: String, key: String) -> Bool {
-      guard let surface = kept[key]?.ghosttySurface, (try? surface.sendText(text)) != nil else { return false }
+      guard let surface = liveSurface(key), (try? surface.sendText(text)) != nil else { return false }
       Task { @MainActor in
         try? await Task.sleep(for: .milliseconds(200))
-        _ = press(36, on: kept[key]?.ghosttySurface)
+        _ = press(36, on: liveSurface(key))
       }
       return true
     }
-    @discardableResult static func pressEscape(key: String) -> Bool { press(53, on: kept[key]?.ghosttySurface) }
+    @discardableResult static func pressEscape(key: String) -> Bool { press(53, on: liveSurface(key)) }
     /// Types `!` as a key (Shift-1) on the kept surface of `key`: a pasted `!` does not open Claude Code's bash mode.
     static func typeBang(key: String) -> Bool {
-      guard let surface = kept[key]?.ghosttySurface else { return false }
+      guard let surface = liveSurface(key) else { return false }
       for action in [GhosttyKeyAction.press, .release] {
         _ = try? surface.sendKey(GhosttyKeyEvent(action: action, mods: .shift, consumedMods: .shift, keyCode: 18, text: action == .press ? "!" : nil, unshiftedCodepoint: 0x31))
       }

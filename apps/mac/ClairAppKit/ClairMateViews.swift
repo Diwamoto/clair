@@ -202,7 +202,7 @@
   struct MateScreen: View, @MainActor Equatable {
     static func == (l: Self, r: Self) -> Bool {
       l.cards == r.cards && l.archived == r.archived && l.projects == r.projects && l.colors == r.colors && l.roots == r.roots
-        && l.previewing == r.previewing && l.selected == r.selected && l.poll == r.poll
+        && l.previewing == r.previewing && l.selected == r.selected && l.poll == r.poll && l.sent == r.sent
     }
     let cards: [TodoBoardCard]
     let archived: [TodoBoardCard]
@@ -218,6 +218,10 @@
     let reload: () -> Void
     /// Esc in a Mate's terminal (its 止める), settled as stopped at once (`ClairWorkbenchStore.interruptAgent`).
     let interrupt: (String) -> Bool
+    /// What the owner sent into each thread, shown as on its way until the transcript has it (owner, 2026-12-15), and how
+    /// more is sent (`ClairWorkbenchStore.sendToMate`).
+    let sent: [String: [Mate.Sent]]
+    let send: (_ card: String, _ text: String, _ settled: @escaping @MainActor (String?) -> Void) -> Void
     let openAgent: (AgentSession) -> Void
     let openFile: (String) -> Void
     /// A page, picture or note the Mate made (path, its request), as a tab in the right column shown only while that
@@ -271,8 +275,6 @@
     @State private var logCard: String?
     /// Progress rows the owner opened.
     @State private var unfolded: Set<String> = []
-    /// What the owner sent into a thread, shown as on its way until the transcript has it (owner, 2026-12-15).
-    @State private var sent: [String: [(text: String, at: Date)]] = [:]
     /// Each session's 「N 件の返信」 and its transcript's time when counted (owner, 2026-12-16).
     @State private var replyCounts: [String: (at: Date, count: Int, said: Date?)] = [:]
 
@@ -1089,14 +1091,14 @@
 
     /// What the owner sent that the transcript does not show yet: it is on its way, and says so.
     @ViewBuilder private func pending(_ c: TodoBoardCard, live: Bool, last: Sender) -> some View {
-      let seen = log.compactMap { item -> Date? in if case .message(let m) = item, m.role == "user" { m.date } else { nil } }
-      let waiting = (sent[c.todo.path] ?? []).filter { s in !seen.contains { $0 >= s.at.addingTimeInterval(-5) } }
+      let seen = log.compactMap { item -> AgentHistory.Message? in if case .message(let m) = item, m.role == "user" { m } else { nil } }
+      let waiting = (sent[c.todo.path] ?? []).filter { s in !s.read && !seen.contains { $0.date >= s.at && s.isIn($0.text) } }
       ForEach(waiting.indices, id: \.self) { i in
         message(mate: nil, face: .idle, time: waiting[i].at, head: i == 0 && last != .you) {
           words(waiting[i].text).opacity(0.7)
           HStack(spacing: 6) {
             ProgressView().controlSize(.mini)
-            Text(live ? tr("%@ に届けました。今の作業を止めて読みます", Mate.name(c.project)) : tr("%@ を呼び戻して渡しています", Mate.name(c.project)))
+            Text(live && !waiting[i].recalled ? tr("%@ に届けました。今の作業を止めて読みます", Mate.name(c.project)) : tr("%@ を呼び戻して渡しています", Mate.name(c.project)))
           }.font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
         }
       }
@@ -1481,33 +1483,12 @@
       // A Mate whose Claude Code has exited takes no input: calling it back is what answers.
       let a = a.flatMap { $0.session.status.isExited ? nil : $0 }
       let hint = a != nil ? tr("%@ に返信", Mate.name(c.project)) : c.state == .idle ? tr("頼む内容を足して始める") : tr("続けて頼む（同じスレッドで再開）")
-      /// Hands the owner's words to the Mate, or calls it back with them when its shell is gone.
       func deliver(_ text: String) -> Bool {
-        if let a {
-          // The owner's word comes first, like typing into the terminal: a Mate mid-turn (writing, running a tool, or
-          // asking to run one) stops there (Esc) and reads this at once instead of after the turn (owner, 2026-12-16).
-          if ![.idle, .done].contains(a.session.status) {
-            _ = interrupt(a.key)
-            // Pasted in the same breath, the paste's own escape sequence followed the Esc and the words did not arrive:
-            // give Claude Code a moment to stop first. Words that still cannot go are kept on the card, not lost.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-              guard case .failure = run("agent.send", ["key": .string(a.key), "text": .string(text)]) else { return }
-              resumeWith(text)
-            }
-          } else if case .failure = run("agent.send", ["key": .string(a.key), "text": .string(text)]) {
-            // The pane's Claude Code ended before the board saw it exit: call it back with the words instead.
-            resumeWith(text)
-          }
-        } else {
-          resumeWith(text)
+        send(c.todo.path, text) { failed in
+          if let failed { confirm(ClairDialog(title: tr("送れません"), message: failed + "\n" + tr("文は依頼の本文に残しました。")) { _ in }) }
+          reload()
         }
-        sent[c.todo.path, default: []].append((text, .now))
         return true
-      }
-      func resumeWith(_ text: String) {
-        // The card keeps the owner's words; a resumed conversation gets them as its next message.
-        _ = run("todo.update", ["path": .string(c.todo.path), "appendBody": .string("\n\(text)\n")])
-        resume(c, message: text)
       }
       // 止める: a Mate mid-turn stops where it is (Esc), as in the terminal (owner, 2026-12-16).
       let stop: (() -> Void)? = a.flatMap { a in

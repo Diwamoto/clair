@@ -90,6 +90,15 @@ import Foundation
       return pid != nil
     }
 
+    /// The daemon answers that no shell runs for `key`, or there is no daemon. A slow daemon is not a gone shell: the
+    /// caller ends the pane and starts its agent again.
+    static func shellIsGone(key: String) -> Bool {
+      do {
+        guard case .processID(let pid) = try client.terminal(.processID(key: key)) else { return false }
+        return pid == nil
+      } catch ClairDaemonError.transportTimedOut { return false } catch { return true }
+    }
+
     /// Types `text` and Return into the daemon shell for `key` when no surface shows it (a headless agent in
     /// another Project). Return goes ~0.2 s later in its own write, so a TUI reads it as a key press, not a paste.
     static func submit(_ text: String, key: String) -> Bool {

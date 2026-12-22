@@ -876,6 +876,9 @@ import Observation
           if id == "todo.update", input["archived"] == .bool(true), case .string(let path)? = input["path"] { return state.archivedAgent(path: path) }
           return nil
         }()
+      // Nobody reports the exit of a shell no pane shows: end that pane here, or the card's agent reads as still open.
+      if id == "todo.run", case .string(let path)? = input["path"], let key = state.archivedAgent(path: path),
+        !launching(key), ClairDaemonLauncher.shellIsGone(key: key) { closeTerminal(key) }
       let launchedBefore = Set(launchCommands().keys)
       let r: Result<CommandResult, CommandError>
       if id == "project.open", input.count == 1, case .string(let raw)? = input["path"],
@@ -906,6 +909,7 @@ import Observation
         if id == "settings.choose", case .string("filesExclude")? = input["key"] { refreshProjectFiles() }
         // A launch (todo.run, scheduled, CLI) into a pane that is not on screen would otherwise wait for its surface.
         for (key, l) in launchCommands() where !launchedBefore.contains(key) {
+          launchedAt[key] = .now
           ClairDaemonLauncher.startHeadless(key: key, cwd: l.cwd, command: l.command)
         }
         if id == "notice.post", let n = state.notices.items.first, n.kind == .posted, !n.read { announce(n, true) }
@@ -1784,6 +1788,82 @@ import Observation
         state.agentReports[pane]?.seen = true
       }
       return true
+    }
+
+    /// When each pane's shell was asked for: it is not up at once, and must not be taken for gone meanwhile.
+    @ObservationIgnored private var launchedAt: [String: Date] = [:]
+    private func launching(_ key: String) -> Bool { launchedAt[key].map { Date.now.timeIntervalSince($0) < 10 } ?? false }
+
+    /// The owner's words sent into each Mate thread (by card), followed until its transcript has them.
+    /// ponytail: in memory, so words still unread when Clair itself quits are not sent again; save them if that bites.
+    private(set) var mateSent: [String: [Mate.Sent]] = [:]
+    @ObservationIgnored private var mateRelays: [String: Task<Void, Never>] = [:]
+
+    /// Hands `text` to the Mate of `card`: typed into its terminal, or its conversation called back with it when that is
+    /// gone, now or before the Mate has read it. `settled` runs when it was called back, with why when it could not be.
+    func sendToMate(_ card: String, _ text: String, settled: @escaping @MainActor (String?) -> Void) {
+      mateSent[card, default: []].append(Mate.Sent(text: text, at: .now))
+      mateRelays[card]?.cancel()  // starts over at once: the new words do not wait for the poll
+      mateRelays[card] = Task { [weak self] in
+        while !Task.isCancelled, await self?.relayToMate(card, settled) == true { try? await Task.sleep(for: .seconds(2)) }
+      }
+    }
+
+    /// One look at `card`'s unread words; false when there is nothing left to follow.
+    private func relayToMate(_ card: String, _ settled: @MainActor (String?) -> Void) async -> Bool {
+      func unread() -> [Mate.Sent] { mateSent[card, default: []].filter { !$0.read } }
+      func mark(_ words: [Mate.Sent], _ change: (inout Mate.Sent) -> Void) {
+        for i in mateSent[card, default: []].indices where words.contains(where: { $0.at == mateSent[card]![i].at }) { change(&mateSent[card]![i]) }
+      }
+      guard let file = try? String(contentsOfFile: card, encoding: .utf8), case let todo = ClairTodo.parse(path: card, text: file), !todo.archived else {
+        mateSent[card] = nil  // put away or deleted with its thread
+        return false
+      }
+      let key = state.archivedAgent(path: card, text: file), starting = key.map(launching) ?? false
+      let typed = unread().filter(\.typed), session = todo.session
+      // The shell first, then the transcript: what a Claude Code read just before it ended counts as read.
+      let (gone, read) = await Task.detached {
+        let gone = key.map { !starting && ClairDaemonLauncher.shellIsGone(key: $0) } ?? true
+        guard !typed.isEmpty, let log = session.flatMap({ AgentHistoryReader.claudeTranscript(session: $0) }) else { return (gone, [Mate.Sent]()) }
+        return (gone, typed.filter { w in AgentHistoryReader.prompts(file: log, since: w.at).contains(where: w.isIn) })
+      }.value
+      guard !Task.isCancelled else { return false }
+      mark(read) { $0.read = true }
+      let words = unread()
+      switch Mate.relay(words, gone: gone) {
+      case .wait: return !words.isEmpty
+      case .type:
+        guard let key, let t = state.terminal(key) else { return true }
+        // The owner's word comes first, like typing into the terminal: a Mate mid-turn (writing, running a tool, or asking
+        // to run one) stops there (Esc) and reads this at once instead of after the turn (owner, 2026-12-16).
+        let status = state.agentSessions.first { $0.project == t.project && $0.pane == t.pane }?.status
+        if let status, ![.idle, .done].contains(status), !status.isExited {
+          interruptAgent(key)
+          // Pasted in the same breath, the paste's own escape sequence followed the Esc and the words did not arrive.
+          try? await Task.sleep(for: .milliseconds(400))
+          guard !Task.isCancelled else { return false }
+        }
+        let new = words.filter { !$0.typed }
+        if case .success = run("agent.send", ["key": .string(key), "text": .string(new.map(\.text).joined(separator: "\n\n"))]) {
+          mark(new) { $0.typed = true }
+        }
+        return true
+      case .callBack:
+        // The card keeps the owner's words; the resumed conversation gets them as its next message.
+        let kept = words.filter { !$0.recalled }.map(\.text).joined(separator: "\n\n")
+        _ = run("todo.update", ["path": .string(card), "appendBody": .string("\n\(kept)\n")])
+        mark(words) { $0.typed = true; $0.recalled = true }
+        let message = words.map(\.text).joined(separator: "\n\n")
+        let r = run("todo.run", MateModel.input.merging(["path": .string(card), "message": .string(message)]) { $1 })
+        guard case .failure(let e) = r else { settled(nil); return true }
+        mateSent[card] = nil
+        settled(e.message)
+        return false
+      case .giveUp:
+        mateSent[card] = nil
+        settled(tr("Mate が読む前にターミナルが終了しました。"))
+        return false
+      }
     }
 
     /// The agent's name and the terminal's own title (OSC 0/2, e.g. Claude Code's "✳ topic") for a notice.
@@ -4718,6 +4798,7 @@ import Observation
             cards: board.cards.filter(\.todo.mate), archived: board.archived.filter(\.todo.mate), agent: boardAgent,
             projects: mateProjects, colors: mateColors, roots: mateRoots,
             run: { store.run($0, $1) }, confirm: { menus.ask($0) }, reload: { ui.todos = ClairTodo.list() }, interrupt: { store.interruptAgent($0) },
+            sent: store.mateSent, send: { store.sendToMate($0, $1, settled: $2) },
             openAgent: focusConciergeChild,
             openFile: { path in store.run("file.open", ["path": .string(path)]) },
             openPreview: { store.openConciergePreview($0, card: $1) }, previewing: store.conciergeFile.flatMap { $0.card != nil ? $0.path : nil },

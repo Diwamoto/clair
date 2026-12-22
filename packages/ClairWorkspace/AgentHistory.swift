@@ -521,6 +521,25 @@ public enum AgentHistoryReader {
     return false
   }
 
+  /// What a Claude Code session has read from its user at or after `since`: typed prompts, and the ones it took from its
+  /// queue mid-turn (`queued_command`). A prompt only enqueued is not read: it is lost if the process ends there.
+  // ponytail: the last 1 MiB only; a caller polling every 2 s sees each prompt long before it scrolls out.
+  public static func prompts(file: URL, since: Date) -> [String] {
+    guard let h = try? FileHandle(forReadingFrom: file) else { return [] }
+    defer { try? h.close() }
+    let end = (try? h.seekToEnd()) ?? 0
+    try? h.seek(toOffset: end > 1 << 20 ? end - (1 << 20) : 0)
+    return ((try? h.readToEnd()) ?? Data()).split(separator: 10).compactMap { line -> String? in
+      guard var row = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any], row["isSidechain"] as? Bool != true else { return nil }
+      if let a = row["attachment"] as? [String: Any], a["type"] as? String == "queued_command" {
+        row["type"] = "user"; row["message"] = ["content": a["prompt"] ?? ""]
+      }
+      guard let p = prompt(row), let date = p.date, date >= since,
+            !p.text.hasPrefix("[Request interrupted"), !p.text.hasPrefix("<task-notification>") else { return nil }
+      return p.text
+    }
+  }
+
   /// The Claude Code session started a background task (`run_in_background`) whose `<task-notification>` has not come:
   /// the task still runs inside that `claude`, and closing its pane would kill it.
   public static func waitsOnBackground(file: URL) -> Bool {
