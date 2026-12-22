@@ -134,6 +134,29 @@ final class MateTests: XCTestCase {
     XCTAssertEqual(Mate.grouped([], by: .none, when: when).count, 0)
   }
 
+  /// ADR-0045: the sidebar's one list shows a conversation once, whoever holds it.
+  func testOneListHoldsEachConversationOnce() {
+    func with(_ c: TodoBoardCard, session: String?, pane: Int?) -> TodoBoardCard {
+      var t = c.todo; t.session = session; t.mate = true
+      return TodoBoardCard(todo: t, project: c.project, pane: pane, state: c.state)
+    }
+    func agent(_ pane: Int, _ session: String?) -> AgentSession {
+      var s = AgentSession(chat: "clair", pane: pane, title: "Claude Code", cwd: "/w/clair", status: .running, activity: nil, detail: nil)
+      s.sessionID = session
+      return s
+    }
+    func chat(_ session: String, _ words: String) -> AgentHistory {
+      AgentHistory(id: "Claude Code:" + session, provider: .claude, title: words, date: .now,
+                   messages: [.init(id: session, role: "user", text: words, date: .now)], estimatedUSD: nil)
+    }
+    let cards = [with(card("a", .running, project: "clair"), session: "s-a", pane: 1), with(card("b", .done, project: "clair"), session: "s-b", pane: nil)]
+    // Pane 1 is a's own agent; pane 2 has b's conversation resumed in a terminal; 3 and 4 are the owner's.
+    let mine = Mate.byHand([agent(1, nil), agent(2, "s-b"), agent(3, "s-c"), agent(4, nil)], cards: cards)
+    XCTAssertEqual(mine.map(\.pane), [3, 4])
+    let chats = [chat("s-a", "依頼 a"), chat("s-c", "開いている"), chat("s-d", "昔の話"), chat("s-d", "昔の話"), chat("s-e", Mate.summaryPrompt("依頼 a"))]
+    XCTAssertEqual(Mate.past(chats, cards: cards, agents: mine).map(\.sessionID), ["s-d"])
+  }
+
   func testStep() {
     let o = ["a", "b", "c", "d"]
     XCTAssertEqual(Mate.step(o, from: "b", by: -1), "a")

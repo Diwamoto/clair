@@ -2217,7 +2217,7 @@ extension CommandRegistry {
     cmd("explorer.show", "エクスプローラーを表示", .read, ai: false) { s, _ in s.shellRequests["explorer", default: 0] += 1; return .ok },
     cmd("tool.showPanel", "HTML ツールを表示", .read, ai: false) { s, _ in s.shellRequests["tools", default: 0] += 1; return .ok },
     cmd("git.showChanges", "変更を表示", .read, ai: false) { s, _ in s.shellRequests["changes", default: 0] += 1; return .ok },
-    cmd("history.showPanel", "チャットを表示", .read, ai: false) { s, _ in s.shellRequests["chats", default: 0] += 1; return .ok },
+    cmd("history.showPanel", "Mate の一覧を表示", .read, ai: false) { s, _ in s.shellRequests["chats", default: 0] += 1; return .ok },
     // The Restart Window key (⌘R) on a focused HTML preview lands here (the menu routes it); the palette and CLI too.
     // User-only like `file.preview`: the page runs JavaScript.
     cmd("preview.reload", "HTML プレビューを再読み込み", .read, ai: false,

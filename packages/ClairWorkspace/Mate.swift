@@ -123,15 +123,44 @@ public enum Mate {
   /// day of `when` (no date: one group at the foot). `.none` is one group.
   public static func grouped(_ cards: [TodoBoardCard], by g: ArchiveGrouping, calendar: Calendar = .current,
                              when: (TodoBoardCard) -> Date?) -> [[TodoBoardCard]] {
-    let sorted = recent(cards, when: when)
-    guard g != .none else { return sorted.isEmpty ? [] : [sorted] }
-    var order: [String] = [], groups: [String: [TodoBoardCard]] = [:]
-    for c in sorted {
-      let k = g == .mate ? c.project ?? "" : when(c).map { "\(calendar.startOfDay(for: $0).timeIntervalSinceReferenceDate)" } ?? ""
+    grouped(cards, by: g, calendar: calendar, project: \.project, when: when)
+  }
+
+  /// The same for any row that has a Project and a date (`Entry`). `when` is asked once per row: it reads files.
+  public static func grouped<T>(_ items: [T], by g: ArchiveGrouping, calendar: Calendar = .current,
+                                project: (T) -> String?, when: (T) -> Date?) -> [[T]] {
+    let sorted = items.map { ($0, when($0)) }.sorted { $0.1 ?? .distantPast > $1.1 ?? .distantPast }
+    guard g != .none else { return sorted.isEmpty ? [] : [sorted.map(\.0)] }
+    var order: [String] = [], groups: [String: [T]] = [:]
+    for (item, at) in sorted {
+      let k = g == .mate ? project(item) ?? "" : at.map { "\(calendar.startOfDay(for: $0).timeIntervalSinceReferenceDate)" } ?? ""
       if groups[k] == nil { order.append(k) }
-      groups[k, default: []].append(c)
+      groups[k, default: []].append(item)
     }
     return order.map { groups[$0]! }
+  }
+
+  /// ADR-0045: one row of the sidebar's one list — a request, an agent started by hand, or a past chat.
+  public enum Entry: Identifiable, Sendable {
+    case request(TodoBoardCard), agent(AgentSession), chat(AgentHistory)
+    public var id: String {
+      switch self { case .request(let c): c.todo.path; case .agent(let s): s.id; case .chat(let h): h.id }
+    }
+  }
+
+  /// The agents started by hand: a request's own agent is that request's row.
+  public static func byHand(_ agents: [AgentSession], cards: [TodoBoardCard]) -> [AgentSession] {
+    let mine = cards.filter(\.todo.mate)
+    let panes = Set(mine.compactMap { c in c.pane.flatMap { pane in c.project.map { NotificationLog.paneKey($0, pane) } } })
+    let sessions = Set(mine.compactMap(\.todo.session))
+    return agents.filter { !panes.contains($0.id) && !($0.sessionID.map(sessions.contains) ?? false) }
+  }
+
+  /// The past chats that are rows of their own: not a request's conversation, not one an agent has open now, each
+  /// conversation once, and not the `claude -p` runs that only made a request's title.
+  public static func past(_ chats: [AgentHistory], cards: [TodoBoardCard], agents: [AgentSession]) -> [AgentHistory] {
+    var taken = Set(cards.filter(\.todo.mate).compactMap(\.todo.session) + agents.compactMap(\.sessionID))
+    return chats.filter { $0.messages.first?.text.hasPrefix(summaryAsk) != true && taken.insert($0.sessionID).inserted }
   }
 
   /// The Mate screen's narrowing: one Mate's Project, then every word of `query` in the request (title, body, the card
@@ -367,10 +396,13 @@ public enum Mate {
     return line.count > 60 ? String(line.prefix(59)) + "…" : line
   }
 
+  /// How that question opens, by which `past` knows its runs.
+  static let summaryAsk = "次の依頼に、Claude のチャットのタイトルのような"
+
   /// What `claude -p` is asked for a request's summary title, like a Claude chat's (owner, 2026-12-17). The body goes
   /// in on stdin, never on the shell line.
   public static func summaryPrompt(_ request: String) -> String {
-    "次の依頼に、Claude のチャットのタイトルのような 20 字ほどの要約の題を付けてください。依頼の言語で、体言止め、引用符・句点・前置きなし、題の 1 行だけを出力してください。\n\n<依頼>\n\(request.prefix(4000))\n</依頼>"
+    "\(summaryAsk) 20 字ほどの要約の題を付けてください。依頼の言語で、体言止め、引用符・句点・前置きなし、題の 1 行だけを出力してください。\n\n<依頼>\n\(request.prefix(4000))\n</依頼>"
   }
 
   /// The title in `claude -p`'s answer: its first non-empty line without quotes, or nil when there is none or it is too long to be one.

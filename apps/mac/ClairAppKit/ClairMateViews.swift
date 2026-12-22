@@ -334,7 +334,8 @@
       let l = a.screen, r = b.screen
       return l.cards == r.cards && l.archived == r.archived && l.projects == r.projects && l.colors == r.colors && l.roots == r.roots
         && l.previewing == r.previewing && l.selected == r.selected && l.poll == r.poll && l.sent == r.sent
-        && l.pane?.focused == r.pane?.focused
+        && l.pane?.focused == r.pane?.focused && l.side?.agents == r.side?.agents && l.side?.current == r.side?.current
+        && l.side?.keys == r.side?.keys && l.side?.doing == r.side?.doing && l.subagents == r.subagents
     }
     var body: some View { screen }
   }
@@ -383,6 +384,34 @@
     var pane: Pane? = nil
     /// ⌘-click and the row's menu: that request's conversation as a pane of the Project shown.
     var openPane: ((String) -> Void)? = nil
+    /// ADR-0045 stage 2: set, this is the sidebar's Mate panel — the one list of requests, agents started by hand and past
+    /// chats. `selected` is then the request whose conversation the panes show, and setting it opens that conversation.
+    struct Side {
+      /// The agents started by hand (`Mate.byHand`).
+      let agents: [AgentSession]
+      /// What each request's agent does now (`Bash swift test`), by session.
+      let doing: [String: String]
+      /// The agent or past chat in the focused pane, lit instead of a request.
+      let current: String?
+      /// ⌥↑↓ walk the list: only while a conversation has the keyboard, as an editor moves its lines with them.
+      let keys: Bool
+      let focus: (AgentSession) -> Void
+      let beside: (AgentSession) -> Void
+      let close: (AgentSession) -> Void
+      let terminal: (AgentSession) -> Void
+      let openChat: (AgentHistory) -> Void
+      let ask: () -> Void
+    }
+    var side: Side? = nil
+    /// Claude Code's subagents by session, opened from a conversation's header or a row's menu.
+    var subagents: [String: [ClaudeSubagent]] = [:]
+    var openSubagent: (ClaudeSubagent) -> Void = { _ in }
+    /// The sidebar's past chats: the last 30 days, and the older ones once asked for; and those the search words match.
+    @State private var chats: [AgentHistory] = []
+    @State private var chatsRead = false
+    @State private var older = false
+    @State private var found: [AgentHistory] = []
+    @AppStorage("clair.matePastGroup") private var pastGroup = Mate.ArchiveGrouping.day
     /// The search words.
     @State private var query = ""
     /// The archive is pulled up from the list's foot (closed by default).
@@ -463,10 +492,13 @@
     @AppStorage("clair.mateThreadShare") private var threadShare = 0.5
 
     var body: some View {
+      if pane != nil { paneThread } else if let side { sideList(side) } else { screen }
+    }
+
+    @ViewBuilder private var screen: some View {
       // Narrowed once per render: a search reads every card's notes.
       let reqs = requests, order = reqs + shelf
       // Every request in one list, by section (canvas MateRichA, owner 2026-12-16), and the open thread or ＋'s draft.
-      if pane != nil { paneThread } else {
       GeometryReader { geo in
         let gap = DesignTokens.Glass.inset
         let room = max(geo.size.width - gap, 1)
@@ -493,7 +525,6 @@
       .onChange(of: cards) { _, now in openLive(now); markOpenSeen() }
       .onChange(of: selected) { _, path in if path != nil { drafting = false } }
       .onChange(of: selected, initial: true) { markOpenSeen() }
-      }
     }
 
     /// The conversation alone, as a pane (`pane`). The keyboard follows the pane's focus, and a click in its box focuses it.
@@ -558,29 +589,35 @@
       }.opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
     }
 
+    private func searchBox(_ prompt: String) -> some View {
+      HStack(spacing: 6) {
+        Image(systemName: "magnifyingglass").font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
+        TextField(prompt, text: $query).textFieldStyle(.plain)
+          .font(Typography.font(Typography.chrome)).foregroundStyle(C.textPrimary)
+          .onExitCommand { query = "" }.accessibilityLabel(prompt)
+        if !query.isEmpty {
+          Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(C.textMuted) }
+            .buttonStyle(Press()).accessibilityLabel(tr("検索を消す"))
+        }
+      }.padding(.horizontal, 10).frame(height: 28).fieldWell()
+    }
+
+    private func askButton(_ action: @escaping () -> Void) -> some View {
+      Button(action: action) {
+        Image(systemName: "plus").font(.system(size: 13, weight: .semibold)).frame(width: 28, height: 28)
+          .background(Color.white.opacity(0.92), in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+          .foregroundStyle(Color.black)
+      }.buttonStyle(Press()).help(tr("新しい依頼")).accessibilityLabel(tr("新しい依頼"))
+    }
+
     /// Takes the requests narrowed once by `body` (a search reads every card's notes) and the list as shown.
     private func list(_ requests: [TodoBoardCard], _ shown: [TodoBoardCard]) -> some View {
       VStack(alignment: .leading, spacing: 0) {
         HStack(spacing: 8) {
           Text(verbatim: "Mate").font(Typography.font(Typography.title)).foregroundStyle(C.textPrimary).fixedSize()
-          HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass").font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
-            TextField(tr("依頼・Mate・Project で検索"), text: $query).textFieldStyle(.plain)
-              .font(Typography.font(Typography.chrome)).foregroundStyle(C.textPrimary)
-              .onExitCommand { query = "" }.accessibilityLabel(tr("依頼・Mate・Project で検索"))
-            if !query.isEmpty {
-              Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(C.textMuted) }
-                .buttonStyle(Press()).accessibilityLabel(tr("検索を消す"))
-            }
-          }.padding(.horizontal, 10).frame(height: 28).fieldWell()
-          do {
-            // Slack's 新規メッセージ: a draft in the right column that becomes the thread once sent (owner, 2026-12-17).
-            Button(action: startDraft) {
-              Image(systemName: "plus").font(.system(size: 13, weight: .semibold)).frame(width: 28, height: 28)
-                .background(Color.white.opacity(0.92), in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
-                .foregroundStyle(Color.black)
-            }.buttonStyle(Press()).help(tr("新しい依頼")).accessibilityLabel(tr("新しい依頼"))
-          }
+          searchBox(tr("依頼・Mate・Project で検索"))
+          // Slack's 新規メッセージ: a draft in the right column that becomes the thread once sent (owner, 2026-12-17).
+          askButton(startDraft)
         }.padding(.horizontal, 14).frame(height: 52)
         // One reader for both lists: ⌥↑↓ can open a request scrolled out of sight, in the archive too.
         ScrollViewReader { proxy in
@@ -604,7 +641,7 @@
               ScrollView {
                 LazyVStack(alignment: .leading, spacing: 6) {
                   ForEach(shelfGroups, id: \.first?.todo.path) { group in
-                    if archiveGroup != .none, let first = group.first { groupHead(first) }
+                    if archiveGroup != .none, let first = group.first { groupHead(archiveGroup, first.project, when(first)) }
                     ForEach(group, id: \.todo.path) { row($0).id($0.todo.path) }
                   }
                 }.padding(.horizontal, 8).padding(.vertical, 8)
@@ -631,14 +668,7 @@
               }.foregroundStyle(C.textTertiary).contentShape(Rectangle())
             }.buttonStyle(Press()).help(tr("アーカイブした依頼は検索で出ます"))
             if showArchived {
-              Menu {
-                Picker(tr("まとめ方"), selection: $archiveGroup) {
-                  ForEach(Mate.ArchiveGrouping.allCases, id: \.self) { Text(groupName($0)).tag($0) }
-                }.pickerStyle(.inline).labelsHidden()
-              } label: {
-                Text(groupName(archiveGroup)).font(Typography.font(Typography.chrome))
-              }.menuStyle(.button).buttonStyle(HoverWashStyle(radius: Radius.control)).menuIndicator(.visible).fixedSize()
-                .foregroundStyle(C.textTertiary).help(tr("まとめ方")).accessibilityLabel(tr("まとめ方"))
+              groupMenu($archiveGroup)
             }
           }
           Spacer(minLength: 4)
@@ -653,34 +683,244 @@
       }
     }
 
+    private func groupMenu(_ group: Binding<Mate.ArchiveGrouping>) -> some View {
+      Menu {
+        Picker(tr("まとめ方"), selection: group) {
+          ForEach(Mate.ArchiveGrouping.allCases, id: \.self) { Text(groupName($0)).tag($0) }
+        }.pickerStyle(.inline).labelsHidden()
+      } label: {
+        Text(groupName(group.wrappedValue)).font(Typography.font(Typography.chrome))
+      }.menuStyle(.button).buttonStyle(HoverWashStyle(radius: Radius.control)).menuIndicator(.visible).fixedSize()
+        .foregroundStyle(C.textTertiary).help(tr("まとめ方")).accessibilityLabel(tr("まとめ方"))
+    }
+
     private func groupName(_ g: Mate.ArchiveGrouping) -> String {
       switch g { case .none: tr("まとめない"); case .mate: tr("Mate ごと"); case .day: tr("日ごと") }
     }
 
     /// A group's heading in the open archive: the Mate's face, name and Project, or the day (今日, 昨日, 12月20日(日)).
-    @ViewBuilder private func groupHead(_ first: TodoBoardCard) -> some View {
+    @ViewBuilder private func groupHead(_ by: Mate.ArchiveGrouping, _ project: String?, _ day: Date?) -> some View {
       Group {
-        if archiveGroup == .mate {
+        if by == .mate {
           HStack(spacing: 6) {
-            MateFace(project: first.project ?? "", color: color(first.project), face: .idle, size: 16)
-            Text(verbatim: Mate.name(first.project)).font(Typography.font(Typography.sidebarStrong)).foregroundStyle(C.textSecondary)
-            if let p = first.project { Text(verbatim: matePlace(p)).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted) }
+            MateFace(project: project ?? "", color: color(project), face: .idle, size: 16)
+            Text(verbatim: Mate.name(project)).font(Typography.font(Typography.sidebarStrong)).foregroundStyle(C.textSecondary)
+            if let p = project { Text(verbatim: matePlace(p)).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted) }
           }
         } else {
-          Text(verbatim: mateDay(when(first))).font(Typography.font(Typography.sidebarStrong)).foregroundStyle(C.textSecondary)
+          Text(verbatim: mateDay(day)).font(Typography.font(Typography.sidebarStrong)).foregroundStyle(C.textSecondary)
         }
       }.lineLimit(1).padding(.horizontal, 10).padding(.top, 8).accessibilityAddTraits(.isHeader)
+    }
+
+    // MARK: The sidebar's list (ADR-0045)
+
+    private var searching: Bool { !query.allSatisfy(\.isWhitespace) }
+    /// The Project of a past chat: the open one at its folder, else the folder's name.
+    private func place(_ h: AgentHistory) -> String? {
+      h.project.map { p in roots.first { $0.value == p }?.key ?? URL(filePath: p).lastPathComponent }
+    }
+    private func project(_ e: Mate.Entry) -> String? {
+      switch e { case .request(let c): c.project; case .agent(let s): s.project; case .chat(let h): place(h) }
+    }
+    private func date(_ e: Mate.Entry) -> Date? {
+      switch e {
+      case .request(let c): return when(c)
+      case .chat(let h): return h.date
+      case .agent(let s):
+        // As a request's: when the owner last spoke. One that says nothing about its time was just opened, or is not Claude
+        // Code: at the top, where it is not missed.
+        let t = s.sessionID.flatMap { replyCounts[$0] }
+        return t?.said ?? s.since ?? t?.at ?? .distantFuture
+      }
+    }
+    private func matches(_ s: AgentSession) -> Bool {
+      let words = query.lowercased().split(whereSeparator: \.isWhitespace)
+      let text = [s.title, s.activity, s.detail, s.project, s.cwd].compactMap { $0 }.joined(separator: "\n").lowercased()
+      return words.allSatisfy { text.contains($0) }
+    }
+
+    /// The Mate panel (canvas OneMate / OnePast): one list, the latest first, and 過去 pulled up from its foot. One search
+    /// reaches the requests, the agents and the past chats at once.
+    private func sideList(_ side: Side) -> some View {
+      let reqs = requests
+      let past = Mate.past(searching ? found : chats, cards: cards + archived, agents: side.agents)
+      let now = Mate.grouped(reqs.map(Mate.Entry.request) + side.agents.filter(matches).map(Mate.Entry.agent) + (searching ? past.map(Mate.Entry.chat) : []),
+                             by: .none, project: project, when: date).first ?? []
+      let drawer = showArchived && !searching
+        ? Mate.grouped(shelved.map(Mate.Entry.request) + past.map(Mate.Entry.chat), by: pastGroup, project: project, when: date) : []
+      let order = (now + drawer.flatMap { $0 }).compactMap { if case .request(let c) = $0 { c } else { nil } }
+      let sessions = order.compactMap(\.todo.session) + side.agents.compactMap(\.sessionID)
+      return VStack(alignment: .leading, spacing: 0) {
+        HStack(spacing: 8) {
+          Text(verbatim: "Mate").font(Typography.font(Typography.title)).foregroundStyle(C.textPrimary).fixedSize()
+          searchBox(tr("依頼・過去を検索"))
+          askButton(side.ask)
+        }.padding(.leading, 14).padding(.trailing, 10).frame(height: 48)
+        ScrollViewReader { proxy in
+          VStack(spacing: 0) {
+            ScrollView {
+              LazyVStack(alignment: .leading, spacing: 4) {
+                ForEach(now) { entry($0, clock: nil).id($0.id) }
+                if now.isEmpty, poll > 0 {
+                  Text(searching ? tr("見つかりません") : tr("まだありません"))
+                    .font(Typography.font(Typography.sidebar)).foregroundStyle(C.textTertiary).padding(14)
+                }
+                if searching { olderRow(tr("1 か月以上前のチャットも探す")) }
+              }.padding(.horizontal, 8).padding(.bottom, 8)
+            }.clairScroller()
+            if !searching { pastBar(reqs, count: shelved.count + past.count) }
+            if showArchived, !searching {
+              ScrollView {
+                LazyVStack(alignment: .leading, spacing: 2) {
+                  ForEach(drawer, id: \.first?.id) { group in
+                    if pastGroup != .none, let first = group.first { groupHead(pastGroup, project(first), date(first)) }
+                    ForEach(group) { e in entry(e, clock: pastGroup == .day ? date(e)?.formatted(date: .omitted, time: .shortened) : date(e).map { listTime($0) }).id(e.id) }
+                  }
+                  olderRow(tr("1 か月以上前のチャットも表示"))
+                }.padding(.horizontal, 8).padding(.bottom, 8)
+              }.clairScroller().transition(.move(edge: .bottom))
+            }
+          }.clipped()
+          .onChange(of: selected) { _, p in if let p { withAnimation(.snappy) { proxy.scrollTo(p) } } }
+        }
+      }
+      .background { if side.keys { listKeys(order) } }
+      .task(id: Set(sessions)) { await MateTallies.shared.follow(sessions) }
+      // Read again as 過去 opens: a chat that just ended is there.
+      .task(id: [showArchived, older]) { await readChats(fresh: showArchived) }
+      .task(id: "\(query)\n\(chats.count)") {
+        guard searching else { found = []; return }
+        try? await Task.sleep(for: .milliseconds(150))
+        guard !Task.isCancelled else { return }
+        let hits = await Task.detached(priority: .userInitiated) { [chats, query] in chats.filter { $0.matches(query) } }.value
+        if !Task.isCancelled { found = hits }
+      }
+      .onChange(of: replyCounts) { markOpenSeen() }
+      .onChange(of: cards) { _, now in openLive(now); markOpenSeen() }
+      .onChange(of: selected, initial: true) { markOpenSeen() }
+    }
+
+    private func readChats(fresh: Bool) async {
+      let store = AgentHistoryStore.shared
+      func read(_ recent: [AgentHistory]) async {
+        let all = older ? await recent + store.load(.archive) : recent
+        if !Task.isCancelled { chats = all; chatsRead = true }
+      }
+      await read(store.load(.recent))
+      if fresh, !Task.isCancelled { await read(store.refresh(.recent)) }
+    }
+
+    /// At the foot of 過去 or of a search: the chats past 30 days are read only when asked for.
+    @ViewBuilder private func olderRow(_ title: String) -> some View {
+      if !chatsRead {
+        Text(tr("読み込み中…")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted).padding(10)
+      } else if !older {
+        Button { older = true; chatsRead = false } label: { Text(verbatim: title).padding(.horizontal, 10).frame(height: RowHeight.control) }
+          .buttonStyle(HoverWashStyle(radius: Radius.control)).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
+      }
+    }
+
+    /// The bar at the panel's foot: 「過去 N」 pulls up what was put away and every past chat.
+    private func pastBar(_ requests: [TodoBoardCard], count: Int) -> some View {
+      let done = requests.filter { $0.state == .done && !$0.todo.archived && !unread($0) }
+      return HStack(spacing: 6) {
+        Button { withAnimation(.snappy) { showArchived.toggle() } } label: {
+          HStack(spacing: 6) {
+            Image(systemName: showArchived ? "chevron.down" : "chevron.up").font(.system(size: 9, weight: .semibold)).frame(width: 10)
+            Text(tr("過去")).font(Typography.font(Typography.sidebarStrong))
+            if count > 0 { Text(verbatim: "\(count)").font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted) }
+          }.foregroundStyle(C.textTertiary).contentShape(Rectangle())
+        }.buttonStyle(Press()).help(tr("アーカイブした依頼と過去のチャット"))
+        Spacer(minLength: 4)
+        if showArchived { groupMenu($pastGroup) } else if !done.isEmpty {
+          Button { archive(done, true) } label: { Text(tr("すべてアーカイブ")).lineLimit(1).padding(.horizontal, 6) }
+            .buttonStyle(HoverWashStyle(radius: Radius.control)).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
+            .help(tr("完了をすべてアーカイブ"))
+        }
+      }.padding(.leading, 16).padding(.trailing, 10).frame(height: 36)
+      .overlay(alignment: .top) { Rectangle().fill(L.hairline).frame(height: 1) }
+      .overlay(alignment: .bottom) { if showArchived { Rectangle().fill(L.hairline).frame(height: 1) } }
+    }
+
+    @ViewBuilder private func entry(_ e: Mate.Entry, clock: String?) -> some View {
+      switch e {
+      case .request(let c): if clock == nil, Mate.needsYou(c) { waiting(c) } else { row(c, clock: clock) }
+      case .agent(let s): agentRow(s)
+      case .chat(let h): chatRow(h, clock: clock ?? listTime(h.date))
+      }
+    }
+
+    /// An agent started by hand (a terminal's, or a chat pane): its provider's icon, its title, and what it is at.
+    private func agentRow(_ s: AgentSession) -> some View {
+      let (trailing, tint): (String, Color) = switch s.status {
+      case .running: (tr("作業中 %@", mateAgo(s.since)).trimmingCharacters(in: .whitespaces), C.success)
+      case .attention: (tr("入力待ち"), C.attention)
+      case .blocked: (tr("あなた待ち"), C.attention)
+      case .done: (tr("完了"), C.textSecondary)
+      case .idle: (tr("待機中"), C.textMuted)
+      case .exited(let code): code == 0 ? (tr("正常終了"), C.textMuted) : (tr("止まった"), C.danger)
+      }
+      let sub = [s.title, s.detail ?? s.doing ?? (s.chat ? tr("チャット") : tr("ターミナル")), s.project].joined(separator: " · ")
+      return providerRow(AgentHistory.Provider(rawValue: s.title), title: s.activity ?? s.title, sub: sub, clock: trailing, tint: tint,
+                         on: side?.current == s.id, fresh: s.status == .done, ink: C.textPrimary) {
+        NSEvent.modifierFlags.contains(.command) ? side?.beside(s) : side?.focus(s)
+      }.contextMenu {
+        Button(tr("右に並べて開く")) { side?.beside(s) }
+        if s.chat { Button(tr("ターミナルで開く")) { side?.terminal(s) } }
+        subagentMenu(s.sessionID)
+        Divider()
+        Button(tr("閉じる")) { side?.close(s) }
+      }
+    }
+
+    /// A past chat of Claude Code, Codex or OpenCode.
+    private func chatRow(_ h: AgentHistory, clock: String) -> some View {
+      providerRow(h.provider, title: h.title, sub: [h.provider.rawValue, place(h)].compactMap { $0 }.joined(separator: " · "), clock: clock,
+                  tint: C.textMuted, on: side?.current == h.id, fresh: false, ink: C.textSecondary) { side?.openChat(h) }
+    }
+
+    private func providerRow(_ provider: AgentHistory.Provider?, title: String, sub: String, clock: String, tint: Color, on: Bool, fresh: Bool,
+                             ink: Color, pick: @escaping () -> Void) -> some View {
+      HStack(spacing: 10) {
+        Group {
+          if let provider { ProviderAvatar(provider: provider, size: 16) } else { Image(systemName: "terminal").font(.system(size: 11)).foregroundStyle(C.textTertiary) }
+        }.frame(width: 22, height: 22).background(provider?.tint.opacity(0.16) ?? C.surfaceActive, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        VStack(alignment: .leading, spacing: 4) {
+          HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(verbatim: title).font(Typography.font(fresh || on ? Typography.sidebarStrong : Typography.sidebar)).foregroundStyle(on ? C.textPrimary : ink).lineLimit(1)
+            Spacer(minLength: 4)
+            if fresh { unreadDot }
+            Text(verbatim: clock).font(Typography.font(Typography.chrome)).foregroundStyle(tint).lineLimit(1).fixedSize()
+          }
+          Text(verbatim: sub).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted).lineLimit(1)
+        }
+      }
+      .padding(.horizontal, 10).padding(.vertical, 6)
+      .sidebarSelection(on).modifier(HoverWash(radius: Radius.card))
+      .contentShape(Rectangle())
+      .modifier(PickOnPress(pick: pick))
+      .accessibilityElement(children: .combine).accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+    }
+
+    @ViewBuilder private func subagentMenu(_ session: String?) -> some View {
+      if let n = session.flatMap({ subagents[$0]?.count }) { Menu(tr("サブエージェント %@", n)) { subagentItems(session) } }
+    }
+    private func subagentItems(_ session: String?) -> some View {
+      ForEach(session.flatMap { subagents[$0] } ?? []) { a in
+        Button { openSubagent(a) } label: { Label("\(a.description) · \(a.type)", systemImage: a.finished ? "checkmark" : "circle.dotted") }
+      }
     }
 
     private var channels: [String] { projects + Set(cards.compactMap(\.project)).subtracting(projects).sorted() }
 
     /// あなたへ: what the Mate asks or where it stopped, framed in its colour, with the answers right on it.
     private func waiting(_ c: TodoBoardCard) -> some View {
-      let on = selected == c.todo.path, (summary, tint) = line(c)
+      let on = selected == c.todo.path && side?.current == nil, (summary, tint) = line(c)
       let lead = c.state != .blocked ? tr("止まった") : c.asking > 0 ? tr("%@ が質問", Mate.name(c.project)) : tr("%@ が確認待ち", Mate.name(c.project))
       let box = RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
       return HStack(alignment: .top, spacing: 10) {
-        MateFace(project: c.project ?? "", color: color(c.project), face: Mate.face(c.state), size: 28, badge: true)
+        MateFace(project: c.project ?? "", color: color(c.project), face: Mate.face(c.state), size: side == nil ? 28 : 22, badge: side == nil)
         VStack(alignment: .leading, spacing: 6) {
           HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(c.todo.title).font(Typography.font(Typography.sidebarStrong)).foregroundStyle(C.textPrimary).lineLimit(1)
@@ -694,7 +934,7 @@
           chips(c)
         }
       }
-      .padding(.horizontal, 10).padding(.vertical, 13)
+      .padding(.horizontal, 10).padding(.vertical, side == nil ? 13 : 9)
       .background(on ? DesignTokens.Glass.cardSelected : tint.opacity(0.07), in: box)
       .overlay(box.strokeBorder(tint.opacity(on ? 0.8 : 0.45)))
       .contentShape(Rectangle())
@@ -704,8 +944,9 @@
     }
 
     /// A request that does not wait on the owner, or an archived one: one compact row — the Mate's face, the title, and what it is at.
-    private func row(_ c: TodoBoardCard) -> some View {
-      let on = selected == c.todo.path, fresh = unread(c), n = replies(c)
+    /// `clock`: the time a row of the sidebar's 過去 shows instead.
+    private func row(_ c: TodoBoardCard, clock: String? = nil) -> some View {
+      let on = selected == c.todo.path && side?.current == nil, fresh = unread(c), n = replies(c)
       let (icon, trailing, tint): (String, String, Color) = switch c.state {
       case .running: ("circle.fill", tr("作業中 %@", mateAgo(lastWrite(c))), C.success)
       case .idle: ("circle.dashed", tr("未着手"), C.textMuted)
@@ -713,21 +954,27 @@
       default: ("circle", mateAgo(lastWrite(c)), C.textMuted)
       }
       let detail = c.state == .done ? line(c).summary.flatMap { $0.isEmpty ? nil : $0 } : c.project.map(matePlace)
-      let sub = [Mate.name(c.project), detail, n > 0 ? tr("返信 %@", n) : nil].compactMap { $0 }.joined(separator: " · ")
+      let doing = c.state == .running ? c.todo.session.flatMap { side?.doing[$0] } : nil
+      let sub = [Mate.name(c.project), doing ?? detail, n > 0 && side == nil ? tr("返信 %@", n) : nil].compactMap { $0 }.joined(separator: " · ")
       return HStack(spacing: 10) {
-        MateFace(project: c.project ?? "", color: color(c.project), face: Mate.face(c.state), size: 28, badge: true)
+        MateFace(project: c.project ?? "", color: color(c.project), face: Mate.face(c.state), size: side == nil ? 28 : 22, badge: side == nil)
         VStack(alignment: .leading, spacing: 4) {
           HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(c.todo.title).font(Typography.font(fresh || on ? Typography.sidebarStrong : Typography.sidebar))
               .foregroundStyle(c.state == .done && !fresh && !on ? C.textSecondary : C.textPrimary).lineLimit(1)
             Spacer(minLength: 4)
             if fresh { unreadDot }
-            Label(trailing, systemImage: icon).labelStyle(MateStatusLabel()).font(Typography.font(Typography.chrome)).foregroundStyle(tint).lineLimit(1).fixedSize()
+            Group {
+              if side != nil {
+                // The face and the colour already say the state: the narrow panel gives the icon's room to the title.
+                Text(verbatim: clock ?? (c.state == .running || c.state == .idle ? trailing : mateAgo(lastWrite(c))))
+              } else { Label(trailing, systemImage: icon).labelStyle(MateStatusLabel()) }
+            }.font(Typography.font(Typography.chrome)).foregroundStyle(tint).lineLimit(1).fixedSize()
           }
           Text(verbatim: sub).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted).lineLimit(1)
         }
       }
-      .padding(.horizontal, 10).padding(.vertical, 12)
+      .padding(.horizontal, 10).padding(.vertical, side == nil ? 12 : 6)
       .sidebarSelection(on).modifier(HoverWash(radius: Radius.card))
       .contentShape(Rectangle())
       .modifier(PickOnPress { choose(c) })
@@ -1001,10 +1248,12 @@
     private func lastWrite(_ c: TodoBoardCard) -> Date? {
       [when(c), c.todo.session.flatMap { replyCounts[$0]?.at }].compactMap { $0 }.max()
     }
-    /// Answers right on the row: a single-choice question's options and 任せる; a stopped request's 再開する.
+    /// Answers right on the row: a single-choice question's options and 任せる; a stopped request's 再開する. They wrap in
+    /// the sidebar, where a line of them would cut their words.
     @ViewBuilder private func chips(_ c: TodoBoardCard) -> some View {
+      let line = side == nil ? AnyLayout(HStackLayout(spacing: 6)) : AnyLayout(MateFlow(spacing: 6))
       if c.asking > 0, let sheet = DecisionSheet.load(card: c.todo.path), let q = sheet.current, q.kind == .single, let options = q.options {
-        HStack(spacing: 6) {
+        line {
           ForEach(options.prefix(3), id: \.id) { o in
             Button { answer(c, q, [o.id]) } label: {
               HStack(spacing: 5) {
@@ -1028,7 +1277,8 @@
     }
 
     @ViewBuilder private func menu(_ c: TodoBoardCard) -> some View {
-      if let openPane { Button(tr("ペインで開く")) { openPane(c.todo.path) } }
+      if let openPane { Button(side == nil ? tr("ペインで開く") : tr("新しいペインで開く")) { openPane(c.todo.path) } }
+      subagentMenu(c.todo.session)
       Button(tr("TODO を開く")) { openFile(c.todo.path) }
       // ~/.clair is hidden in Finder: open the card folder (Mate's HTML/CSV live there), or reveal the TODO without one.
       Button(tr("Finder で表示")) { reveal(c) }
@@ -1171,6 +1421,13 @@
               .padding(.horizontal, 8).frame(height: RowHeight.compact)
           }.buttonStyle(HoverWashStyle(radius: Radius.control)).font(Typography.font(Typography.chrome)).foregroundStyle(C.textSecondary)
             .help(tr("この依頼のファイル")).popover(isPresented: $filesOpen, arrowEdge: .bottom) { fileList(c, files) }
+        }
+        if let n = c.todo.session.flatMap({ subagents[$0]?.count }) {
+          Menu { subagentItems(c.todo.session) } label: {
+            Label(narrow ? "\(n)" : tr("サブエージェント %@", n), systemImage: "arrow.turn.down.right").fixedSize()
+          }.menuStyle(.button).buttonStyle(HoverWashStyle(radius: Radius.control)).menuIndicator(.hidden).fixedSize()
+            .font(Typography.font(Typography.chrome)).foregroundStyle(C.textSecondary)
+            .help(tr("サブエージェント %@", n)).accessibilityLabel(tr("サブエージェント %@", n))
         }
         if a != nil || c.todo.session != nil {
           Button { openTerminal(c, a) } label: {

@@ -185,8 +185,10 @@ import Observation
           let (status, detail) = Self.chatRow(s, read: p.name == state.project && pane == state.tree.focused)
           var title: String?
           for item in s?.transcript.items ?? [] { if case .user(let t, _) = item.kind, !t.isEmpty { title = String(t.prefix(60)); break } }
-          return AgentSession(chat: p.name, pane: pane, title: AgentHistory.Provider.claude.rawValue, cwd: s?.cwd ?? p.path,
+          var row = AgentSession(chat: p.name, pane: pane, title: AgentHistory.Provider.claude.rawValue, cwd: s?.cwd ?? p.path,
             status: status, activity: title ?? tr("新しいチャット"), detail: detail, since: s?.turnStarted)
+          row.sessionID = s?.sessionID  // its conversation is not a past chat too
+          return row
         }
       }
     }
@@ -2234,9 +2236,13 @@ import Observation
     // U05: sidebar mode + source-control view. GUI-local (no command); the stage buttons go through git.stage/unstage.
     /// The concierge screen is the chat beside the board; the board's TODOs are polled while it is up.
     private var conciergeBoard: Bool { ui.sidebarMode == "concierge" }
-    /// The Mate screen or a conversation pane (ADR-0045) is up: the cards are kept read.
-    private var readsMates: Bool { conciergeBoard || st.showsMates }
-    @AppStorage("clair.sidebarWidth") private var sidebarWidth = 242.0
+    /// The sidebar's Mate panel (ADR-0045).
+    private static let mateMode = "mate"
+    /// The Mate screen, the Mate panel or a conversation pane (ADR-0045) is up: the cards are kept read.
+    private var readsMates: Bool { conciergeBoard || st.showsMates || ui.sidebarMode == Self.mateMode && !st.sidebarHidden }
+    /// An agent somewhere waits on the owner: the amber dot on the way to it.
+    private var agentWaits: Bool { st.agentSessions.contains { $0.status == .blocked } || store.chats.waiting }
+    @AppStorage("clair.sidebarWidth") private var sidebarWidth = 280.0
     /// タブの配置 = 縦: the tab column's width when open, whether it is folded to its icon rail, and the hover peek.
     @AppStorage("clair.tabColumnWidth") private var tabColumnWidth = 240.0
     @AppStorage("clair.tabColumnCollapsed") private var tabColumnCollapsed = false
@@ -2559,7 +2565,7 @@ import Observation
 
     /// Board ⇄ IDE. Vertical tabs carry it in the column; folded, it shows only the current screen.
     private func screenSwitch(compact: Bool) -> some View {
-      ScreenSwitch(concierge: conciergeBoard, waiting: st.agentSessions.contains { $0.status == .blocked } || store.chats.waiting, compact: compact,
+      ScreenSwitch(concierge: conciergeBoard, waiting: agentWaits, compact: compact,
         shortcut: boardShortcut, toggle: toggleBoard)
     }
 
@@ -2570,7 +2576,7 @@ import Observation
 
     /// `board.toggle` and the panel commands (`WorkbenchState.shellRequests`): each name whose count moved.
     private func answerShellRequests(_ old: [String: Int], _ new: [String: Int]) {
-      let panels = ["explorer": "folder", "tools": HTMLToolsSidebar.mode, "changes": "shield", "chats": "terminal"]
+      let panels = ["explorer": "folder", "tools": HTMLToolsSidebar.mode, "changes": "shield", "chats": Self.mateMode]
       for (name, n) in new where old[name] != n {
         if name == "board" { withAnimation(reduceMotion ? nil : .spring(duration: Motion.screenDuration, bounce: 0.25)) { toggleBoard() } }
         else if name == "mate" { openMateAsk(nil) }
@@ -2999,7 +3005,7 @@ import Observation
       VStack(spacing: 0) {
         // The icons sit in a floating capsule only as tall as they are; the column keeps its 48pt cell.
         VStack(spacing: 4) {
-          ForEach(["folder", Self.browserMode, HTMLToolsSidebar.mode, "shield", "terminal", "ladybug"], id: \.self) { icon in
+          ForEach([Self.mateMode, "folder", Self.browserMode, HTMLToolsSidebar.mode, "shield", "ladybug"], id: \.self) { icon in
             activityBarButton(icon)
           }
         }
@@ -3022,7 +3028,8 @@ import Observation
     }
 
     private func activityBarButton(_ icon: String) -> some View {
-      ActivityBarButton(icon: icon, on: ui.sidebarMode == icon && !st.settingsOpen, enabled: true) { showPanel(icon) }
+      ActivityBarButton(icon: icon, on: ui.sidebarMode == icon && !st.settingsOpen, enabled: true,
+                        dot: icon == Self.mateMode && ui.sidebarMode != icon && agentWaits) { showPanel(icon) }
     }
 
     /// An activity-bar click, or a command asking for that panel (`explorer.show`, `git.showChanges`, … via `shellRequests`).
@@ -3038,7 +3045,9 @@ import Observation
 
     private var sidebar: some View {
       VStack(spacing: 0) {
-        if ui.sidebarMode == HTMLToolsSidebar.mode {
+        if ui.sidebarMode == Self.mateMode {
+          mateSidebar
+        } else if ui.sidebarMode == HTMLToolsSidebar.mode {
           HTMLToolsSidebar(
             current: st.tree.leaves.first { $0.id == st.tree.focused && $0.kind == .preview }.flatMap { st.previews[$0.id] },
             open: { store.run("tool.open", ["name": .string($0)]) },
@@ -3047,7 +3056,7 @@ import Observation
             menus: menus)
         } else {
         // Lazy: a Project can list thousands of files, and an eager tree makes accessibility traversal (and layout) block the main thread.
-        ScrollView { LazyVStack(alignment: .leading, spacing: 0) { ui.sidebarMode == "shield" ? AnyView(changesList) : ui.sidebarMode == "terminal" ? AnyView(sessionList) : ui.sidebarMode == "ladybug" ? AnyView(debugPanel) : ui.sidebarMode == Self.browserMode ? AnyView(browserSidebar) : AnyView(explorer) }.clairScroller() }
+        ScrollView { LazyVStack(alignment: .leading, spacing: 0) { ui.sidebarMode == "shield" ? AnyView(changesList) : ui.sidebarMode == "ladybug" ? AnyView(debugPanel) : ui.sidebarMode == Self.browserMode ? AnyView(browserSidebar) : AnyView(explorer) }.clairScroller() }
         Spacer(minLength: 0)
         if ui.sidebarMode == "shield", st.isRepo {
           // Same filled control as the commit button, so it reads as a button and the whole box is the hit target.
@@ -3358,7 +3367,8 @@ import Observation
         // The panes stay mounted under the Mate screen: there none of them has the keyboard.
         pane: .init(focused: id == st.tree.focused && !conciergeBoard && !st.settingsOpen,
                     onFocus: { store.run("pane.focus", ["id": .int(id)]) },
-                    drag: { ui.draggingPane = id; return NSItemProvider(object: NSString(string: "\(id)")) }))
+                    drag: { ui.draggingPane = id; return NSItemProvider(object: NSString(string: "\(id)")) }),
+        subagents: store.subagents, openSubagent: openSubagent)
         .equatable().id(path))
     }
 
@@ -3481,29 +3491,49 @@ import Observation
       })
     }
 
-    private var sessionList: some View {
-      SessionList(sessions: st.agentSessions.map(store.glanced) + store.chatRows, current: st.project, projects: st.projects, subagents: store.subagents,
-        openSubagent: openSubagent) { s in
+    /// ADR-0045: the sidebar's Mate panel. A request opens in the panes without leaving the Project; an agent started by
+    /// hand lives in its own Project's pane, so going to it does.
+    private var mateSidebar: some View {
+      let board = store.board(ui.todos), cards = board.cards.filter(\.todo.mate), archived = board.archived.filter(\.todo.mate)
+      let terminals = st.agentSessions.map(store.glanced)
+      // Before the cards are read, a request's own agent would show as one started by hand.
+      let agents = ui.todosPolled == 0 ? [] : Mate.byHand(terminals + store.chatRows, cards: cards + archived)
+      let here = st.tree.focused, key = NotificationLog.paneKey(st.project, here)
+      let editing = st.tree.leaves.first { $0.id == here }?.kind == .editor
+      let current = agents.contains { $0.id == key } ? key : editing ? st.active.flatMap(AgentHistory.id(tab:)) : nil
+      let goTo = { (s: AgentSession) in
         if s.project != st.project { store.run("project.switch", ["name": .string(s.project)]) }
         store.run("pane.focus", ["id": .int(s.pane)])
-      } openHistory: { ui.historyTabs[$0.id] = $0; store.run("history.open", ["id": .string($0.id)])
-      } newChat: { project in
-        // The button is the person's approval, like ⌃⌘N.
-        if let project, project != st.project { store.run("project.switch", ["name": .string(project)]) }
-        store.performFromUI("agent.chat")
-      } openBeside: { s in
-        // Another Project's pane cannot sit beside this one: it is just focused there.
-        if s.project == st.project, s.pane != st.tree.focused {
-          store.run("pane.move", ["id": .int(s.pane), "target": .int(st.tree.focused), "edge": .string("right")])
-        } else if s.project != st.project { store.run("project.switch", ["name": .string(s.project)]) }
-        store.run("pane.focus", ["id": .int(s.pane)])
-      } close: { s in
-        if s.project != st.project { store.run("project.switch", ["name": .string(s.project)]) }
-        store.run("pane.focus", ["id": .int(s.pane)]); store.run("pane.close")
-      } openInTerminal: { s in
-        if s.project != st.project { store.run("project.switch", ["name": .string(s.project)]) }
-        if let chat = st.chats[s.pane] { openChatInTerminal(pane: s.pane, chat) }
       }
+      let side = MateScreen.Side(
+        agents: agents, doing: Dictionary(terminals.compactMap { s in s.sessionID.flatMap { id in s.doing.map { (id, $0) } } }, uniquingKeysWith: { $1 }),
+        current: current, keys: st.mates[here] != nil && !st.settingsOpen,
+        focus: goTo,
+        beside: { s in
+          // Another Project's pane cannot sit beside this one: it is just focused there.
+          if s.project == st.project, s.pane != st.tree.focused {
+            store.run("pane.move", ["id": .int(s.pane), "target": .int(st.tree.focused), "edge": .string("right")])
+          }
+          goTo(s)
+        },
+        close: { goTo($0); store.run("pane.close") },
+        terminal: { s in goTo(s); if let chat = st.chats[s.pane] { openChatInTerminal(pane: s.pane, chat) } },
+        openChat: { ui.historyTabs[$0.id] = $0; store.run("history.open", ["id": .string($0.id)]) },
+        ask: { openMateAsk(nil) })
+      return MateScreen(
+        cards: cards, archived: archived, agent: boardAgent, projects: mateProjects, colors: mateColors, roots: mateRoots,
+        run: { store.run($0, $1) }, confirm: { menus.ask($0) }, reload: { reloadTodos() }, interrupt: { store.interruptAgent($0) },
+        sent: store.mateSent, send: { store.sendToMate($0, $1, settled: $2) },
+        openAgent: focusConciergeChild,
+        openFile: { store.run("file.open", ["path": .string($0)]) },
+        openPreview: { file, _ in store.run("mate.preview", ["path": .string(file)]) }, previewing: nil,
+        request: { _, _, _ in nil }, addProject: { _ in nil },
+        selected: Binding(get: { st.mates[here] ?? st.mates.min { $0.key < $1.key }?.value },
+                          set: { if let path = $0 { store.run("mate.open", ["path": .string(path)]) } }),
+        poll: ui.todosPolled,
+        openPane: { store.run("mate.open", ["path": .string($0), "beside": .bool(true)]) },
+        side: side, subagents: store.subagents, openSubagent: openSubagent)
+        .equatable()
     }
 
     private var changesList: some View {
@@ -3600,9 +3630,9 @@ import Observation
     private func launchResume(_ profile: String, _ session: String) {
       switch store.run("agent.launch", ["profile": .string(profile), "resume": .string(session)], confirmed: true) {
       case .success(.pane(let pane)):
-        ui.reviewError = nil; ui.sidebarMode = "terminal"
+        ui.reviewError = nil; ui.sidebarMode = Self.mateMode
         store.run("pane.focus", ["id": .int(pane)])
-      case .success: ui.reviewError = nil; ui.sidebarMode = "terminal"
+      case .success: ui.reviewError = nil; ui.sidebarMode = Self.mateMode
       case .failure(let error): ui.reviewError = error.message
       }
     }
@@ -3728,7 +3758,7 @@ import Observation
       case .success(let result):
         // Handed off: the comments now live in the JSON the agent reads.
         for t in threads { if let id = UUID(uuidString: t.id) { store.reviews.resolve(root: root, path: t.path, id: id) } }
-        ui.reviewError = nil; ui.review = nil; ui.sidebarMode = "terminal"
+        ui.reviewError = nil; ui.review = nil; ui.sidebarMode = Self.mateMode
         if case .pane(let pane) = result { store.run("pane.focus", ["id": .int(pane)]) }
       case .failure(let error): ui.reviewError = error.message
       }
@@ -5966,7 +5996,7 @@ import Observation
             }.foregroundStyle(C.attention).footerItem(pressable: true)
           }.buttonStyle(.hoverWash).help(tr("次のあなた待ちへ (⌥⇥)"))
         }
-        Button { ui.sidebarMode = "terminal" } label: {
+        Button { showPanel(Self.mateMode) } label: {
           Text(tr("%@ セッション", agents.count)).footerItem(pressable: true)
         }.buttonStyle(.hoverWash)
         .footerPopover("sessions", bind.footerHover, trailing: true) { sessionsHover(agents) }
@@ -6308,6 +6338,7 @@ import Observation
     let icon: String
     let on: Bool
     let enabled: Bool
+    var dot = false
     let action: () -> Void
 
     var body: some View {
@@ -6322,13 +6353,14 @@ import Observation
           } else {
             // The mode id stays the old symbol name (it is the sidebar's state key); only the glyph changed (2026-11-30 owner request).
             Image(systemName: [
-              "terminal": "bubble.left.and.bubble.right", HTMLToolsSidebar.mode: "hammer", "ladybug": "play.circle",
+              "mate": "person.crop.rectangle.stack", HTMLToolsSidebar.mode: "hammer", "ladybug": "play.circle",
             ][icon] ?? icon).font(.system(size: 16))
           }
         }
           .foregroundStyle(on ? C.chromeInk : C.textMuted)
           .frame(width: side, height: side)
           .background(on ? DesignTokens.Glass.capsuleSelected : .clear, in: Capsule())
+          .overlay(alignment: .topTrailing) { if dot { Circle().fill(C.attention).frame(width: 6, height: 6).offset(x: -3, y: 3).accessibilityLabel(tr("あなた待ち")) } }
           .opacity(enabled ? 1 : 0.35)
       }
       .buttonStyle(HoverWashStyle(radius: Radius.pill)).disabled(!enabled).help(enabled ? "" : tr("準備中"))
@@ -6933,6 +6965,7 @@ import Observation
       case .chat: return .init(id: id, label: title(id), provider: AgentHistory.Provider.claude.rawValue, symbol: "bubble.left.and.bubble.right")
       case .editor:
         let path = editor.editorFiles[id] ?? editor.path
+        if let path, AgentHistory.id(tab: path) != nil { return .init(id: id, label: tr("チャット履歴"), symbol: "bubble.left.and.bubble.right") }
         return .init(id: id, label: path.map { ($0 as NSString).lastPathComponent } ?? tr("エディタ"), symbol: path == nil ? "doc" : nil, path: path)
       case .graph: return .init(id: id, label: tr("コミットグラフ"), symbol: "arrow.triangle.branch")
       case .mate: return .init(id: id, label: title(id), mate: mate(id))

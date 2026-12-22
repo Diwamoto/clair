@@ -41,7 +41,7 @@
       for (name, prep) in [("native", {}), ("vertical", { for f in ["README.md", "AGENTS.md", "THIRD_PARTY_NOTICES.md"] { store.run("tab.open", ["path": .string(f)]) } }), ("vertical-folded", { UserDefaults.standard.set(true, forKey: "clair.tabColumnCollapsed") }), ("vertical-narrow", { UserDefaults.standard.set(false, forKey: "clair.tabColumnCollapsed"); UserDefaults.standard.set(130.0, forKey: "clair.tabColumnWidth") }), ("native-again", { UserDefaults.standard.removeObject(forKey: "clair.tabColumnWidth") }), ("palette", { store.run("palette.commands") }), ("quickopen", { store.run("palette.files") }), ("search", { store.run("palette.search") }),
                            ("split", { store.run("pane.splitRight"); store.run("pane.splitDown") }),
                            ("chat", { store.run("agent.chat", [:], confirmed: true) }),
-                           ("debug", { mode = "ladybug" }), ("agents", { mode = "terminal" }),
+                           ("debug", { mode = "ladybug" }), ("agents", { mode = "mate" }),
                            ("changes", { mode = "shield" }), ("concierge", { mode = "concierge" }),
                            ("settings", { mode = "folder"; store.run("settings.open") })] as [(String, () -> Void)] {
         prep()
@@ -133,7 +133,7 @@
       try shot("CurrentSymbols") { store.run("palette.symbols") }
       try shot("CurrentBranches") { store.run("git.branches") }
       try shot("CurrentChanges", "shield")
-      try shot("CurrentSessions", "terminal")
+      try shot("CurrentMate", "mate")
       try shot("CurrentDebug", "ladybug")
       try shot("CurrentFinder", ClairAppShell.browserMode) { store.run("finder.open", ["path": .string(base + "/clair")]) }
       try shot("CurrentHTMLTools", HTMLToolsSidebar.mode)
@@ -251,6 +251,76 @@
         host.cacheDisplay(in: host.bounds, to: rep)
         try XCTUnwrap(rep.representation(using: .png, properties: [:])).write(to: URL(fileURLWithPath: "/tmp/cmp/mate-\(name).png"))
       }
+      try sidebarShots(store, home: home, root: root)
+    }
+
+    /// ADR-0045 stage 2 (canvas OneMate / OnePast): the one list in the sidebar, then with 過去 pulled up and a past chat
+    /// open, then a search: /tmp/cmp/mate-side*.png.
+    private func sidebarShots(_ store: ClairWorkbenchStore, home: String, root: String) throws {
+      let iso = ISO8601DateFormatter(), day = 86_400.0
+      func chat(_ id: String, _ cwd: String, _ days: Double, _ ask: String, _ reply: String) throws {
+        let at = Date.now - days * day
+        let rows: [[String: Any]] = [("user", ask), ("assistant", reply)].enumerated().map { i, m in
+          ["type": m.0, "sessionId": id, "uuid": "\(id)-\(i)", "cwd": cwd, "timestamp": iso.string(from: at + Double(i) * 60), "message": ["role": m.0, "id": "\(id)-\(i)", "content": m.1]]
+        }
+        let path = home + "/.claude/projects/past/\(id).jsonl"
+        try fixture(home, [".claude/projects/past/\(id).jsonl": try rows.map { String(decoding: try JSONSerialization.data(withJSONObject: $0), as: UTF8.self) }.joined(separator: "\n") + "\n"])
+        try FileManager.default.setAttributes([.modificationDate: at], ofItemAtPath: path)
+      }
+      try chat("c1", root, 1, "ペインの幅の計算を直す", "直しました")
+      try chat("c2", "/w/work", 1.1, "Terraform の差分を読む", "3 件の変更です")
+      try chat("c3", "/w/api", 8, "ページングのクエリを速くする", "**カーソル**に変えました")
+      try chat("c4", root, 8.2, "README の英訳", "英訳しました")
+      try chat("title", root, 1, Mate.summaryPrompt("x"), "題")
+      func card(_ name: String, _ title: String, _ project: String, _ hours: Double, _ set: (inout ClairTodo) -> Void = { _ in }) throws {
+        var t = ClairTodo(path: home + "/.clair/todo/\(name).md", title: title)
+        t.mate = true; t.project = project; set(&t)
+        try t.render(onto: title).write(toFile: t.path, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.modificationDate: Date.now - hours * 3600], ofItemAtPath: t.path)
+      }
+      let ago = { (h: Double) in iso.string(from: .now - h * 3600) }
+      try card("columns", "列の検索の広がり方", "clair", 0.3)
+      try fixture(home, [".clair/todo/columns/ask.json": #"{"questions":[{"id":"a","kind":"single","prompt":"広がるときに、隣の列を押しのけますか？","recommended":"x","options":[{"id":"x","label":"重ねて広げる"},{"id":"y","label":"押しのける"}]}]}"#])
+      try card("cert", "RC の署名証明書", "clair", 1) { $0.result = "failed"; $0.note = "証明書が期限切れで RC を出せません"; $0.doneAt = ago(1) }
+      try card("nippou", "今日の日報", "life", 2) { $0.result = "ok"; $0.note = "作業 6 件"; $0.doneAt = ago(2) }
+      try card("icon", "完了アイコンの色", "clair", 25) { $0.result = "ok"; $0.archived = true; $0.doneAt = ago(25) }
+      try card("sheet", "評価シートの下書き", "work", 200) { $0.result = "ok"; $0.archived = true; $0.doneAt = ago(200) }
+      // An agent started by hand in another Project; its pane is never mounted, so nothing is launched.
+      let api = "/tmp/fx/" + UUID().uuidString + "/api"
+      try fixture(api, ["main.go": "package main\n"])
+      let here = store.state.project
+      store.run("project.open", ["path": .string(api)]); store.run("project.switch", ["name": .string(here)])
+      store.state.layouts["api"]?.launches[1] = AgentLaunch(profile: "codex", cwd: api)
+      store.state.paneTitles[NotificationLog.paneKey("api", 1)] = "リリースノートの下書き"
+
+      let host = NSHostingView(rootView: ClairAppShell(store: store, sidebarMode: "mate").frame(width: 1440, height: 900))
+      let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1440, height: 900), styleMask: [.titled], backing: .buffered, defer: false)
+      win.contentView = host; win.orderBack(nil)
+      func shot(_ name: String) throws {
+        RunLoop.current.run(until: Date().addingTimeInterval(4))
+        host.layoutSubtreeIfNeeded()
+        let rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: rep)
+        try XCTUnwrap(rep.representation(using: .png, properties: [:])).write(to: URL(fileURLWithPath: "/tmp/cmp/\(name).png"))
+      }
+      /// `y` from the window's top.
+      func click(_ x: CGFloat, _ y: CGFloat) {
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+          if let e = NSEvent.mouseEvent(with: type, location: NSPoint(x: x, y: 900 - y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                        windowNumber: win.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) { win.sendEvent(e) }
+          RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        }
+      }
+      try shot("mate-side")
+      click(330, 846)
+      try shot("mate-side-past")
+      // As a row does: its press gesture takes no synthetic click.
+      store.run("history.open", ["id": .string("Claude Code:c3")])
+      try shot("mate-side-chat")
+      XCTAssertEqual(store.state.project, here, "a past chat of another Project opens here")
+      click(420, 34)
+      (win.firstResponder as? NSTextView)?.insertText("英訳", replacementRange: NSRange(location: NSNotFound, length: 0))
+      try shot("mate-side-search")
     }
 
     /// ADR-0036: the chat pane alone, wide (it fills the pane), narrow, mid-turn (canvas `ChatWorking` / `ChatComposer`): /tmp/cmp/chat-*.png.

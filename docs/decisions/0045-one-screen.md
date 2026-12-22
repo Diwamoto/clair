@@ -56,6 +56,13 @@ Mate の一覧とアーカイブに分かれている。オーナーは 2026-12-
 2. **一覧をサイドバーに**: 依頼・agent・過去のチャットの統合。エージェント パネルを無くす。
 3. **Mate 画面を消す**: 切り替えボタン、⌃⌘0、右の列とその分割の仕組み。Mate の agent が開くファイルも会話の左に出す。
 
+### 追記: 段階 2 で決めたこと(2026-12-22)
+
+- サイドバーの ＋ は ⌘⇧I の頼むバーを開く。Mate 画面の右の列の下書きは、段階 3 で画面と一緒に無くなる。
+- 過去のチャットは会話のペインではなく、これまでどおりエディタの読み取り専用のタブで開く(`history.open`)。会話を開いたまま隣で読め、同じ役目のペインを増やさない。
+- 「過去」は日ごとが既定で、同じ日にオーナーが頼んだ「Mate ごと」「まとめない」も選べる。
+- エージェント パネルにあったもののうち、Project ごとの見出しとその ＋、行のホバーのボタンは無くした(右クリックにある)。subagent は会話の見出しと行の右クリックから開く。
+
 ## Consequences
 
 ### Positive
@@ -72,7 +79,8 @@ Mate の一覧とアーカイブに分かれている。オーナーは 2026-12-
 ## Validation
 
 - unit test: `testMateConversationPanes`(ペインの使い回し・⌘クリックで増やす・入れ替え・保存・閉じる・ファイルの場所)。
-- 描画: `CLAIR_SNAPSHOT=1` の `testMateThreadSnapshot` が、エディタと会話を並べたシェルを `/tmp/cmp/mate-pane*.png` に出す。
+- unit test: `testOneListHoldsEachConversationOnce`(依頼の agent・session と過去のチャットが二重に出ない)。
+- 描画: `CLAIR_SNAPSHOT=1` の `testMateThreadSnapshot` が、エディタと会話を並べたシェルを `/tmp/cmp/mate-pane*.png` に、サイドバーの一覧・過去・検索を `mate-side*.png` に出す。
 
 ## Revisit conditions
 

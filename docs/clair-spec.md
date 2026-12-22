@@ -437,27 +437,23 @@ adapter は追加層である([ADR-0002](decisions/0002-layered-agent-remote-con
   folder の追加、Project を閉じる操作を行う。これらは Project に保存され、切り替えや
   再起動でも残る。追加 folder の Git status、file 監視、terminal / agent の cwd は
   root だけが対象になる
-- Agents 一覧は現在の agent terminal への移動と、3 provider の local chat history
-  の閲覧を統合する。実行中の agent は Project ごとにタブ列の順でまとめ、見出しに件数と
-  入力待ちの有無を示す(見出しで折りたためる)。行は 2 行で([ADR-0036](decisions/0036-chat-pane.md)、Design canvas の
-  `ChatRows`)、左に provider のアイコン(`ProviderBrandIcon`)と右下の状態の点、1 行目に題と経過時間、2 行目に
-  いま何をしているか / 何を待っているかを出す。状態は あなた待ち(`attention`)/ 作業中(`success`)/ 完了・未読(白い点、
-  ペインを開くと既読)/ 止まった(`danger`)/ 待機で、あなた待ちは Project の中で上に上げる。チャットのペインと terminal の agent を
-  同じ Project の下に並べ、terminal のものは 2 行目の頭に「ターミナル」と出す。terminal の Claude Code は、その process の
-  `~/.claude/sessions/<pid>.json`(Claude Code が動いている CLI ごとに書く `sessionId` と `idle` / `busy`)で session を知り、
-  hook の報告がなくても `idle` の間は待機にする。題は terminal が自分の題を付けていなければ会話記録の最初の依頼、作業中は 2 行目に
-  最後に呼んだ tool(`Bash swift test`)と、1 行目にその依頼からの経過時間を出す(2026-12-05 オーナー依頼。記録は先頭 256 KiB と
-  末尾 1 MiB だけ読む)。クリックでそのペインへ、⌘クリックで右に分割して開き、
-  ホバーで「ターミナルで開く」「閉じる」を出す。パネルの見出しに「＋ チャット ⌃⌘N」、Project の見出しのホバーに ＋(その Project の
-  ルートで新しいチャット)を置く。あなた待ちの合計は status bar の「あなた待ち N」に出し、⌥⇥ で次のあなた待ちのペインへ移る。
-  Claude Code の agent 行の下には、その session が
-  spawn した subagent(`~/.claude/projects/<slug>/<session>/subagents/agent-<id>.meta.json`)を
-  開始順に子行で並べる(説明・agentType・実行中 / 完了。`spawnDepth` に応じてインデント)。agent 検出の
-  tick(2 秒)ごとに meta ファイルだけを読み直し、transcript は開いたときだけ読む。子行を開くと
-  その transcript を読み取り専用のチャットタブで開く(再開はできない)。Claude Code のみ
-  (Codex / OpenCode は subagent の保存形式が違うため未対応)。履歴行には provider が分かるラベルとアイコンを付ける。
-  履歴は上部の検索欄で、タイトル・directory・依頼文・最後の返答に全語を含むチャットへ絞り込む
-  (アーカイブにも効く)。
+- サイドバーの Mate パネル(activity bar の先頭。[ADR-0045](decisions/0045-one-screen.md) 段階 2、Design canvas の `OneMate` / `OnePast`)は、
+  Mate への依頼・手で起動した agent(チャットのペインと terminal)・過去のチャット(Claude Code / Codex / OpenCode)を 1 つの一覧に出す。以前のエージェント パネルはこれに置き換えた。
+  - 一覧は Project で分けず、最後にあなたが話した順に並べる(時刻の分からない agent は見落とさないよう一番上)。依頼の行は Mate 画面と同じ中身を詰めて描き、作業中は 2 行目に最後に呼んだ
+    tool を出す。押すと会話のペインの中身が替わり(`mate.open`)、Project は切り替わらない。⌘クリックか右クリックの「新しいペインで開く」で並べる。⌥↑↓ は会話のペインにキーボードがあるときだけ効く(エディタでは行の移動)。
+  - agent の行は provider のアイコン(`ProviderBrandIcon`)・題・状態(作業中 <経過> / 入力待ち / あなた待ち / 完了 / 待機中 / 正常終了 / 止まった)と、2 行目に provider・いましていること・Project を出す。
+    押すとその Project のペインへ移り、⌘クリックか右クリックの「右に並べて開く」で右に並べる。右クリックに「ターミナルで開く」(チャットのペイン)と「閉じる」。依頼の agent は依頼の行だけに出す。
+    terminal の Claude Code は、その process の `~/.claude/sessions/<pid>.json`(Claude Code が動いている CLI ごとに書く `sessionId` と `idle` / `busy`)で session を知り、
+    hook の報告がなくても `idle` の間は待機にする。題は terminal が自分の題を付けていなければ会話記録の最初の依頼(2026-12-05 オーナー依頼。記録は先頭 256 KiB と末尾 1 MiB だけ読む)。
+  - 下端の「過去 N」を押すと、アーカイブした依頼と過去のチャットが列の下からせり上がる。日ごとにまとめ、「Mate ごと」「まとめない」にも替えられる。閉じている間は右端の「すべてアーカイブ」で既読の完了をしまう。
+    依頼の session と一致するチャット、いま開いている agent の会話、依頼の題を付けるための `claude -p` の記録は出さない。30 日より前のチャットは「1 か月以上前のチャットも表示」を押したときだけ読む。
+    チャットを押すと、いまの Project のエディタに読み取り専用のタブで開く(`history.open`。Project は切り替わらない)。
+  - 検索欄は 1 つで、依頼(アーカイブを含む)・agent・過去のチャット(タイトル・directory・依頼文・最後の返答)を、全語を含むものへ同時に絞る。
+  - ＋ は ⌘⇧I の頼むバーを開く。新しいチャットは ⌃⌘N と起動メニューから始める。
+  - Claude Code の session が spawn した subagent(`~/.claude/projects/<slug>/<session>/subagents/agent-<id>.meta.json`)は、会話の見出しと行の右クリックの「サブエージェント N」に
+    開始順で出す(説明・agentType・実行中 / 完了)。agent 検出の tick(2 秒)ごとに meta ファイルだけを読み直し、選ぶとその transcript を読み取り専用のチャットタブで開く(再開はできない)。
+    agent が動いている間だけ出る。Codex / OpenCode は subagent の保存形式が違うため未対応。
+  - あなた待ちの合計は status bar の「あなた待ち N」に出し、⌥⇥ で次のあなた待ちのペインへ移る。ほかのパネルを見ている間は、Mate のアイコンに黄色の点を出す。
   チャットはコンシェルジュと同じ見た目で、依頼は右寄せの吹き出し、agent の最後の返答は
   provider の見出しの下に吹き出しなしの Markdown(コードはコピー付きのカード)で示し、それまでの途中発言と
   provider が読める形で保存した thinking(Codex の reasoning summary、OpenCode の
@@ -480,11 +476,11 @@ adapter は追加層である([ADR-0002](decisions/0002-layered-agent-remote-con
   --permission-prompt-tool stdio`(新規は `--session-id`、再開は `--resume`、動いている terminal の会話から開くときは `--resume <id> --fork-session --session-id <新しい id>` で分岐させ、1 つの会話に 2 つの process が書かないようにする)で選んだ作業場所に起動し、同じ会話を
   チャットのペインに出す([ADR-0036](decisions/0036-chat-pane.md)。図は Design canvas の「チャット(刷新)」の板)。Clair は資格情報を読まず、保存せず、中継しない(login は Claude Code 自身)。raw terminal
   が正本で、チャットは第二の画面。チャットは terminal と同じ独立したペインで(Project のタブグループに入り、分割・⌘W・
-  フォーカス移動は他のペインと同じ。閉じたチャットはエージェント パネルの過去のチャットから開き直す)、process は 1 ペインにつき 1 つで GUI が所有する(daemon の PTY session とは違い、
+  フォーカス移動は他のペインと同じ。閉じたチャットは Mate パネルの「過去」から開き直す)、process は 1 ペインにつき 1 つで GUI が所有する(daemon の PTY session とは違い、
   ペインを閉じるか Clair を終了すると終わる。会話は Claude の JSONL に残る。復元されたペインには process が無く、
   「チャットを再開」で `--resume` から起動する)。
   - 入口はすべて `agent.launch` と同じ承認境界の command `agent.chat [resume | fork]`(external、AI 不可)を通る: ⌃⌘N(新しいチャット)、
-    エージェント パネルの「＋ チャット」と Project の見出しの ＋、起動メニュー
+    起動メニュー
     (⌘K)の「Clair Agent を開く」、Claude の履歴タブの「チャットで再開」(「ターミナルで再開」の隣)、
     focus 中の Claude terminal の session id が hooks で分かっているときの「チャットで開く」。
   - 開く場所: 新しいチャットは送る前に Project(開いている Project / Project なし = ペインはそのままで `~/Projects` で動かす /
@@ -516,7 +512,7 @@ adapter は追加層である([ADR-0002](decisions/0002-layered-agent-remote-con
     「許可」「拒否」を出し、その button だけが `control_response`(allow は入力をそのまま返す、deny は message 付き)を返す。
     提案があれば「このセッションでは常に許可」で、提案のうち `addRules` / `addDirectories` を destination
     `session` にして返す(`setMode` は採らない)。何も自動では許可せず、答えのないカードは pending のまま残り、
-    その間タブ・エージェント パネルの行・status bar の「あなた待ち N」とボードの切り替えボタンに入力待ちを出す。process が終わるとカードは取り消し済みになる。
+    その間タブ・Mate パネルの行・status bar の「あなた待ち N」とボードの切り替えボタンに入力待ちを出す。process が終わるとカードは取り消し済みになる。
   - 見出しに session id(コピー可)と、「ターミナルで開く」(チャットの process を終え、同じ session を
     `claude --resume` で terminal に開く。既存の resume と同じ承認境界)を置く。
   - 空のチャットは「何をしますか？」の一言と入力欄だけを中央よりやや上に置き、最初の送信で入力欄が下に降りる。
@@ -524,7 +520,7 @@ adapter は追加層である([ADR-0002](decisions/0002-layered-agent-remote-con
     チャットでは使えないが、画面に注記は出さない(2026-12-05 オーナー依頼)。モデル・モード・文脈は入力欄の一列で扱う。
     スラッシュコマンドはテキストとして送る。
   - Clair の IDE 連携の環境変数(`CLAUDE_CODE_SSE_PORT` など)はチャットの process に渡さない(diff タブ経由の第二の
-    承認経路を作らない)。チャットはタブ列と Agents パネルに出すが、カード・⌥⌘Y / ⌥⌘N・通知はまだチャットに結びつけていない
+    承認経路を作らない)。チャットはタブ列と Mate パネルに出すが、カード・⌥⌘Y / ⌥⌘N・通知はまだチャットに結びつけていない
 - Mate 画面(タブ列の下端の切り替えボタン、⌃⌘0 = `board.toggle`。[ADR-0044](decisions/0044-mate.md)、2026-12-15 オーナー決定で
   ボードの看板を置き換えた)は sidebar を持たない専用画面に、左の一覧(幅 420)と右の開いた依頼のスレッドを並べる。ファイルを開くと右にエディタ列が加わる(閉じると消える。
   幅はドラッグで変えられ保存する)。エディタ列は本物のエディタを出し、Project のバッファを共有するため同じファイルを Project 側で
@@ -543,7 +539,7 @@ adapter は追加層である([ADR-0002](decisions/0002-layered-agent-remote-con
   開いたときに出る(画面もスレッドも切り替えない。`tool.add` は HTML ツールへの追加だけ行う。`clair open --wait` は待つためのタブが要るので従来どおり。2026-12-17 オーナー依頼)。
   Mate が `file.open` で開くものは上司に書き込んでほしいものとしてエディタで、`file.preview`・`tool.*` と添付を押して開くものは読むものとしてプレビューで出す。スレッドのファイルはプレビューとエディタを角のボタンで同じタブのまま切り替え(別のタブを増やさない)、添付から開き直しても切り替えた表示を保つ。テキストのプレビューはエディタと同じ色付けと行番号で描く。スレッドの添付は Mate の作業中も出す(報告・問と一緒にしか出ず、作業中は消えていた。2026-12-18 オーナー依頼。今の回のものは「進めています」の行、前の回のものはその返信の下)。
   Mate 画面では ⌘J(`terminal.show`)が一時ターミナル(ホームディレクトリの shell、daemon の key `concierge-scratch`、⌘D で足したものは `concierge-scratch-2` から空いている番号)をこの列に出す(Mate 画面で開くものはすべて一番右、2026-12-17 オーナー依頼。それまでのスレッドの下 / 隣に置く形と「隣に移す / 下に移す」はやめた)。フォーカス中のペインがターミナルのときの ⌘J は列を隠し(分割も重なりも shell も残り、次の ⌘J で同じ画面に戻る)、そうでなければ列の最初のターミナル(無ければ作る)にフォーカスする。どの Project の layout にも出さない(2026-11-16 オーナー依頼)。ターミナルの × と ⌘W はその shell を終わらせる。スレッドの見出しの「ターミナルで開く」(依頼の agent のターミナル)は従来どおり IDE 画面のペインを開く。
-  手動で起動したカードに属さない agent とチャットは、段階 1 では Mate 画面に出さない(タブ列と Agents パネルで扱う)。
+  手動で起動したカードに属さない agent とチャットは Mate 画面に出さない(タブ列とサイドバーの Mate パネルで扱う)。
   子 agent の許可プロンプト(Claude Code の「Do you want to proceed?」)には、どちらの画面からでも ⌥⌘Y・⌥⌘N で、いちばん古い
   入力待ちのカードに答えられ、送った先のカードは一瞬強調する。⌥⌘N はすぐに Esc(No)を送る。⌥⌘Y は最初の一回では何も送らず、
   右下にそのカードの Project・タイトルと画面の末尾 12 行(何を許可するか)を出し、出ている間にもう一度 ⌥⌘Y を押すと「1」(Claude Code の番号付きの Yes。
@@ -612,11 +608,11 @@ adapter は追加層である([ADR-0002](decisions/0002-layered-agent-remote-con
   発言は切らずに全文を出す(2026-12-16 オーナー依頼。以前の 140 字で切る「続きを表示」はやめた)。依頼の本文・Mate の発言・あなたの返信は Markdown として描く(見出し・箇条書き・`コード`・コードブロック・表。チャットペインと同じ描き方。画像は読み込まない。2026-12-16 オーナー依頼。コードブロックの長い行は横にはみ出さず折り返して全文を見せる。2026-12-21 オーナー依頼)。Mate の発言・完了の報告(結果・確認・成果物・残り)・判断シートの経緯のリンクと URL は押せる: http / https / mailto は既定のブラウザで、ファイルへのリンク(絶対パス、または Mate の作業場所(`worktree`、無ければ Project のフォルダ)からの相対パス。`#L12` か末尾の `:12` で行)は Clair で開き、それ以外(ほかの scheme、無いファイル)は何もしない(2026-12-17 オーナー依頼)。Mate への 140 字の目安は、Markdown の装飾を 1 つ使うごとに 50 字ずつ増える(目安で、超えても切らない。2026-12-16 オーナー決定)。
   agent がターミナルで実行の許可を聞いているとき(判断シートは無い)は、画面の最後の 12 行(1 秒ごと)と「拒否」(Esc)・
   「ターミナルで開く」・「許可」(はい)を出す。
-- Mate 画面と IDE は 1 つの画面にする([ADR-0045](decisions/0045-one-screen.md)、2026-12-22 オーナー決定)。段階 1 として、依頼の会話を IDE のペインで開ける(段階 3 で Mate 画面を消すまで両方ある)。
+- Mate 画面と IDE は 1 つの画面にする([ADR-0045](decisions/0045-one-screen.md)、2026-12-22 オーナー決定)。依頼の会話を IDE のペインで開け(段階 1)、一覧はサイドバーの Mate パネルにある(段階 2。§8)。段階 3 で Mate 画面を消すまで両方ある。
   `mate.open path= [beside=]`(read、AI 不可)は、どの Project の Mate の依頼でも、いま表示している Project のペインに会話を開き、Project は切り替えない。同じ依頼のペインがあればフォーカスし、
   無ければ会話のペインの中身をその依頼に替え、会話のペインが無いか `beside=true` ならフォーカス中のペインの右に分割する。中身は Mate 画面のスレッドと同じ(見出し・返信・判断シート・報告)で、
   見出しのドラッグでペインを動かし、× か ⌘W で閉じ、⌘⇧T で開き直す。レイアウトと一緒に保存する。会話のペインで ⌘D を押すと隣はターミナルになる。画像はペインの幅に合わせて縮む。
-  開く入口は、Mate 画面の一覧の ⌘クリックと右クリックの「ペインで開く」、IDE を見ているときの ⌘⇧I の「頼んでスレッドを開く」・「最近の依頼」・「<Mate> が受けました」の「Mate で見る」(IDE から離れない)。
+  開く入口は、サイドバーの Mate パネル、Mate 画面の一覧の ⌘クリックと右クリックの「ペインで開く」、IDE を見ているときの ⌘⇧I の「頼んでスレッドを開く」・「最近の依頼」・「<Mate> が受けました」の「Mate で見る」(IDE から離れない)。
   会話から開くファイル(`mate.preview path=`、read、AI 不可)は、プレビュー・エディタ・ほかのペインの順に最初にあるものへ重ね、会話しか無ければ会話の左に分割する。会話の幅は削らない。
   Mate の agent が自分で開くファイルは、段階 3 までは従来どおり Mate 画面の右の列に出る。
 - ⌘⇧I(`mate.ask`、read・AI 不可)はどの画面からでも頼むバーをパレットの位置に開く。`@` に続けて打つと Mate の一覧(開いている
@@ -738,7 +734,7 @@ adapter は追加層である([ADR-0002](decisions/0002-layered-agent-remote-con
 - 設定画面にある各設定(toggle・選択肢・section)と `clair` コマンド / Agent skill の
   インストール・アンインストールは palette からも実行できる
 - shortcut は任意 command へユーザーが割り当てられる
-- activity bar の各パネルも command で開く(すべて read、AI 不可): `explorer.show`・`finder.open`(ファイルブラウザ)・`tool.showPanel`(HTML ツール)・`git.showChanges`(変更)・`history.showPanel`(チャット)・`debug.open`。⌘B で隠したサイドバーも出し、ボード画面からは IDE に移る(2026-12-01 オーナー依頼)
+- activity bar の各パネルも command で開く(すべて read、AI 不可): `explorer.show`・`finder.open`(ファイルブラウザ)・`tool.showPanel`(HTML ツール)・`git.showChanges`(変更)・`history.showPanel`(Mate の一覧)・`debug.open`。⌘B で隠したサイドバーも出し、ボード画面からは IDE に移る(2026-12-01 オーナー依頼)
 - ⌘⇧N(`project.choose`、File ▸ Open Project…)で folder picker を開き、選んだ任意の folder を
   `project.open` で Project として開く。タブ列の「+」も同じ
 - ⌘N(`file.new`、File ▸ New File)は VS Code と同じく、ディスクには何も作らず空の `Untitled-N`(N=1,2,…)をタブで開き、

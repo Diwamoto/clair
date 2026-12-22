@@ -94,6 +94,8 @@ Option B。ADR-0035 の起動方式(`claude -p` の stream-json、1 つにつき
 チャットの両方を 1 か所で見られ、二重の一覧を作らずに済む。モード・モデル・effort は Claude Code 自身の control request で
 変えるので、Clair が権限や設定を解釈しない(ADR-0035 の境界のまま)。
 
+> 追記(2026-12-22): エージェント パネルは [ADR-0045](0045-one-screen.md) の段階 2 でサイドバーの Mate パネルに置き換えた。チャットのペインの決定はそのまま有効。
+
 ## Consequences
 
 ### Positive

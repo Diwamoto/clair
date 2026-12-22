@@ -82,7 +82,7 @@ Clair の操作はすべて Command Registry (ADR-0007) のコマンドです。
 |---|---|---|---|---|---|---|---|---|
 | `history open` | `history.open` | History: Open | チャット履歴をタブで開く |  | read | ✓ |  | `id`: string |
 | `history list` | `history.list` | History: List | チャット履歴を一覧 |  | read | ✓ |  | `since?`: string<br>`until?`: string<br>`project?`: string<br>`provider?`: string (claude / codex / opencode)<br>`query?`: string<br>`limit?`: int |
-| `history show_panel` | `history.showPanel` | History: Show Panel | チャットを表示 |  | read |  | ✓ |  |
+| `history show_panel` | `history.showPanel` | History: Show Panel | Mate の一覧を表示 |  | read |  | ✓ |  |
 
 ## todo
 

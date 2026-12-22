@@ -138,35 +138,6 @@ public struct AgentHistory: Sendable, Identifiable {
   }
 }
 
-/// ccedit's project list: one group per project (repo folder name), most recently active first.
-public struct AgentHistoryGroup: Sendable, Identifiable {
-  public let project: String
-  public let histories: [AgentHistory]
-  public var id: String { project }
-  public var date: Date { histories[0].date }
-  public var estimatedUSD: Double { histories.compactMap(\.estimatedUSD).reduce(0, +) }
-
-  public static func group(_ histories: [AgentHistory]) -> [AgentHistoryGroup] {
-    Dictionary(grouping: histories.sorted { $0.date > $1.date }) { $0.project.map { URL(filePath: $0).lastPathComponent } ?? tr("不明") }
-      .map { AgentHistoryGroup(project: $0.key, histories: $0.value) }
-      .sorted { $0.date > $1.date }
-  }
-}
-
-/// One calendar day of past chats, split into projects — ccedit's DateView: a chat sits under the day
-/// it was last updated, days newest first, projects by name, chats newest first.
-public struct AgentHistoryDay: Sendable, Identifiable {
-  public let date: Date
-  public let groups: [AgentHistoryGroup]
-  public var id: Date { date }
-
-  public static func group(_ histories: [AgentHistory], calendar: Calendar = .current) -> [AgentHistoryDay] {
-    Dictionary(grouping: histories) { calendar.startOfDay(for: $0.date) }
-      .map { AgentHistoryDay(date: $0.key, groups: AgentHistoryGroup.group($0.value).sorted { $0.project < $1.project }) }
-      .sorted { $0.date > $1.date }
-  }
-}
-
 public struct AgentUsageDay: Sendable, Identifiable {
   public let date: Date
   public let prompts: Int

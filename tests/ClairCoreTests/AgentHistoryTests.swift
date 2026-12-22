@@ -163,24 +163,6 @@ final class AgentHistoryTests: XCTestCase {
       .write(to: dir.appending(path: "s.jsonl"), atomically: true, encoding: .utf8)
     let read = try XCTUnwrap(AgentHistoryReader.load(home: home).first)
     XCTAssertEqual(read.project, "/w/clair")
-
-    var calendar = Calendar(identifier: .gregorian)
-    calendar.timeZone = TimeZone(identifier: "UTC")!
-    let now = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-09-24T12:00:00Z"))
-    func item(_ id: String, _ daysAgo: Double, _ project: String?) -> AgentHistory {
-      AgentHistory(id: id, provider: .claude, title: id, date: now - daysAgo * 86_400, messages: [], estimatedUSD: 1, project: project)
-    }
-    let groups = AgentHistoryGroup.group(
-      [item("a", 0, "/w/clair"), item("b", 0.1, "/x/clair"), item("c", 0.05, "/w/ccedit"), item("d", 1, nil), item("e", 5, "/w/clair")])
-    XCTAssertEqual(groups.map(\.project), ["clair", "ccedit", "Unknown"])
-    XCTAssertEqual(groups[0].histories.map(\.id), ["a", "b", "e"])
-    XCTAssertEqual(groups[0].estimatedUSD, 3)
-    let days = AgentHistoryDay.group(
-      [item("a", 0, "/w/clair"), item("c", 0.05, "/w/ccedit"), item("d", 1, nil), item("e", 5, "/w/clair")], calendar: calendar)
-    XCTAssertEqual(days.map { $0.groups.map(\.project) }, [["ccedit", "clair"], ["Unknown"], ["clair"]])
-    let spanning = AgentHistory(id: "s", provider: .claude, title: "s", date: now, messages: [
-      .init(id: "1", role: "user", text: "", date: now - 2 * 86_400), .init(id: "2", role: "user", text: "", date: now)], estimatedUSD: 1, project: "/w/clair")
-    XCTAssertEqual(AgentHistoryDay.group([spanning], calendar: calendar).count, 1)
   }
 
   func testArchiveIsSplitByModifiedTimeBeforeParsing() throws {
