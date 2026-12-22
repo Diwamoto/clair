@@ -1454,7 +1454,7 @@
             .background(C.panel, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
         }
         HStack(spacing: 6) {
-          Button { ClairGhosttySurfaceView.pressEscape(key: a.key) } label: { Text(tr("拒否")).modifier(Pill()) }.buttonStyle(Press())
+          Button { _ = ClairGhosttySurfaceView.pressEscape(key: a.key) || ClairDaemonLauncher.pressEscape(key: a.key) } label: { Text(tr("拒否")).modifier(Pill()) }.buttonStyle(Press())
           Button { openAgent(a.session) } label: { Text(tr("ターミナルで開く")).modifier(Pill()) }.buttonStyle(Press())
           Spacer(minLength: 0)
           Button { ClairGhosttySurfaceView.pressYes(key: a.key) } label: {

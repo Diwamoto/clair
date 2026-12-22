@@ -92,7 +92,7 @@ extension WorkbenchState {
       input["opening"] = .string(Self.cardPrompt(t, body: ClairTodo.split(text).body.trimmingCharacters(in: .whitespacesAndNewlines), busy: busy, specialist: specialist))
     }
     if case .failure(let e) = CommandRegistry.workbench.preflight("agent.launch", input, self) { projects = before; throw e }
-    let focused = withLayoutCopy(launchProject.name).tree.focused  // agent.launch splits this one
+    let tree = withLayoutCopy(launchProject.name).tree
     let result = CommandRegistry.workbench.execute("agent.launch", input, confirmed: true, state: &self)
     guard case .success(.pane(let pane)) = result else {
       projects = before
@@ -100,12 +100,12 @@ extension WorkbenchState {
       throw CommandError(.preconditionFailed, "agent.launch did not open a pane")
     }
     withLayout(launchProject.name) { l in
-      // A Mate's agent must not narrow the panes being worked in (2026-12-16 owner request): it joins the frame of the
-      // Project's other card agents, else the pane it split from, as a tab; focus and the shown tabs stay where they were.
-      let mates = l.tree.leaves.map(\.id).filter { $0 != pane && l.launches[$0]?.card != nil }
-      l.tree.stackLeaf(pane, onto: mates.min() ?? focused)
-      l.tree.focus(focused)
-      l.launches[pane]?.card = path
+      // A Mate's agent runs in the background, with no pane or tab (owner, 2026-12-23): the panes stay as they were before
+      // agent.launch split one. 「ターミナルで開く」 (`pane.focus`) shows it.
+      l.tree = tree
+      let id = l.tree.addBackground()
+      assert(id == pane, "agent.launch takes the tree's next id")
+      l.launches[id]?.card = path
     }
     t.agent = Self.terminalKey(launchProject.path, pane)
     t.done = false  // the owner's 完了 ends with their next words

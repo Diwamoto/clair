@@ -70,6 +70,14 @@ Mate の一覧とアーカイブに分かれている。オーナーは 2026-12-
 - 下書きの画面にあった「Project を追加」と `@` のフォルダ候補は無くした(Project はタブ列の ＋ で足す)。書きかけの文と宛先は ⌘⇧I のバーが覚える。
 - 起動したときに、あなた待ちの依頼を自動で開くことはやめた(前回のレイアウトを崩さない)。
 
+### 追記: Mate のターミナルは裏で動かす(2026-12-23)
+
+- 画面を 1 つにしたことで、Mate の agent のターミナルが IDE のタブとして見えるようになった。オーナーの依頼で、Mate の agent(と、それが起動した子)のターミナルは
+  レイアウトの外(`PaneTree.background`)に置き、ペインにもタブにも出さない。以前の版で保存したレイアウトのタブは、開くときに裏へ移す。
+- 「ターミナルで開く」を押したときだけペインに出し、⌘W で裏に戻す。終わらせるのはアーカイブか、子なら「閉じる」。
+- 通知・⌥⇥・セッションの一覧から Mate へ行くと、ターミナルではなく会話を開く。承認待ちの間だけ、見えない面でターミナルの画面を描き、承認カードに何を聞かれているかを出す。
+- ターミナルはそれを起動した Project に属するので、ほかの Project の依頼のターミナルを開くと、その Project に切り替わる(会話と違う)。
+
 ## Consequences
 
 ### Positive
@@ -89,6 +97,7 @@ Mate の一覧とアーカイブに分かれている。オーナーは 2026-12-
 - unit test: `testOneListHoldsEachConversationOnce`(依頼の agent・session と過去のチャットが二重に出ない)。
 - 描画: `CLAIR_SNAPSHOT=1` の `testMateThreadSnapshot` が、エディタと会話を並べたシェルを `/tmp/cmp/mate-pane*.png` に、サイドバーの一覧・過去・検索を `mate-side*.png` に出す。一覧の行と activity bar のアイコンは実際のクリックで確かめる。
 - unit test: `testAMatesOpenShowsBesideItsConversation`・`testAMatesFileOpensBesideWithoutTakingTheKeyboard`(段階 3)。
+- unit test: `aCardAgentRunsInTheBackground`・`theOwnerOpensAMatesTerminalAndPutsItBack`・`anOldLayoutsMateTabsGoToTheBackground`(裏のターミナル)。
 
 ## Revisit conditions
 

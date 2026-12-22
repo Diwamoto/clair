@@ -94,6 +94,8 @@ extension ClairWorkbenchStore {
 @MainActor @dynamicMemberLookup struct ClairStateReader {
   let store: ClairWorkbenchStore
   subscript<T>(dynamicMember field: KeyPath<WorkbenchState, T>) -> T { store.read(field) }
+  /// The panes of `project`, shown or not.
+  func panes(of project: String) -> PaneTree? { project == store.read(\.project) ? store.read(\.tree) : store.read(\.layouts)[project]?.tree }
   /// The whole state, for a method call: depends on every field.
   var all: WorkbenchState { store.state }
 }

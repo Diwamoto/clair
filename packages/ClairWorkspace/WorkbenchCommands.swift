@@ -929,7 +929,7 @@ extension CommandRegistry {
     },
     cmd("terminal.show", "ターミナルを開く", .additive, shortcut: "⌘J") { s, _ in
       s.panesClosed = false
-      if let terminal = s.tree.leaves.first(where: { $0.kind == .terminal }) {
+      if let terminal = s.tree.leaves.first(where: { $0.kind == .terminal && !s.tree.background.contains($0.id) }) {
         if s.tree.maximized != nil, s.tree.maximized != terminal.id { s.tree.toggleMaximize() }
         s.tree.focus(terminal.id)
       } else {
@@ -942,7 +942,7 @@ extension CommandRegistry {
     cmd("pane.focusPrevious", "ペインのフォーカスを左へ", .read) { s, _ in s.tree.focusPrevious(); return .ok },
     cmd("pane.focus", "ペインにフォーカス", .read, params: [CommandParam("id", .int)],
         preflight: { s, i throws(CommandError) in
-          try require(s.tree.leaves.contains { $0.id == i["id"]?.int }, "no pane \(i["id"]!)"); return .read
+          try require(i["id"]?.int.map(s.tree.holds) == true, "no pane \(i["id"]!)"); return .read
         }) { s, i in
       s.tree.focus(i["id"]!.int!)
       s.agentReports[NotificationLog.paneKey(s.project, i["id"]!.int!)]?.seen = true
@@ -1027,9 +1027,13 @@ extension CommandRegistry {
         return .ok
       }
       let focused = s.tree.focused
+      // A Mate's terminal goes back to the background while its agent runs; one that ended closes like any other.
+      let hides = s.closesToBackground(focused)
+      if !hides { s.tree.endBackground(focused) }
       // An editor closes with its file tab, like a terminal pane with its tab.
       if let file = s.fileClosing(withPane: focused) { s.closeFileTab(file); return .ok }
       switch s.tree.leaves.first(where: { $0.id == focused })?.kind {
+      case .terminal where hides: break
       case .terminal: s.recordClosed(.terminal(focused), agent: s.resumableAgent(focused))
       case .graph: s.recordClosed(.graph(focused))
       case .preview: if let file = s.previews[focused] { s.recordClosed(.preview(focused), file: file) }
@@ -1118,6 +1122,8 @@ extension CommandRegistry {
       let axis: PaneTree.Axis = i["direction"]?.string == "down" ? .vertical : .horizontal
       let equalize = s.toggles["autoEqualize"] == true
       let pane = s.withLayout(home.project.name) { l in
+        // What a background agent launches stays in the background with it.
+        if let caller = home.pane, l.tree.background.contains(caller) { let id = l.tree.addBackground(); l.launches[id] = launch; return id }
         let id = home.pane.map { l.tree.split($0, axis, kind: .terminal) } ?? { l.tree.splitFocused(axis, kind: .terminal); return l.tree.focused }()
         l.launches[id] = launch
         if equalize { l.tree.equalize() }

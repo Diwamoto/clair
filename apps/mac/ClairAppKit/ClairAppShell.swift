@@ -222,10 +222,32 @@ import Observation
     func focusNextWaiting() {
       let all = waitingPanes
       guard !all.isEmpty else { return }
-      let here = all.firstIndex { $0.project == state.project && $0.pane == state.tree.focused }
+      let shown = state.mates[state.tree.focused]
+      let here = all.firstIndex {
+        ($0.project == state.project && $0.pane == state.tree.focused)
+          || (shown != nil && state.isHidden($0.project, $0.pane) && state.agentLaunch(in: $0.project, pane: $0.pane)?.card == shown)
+      }
       let next = all[here.map { ($0 + 1) % all.count } ?? 0]
-      if next.project != state.project { _ = run("project.switch", ["name": .string(next.project)]) }
-      _ = run("pane.focus", ["id": .int(next.pane)])
+      goTo(next.project, next.pane)
+    }
+
+    /// Goes to what a pane is about: the pane, in its Project, or the conversation of a Mate whose terminal is out of sight
+    /// (owner, 2026-12-23: only 「ターミナルで開く」 shows that terminal).
+    func goTo(_ project: String, _ pane: Int) {
+      if state.isHidden(project, pane), let card = state.agentLaunch(in: project, pane: pane)?.card,
+        case .success = run("mate.open", ["path": .string(card)])
+      {
+        state.notices.markRead(project: project, pane: pane)
+        return
+      }
+      if project != state.project { run("project.switch", ["name": .string(project)]) }
+      run("pane.focus", ["id": .int(pane)])
+    }
+
+    /// This Project's running agents that have a pane, so text can be typed into one the person sees.
+    var agentsInPanes: [AgentSession] {
+      let project = read(\.project), tree = read(\.tree)
+      return read(\.agentSessions).filter { $0.project == project && !$0.status.isExited && !tree.isHidden($0.pane) }
     }
     /// ADR-0025: each file browser tab's columns and history, kept while the tab is switched away. Not observed itself:
     /// the model is, so creating one while a view reads it does not re-render the reader.
@@ -494,7 +516,7 @@ import Observation
           MainActor.assumeIsolated {
             (store.state.projects.flatMap { p in
               let tree = p.name == store.state.project ? store.state.tree : store.state.layouts[p.name]?.tree
-              return (tree?.leaves ?? []).filter { $0.kind == .terminal }.map { ClairWorkbenchStore.terminalKey(root: p.path, pane: $0.id) }
+              return (tree?.terminals ?? []).map { ClairWorkbenchStore.terminalKey(root: p.path, pane: $0) }
             }, store.chats.pids)
           }
         }
@@ -689,7 +711,8 @@ import Observation
         else { state.detectedLaunches[state.project]?[pane]?.session = live.session }
       }
       let closing =
-        id == "pane.close" ? Self.terminalKey(root: activeRoot ?? state.project, pane: state.tree.focused)
+        id == "pane.close"
+        ? (state.closesToBackground(state.tree.focused) ? nil : Self.terminalKey(root: activeRoot ?? state.project, pane: state.tree.focused))
         : { () -> String? in
           if id == "agent.close", case .string(let key)? = input["key"] { return key }
           if id == "todo.update", input["archived"] == .bool(true), case .string(let path)? = input["path"] { return state.archivedAgent(path: path) }
@@ -1260,7 +1283,7 @@ import Observation
     /// Types `text` into this Project's running agent terminal and focuses it. No Return: the user reviews and sends.
     /// Without a running agent the request goes to the clipboard instead.
     func askAgent(_ text: String, exceptPane: Int? = nil) {
-      let agents = state.agentSessions.filter { $0.project == state.project && !$0.status.isExited }
+      let agents = agentsInPanes
       guard let agent = agents.first(where: { $0.pane != exceptPane }) ?? agents.first,
         ClairGhosttySurfaceView.send(text, toPane: agent.pane)
       else {
@@ -2264,7 +2287,10 @@ import Observation
       }
       .background { region {
         // `board` reads every card's files: once per render, not twice. ⌥⌘Y/N answer off the board too.
-        let blocked = ui.todos.isEmpty ? [] : store.board(ui.todos).cards.filter { $0.state == .blocked && !$0.todo.archived }.map(\.todo.path)
+        let waiting = ui.todos.isEmpty ? [] : store.board(ui.todos).cards.filter { $0.state == .blocked && !$0.todo.archived }
+        let blocked = waiting.map(\.todo.path)
+        // The approval card and ⌥⌘Y show what the agent asks from its screen, which a terminal out of sight has not drawn.
+        WarmScreens(agents: waiting.compactMap(boardAgent).filter { st.panes(of: $0.session.project)?.isHidden($0.session.pane) == true })
         BoardApprovalKeys(
           blocked: blocked,
           selected: Binding(get: { st.settingsOpen ? nil : st.mates[st.tree.focused] },
@@ -3204,7 +3230,7 @@ import Observation
         return
       }
       withAnimation(reduceMotion ? nil : .easeOut(duration: Motion.overlayDuration)) { ui.approvalPreview = nil }
-      _ = yes ? ClairGhosttySurfaceView.pressYes(key: a.key) : ClairGhosttySurfaceView.pressEscape(key: a.key)
+      _ = yes ? ClairGhosttySurfaceView.pressYes(key: a.key) : ClairGhosttySurfaceView.pressEscape(key: a.key) || ClairDaemonLauncher.pressEscape(key: a.key)
     }
 
 
@@ -3239,13 +3265,19 @@ import Observation
         current: current, keys: st.mates[here] != nil && !st.settingsOpen,
         focus: focusAgent,
         beside: { s in
-          // Another Project's pane cannot sit beside this one: it is just focused there.
-          if s.project == st.project, s.pane != st.tree.focused {
-            store.run("pane.move", ["id": .int(s.pane), "target": .int(st.tree.focused), "edge": .string("right")])
-          }
+          // Another Project's pane cannot sit beside this one: it is just focused there. Focused first, as one in the
+          // background has no pane to move until then.
+          let here = s.project == st.project && s.pane != st.tree.focused ? st.tree.focused : nil
           focusAgent(s)
+          if let here { store.run("pane.move", ["id": .int(s.pane), "target": .int(here), "edge": .string("right")]) }
         },
-        close: { focusAgent($0); store.run("pane.close") },
+        close: { s in
+          // Closing its pane would only put it back in the background.
+          if st.panes(of: s.project)?.background.contains(s.pane) == true, let root = st.projects.first(where: { $0.name == s.project })?.path {
+            return store.closeTerminal(ClairWorkbenchStore.terminalKey(root: root, pane: s.pane))
+          }
+          focusAgent(s); store.run("pane.close")
+        },
         terminal: { s in focusAgent(s); if let chat = st.chats[s.pane] { openChatInTerminal(pane: s.pane, chat) } },
         openChat: { ui.historyTabs[$0.id] = $0; store.run("history.open", ["id": .string($0.id)]) },
         ask: { openMateAsk(nil) })
@@ -4045,7 +4077,7 @@ import Observation
     private func agentItems(_ path: String) -> ClairMenuEntry { agentItems([path]) }
 
     private func agentItems(_ paths: [String]) -> ClairMenuEntry {
-      let agents = st.agentSessions.filter { $0.project == st.project && !$0.status.isExited }
+      let agents = store.agentsInPanes
       return .item(tr("Agent に送る"), disabled: agents.isEmpty, submenu: agents.map { a in
         .item("\(a.title) · pane \(a.pane)") {
           if ClairGhosttySurfaceView.send(paths.map { "@\($0) " }.joined(), toPane: a.pane) { store.run("pane.focus", ["id": .int(a.pane)]) }
@@ -4092,7 +4124,7 @@ import Observation
     private var browserHost: FileBrowserHost {
       FileBrowserHost(
         projectRoot: store.activeRoot,
-        agents: st.agentSessions.filter { $0.project == st.project && !$0.status.isExited }.map { (title: $0.title, pane: $0.pane) },
+        agents: store.agentsInPanes.map { (title: $0.title, pane: $0.pane) },
         terminal: st.tree.leaves.first { leaf in
           leaf.kind == .terminal && st.launches[leaf.id] == nil
             && !st.agentSessions.contains { $0.project == st.project && $0.pane == leaf.id }
@@ -4484,7 +4516,7 @@ import Observation
               {
                 NSPasteboard.general.clearContents(); NSPasteboard.general.setString(text, forType: .string)
                 // Paste is left to the user: a review comment must not run as an agent command unseen.
-                if let a = st.agentSessions.first(where: { $0.project == st.project && !$0.status.isExited }) { store.run("pane.focus", ["id": .int(a.pane)]) }
+                if let a = store.agentsInPanes.first { store.run("pane.focus", ["id": .int(a.pane)]) }
               }
             },
             onClose: { closeDiff() },
@@ -5191,8 +5223,8 @@ import Observation
     }
 
     private func openNotice(_ n: WorkbenchNotice) {
-      if n.project != st.project { store.run("project.switch", ["name": .string(n.project)]) }
       if n.kind == .posted {
+        if n.project != st.project { store.run("project.switch", ["name": .string(n.project)]) }
         store.state.notices.markRead(project: n.project, pane: n.pane)
         if let open = n.open, let root = st.projects.first(where: { $0.name == n.project })?.path {
           // An existing file (absolute, or relative to the Project) opens as a file; anything else is a chat history id.
@@ -5200,7 +5232,7 @@ import Observation
             ? store.run("file.open", ["path": .string(open)]) : store.run("history.open", ["id": .string(open)])
         }
       } else {
-        store.run("pane.focus", ["id": .int(n.pane)])
+        store.goTo(n.project, n.pane)
       }
       if st.noticesOpen { store.run("notice.toggle") }
     }
@@ -5403,7 +5435,7 @@ import Observation
         // Waiting first: those are the ones that need the owner.
         ForEach(agents.sorted { ($0.status == .attention || $0.status == .blocked ? 0 : 1) < ($1.status == .attention || $1.status == .blocked ? 0 : 1) }) { a in
           let (label, tint) = statusLabel(a.status)
-          Button { ui.footerHover = nil; store.run("pane.focus", ["id": .int(a.pane)]) } label: {
+          Button { ui.footerHover = nil; store.goTo(a.project, a.pane) } label: {
             HStack(spacing: 8) {
               Circle().fill(tint).frame(width: 6, height: 6)
               VStack(alignment: .leading, spacing: 1) {

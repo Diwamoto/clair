@@ -181,24 +181,65 @@ import Testing
     #expect(b.contains("git worktree add"))
   }
 
-  /// 2026-12-16: a Mate's agent is a hidden tab, never a split that narrows the panes being worked in.
-  @Test func aCardAgentStacksBehindWithoutTakingFocus() throws {
+  /// 2026-12-23: a Mate's agent runs in the background: no pane, no tab, and the panes stay as they were.
+  @Test func aCardAgentRunsInTheBackground() throws {
     let home = try Self.home()
     var s = try Self.state(home)
-    let before = s.withLayoutCopy("p").tree
-    let first = try Self.card(home, "first", project: "p"), second = try Self.card(home, "second", project: "p")
-    try s.runTodo(path: first, home: home)
-    let keyA = try #require(try Self.read(first).agent)
-    let a = try #require(s.terminal(keyA)).pane
-    var tree = s.withLayoutCopy("p").tree
-    #expect(tree.focused == before.focused && tree.stack(of: a) == [before.focused, a])
-    try s.runTodo(path: second, home: home)
-    let keyB = try #require(try Self.read(second).agent)
-    let b = try #require(s.terminal(keyB)).pane
-    tree = s.withLayoutCopy("p").tree
-    #expect(tree.focused == before.focused && tree.stack(of: b)?.contains(a) == true, "joins the other Mate agents")
-    s.closeTerminal(try #require(s.archivedAgent(path: first))); s.closeTerminal(try #require(s.archivedAgent(path: second)))
-    #expect(s.withLayoutCopy("p").tree.root == before.root && s.withLayoutCopy("p").tree.focused == before.focused, "archiving both takes their tabs away and leaves the layout as it was")
+    s.tree.splitFocused(.horizontal, kind: .mate)
+    s.tree.toggleMaximize()
+    let before = s.tree, tabs = s.titlebarTabs
+    let path = try Self.card(home, "first", project: "p")
+    try s.runTodo(path: path, home: home)
+    let key = try #require(try Self.read(path).agent), pane = try #require(s.terminal(key)).pane
+    #expect(s.tree.root == before.root && s.tree.focused == before.focused && s.tree.maximized == before.maximized && s.titlebarTabs == tabs)
+    #expect(s.isHidden("p", pane) && s.agentSessions.contains { $0.pane == pane } && s.terminalList.map(\.key) == [key])
+    let next = s.tree.split(s.tree.focused, .vertical, kind: .editor)
+    #expect(next != pane, "a new pane never takes its id")
+    // What it launches stays there with it.
+    let r = CommandRegistry.workbench
+    try r.execute("agent.launch", ["profile": .string("claude"), "prompt": .string("look"), "parent": .string(key)], confirmed: true, state: &s).get()
+    let child = try #require(s.agentSessions.first { $0.pane != pane })
+    #expect(s.isHidden("p", child.pane))
+    s.closeTerminal(key)
+    #expect(s.terminal(key) == nil && s.launches[pane] == nil && s.terminal(WorkbenchState.terminalKey(s.projects[0].path, child.pane)) != nil)
+  }
+
+  /// 「ターミナルで開く」 shows it among the panes without narrowing the conversation; ⌘W puts it back, its agent still running.
+  @Test func theOwnerOpensAMatesTerminalAndPutsItBack() throws {
+    let home = try Self.home(), r = CommandRegistry.workbench
+    var s = try Self.state(home)
+    let editor = s.tree.focused
+    s.tree.splitFocused(.horizontal, kind: .mate)
+    let before = s.tree
+    let path = try Self.card(home, "first", project: "p")
+    try s.runTodo(path: path, home: home)
+    let key = try #require(try Self.read(path).agent), pane = try #require(s.terminal(key)).pane
+    try r.execute("pane.focus", ["id": .int(pane)], state: &s).get()
+    #expect(s.tree.focused == pane && s.tree.stack(of: pane) == [editor, pane] && s.titlebarTabs.contains(.terminal(pane)))
+    #expect(!s.isHidden("p", pane) && s.closesToBackground(pane))
+    // Kept open across a restart, still a background terminal.
+    #expect(try JSONDecoder().decode(ProjectLayout.self, from: JSONEncoder().encode(s.layout)).tree == s.tree)
+    try r.execute("pane.close", state: &s).get()
+    #expect(s.isHidden("p", pane) && s.tree.root == before.root && s.launches[pane]?.card == path && s.closedTabs.isEmpty)
+    #expect(s.cardAgent(key, path: path), "the card keeps its agent")
+    // With only conversations open it opens beside one; once its agent ended, closing it closes it.
+    s.tree.close(editor)
+    try r.execute("pane.focus", ["id": .int(pane)], state: &s).get()
+    #expect(s.tree.leaves.map(\.kind) == [.terminal, .mate])
+    _ = s.notices.record(project: "p", pane: pane, kind: .exited, exitCode: 0)
+    try r.execute("pane.close", state: &s).get()
+    #expect(s.terminal(key) == nil && s.launches[pane] == nil)
+  }
+
+  /// A layout saved while Mates' agents were tabs opens with them in the background, even one that was the only pane.
+  @Test func anOldLayoutsMateTabsGoToTheBackground() throws {
+    var l = ProjectLayout()
+    l.tree = PaneTree(single: .terminal)
+    l.launches[1] = { var a = AgentLaunch(profile: "claude", cwd: "/tmp"); a.card = "/t/a.md"; return a }()
+    let json = try JSONEncoder().encode(l)
+    #expect(!String(decoding: json, as: UTF8.self).contains("backgroundIDs"), "as the older version wrote it")
+    let now = try JSONDecoder().decode(ProjectLayout.self, from: json)
+    #expect(now.tree.isValid && now.tree.isHidden(1) && now.tree.leaves.map(\.kind) == [.editor] && now.launches[1] != nil)
   }
 
   /// Asking a finished thread for more (agent.send to its live pane) makes its card 作業中 again, in the list and the thread.

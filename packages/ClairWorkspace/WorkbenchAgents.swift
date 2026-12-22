@@ -404,7 +404,7 @@ extension WorkbenchState {
       let p = projects.first(where: { $0.path == String(key[..<i]) })
     else { return nil }
     let l = withLayoutCopy(p.name)
-    return l.tree.leaves.contains { $0.id == pane && $0.kind == .terminal } ? (p.name, pane) : nil
+    return l.tree.terminals.contains(pane) ? (p.name, pane) : nil
   }
 
   /// Removes the terminal pane behind `root#pane`, in any Project, with its launch.
@@ -413,6 +413,7 @@ extension WorkbenchState {
     let equalize = toggles["autoEqualize"] == true
     withLayout(t.project) { l in
       if let name = l.launches[t.pane]?.sandbox { AgentRun.removeSandbox(name) }
+      l.tree.endBackground(t.pane)
       l.tree.close(t.pane); l.launches[t.pane] = nil
       if equalize { l.tree.equalize() }
     }
@@ -426,13 +427,21 @@ extension WorkbenchState {
 
   /// Drops the launches of closed panes; a closed sandboxed child takes its sandbox with it (#75).
   mutating func pruneLaunches() {
-    for (id, l) in launches where !tree.leaves.contains(where: { $0.id == id }) {
+    for (id, l) in launches where !tree.holds(id) {
       if let name = l.sandbox { AgentRun.removeSandbox(name) }
       launches[id] = nil
     }
     chats = chats.filter { id, _ in tree.leaves.contains { $0.id == id && $0.kind == .chat } }
     mates = mates.filter { id, _ in tree.leaves.contains { $0.id == id && $0.kind == .mate } }
     attachedCards = attachedCards.filter { key, _ in terminal(key) != nil || chat(key) != nil }  // a later pane must not inherit a closed one's card
+  }
+
+  /// A terminal running out of sight (a Mate's agent): no pane, no tab.
+  public func isHidden(_ project: String, _ pane: Int) -> Bool { withLayoutCopy(project).tree.isHidden(pane) }
+
+  /// ⌘W on this pane only puts it out of sight: a background terminal whose agent still runs.
+  public func closesToBackground(_ pane: Int) -> Bool {
+    tree.background.contains(pane) && agentSessions.first { $0.project == project && $0.pane == pane }?.status.isExited == false
   }
 
   mutating func withLayout<R>(_ name: String, _ body: (inout ProjectLayout) -> R) -> R {
@@ -505,11 +514,11 @@ extension WorkbenchState {
   /// find the neighbour whose output it wants (`agent.output`). `agent` is the profile when an agent runs there.
   public var terminalList: [TerminalPaneRow] {
     guard let root = projects.first(where: { $0.name == project })?.path else { return [] }
-    return tree.leaves.filter { $0.kind == .terminal }.map { leaf in
+    return tree.terminals.map { pane in
       TerminalPaneRow(
-        key: Self.terminalKey(root, leaf.id), pane: leaf.id,
-        title: paneTitles[NotificationLog.paneKey(project, leaf.id)].flatMap { $0.isEmpty ? nil : $0 },
-        agent: agentLaunch(in: project, pane: leaf.id)?.profile, focused: tree.focused == leaf.id)
+        key: Self.terminalKey(root, pane), pane: pane,
+        title: paneTitles[NotificationLog.paneKey(project, pane)].flatMap { $0.isEmpty ? nil : $0 },
+        agent: agentLaunch(in: project, pane: pane)?.profile, focused: tree.focused == pane)
     }
   }
 

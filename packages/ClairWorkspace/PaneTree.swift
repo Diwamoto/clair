@@ -37,6 +37,10 @@ public struct PaneTree: Sendable, Equatable, Codable {
   public private(set) var focused: Int { didSet { root = Self.select(root, focused) } }
   public private(set) var maximized: Int?
   private var nextID: Int
+  /// Terminals that live out of sight (a Mate's agent, and what it launches; owner, 2026-12-23). One is in `root` only
+  /// while the owner has it open: `focus` puts it there and `close` takes it back out, still in the background.
+  /// Optional so a tree saved before this field still decodes.
+  private var backgroundIDs: [Int]?
 
   /// editor (left, 0.62) | terminal for an agent (top right) / terminal (bottom right, 0.55).
   /// Not the default: a Project opens on `recommended` or a single editor showing the home screen (`init(single:)`).
@@ -76,6 +80,50 @@ public struct PaneTree: Sendable, Equatable, Codable {
     case .split(_, _, let a, let b): return leaves(a) + leaves(b)
     case .stack(_, let panes): return panes.flatMap(leaves)
     }
+  }
+
+  public var background: [Int] { backgroundIDs ?? [] }
+  /// In the background and not opened by the owner.
+  public func isHidden(_ id: Int) -> Bool { background.contains(id) && !leaves.contains { $0.id == id } }
+  /// Every terminal, on screen or not.
+  public var terminals: [Int] { leaves.filter { $0.kind == .terminal }.map(\.id) + background.filter(isHidden) }
+  /// `id` is a pane or a background terminal.
+  public func holds(_ id: Int) -> Bool { background.contains(id) || leaves.contains { $0.id == id } }
+
+  /// A new terminal in the background; the panes, the focus and what is maximized stay. Returns its id.
+  public mutating func addBackground() -> Int {
+    defer { nextID += 1 }
+    backgroundIDs = background + [nextID]
+    return nextID
+  }
+
+  /// An open terminal goes to the background, out of the panes.
+  public mutating func sendToBackground(_ id: Int) {
+    guard !background.contains(id), leaves.contains(where: { $0.id == id && $0.kind == .terminal }) else { return }
+    if leaves.count == 1 { ensureEditorAtLeft() }
+    close(id)
+    backgroundIDs = background + [id]
+  }
+
+  /// `id` is no longer a background terminal: closing its pane ends it, and one without a pane is gone.
+  public mutating func endBackground(_ id: Int) {
+    let rest = background.filter { $0 != id }
+    backgroundIDs = rest.isEmpty ? nil : rest
+  }
+
+  /// Puts a background terminal among the panes, stacked where a conversation's files open so the conversation keeps its
+  /// width: onto a terminal, else a preview, an editor or another pane; with only conversations open, left of the focused one.
+  private mutating func reveal(_ id: Int) {
+    let hosts = leaves.filter { $0.kind != .mate }
+    let host = [PaneKind.terminal, .preview, .editor].lazy.compactMap { k in hosts.first { $0.kind == k } }.first ?? hosts.first
+    let target = host?.id ?? focused, leaf = Node.leaf(id: id, kind: .terminal)
+    root = Self.map(root) { n in
+      guard Self.isFrame(n, of: target) else { return nil }
+      if host == nil { return .split(axis: .horizontal, ratio: 0.5, first: leaf, second: n) }
+      if case .stack(_, let panes) = n { return .stack(selected: id, panes: panes + [leaf]) }
+      return .stack(selected: id, panes: [n, leaf])
+    }
+    maximized = nil
   }
 
   /// Panes side by side across the widest row: what the pane area needs room for before it scrolls sideways.
@@ -198,7 +246,7 @@ public struct PaneTree: Sendable, Equatable, Codable {
   public var isValid: Bool {
     let ids = leaves.map(\.id)
     return Self.stacksValid(root) && Set(ids).count == ids.count && ids.contains(focused) && (maximized.map(ids.contains) ?? true)
-      && nextID > (ids.max() ?? 0)
+      && nextID > ((ids + background).max() ?? 0)
   }
 
   public mutating func toggleMaximize() { maximized = maximized == nil ? focused : nil }
@@ -274,8 +322,10 @@ public struct PaneTree: Sendable, Equatable, Codable {
     }
   }
 
+  /// A background terminal is opened by its focus.
   public mutating func focus(_ id: Int) {
-    guard leaves.contains(where: { $0.id == id }) else { return }
+    guard holds(id) else { return }
+    if isHidden(id) { reveal(id) }
     focused = id
     if maximized != nil { maximized = id }  // a titlebar tab must show its pane, not keep the old one maximized
   }
@@ -288,6 +338,7 @@ public struct PaneTree: Sendable, Equatable, Codable {
     guard let kindA = all.first(where: { $0.id == idA })?.kind, let kindB = all.first(where: { $0.id == idB })?.kind
     else { return }
     root = Self.mapLeaves(root) { id, _ in id == idA ? (idA, kindB) : id == idB ? (idB, kindA) : nil }
+    backgroundIDs = backgroundIDs?.map { $0 == idA ? idB : $0 == idB ? idA : $0 }
   }
 
   public enum Edge: String, Sendable, CaseIterable {

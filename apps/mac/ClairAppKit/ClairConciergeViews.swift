@@ -119,6 +119,26 @@
     }
   }
 
+  /// Draws the screens of agents whose terminals are out of sight, unseen, for as long as they are listed.
+  struct WarmScreens: View {
+    let agents: [BoardAgent]
+    @State private var live: Set<String> = []
+
+    var body: some View {
+      ZStack {
+        ForEach(agents.filter { live.contains($0.key) }, id: \.key) { a in
+          WarmSurface(key: a.key, cwd: a.session.cwd).frame(width: 720, height: 420)
+        }
+      }
+      .opacity(0).allowsHitTesting(false).frame(width: 0, height: 0).accessibilityHidden(true)
+      // Attaching to a dead key would start its agent again.
+      .task(id: agents.map(\.key)) {
+        let keys = agents.map(\.key)
+        live = await Task.detached { Set(keys.filter(ClairDaemonLauncher.hasLiveShell)) }.value
+      }
+    }
+  }
+
   /// An agent tab in the vertical tab column, with the board card's window onto its screen. Always: the tab and its
   /// screen are one card, clicked anywhere to focus the pane; folded, the screen becomes a minimap of the same height,
   /// so rows do not move. Hover: the card floats beside the tab.

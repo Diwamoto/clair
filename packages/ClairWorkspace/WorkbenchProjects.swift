@@ -179,6 +179,8 @@ public struct ProjectLayout: Sendable, Codable, Equatable {
     editorFiles = try c.decodeIfPresent([Int: String].self, forKey: .editorFiles) ?? [:]
     fontZoom = try c.decodeIfPresent([Int: Int].self, forKey: .fontZoom) ?? [:]
     launches = (try c.decodeIfPresent([Int: AgentLaunch].self, forKey: .launches) ?? [:]).filter(\.value.persists)
+    // Saved while a Mate's agent was a tab among the panes (before 2026-12-23).
+    if tree.isValid { for (id, l) in launches where l.card != nil { tree.sendToBackground(id) } }
   }
 }
 
@@ -431,7 +433,7 @@ extension WorkbenchState {
     if l.activeDiff.map(l.diffTabs.contains) != true { l.activeDiff = nil }
     if !l.tree.isValid { l.tree = PaneTree(single: .editor) }
     if l.activeDiff != nil { l.tree.ensureEditorAtLeft() }  // layouts saved while a diff covered the whole pane area may have no editor
-    l.launches = l.launches.filter { id, _ in l.tree.leaves.contains { $0.id == id } }
+    l.launches = l.launches.filter { id, _ in l.tree.holds(id) }
     l.previews = l.previews.filter { id, _ in l.tree.leaves.contains { $0.id == id } }
     l.chats = l.chats.filter { id, _ in l.tree.leaves.contains { $0.id == id && $0.kind == .chat } }
     l.mates = l.mates.filter { id, _ in l.tree.leaves.contains { $0.id == id && $0.kind == .mate } }
