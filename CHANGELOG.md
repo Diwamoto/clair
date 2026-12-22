@@ -6,6 +6,30 @@ All notable changes to Clair are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.96.0] - 2026-12-22
+
+### Added
+- A request that waits on someone else can be put aside under 「後で見る」 from its context menu. Its agent keeps running, and the request comes back by itself once something happens in it.
+- The boxes for writing to a Mate have buttons and keys for bold, italic, strikethrough, links, lists, quotes and code. Formatting shows as you type, ⇧Return continues a list and Tab indents it.
+- The model menu in a chat and a Mate's box lists each family's versions, not only the newest, and adds Fable. The button names the version in use.
+
+### Changed
+- Mate requests, agents you started by hand and past chats are now one list in the sidebar, with one search over all of it. What was put away is under 「過去」 at its foot.
+- Clair is one screen: it opens on the Mate list in the sidebar, and conversations open as panes beside your editor and terminals.
+- A file a Mate's agent opens appears beside its request's conversation, without changing the Project or taking the keyboard.
+- The ⌘⇧I bar keeps a request you haven't sent yet.
+- A request can be archived from its context menu in every state.
+
+### Removed
+- The separate Mate screen, with its switch button and ⌃⌘0, and its home-folder terminal. ⌘J always opens the Project's terminal.
+- The agents panel, replaced by the Mate list.
+
+### Fixed
+- 「完了にする」 takes effect at once, even while the agent is still working or a question is open.
+- A request no longer stays 「作業中」 until Clair restarts after its agent stopped on an error, or stays waiting after you answered a permission in the terminal.
+- A reply that starts with a list reaches a Mate whose session had ended.
+- Picking a Mate with @ in the ⌘⇧I bar no longer leaves the @ word behind.
+
 ## [0.95.0] - 2026-12-22
 
 ### Added
@@ -1589,7 +1613,8 @@ First public release of Clair, a native macOS workbench for coding with AI agent
 - **Mobile companion (preview)**: iOS app that pairs with the Mac to follow agent conversations, review diffs and attach to terminal sessions.
 - **Updates**: installed apps check for signed updates and install them on restart.
 
-[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.95.0...HEAD
+[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.96.0...HEAD
+[0.96.0]: https://github.com/Diwamoto/clair/compare/v0.95.0...v0.96.0
 [0.95.0]: https://github.com/Diwamoto/clair/compare/v0.94.1...v0.95.0
 [0.94.1]: https://github.com/Diwamoto/clair/compare/v0.94.0...v0.94.1
 [0.94.0]: https://github.com/Diwamoto/clair/compare/v0.93.1...v0.94.0
