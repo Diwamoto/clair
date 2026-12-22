@@ -194,6 +194,64 @@
   /// What stands beside a Mate's name: its Project, or 専任 for a specialist (owner, 2026-12-17).
   func matePlace(_ project: String) -> String { project.hasPrefix(Mate.Specialist.prefix) ? tr("専任") : project }
 
+  /// Every Mate session's reply count, kept for the app's life and shared by the Mate screen and the conversation panes:
+  /// kept in the screen, each opening of it read every transcript again before a single row had its count.
+  @MainActor @Observable final class MateTallies {
+    struct Count: Equatable { let at: Date, count: Int, said: Date? }
+    static let shared = MateTallies()
+    private(set) var counts: [String: Count] = [:]
+    @ObservationIgnored private var tallies: [String: AgentHistoryReader.ReplyTally] = [:]
+    @ObservationIgnored private var busy: Set<String> = []
+
+    /// Keeps `sessions` (the first row's first) counted until cancelled.
+    func follow(_ sessions: [String]) async {
+      while !Task.isCancelled { await look(sessions); try? await Task.sleep(for: .seconds(1)) }
+    }
+
+    /// Reads what the transcripts gained since last time, off the main thread, four at once; each count shows as it is read.
+    // ponytail: one stat per listed session a second; watch ~/.claude/projects if thousands of requests are listed.
+    private func look(_ sessions: [String]) async {
+      let mine = sessions.filter { busy.insert($0).inserted }
+      defer { busy.subtract(mine) }
+      typealias Tally = AgentHistoryReader.ReplyTally
+      // A first read is a whole file, so each goes alone; the rest are a stat and a few new lines, all together.
+      var chunks: [[(String, Tally?)]] = [mine.compactMap { s in tallies[s].map { (s, $0) } }]
+      chunks += mine.filter { tallies[$0] == nil }.map { [($0, nil)] }
+      var rest = chunks[...]
+      await withTaskGroup(of: [(String, Tally)].self) { group in
+        func next() {
+          guard !Task.isCancelled, let chunk = rest.popFirst() else { return }
+          group.addTask(priority: .userInitiated) {
+            chunk.compactMap { s, old in
+              var t = old ?? Tally()
+              return t.update(session: s) || old == nil ? (s, t) : nil
+            }
+          }
+        }
+        for _ in 0..<4 { next() }
+        var fresh = counts, shown = ContinuousClock.now
+        for await read in group {
+          for (s, t) in read {
+            tallies[s] = t
+            guard let at = t.at else { continue }
+            let new = Count(at: at, count: t.replies, said: t.lastSaid), old = fresh[s]
+            // A working Mate writes many times a second; its row's clock only counts minutes.
+            if old == nil || old?.count != new.count || old?.said != new.said || abs(at.timeIntervalSince(old!.at)) > 15 { fresh[s] = new }
+          }
+          next()
+          if fresh != counts, shown.duration(to: .now) > .milliseconds(100) { publish(fresh); shown = .now }
+        }
+        publish(fresh)
+      }
+    }
+
+    /// Another pane's look may have counted other sessions meanwhile: only newer counts go in.
+    private func publish(_ fresh: [String: Count]) {
+      let now = counts.merging(fresh) { $0.at > $1.at ? $0 : $1 }
+      if now != counts { counts = now }
+    }
+  }
+
   /// Equatable on its data: the closures only reach the store. Without it every render of the shell (a keystroke, a paste or
   /// a tab change in the files column) re-ran this body and re-parsed the open thread.
   struct MateScreen: View, @MainActor Equatable {
@@ -286,7 +344,7 @@
     /// The header's 「ファイル N」 list is open.
     @State private var filesOpen = false
     /// Each session's 「N 件の返信」 and its transcript's time when counted (owner, 2026-12-16).
-    @State private var replyCounts: [String: (at: Date, count: Int, said: Date?)] = [:]
+    private var replyCounts: [String: MateTallies.Count] { MateTallies.shared.counts }
 
     /// The open thread, or ＋'s draft. ⌘J's shells are tabs of the column right of this screen (owner, 2026-12-17).
     @ViewBuilder private var threadColumn: some View {
@@ -348,14 +406,12 @@
         }
       }
       .background { listKeys(order) }
-      .task(id: order.compactMap(\.todo.session)) {
-        let sessions = order.compactMap(\.todo.session)
-        while !Task.isCancelled { await countReplies(sessions); try? await Task.sleep(for: .seconds(5)) }
-      }
+      .task(id: Set(order.compactMap(\.todo.session))) { await MateTallies.shared.follow(order.compactMap(\.todo.session)) }
+      .onChange(of: replyCounts) { markOpenSeen() }
       .onAppear {
         if selected == nil { selected = Mate.recent(cards.filter(Mate.needsYou), when: when).first?.todo.path }
       }
-      .onChange(of: cards) { _, now in openLive(now) }
+      .onChange(of: cards) { _, now in openLive(now); markOpenSeen() }
       .onChange(of: selected) { _, path in if path != nil { drafting = false } }
       .onChange(of: selected, initial: true) { markOpenSeen() }
       }
@@ -377,10 +433,9 @@
         }
       }
       .background(C.canvas).clipped()
-      .task(id: session) {
-        while !Task.isCancelled, let session { await countReplies([session]); try? await Task.sleep(for: .seconds(5)) }
-      }
-      .onChange(of: cards) { _, now in openLive(now) }
+      .task(id: session) { if let session { await MateTallies.shared.follow([session]) } }
+      .onChange(of: replyCounts) { markOpenSeen() }
+      .onChange(of: cards) { _, now in openLive(now); markOpenSeen() }
       .onChange(of: selected, initial: true) { markOpenSeen() }
       .onChange(of: pane?.focused) { _, on in if on == true { replying = true } }
       .onChange(of: replying) { _, on in if on, pane?.focused == false { pane?.onFocus() } }
@@ -604,24 +659,6 @@
     /// Slack's 「N 件の返信」: the thread's words from its transcript, plus the Mate's report or question.
     private func replies(_ c: TodoBoardCard) -> Int {
       (c.todo.session.flatMap { replyCounts[$0]?.count } ?? 0) + (statusAt(c) == nil ? 0 : 1)
-    }
-
-    /// Re-counts the transcripts that changed since last time, off the main thread.
-    // ponytail: one stat per listed session every 5 s and a full parse of each changed one; keep a running count per
-    // file offset if a long list of live sessions makes this show up.
-    private func countReplies(_ sessions: [String]) async {
-      let known = replyCounts
-      let fresh = await Task.detached(priority: .utility) {
-        sessions.compactMap { s -> (String, Date, Int, Date?)? in
-          guard let file = AgentHistoryReader.claudeTranscript(session: s),
-                let at = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate,
-                known[s]?.at != at else { return nil }
-          let log = AgentHistoryReader.transcript(file: file, provider: .claude)
-          return (s, at, Mate.replies(log, status: false), Mate.lastSaid(log))
-        }
-      }.value
-      for (s, at, n, said) in fresh { replyCounts[s] = (at, n, said) }
-      markOpenSeen()
     }
 
     // MARK: Asking

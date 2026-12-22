@@ -2220,6 +2220,8 @@ import Observation
       /// Bumped by every poll: `todos` alone is Equatable, so an unchanged list notifies nobody, yet the board also
       /// reads files outside the cards (decision sheets, artifacts, the card's mtime) that change on their own.
       var todosPolled = 0
+      /// Bumped by `reloadTodos`, so a poll already reading then is not shown over it.
+      @ObservationIgnored var todosReloads = 0
     }
     @State private var ui = UI()
     @State private var paneScroll = PaneAreaScroll()
@@ -2436,17 +2438,25 @@ import Observation
         if !store.conciergeHoldsActive { leaveConciergeOverlay() }
       }
       .task(id: readsMates) {
-        // Card agents rewrite the TODO files while the board is open.
-        while readsMates, !Task.isCancelled {
+        // Card agents rewrite the TODO files while the board is open: read on each change to the folder, and every 2 s
+        // for what tells nobody (a time, a terminal's screen, an event missed). One read at a time, the newest wish kept.
+        guard readsMates else { return }
+        let (wishes, wish) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
+        let watcher = FileWatcher(root: ClairTodo.dir().path) { _ in wish.yield() }
+        let tick = Task { while !Task.isCancelled { wish.yield(); try? await Task.sleep(for: .seconds(2)) } }
+        defer { tick.cancel(); withExtendedLifetime(watcher) {} }
+        for await _ in wishes {
+          let reloads = ui.todosReloads
           let (todos, files) = await Task.detached(priority: .userInitiated) {
             let todos = ClairTodo.list()
             return (todos, ClairWorkbenchStore.readCardFiles(todos))
           }.value
           guard readsMates, !Task.isCancelled else { break }
+          // The owner archived, answered or asked meanwhile: this read may predate it and would put the old list back.
+          guard reloads == ui.todosReloads else { wish.yield(); continue }
           store.cardFilesRead(files)
           ui.todos = todos
           ui.todosPolled &+= 1
-          try? await Task.sleep(for: .seconds(2))
         }
       }
       .task(id: "pr-\(readsMates)") {
@@ -3302,8 +3312,14 @@ import Observation
 
     // MARK: Mate (ADR-0044)
 
-    private func openMateAsk(_ project: String?) {
+    /// Shows what the owner's own action just wrote, at once.
+    private func reloadTodos() {
+      ui.todosReloads += 1
       ui.todos = ClairTodo.list()
+    }
+
+    private func openMateAsk(_ project: String?) {
+      reloadTodos()
       withAnimation(reduceMotion ? nil : .easeOut(duration: Motion.overlayDuration)) { ui.mateAsk = project ?? "" }
     }
 
@@ -3327,7 +3343,7 @@ import Observation
       return AnyView(MateScreen(
         cards: board.cards.filter(mine), archived: board.archived.filter(mine), agent: boardAgent,
         projects: mateProjects, colors: mateColors, roots: mateRoots,
-        run: { store.run($0, $1) }, confirm: { menus.ask($0) }, reload: { ui.todos = ClairTodo.list() }, interrupt: { store.interruptAgent($0) },
+        run: { store.run($0, $1) }, confirm: { menus.ask($0) }, reload: { reloadTodos() }, interrupt: { store.interruptAgent($0) },
         sent: store.mateSent.filter { $0.key == path }, send: { store.sendToMate($0, $1, settled: $2) },
         openAgent: focusConciergeChild,
         openFile: { store.run("file.open", ["path": .string($0)]) },
@@ -3385,7 +3401,7 @@ import Observation
       if case .failure(let e) = store.run("todo.run", MateModel.input.merging(["path": .string(t.path)]) { $1 }) {
         menus.ask(ClairDialog(title: tr("agent を起動できません"), message: e.message) { _ in })
       }
-      ui.todos = ClairTodo.list()
+      reloadTodos()
       retitle(t.path, body)
       return t.path
     }
@@ -3404,7 +3420,7 @@ import Observation
         Task { @MainActor in
           guard FileManager.default.fileExists(atPath: path) else { return }  // 取り消した依頼
           _ = store.run("todo.update", ["path": .string(path), "title": .string(title)])
-          ui.todos = ClairTodo.list()
+          reloadTodos()
         }
       }
       do { try p.run() } catch { return }
@@ -3419,7 +3435,7 @@ import Observation
       if let key = t?.agent { store.closeTerminal(key) }
       try? FileManager.default.trashItem(at: URL(fileURLWithPath: path), resultingItemURL: nil)
       withAnimation(reduceMotion ? nil : .easeOut(duration: Motion.overlayDuration)) { ui.mateSent = nil }
-      ui.todos = ClairTodo.list()
+      reloadTodos()
     }
 
     /// A card's agent pane: the live terminal its `agent` key names, with the key that reads its screen.
@@ -3454,14 +3470,14 @@ import Observation
       var t = t
       if t.path.isEmpty { t.path = ClairTodo.newPath(title: t.title) }
       do { try t.save() } catch { fileError(error) }
-      ui.todos = ClairTodo.list()
+      reloadTodos()
     }
 
     private func deleteTodo(_ t: ClairTodo) {
       menus.ask(ClairDialog(title: tr("TODO を削除"), message: tr("「%@」をゴミ箱に入れます。", t.title), confirm: tr("削除"), destructive: true) { _ in
         do { try FileManager.default.trashItem(at: URL(fileURLWithPath: t.path), resultingItemURL: nil) } catch { fileError(error) }
         closeTabs(under: t.path)
-        ui.todos = ClairTodo.list()
+        reloadTodos()
       })
     }
 
@@ -4816,7 +4832,7 @@ import Observation
           MateScreen(
             cards: board.cards.filter(\.todo.mate), archived: board.archived.filter(\.todo.mate), agent: boardAgent,
             projects: mateProjects, colors: mateColors, roots: mateRoots,
-            run: { store.run($0, $1) }, confirm: { menus.ask($0) }, reload: { ui.todos = ClairTodo.list() }, interrupt: { store.interruptAgent($0) },
+            run: { store.run($0, $1) }, confirm: { menus.ask($0) }, reload: { reloadTodos() }, interrupt: { store.interruptAgent($0) },
             sent: store.mateSent, send: { store.sendToMate($0, $1, settled: $2) },
             openAgent: focusConciergeChild,
             openFile: { path in store.run("file.open", ["path": .string(path)]) },

@@ -806,9 +806,14 @@ public enum AgentHistoryReader {
   }
 
   /// Bounds memory per line while allowing large histories to stream from disk.
-  private static func eachLine(_ file: URL, visit: (Data) -> Void) {
-    guard let handle = try? FileHandle(forReadingFrom: file) else { return }
+  /// Every line of `file` from byte `start` on; returns where the last whole line ends, to go on from there later.
+  /// `partial: false` leaves an unfinished last line for that next read.
+  @discardableResult
+  private static func eachLine(_ file: URL, from start: UInt64 = 0, partial: Bool = true, visit: (Data) -> Void) -> UInt64 {
+    guard let handle = try? FileHandle(forReadingFrom: file) else { return start }
     defer { try? handle.close() }
+    if start > 0 { try? handle.seek(toOffset: start) }
+    var end = start
     var pending = Data()
     while let chunk = try? handle.read(upToCount: 1024 * 1024), !chunk.isEmpty {
       pending.append(chunk)
@@ -817,10 +822,63 @@ public enum AgentHistoryReader {
         if newline - start <= 4 * 1024 * 1024 { visit(pending[start..<newline]) }
         start = newline + 1
       }
+      end += UInt64(start - pending.startIndex)
       pending = Data(pending[start...])
-      if pending.count > 4 * 1024 * 1024 { pending.removeAll(keepingCapacity: true) }
+      if pending.count > 4 * 1024 * 1024 { end += UInt64(pending.count); pending.removeAll(keepingCapacity: true) }
     }
-    if !pending.isEmpty { visit(pending) }
+    if partial, !pending.isEmpty { visit(pending) }
+    return end
+  }
+
+  /// What the Mate list counts of one Claude Code session, kept between looks: a look reads only what the file gained.
+  /// Read whole every time, each working Mate's transcript (tens of MB) held up every row's count and time.
+  public struct ReplyTally: Sendable {
+    public private(set) var at: Date?
+    public private(set) var replies = 0
+    public private(set) var lastSaid: Date?
+    private var file: URL?
+    private var read: UInt64 = 0
+    /// The messages so far; only the owner's keep their words, which `chatItems` compares.
+    private var log: [AgentHistory.Message] = []
+    private var ids: Set<String> = []
+
+    public init() {}
+
+    /// Catches up with the session's file; false when it has not changed (or is not there).
+    public mutating func update(session: String, home: URL = .homeDirectory) -> Bool {
+      if file == nil { file = AgentHistoryReader.claudeTranscript(session: session, home: home) }
+      guard let file else { return false }
+      guard let a = try? FileManager.default.attributesOfItem(atPath: file.path), let now = a[.modificationDate] as? Date else {
+        self = ReplyTally()  // moved or deleted: look it up again next time
+        return false
+      }
+      guard now != at else { return false }
+      if (a[.size] as? NSNumber)?.uint64Value ?? 0 < read { self = ReplyTally(); self.file = file }  // rewritten, not appended to
+      at = now
+      let fractional = ISO8601DateFormatter(), plain = ISO8601DateFormatter()
+      fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+      let wanted = [Data(#""type":"user""#.utf8), Data(#""type":"assistant""#.utf8)], result = Data(#""tool_use_id""#.utf8)
+      read = AgentHistoryReader.eachLine(file, from: read, partial: false) { data in
+        // Tool results ride on "user" rows, can be huge, and never carry prompt text.
+        guard wanted.contains(where: { data.range(of: $0) != nil }), data.range(of: result) == nil,
+              let row = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], row["isSidechain"] as? Bool != true,
+              let role = row["type"] as? String, role == "user" || role == "assistant" else { return }
+        let content = (row["message"] as? [String: Any])?["content"], parts = content as? [[String: Any]] ?? []
+        func words(_ kind: String) -> String { parts.filter { $0["type"] as? String == kind }.compactMap { $0[kind] as? String }.joined(separator: "\n") }
+        func blank(_ s: String) -> Bool { s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        var text = content as? String ?? words("text")
+        if role == "user" { text = AgentHistoryReader.formatUserText(text) ?? "" }
+        // Thinking is no reply, but `chatItems` tells a prompt stopped before it from one stopped after.
+        let thought = blank(text) && !blank(words("thinking"))
+        guard !blank(text) || thought, ids.insert(row["uuid"] as? String ?? "\(ids.count)").inserted else { return }
+        let stamp = row["timestamp"] as? String ?? ""
+        log.append(.init(id: "\(log.count)", role: thought ? "thinking" : role, text: role == "user" ? text : "",
+                         date: fractional.date(from: stamp) ?? plain.date(from: stamp) ?? .distantPast))
+      }
+      replies = Mate.replies(log, status: false)
+      lastSaid = Mate.lastSaid(log)
+      return true
+    }
   }
 
   private static func readOpenCode(_ database: URL, period: DateInterval?) -> [AgentHistory] {

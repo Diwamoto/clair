@@ -35,6 +35,51 @@ final class MateTests: XCTestCase {
     XCTAssertEqual(Mate.replies([], status: true), 1)
   }
 
+  func testReplyTallyReadsOnlyWhatTheTranscriptGained() throws {
+    let home = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    let dir = home.appending(path: ".claude/projects/-p"), file = dir.appending(path: "s.jsonl")
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: home) }
+    var n = 0
+    func row(_ role: String, _ text: String, extra: String = "") -> String {
+      n += 1
+      return #"{"type":"\#(role)","uuid":"u\#(n)","timestamp":"2026-12-22T09:00:\#(String(format: "%02d", n)).000Z",\#(extra)"message":{"content":[{"type":"text","text":"\#(text)"}]}}"# + "\n"
+    }
+    func write(_ text: String) throws {
+      try text.write(to: file, atomically: false, encoding: .utf8)
+      try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: Double(text.utf8.count))], ofItemAtPath: file.path)
+    }
+    /// What the list showed before: the whole file, read again.
+    func check(_ tally: AgentHistoryReader.ReplyTally, _ replies: Int, line: UInt = #line) {
+      let whole = AgentHistoryReader.transcript(file: file, provider: .claude)
+      XCTAssertEqual(tally.replies, replies, line: line)
+      XCTAssertEqual(tally.replies, Mate.replies(whole, status: false), line: line)
+      XCTAssertEqual(tally.lastSaid, Mate.lastSaid(whole), line: line)
+    }
+    var tally = AgentHistoryReader.ReplyTally()
+    XCTAssertFalse(tally.update(session: "s", home: home), "no transcript yet")
+    var text = row("user", "ask") + row("assistant", "narration")
+    try write(text)
+    XCTAssertTrue(tally.update(session: "s", home: home)); check(tally, 1)
+    XCTAssertFalse(tally.update(session: "s", home: home), "unchanged")
+    // The same run goes on in the next look: still one reply. A subagent's words are not the Mate's.
+    text += row("assistant", "answer") + row("assistant", "sub", extra: #""isSidechain":true,"#)
+    try write(text)
+    XCTAssertTrue(tally.update(session: "s", home: home)); check(tally, 1)
+    // A line caught half written is read once it is whole.
+    let next = row("user", "more") + row("assistant", "done")
+    try write(text + next.dropLast(20))
+    XCTAssertTrue(tally.update(session: "s", home: home))
+    XCTAssertEqual(tally.replies, 2)
+    text += next
+    try write(text)
+    XCTAssertTrue(tally.update(session: "s", home: home)); check(tally, 3)
+    // Rewritten shorter: counted from the start again.
+    text = row("user", "ask") + row("assistant", "a") + row("user", "b")
+    try write(text)
+    XCTAssertTrue(tally.update(session: "s", home: home)); check(tally, 2)
+  }
+
   func testLastSaid() {
     func m(_ role: String, _ t: Double, _ text: String = "x") -> AgentHistory.Message {
       .init(id: UUID().uuidString, role: role, text: text, date: Date(timeIntervalSince1970: t))
