@@ -38,7 +38,7 @@ final class ClairTodoWriteTests: XCTestCase {
     let home = URL.temporaryDirectory.appending(path: "clair-todo-\(UUID().uuidString)")
     defer { try? FileManager.default.removeItem(at: home) }
     var t = ClairTodo(path: ClairTodo.newPath(title: "a/b: \"c\"", home: home), title: "a/b: \"c\" #x", priority: 1, due: "2026-10-30", done: false)
-    XCTAssertTrue(t.path.hasSuffix("/a-b- \"c\".md"))
+    XCTAssertTrue(t.path.hasSuffix("/a-b-c.md"))
     try t.save()
     try (String(contentsOf: URL(fileURLWithPath: t.path), encoding: .utf8) + "body\n").write(toFile: t.path, atomically: true, encoding: .utf8)
     XCTAssertEqual(ClairTodo.list(home: home), [t.with { $0.title = "a/b: 'c' #x" }])
@@ -50,7 +50,18 @@ final class ClairTodoWriteTests: XCTestCase {
     XCTAssertTrue(text.hasSuffix("owner: me\n---\nbody\n"))
     XCTAssertFalse(text.contains("due:"))
     XCTAssertEqual(ClairTodo.list(home: home).first?.done, true)
-    XCTAssertTrue(ClairTodo.newPath(title: "a/b: \"c\"", home: home).hasSuffix("-2.md"))
+    XCTAssertTrue(ClairTodo.newPath(title: "a/b: \"c\"", home: home).hasSuffix("/a-b-c-2.md"))
+  }
+
+  func testNewPathIsTypeable() throws {
+    let home = URL.temporaryDirectory.appending(path: "clair-todo-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: home) }
+    XCTAssertTrue(ClairTodo.newPath(title: "Mate の HTML を作る, CSV も", home: home).hasSuffix("/mate-html-csv.md"))
+    let dated = ClairTodo.newPath(title: "数独- 選択マスの効いてる範囲をハイライト", home: home)
+    XCTAssertNotNil(dated.range(of: #"/\d{4}-\d{2}-\d{2}\.md$"#, options: .regularExpression))
+    // A card folder left behind by a deleted card is not handed to the next card.
+    try FileManager.default.createDirectory(atPath: (dated as NSString).deletingPathExtension, withIntermediateDirectories: true)
+    XCTAssertEqual(ClairTodo.newPath(title: "数独", home: home), (dated as NSString).deletingPathExtension + "-2.md")
   }
 }
 

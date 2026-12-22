@@ -161,14 +161,19 @@ public struct ClairTodo: Equatable, Sendable {
     return o
   }
 
-  /// A new file path for `title`: the title without `/` or `:`, numbered when taken.
+  /// A new file path for `title`: a slug easy to type in a terminal and read in Finder — the title's
+  /// ASCII words, lowercased and `-`-joined (at most 5), or today's `YYYY-MM-DD` when it has none —
+  /// numbered when the file or its card folder is taken. The title itself lives in the front matter.
   public static func newPath(title: String, home: URL = .homeDirectory) -> String {
-    var base = title.components(separatedBy: CharacterSet(charactersIn: "/:\n")).joined(separator: "-").trimmingCharacters(in: .whitespaces)
-    if base.isEmpty || base.hasPrefix(".") { base = "todo" }
-    base = String(base.prefix(80))
+    let words = title.lowercased().split { !($0.isASCII && ($0.isLetter || $0.isNumber)) }.prefix(5)
+    var base = String(words.joined(separator: "-").prefix(40))
+    if base.isEmpty {
+      let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"
+      base = f.string(from: Date())
+    }
     let dir = dir(home: home)
-    return (1...).lazy.map { dir.appending(path: $0 == 1 ? "\(base).md" : "\(base)-\($0).md").path }
-      .first { !FileManager.default.fileExists(atPath: $0) }!
+    return (1...).lazy.map { dir.appending(path: $0 == 1 ? base : "\(base)-\($0)").path }
+      .first { !FileManager.default.fileExists(atPath: $0 + ".md") && !FileManager.default.fileExists(atPath: $0) }! + ".md"
   }
 
   /// Open TODOs first, then priority, then due date (undated last).
