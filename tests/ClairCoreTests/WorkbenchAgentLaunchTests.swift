@@ -134,6 +134,9 @@ final class WorkbenchAgentLaunchTests: XCTestCase {
     // Stays open (no batch `-p`, no AgentRun), and the message is one quoted argument.
     XCTAssertEqual(AgentLaunch(profile: "claude", cwd: "/x", opening: "read `a.json`; it's done").command, #"claude 'read `a.json`; it'\''s done'"#)
     XCTAssertEqual(AgentLaunch(profile: "opencode", cwd: "/x", opening: "go").command, "opencode --prompt 'go'")
+    // A list is words, not an option (`claude '- a'` fails with "unknown option").
+    XCTAssertEqual(AgentLaunch(profile: "claude", cwd: "/x", opening: "- a\n- b").command, "claude ' - a\n- b'")
+    XCTAssertEqual(AgentLaunch(profile: "claude", cwd: "/x", resume: "s1", opening: "- a").command, "claude --resume s1 ' - a'")
     XCTAssertNil(AgentLaunch(profile: "claude", cwd: "/x", opening: "go").run)
     // Added folders follow the prompt, since `--add-dir` is variadic.
     XCTAssertEqual(AgentLaunch(profile: "claude", cwd: "/x", opening: "go", folders: ["/a b", "/c"]).command, "claude 'go' --add-dir '/a b' --add-dir '/c'")

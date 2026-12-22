@@ -99,10 +99,10 @@ public struct AgentLaunch: Sendable, Codable, Equatable {
     let dirs = profile == "claude" ? (folders ?? []).map { " --add-dir \(AgentRun.quote($0))" }.joined() : ""
     let picked = (model.map { " --model \(AgentRun.quote($0))" } ?? "") + (effort.map { " --effort \(AgentRun.quote($0))" } ?? "")
     if let resume, let prefix = p.resume, AgentProfile.isSessionID(resume) {
-      let next = profile == "claude" ? followUp.map { " \(AgentRun.quote($0))" } ?? "" : ""
+      let next = profile == "claude" ? followUp.map { " \(AgentRun.quoteWords($0))" } ?? "" : ""
       return "\(prefix) \(resume)\(picked)\(next)\(dirs)"
     }
-    if prompt == nil, let opening, let open = p.open { return "\(open)\(picked) \(AgentRun.quote(opening))\(dirs)" }
+    if prompt == nil, let opening, let open = p.open { return "\(open)\(picked) \(AgentRun.quoteWords(opening))\(dirs)" }
     guard let prompt, let run else { return p.command + dirs }
     // `script` keeps a TTY for the agent while recording it, and exits with the agent's status.
     // Wrapped in /bin/sh so the user's login shell (zsh, fish, …) only sees one quoted argument.
@@ -116,11 +116,11 @@ public struct AgentLaunch: Sendable, Codable, Equatable {
         command -v sbx >/dev/null || { echo 'sbx is not installed'; exit 127; }; \
         d=$(sbx diagnose 2>&1) || { echo "$d"; exit 1; }; \
         sbx create -q --name \(sandbox) claude \(q(cwd)) >/dev/null && \
-        sbx exec -it -w \(q(cwd)) \(sandbox) claude -p --permission-mode acceptEdits \(q(prompt))
+        sbx exec -it -w \(q(cwd)) \(sandbox) claude -p --permission-mode acceptEdits \(AgentRun.quoteWords(prompt))
         """
       agent = "/bin/sh -c \(q(steps))"
     } else {
-      agent = "\(batch)\(picked) \(q(prompt))\(dirs)"
+      agent = "\(batch)\(picked) \(AgentRun.quoteWords(prompt))\(dirs)"
     }
     let inner = "mkdir -p \(q(AgentRun.directory.path)); script -q \(q(r.log.path)) \(agent); echo $? > \(q(r.exit.path))"
     return "/bin/sh -c \(q(inner))"
@@ -184,6 +184,8 @@ public struct AgentRun: Sendable {
   }
 
   static func quote(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }
+  /// What someone wrote, as a CLI's positional argument: a list (`- …`) would be read as an option and end the launch.
+  static func quoteWords(_ s: String) -> String { quote(s.hasPrefix("-") ? " " + s : s) }
 }
 
 /// U06: one row of the session list, derived from facts only (launch + bell/exit notices).
