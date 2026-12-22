@@ -2,7 +2,8 @@
   import AppKit
   import SwiftUI
   import XCTest
-  import ClairWorkspace
+  import ClairShared
+  @testable import ClairWorkspace
 
   @testable import ClairAppKit
 
@@ -147,6 +148,89 @@
       // 使用状況 (index 2) is an editor tab, not an inspector section.
       for (i, section) in WorkbenchState.sections.enumerated() {
         try shot("CurrentSettings\(i)", height: 1500) { store.run("settings.open", ["section": .string(section)]) }
+      }
+    }
+
+    /// The Mate screen with a thread of several rounds whose card folder has piled up files: /tmp/cmp/mate-<state>.png.
+    /// Run it with `CFFIXED_USER_HOME=$(mktemp -d)` as `testCanvasCurrentBoards`; it seeds the card and its transcript there.
+    func testMateThreadSnapshot() throws {
+      try XCTSkipUnless(ProcessInfo.processInfo.environment["CLAIR_SNAPSHOT"] != nil, "opt-in: set CLAIR_SNAPSHOT=1")
+      let home = URL.homeDirectory.path
+      try XCTSkipUnless(home.hasPrefix("/tmp/") || home.hasPrefix("/private/tmp/") || home.hasPrefix("/private/var/folders/"),
+                        "run with CFFIXED_USER_HOME=$(mktemp -d)")
+      try FileManager.default.createDirectory(atPath: "/tmp/cmp", withIntermediateDirectories: true)
+      ClairLanguage.current = .japanese
+      defer { ClairLanguage.current = .english }
+      let start = Date.now.addingTimeInterval(-3 * 3600), iso = ISO8601DateFormatter()
+      func at(_ minute: Double) -> Date { start.addingTimeInterval(minute * 60) }
+      func line(_ role: String, _ minute: Double, _ content: Any) throws -> String {
+        let row: [String: Any] = ["type": role, "sessionId": "snap", "uuid": UUID().uuidString, "timestamp": iso.string(from: at(minute)),
+                                  "message": ["role": role, "id": UUID().uuidString, "content": content]]
+        return String(decoding: try JSONSerialization.data(withJSONObject: row), as: UTF8.self)
+      }
+      func tool(_ name: String, _ input: [String: String]) -> [[String: Any]] { [["type": "tool_use", "id": UUID().uuidString, "name": name, "input": input]] }
+      func say(_ t: String) -> [[String: Any]] { [["type": "text", "text": t]] }
+      let body = "Slack のチャンネル構成を整理したい。今の構成を図にして、減らす案を出して"
+      let log = try [
+        line("user", 0, body),
+        line("assistant", 1, tool("Bash", ["command": "./list-channels.sh"])), line("assistant", 3, tool("Write", ["file_path": "/c/research.md"])),
+        line("assistant", 12, say("今の構成を図にしました。**42 チャンネル**のうち 17 は 90 日間投稿がありません。\n\n- 通知だけの 9 個は 2 個にまとめられます\n- `proj-*` は 6 個が終了済みです")),
+        line("user", 20, "通知は消さずに残したい。その前提で計画の図も"),
+        line("assistant", 21, tool("Read", ["file_path": "/c/research.md"])), line("assistant", 30, tool("Write", ["file_path": "/c/whole-plan.drawio"])),
+        line("assistant", 41, say("通知を残す前提で描き直しました。42 → 28 チャンネルになります。")),
+        line("user", 60, "矢印が重なって読めない"), line("assistant", 62, tool("Edit", ["file_path": "/c/whole-plan5.drawio"])),
+        line("assistant", 75, say("結果: 矢印が重ならないように段を分けました\n確認: 書き出した PNG を拡大して目視\n成果物: whole-plan7.png\n未了: なし")),
+        line("user", 80, "いいね。移行の手順も書いて"),
+        line("assistant", 82, tool("Write", ["file_path": "/c/plan.md"])),
+      ]
+      try fixture(home, [".claude/projects/snap/snap.jsonl": log.joined(separator: "\n") + "\n"])
+      let card = home + "/.clair/todo/slack-channels"
+      let files: [(String, Double)] = [
+        ("research.md", 5), ("calls.png", 8), ("controller.png", 9), ("list-channels.sh", 2), ("overview.png", 11),
+        ("diagram-brief.md", 25), ("diagram.png", 28), ("owner-plan.png", 30), ("owner-plan.drawio", 30), ("slack-channels.yml", 33),
+        ("whole-now.png", 34), ("whole-now.drawio", 34), ("whole-plan.drawio", 38), ("whole-plan.png", 38), ("whole-plan2.drawio", 40), ("whole-plan2.png", 40),
+        ("whole-plan3.png", 63), ("whole-plan3.drawio", 63), ("whole-plan4.drawio", 65), ("whole-plan4.png", 65), ("whole-plan5.drawio", 68), ("whole-plan5.png", 68),
+        ("whole-plan6.png", 70), ("whole-plan6.drawio", 70), ("whole-plan7.drawio", 74), ("whole-plan7.png", 74), ("plan.md", 88),
+      ]
+      for (name, minute) in files {
+        try fixture(card, [name: "x"])
+        if name.hasSuffix(".png") {
+          let png = NSImage(size: NSSize(width: 720, height: 330), flipped: true) { r in
+            NSColor.white.setFill(); r.fill()
+            for (x, color) in [(40, NSColor.systemBlue), (290, .systemGreen), (540, .systemOrange)] {
+              color.withAlphaComponent(0.35).setFill()
+              for y in stride(from: 30, to: 300, by: 75) { NSBezierPath(roundedRect: NSRect(x: x, y: y, width: 140, height: 44), xRadius: 10, yRadius: 10).fill() }
+            }
+            return true
+          }
+          try XCTUnwrap(NSBitmapImageRep(data: XCTUnwrap(png.tiffRepresentation))?.representation(using: .png, properties: [:]))
+            .write(to: URL(fileURLWithPath: card + "/" + name))
+        }
+        try FileManager.default.setAttributes([.modificationDate: at(minute), .creationDate: at(minute)], ofItemAtPath: card + "/" + name)
+      }
+      var todo = ClairTodo(path: card + ".md", title: "Slack のチャンネル構成を整理")
+      todo.mate = true; todo.project = "homelab"; todo.session = "snap"; todo.agent = "homelab#1"; todo.branch = "slack-channels"
+      let artifacts = TodoBoardCard.artifacts(folder: card, output: nil)
+      var done = todo
+      done.result = "ok"; done.note = "移行の手順を 3 段階で書きました"; done.checked = "手順を今の構成と突き合わせ"; done.output = "plan.md"
+      for (name, t, state) in [("running", todo, TodoBoardCard.State.running), ("done", done, .done)] {
+        try t.render(onto: body).write(toFile: t.path, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.creationDate: at(0)], ofItemAtPath: t.path)
+        let c = TodoBoardCard(todo: t, project: "homelab", pane: nil, state: state, doneAt: state == .done ? at(90) : nil, body: body, artifacts: artifacts)
+        let view = MateScreen(
+          cards: [c], archived: [], agent: { _ in nil }, projects: ["homelab"], colors: [:], roots: [:],
+          run: { _, _ in .failure(CommandError(.denied, "snapshot")) }, confirm: { _ in }, reload: {}, interrupt: { _ in false },
+          sent: [:], send: { _, _, _ in }, openAgent: { _ in }, openFile: { _ in }, openPreview: { _, _ in }, previewing: nil,
+          request: { _, _, _ in nil }, addProject: { _ in nil }, selected: .constant(t.path)
+        ).frame(width: 1240, height: 1500).background(Color.black).environment(\.colorScheme, .dark)
+        let host = NSHostingView(rootView: view)
+        let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1240, height: 1500), styleMask: [.titled], backing: .buffered, defer: false)
+        win.appearance = NSAppearance(named: .darkAqua); win.contentView = host; win.orderBack(nil)
+        RunLoop.current.run(until: Date().addingTimeInterval(3))
+        host.layoutSubtreeIfNeeded()
+        let rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: rep)
+        try XCTUnwrap(rep.representation(using: .png, properties: [:])).write(to: URL(fileURLWithPath: "/tmp/cmp/mate-\(name).png"))
       }
     }
 

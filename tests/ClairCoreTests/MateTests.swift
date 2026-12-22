@@ -157,6 +157,68 @@ final class MateTests: XCTestCase {
     XCTAssertEqual(TodoBoardCard.artifacts(folder: dir.path, output: "テスト 3 件通過").count, 5)
   }
 
+  func testThreadShowsEachRoundsOwnFiles() {
+    func f(_ name: String, _ at: TimeInterval) -> (path: String, at: Date) { ("/c/" + name, Date(timeIntervalSince1970: at)) }
+    let all = Mate.made([f("plan.md", 40), f("a.png", 1), f("b.html", 2), f("notes.md", 3), f("list.sh", 4), f("map3.png", 20), f("map3.drawio", 21),
+                         f("map4.drawio", 25), f("map4.png", 25), f("report.md", 30), f("report.png", 30)])
+    // A picture and its source are one, the picture first; a note beside a picture of its name is its own.
+    XCTAssertEqual(all.first { $0.name == "map4" }?.paths, ["/c/map4.png", "/c/map4.drawio"])
+    XCTAssertEqual(all.map(\.name), ["plan.md", "report.md", "report.png", "map4", "map3", "list.sh", "notes.md", "b.html", "a.png"])
+
+    let replies = [Date(timeIntervalSince1970: 10), Date(timeIntervalSince1970: 28)]
+    func round(_ n: Int) -> [Mate.Made] { all.filter { Mate.round($0.at, replies: replies) == n } }
+    // More than three and none named: the latest only.
+    XCTAssertEqual(Mate.shown(round(0), all: all, words: "調べました").main.map(\.name), ["list.sh"])
+    XCTAssertEqual(Mate.shown(round(0), all: all, words: "調べました").rest.count, 3)
+    // An older version folds away.
+    XCTAssertEqual(Mate.shown(round(1), all: all, words: "").main.map(\.name), ["map4"])
+    XCTAssertEqual(Mate.shown(round(1), all: all, words: "").rest.map(\.name), ["map3"])
+    // A named file is shown, also from another round; the end of a longer name is not it.
+    XCTAssertEqual(Mate.shown(round(1), all: all, words: "図はmap3.pngを見て").main.map(\.name), ["map3"])
+    XCTAssertEqual(Mate.shown(round(1), all: all, words: "`plan.md` に手順").main.map(\.name), ["plan.md"])
+    XCTAssertFalse(Mate.mentions("whole-plan.md", file: "plan.md"))
+    XCTAssertTrue(Mate.mentions("whole-plan.md と docs/plan.md", file: "plan.md"))
+  }
+
+  func testOnlyTheReportsOwnTwinIsHidden() {
+    func say(_ role: String, _ text: String) -> AgentHistory.ChatItem { .message(.init(id: UUID().uuidString, role: role, text: text, date: .now)) }
+    let first = [say("assistant", "結果: 図を描いた"), say("user", "手順も")]
+    // The last round's report has no lines in the pane: the first round's stays.
+    XCTAssertNil(Mate.twin(first + [say("assistant", "書いています")], at: 3))
+    // The Mate reports, then says it in its pane: just after the split. What it reports to a later reply is another one.
+    XCTAssertEqual(Mate.twin(first + [say("assistant", "結果: 手順を書いた")], at: 2), 2)
+    XCTAssertEqual(Mate.twin(first + [say("assistant", "結果: 手順を書いた"), say("user", "もう少し"), say("assistant", "結果: 足した")], at: 2), 2)
+  }
+
+  func testThreadRows() {
+    func msg(_ role: String, _ text: String) -> AgentHistory.Message { .init(id: text, role: role, text: text, date: .now) }
+    func say(_ text: String) -> AgentHistory.ChatItem { .message(msg("assistant", text)) }
+    func you(_ text: String) -> AgentHistory.ChatItem { .message(msg("user", text)) }
+    func work(_ text: String) -> AgentHistory.ChatItem { .progress([msg("tool", text)]) }
+    let log = [work("w1"), say("調べた"), you("図も"), work("w2"), say("結果: 描いた"), you("手順も"), work("w3")]
+
+    // Working: the last steps and files go to the live row; each round before ends with its files.
+    var r = Mate.rows(log, status: nil, reported: false, running: true)
+    XCTAssertEqual(r.above.map(\.id), ["調べた", "図も", "結果: 描いた", "手順も"])
+    XCTAssertEqual(r.above.map(\.head), [true, true, true, true])
+    XCTAssertEqual(r.above.map(\.files), [0, nil, 1, nil])
+    XCTAssertEqual(r.above.map { $0.work.map(\.text) }, [["w1"], [], ["w2"], []])
+    XCTAssertEqual(r.work.map(\.text), ["w3"])
+    XCTAssertEqual(r.round, 2)
+
+    // Reported, its lines said in the pane just after: said once, with its round's steps; the round before keeps its report.
+    r = Mate.rows(log + [say("結果: 書いた"), you("ありがとう"), say("はい")], status: 7, reported: true, running: false)
+    XCTAssertEqual(r.above.map(\.id), ["調べた", "図も", "結果: 描いた", "手順も"])
+    XCTAssertEqual(r.below.map(\.id), ["ありがとう", "はい"])
+    XCTAssertEqual(r.below.map(\.files), [nil, 3])
+    XCTAssertEqual(r.work.map(\.text), ["w3"])
+    XCTAssertEqual(r.round, 2)
+
+    // Stopped mid-turn with no report: the steps stand on their own.
+    r = Mate.rows([work("w1"), you("続けて")], status: nil, reported: false, running: false)
+    XCTAssertEqual(r.above.map { $0.work.count }, [1, 0])
+  }
+
   func testSkills() throws {
     let root = FileManager.default.temporaryDirectory.appending(path: "mate-skills-\(UUID().uuidString)")
     defer { try? FileManager.default.removeItem(at: root) }

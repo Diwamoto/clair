@@ -1099,7 +1099,10 @@ extension LocalizedStrings {
     "このリポジトリの skill": "Skills in this repository",
     "依頼・Mate・Project で検索": "Search requests, Mates, Projects", "検索を消す": "Clear search",
     "画像を貼る": "Paste an image", "添付画像: %@": "Attached image: %@",
-    "たたむ": "Show less", "%@ が進めています": "%@ is working on it", "これを実行してよいか聞いています。": "It is asking whether it may run this.",
+    "たたむ": "Show less", "%@ が進めています": "%@ is working on it",
+    "1 分未満の作業": "worked under a minute", "%@ 分の作業": "worked %@ min", "%@ 時間の作業": "worked %@ h",
+    "%@ を書いています": "Writing %@", "%@ を読んでいます": "Reading %@", "%@ を探しています": "Looking for %@", "%@ を実行しています": "Running %@",
+    "ファイル %@": "Files %@", "この依頼のファイル": "This request's files", "ほかのファイル %@ 件": "%@ more files", "これを実行してよいか聞いています。": "It is asking whether it may run this.",
     "資料を開く": "Open the material", "見た目を開く": "Open how it looks", "答えを書く": "Write your answer",
     "%@ の返事を待っています": "Waiting for %@'s reply", "聞けません": "Cannot ask",
   ]

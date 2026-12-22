@@ -191,9 +191,6 @@
     }
   }
 
-  /// Who said a thread's message: the owner or the Mate. A run of one sender shows its name once.
-  private enum Sender { case you, mate }
-
   /// What stands beside a Mate's name: its Project, or 専任 for a specialist (owner, 2026-12-17).
   func matePlace(_ project: String) -> String { project.hasPrefix(Mate.Specialist.prefix) ? tr("専任") : project }
 
@@ -273,8 +270,10 @@
     @State private var logRead: Date?
     /// The request `log` belongs to: a resumed conversation (a new session) keeps showing it until the new file is read.
     @State private var logCard: String?
-    /// Progress rows the owner opened.
+    /// The steps and the folded files the owner opened.
     @State private var unfolded: Set<String> = []
+    /// The header's 「ファイル N」 list is open.
+    @State private var filesOpen = false
     /// Each session's 「N 件の返信」 and its transcript's time when counted (owner, 2026-12-16).
     @State private var replyCounts: [String: (at: Date, count: Int, said: Date?)] = [:]
 
@@ -869,13 +868,13 @@
     @ViewBuilder private func menu(_ c: TodoBoardCard) -> some View {
       Button(tr("TODO を開く")) { openFile(c.todo.path) }
       // ~/.clair is hidden in Finder: open the card folder (Mate's HTML/CSV live there), or reveal the TODO without one.
-      Button(tr("Finder で表示")) {
-        let dir = (c.todo.path as NSString).deletingPathExtension
-        if FileManager.default.fileExists(atPath: dir) { NSWorkspace.shared.open(URL(fileURLWithPath: dir)) }
-        else { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: c.todo.path)]) }
-      }
-      ForEach(c.artifacts, id: \.self) { path in
-        Button((path as NSString).lastPathComponent) { selected = c.todo.path; openPreview(path, c.todo.path) }
+      Button(tr("Finder で表示")) { reveal(c) }
+      if !c.artifacts.isEmpty {
+        Menu(tr("この依頼のファイル")) {
+          ForEach(c.artifacts, id: \.self) { path in
+            Button((path as NSString).lastPathComponent) { selected = c.todo.path; openPreview(path, c.todo.path) }
+          }
+        }
       }
       if let pr = c.todo.pr, let url = URL(string: pr), url.scheme == "https" { Button(tr("PR を開く")) { NSWorkspace.shared.open(url) } }
       // Slack's 「未読にする」: the red dot comes back until the thread is opened again or the Mate says more.
@@ -899,29 +898,43 @@
       }
     }
 
-    // MARK: Mates
+    private func reveal(_ c: TodoBoardCard) {
+      let dir = (c.todo.path as NSString).deletingPathExtension
+      if FileManager.default.fileExists(atPath: dir) { NSWorkspace.shared.open(URL(fileURLWithPath: dir)) }
+      else { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: c.todo.path)]) }
+    }
 
     // MARK: Thread
+
+    /// The open card's files and when the owner wrote, which says the round each file was made in.
+    private struct Files {
+      let all: [Mate.Made]
+      let replies: [Date]
+      func round(_ n: Int) -> [Mate.Made] { all.filter { Mate.round($0.at, replies: replies) == n } }
+    }
 
     private var current: TodoBoardCard? { (cards + archived).first { $0.todo.path == selected } }
 
     @ViewBuilder private var thread: some View {
       if let c = current {
         let a = agent(c)
+        // ponytail: one stat per file of the open card per render (every 2 s); cache with the card's poll if folders grow to hundreds.
+        let files = Files(all: Mate.made(c.artifacts.compactMap { p in modified(p).map { (path: p, at: $0) } }), replies: Mate.replies(log))
         VStack(spacing: 0) {
-          header(c, a)
+          header(c, a, files)
           Rectangle().fill(L.hairline).frame(height: 1)
           ScrollViewReader { proxy in
             ScrollView {
               VStack(alignment: .leading, spacing: 0) {
                 // The report and the question sit where they happened, so what was said after them reads below them.
-                let split = statusAt(c).map { d in log.firstIndex { $0.anchor.date > d } ?? log.count } ?? log.count
+                let status = statusAt(c).map { d in log.firstIndex { $0.anchor.date > d } ?? log.count }
+                let rows = Mate.rows(log, status: status, reported: [.done, .failed, .unreported].contains(c.state), running: c.state == .running)
                 ownerMessage(c)
-                conversation(c, 0..<split, after: nil)
-                mateMessages(c, a, after: split > 0 ? sender(log[split - 1]) : .you)
-                conversation(c, split..<log.count, after: statusAt(c) == nil ? nil : .mate)
-                pending(c, live: a.map { !$0.session.status.isExited } ?? false, last: split < log.count || statusAt(c) == nil ? lastSender : .mate)
-                if c.state == .running { working(c) }
+                conversation(c, rows.above, files)
+                mateMessages(c, a, rows, files)
+                conversation(c, rows.below, files)
+                pending(c, live: a.map { !$0.session.status.isExited } ?? false, after: (rows.below.last ?? rows.above.last)?.owner ?? true && (status == nil || !rows.below.isEmpty))
+                if c.state == .running { working(c, rows, files) }
                 Color.clear.frame(height: 1).id("end")
               }.padding(.vertical, 14).frame(maxWidth: .infinity, alignment: .leading)
             }.defaultScrollAnchor(.bottom).clairScroller()
@@ -945,7 +958,12 @@
       }
     }
 
-    private func header(_ c: TodoBoardCard, _ a: BoardAgent?) -> some View {
+    /// The buttons drop their words before the title and its chips are cut.
+    private func header(_ c: TodoBoardCard, _ a: BoardAgent?, _ files: Files) -> some View {
+      ViewThatFits(in: .horizontal) { header(c, a, files, narrow: false); header(c, a, files, narrow: true) }
+    }
+
+    private func header(_ c: TodoBoardCard, _ a: BoardAgent?, _ files: Files, narrow: Bool) -> some View {
       let (label, tint): (String, Color) = switch c.state {
       case .blocked: (tr("あなた待ち"), C.attention)
       case .running: (tr("作業中"), C.success)
@@ -976,10 +994,20 @@
         HStack(spacing: 5) { Circle().fill(tint).frame(width: 5, height: 5); Text(label) }
           .font(Typography.font(Typography.chromeStrong)).foregroundStyle(tint == C.textMuted ? C.textTertiary : tint)
           .padding(.horizontal, 10).frame(height: 22).background(tint.opacity(0.12), in: Capsule())
+        if !files.all.isEmpty {
+          Button { filesOpen.toggle() } label: {
+            let n = files.all.reduce(0) { $0 + $1.paths.count }
+            Label(narrow ? "\(n)" : tr("ファイル %@", n), systemImage: "folder").fixedSize().accessibilityLabel(tr("ファイル %@", n))
+              .padding(.horizontal, 8).frame(height: RowHeight.compact)
+          }.buttonStyle(HoverWashStyle(radius: Radius.control)).font(Typography.font(Typography.chrome)).foregroundStyle(C.textSecondary)
+            .help(tr("この依頼のファイル")).popover(isPresented: $filesOpen, arrowEdge: .bottom) { fileList(c, files) }
+        }
         if a != nil || c.todo.session != nil {
           Button { openTerminal(c, a) } label: {
-            Label(tr("ターミナルで開く"), systemImage: "terminal").padding(.horizontal, 8).frame(height: RowHeight.compact)
+            HStack(spacing: 6) { Image(systemName: "terminal"); if !narrow { Text(tr("ターミナルで開く")).fixedSize() } }
+              .padding(.horizontal, 8).frame(height: RowHeight.compact)
           }.buttonStyle(HoverWashStyle(radius: Radius.control)).font(Typography.font(Typography.chrome)).foregroundStyle(C.textSecondary)
+            .help(tr("ターミナルで開く")).accessibilityLabel(tr("ターミナルで開く"))
         }
         Button { selected = nil } label: { Image(systemName: "xmark").font(Typography.font(Typography.chrome)).frame(width: 24, height: 24) }
           .buttonStyle(HoverWashStyle(radius: Radius.control)).foregroundStyle(C.textTertiary).help(tr("閉じる")).accessibilityLabel(tr("閉じる"))
@@ -987,7 +1015,9 @@
     }
 
     /// Slack's message: a 36pt avatar column, then the name and time; `head: false` continues the sender's run under it.
-    private func message<Content: View>(mate: String?, face: Mate.Face, time: Date?, head: Bool = true, @ViewBuilder _ content: () -> Content) -> some View {
+    /// `work` is what the Mate did to get here, folded into one quiet word beside the time.
+    private func message<Content: View>(mate: String?, face: Mate.Face, time: Date?, head: Bool = true, work: [AgentHistory.Message] = [],
+                                        @ViewBuilder _ content: () -> Content) -> some View {
       HStack(alignment: .top, spacing: 10) {
         Group {
           if !head {
@@ -1004,8 +1034,12 @@
             HStack(alignment: .firstTextBaseline, spacing: 8) {
               Text(verbatim: mate.map { Mate.name($0) } ?? NSUserName()).font(.system(size: 14, weight: .bold)).foregroundStyle(C.textPrimary)
               Text(verbatim: mateTime(time)).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
+              if !work.isEmpty { worked(work, until: time) }
             }
+          } else if !work.isEmpty {
+            worked(work, until: time)
           }
+          steps(work)
           content()
         }
         Spacer(minLength: 0)
@@ -1046,55 +1080,30 @@
       }
     }
 
-    private func sender(_ item: AgentHistory.ChatItem) -> Sender {
-      if case .message(let m) = item, m.role == "user" { return .you }
-      return .mate
-    }
-
-    /// Who spoke last in the thread so far: the owner's request opens it.
-    private var lastSender: Sender { log.last.map(sender) ?? .you }
-
-    /// What the Mate said and what the owner typed since the request, from the transcript. Only words are messages;
-    /// tools, thinking and loaded skills fold into 途中経過 under the Mate (owner, 2026-12-15).
-    /// `range` of the log; `after` is who spoke just before its first item when that is not the log's own previous item.
-    @ViewBuilder private func conversation(_ c: TodoBoardCard, _ range: Range<Int>, after: Sender?) -> some View {
-      let p = c.project ?? ""
-      ForEach(range, id: \.self) { i in
-        let item = log[i]
-        let before = i == range.lowerBound ? (after ?? (i == 0 ? .you : sender(log[i - 1]))) : sender(log[i - 1])
-        let head = before != sender(item)
-        switch item {
-        case .message(let m) where m.role == "user":
-          message(mate: nil, face: .idle, time: m.date, head: head) { markdown(m.text) }
-        case .message(let m):
-          if let r = Mate.reply(m.text) {
-            // The last four-line report is what the report card says (the Mate writes it in its pane beside `todo update`,
-            // in its own words): not said twice. An earlier one is set as the card's rows.
-            // ponytail: assumes each round's `todo update` came with its pane lines; a round without it hides its lines too.
-            if i != reported(c) {
-              message(mate: p, face: Mate.face(c.state), time: m.date, head: head) { replyCard(r) }
+    /// What the Mate said and what the owner typed since the request, from the transcript. Only words are messages (owner,
+    /// 2026-12-15); a round's files stand under its last words, and only the latest face says the state: an old message
+    /// does not start working again (owner, 2026-12-22).
+    @ViewBuilder private func conversation(_ c: TodoBoardCard, _ rows: [Mate.Row], _ files: Files) -> some View {
+      ForEach(rows) { r in
+        if let m = r.message, r.owner {
+          message(mate: nil, face: .idle, time: m.date, head: r.head) { markdown(m.text) }
+        } else if r.message != nil || !r.work.isEmpty || r.files.map({ !files.round($0).isEmpty }) == true {
+          message(mate: c.project ?? "", face: .idle, time: r.message?.date ?? r.work.last?.date, head: r.head, work: r.work) {
+            if let m = r.message {
+              if let reply = Mate.reply(m.text) { replyLines(reply, files) } else { markdown(m.text) }
             }
-          } else {
-            message(mate: p, face: Mate.face(c.state), time: m.date, head: head) { markdown(m.text) }
+            if let n = r.files { made(c, files, round: n, words: r.message?.text ?? "") }
           }
-        case .progress(let steps):
-          message(mate: p, face: Mate.face(c.state), time: steps[0].date, head: head) { progress(steps) }
         }
       }
     }
 
-    /// The log's last four-line report when the card has a report of its own, which says the same.
-    private func reported(_ c: TodoBoardCard) -> Int? {
-      guard [.done, .failed, .unreported].contains(c.state) else { return nil }
-      return log.lastIndex { if case .message(let m) = $0, m.role != "user" { Mate.reply(m.text) != nil } else { false } }
-    }
-
     /// What the owner sent that the transcript does not show yet: it is on its way, and says so.
-    @ViewBuilder private func pending(_ c: TodoBoardCard, live: Bool, last: Sender) -> some View {
+    @ViewBuilder private func pending(_ c: TodoBoardCard, live: Bool, after you: Bool) -> some View {
       let seen = log.compactMap { item -> AgentHistory.Message? in if case .message(let m) = item, m.role == "user" { m } else { nil } }
       let waiting = (sent[c.todo.path] ?? []).filter { s in !s.read && !seen.contains { $0.date >= s.at && s.isIn($0.text) } }
       ForEach(waiting.indices, id: \.self) { i in
-        message(mate: nil, face: .idle, time: waiting[i].at, head: i == 0 && last != .you) {
+        message(mate: nil, face: .idle, time: waiting[i].at, head: i == 0 && !you) {
           words(waiting[i].text).opacity(0.7)
           HStack(spacing: 6) {
             ProgressView().controlSize(.mini)
@@ -1104,27 +1113,38 @@
       }
     }
 
-    /// The tools and narration around a reply, folded into one line.
-    private func progress(_ steps: [AgentHistory.Message]) -> some View {
-      let id = "progress:" + steps[0].id, open = unfolded.contains(id)
-      let tools = steps.filter { $0.role == "tool" }
-      // The kinds of tool it used, latest first, as icons (canvas MateRichA).
-      let icons = tools.reversed().map { Self.toolIcon($0.text) }.reduce(into: [String]()) { if !$0.contains($1) && $0.count < 3 { $0.append($1) } }
-      return VStack(alignment: .leading, spacing: 4) {
-        Button { if open { unfolded.remove(id) } else { unfolded.insert(id) } } label: {
-          HStack(spacing: 7) {
-            Image(systemName: "sparkles").font(.system(size: 11))
-            Text(tr("途中経過 %@ 件", steps.count)).font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textSecondary)
-            HStack(spacing: 3) { ForEach(icons, id: \.self) { Image(systemName: $0).font(.system(size: 10)) } }.foregroundStyle(C.textMuted)
-            if let last = tools.last { Text(verbatim: last.text.replacing("\t", with: " ")).lineLimit(1) }
-            Image(systemName: "chevron.right").font(.system(size: 8, weight: .bold)).rotationEffect(.degrees(open ? 90 : 0))
-          }.font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
-          .padding(.leading, 8).padding(.trailing, 10).frame(height: 26)
-          .overlay(Capsule().strokeBorder(L.strong)).contentShape(Capsule())
-        }.buttonStyle(Press())
-        if open {
-          ForEach(steps) { m in step(m) }.padding(.leading, 14)
-        }
+    /// The tools and narration behind a reply as one word, 「15 分の作業」; a click opens them (`steps`).
+    private func worked(_ work: [AgentHistory.Message], until: Date?) -> some View {
+      let id = "work:" + work[0].id, s = (until ?? work[work.count - 1].date).timeIntervalSince(work[0].date)
+      let took = s < 60 ? tr("1 分未満の作業") : s < 3600 ? tr("%@ 分の作業", Int(s / 60)) : tr("%@ 時間の作業", Int(s / 3600))
+      return Button { toggle(id) } label: {
+        HStack(alignment: .firstTextBaseline, spacing: 5) { Text(took); chevron(unfolded.contains(id)) }
+          .font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted).contentShape(Rectangle())
+      }.buttonStyle(Press()).help(tr("途中経過 %@ 件", work.count))
+    }
+
+    @ViewBuilder private func steps(_ work: [AgentHistory.Message]) -> some View {
+      if let first = work.first, unfolded.contains("work:" + first.id) {
+        VStack(alignment: .leading, spacing: 4) { ForEach(work) { step($0) } }
+          .padding(.leading, 10).overlay(alignment: .leading) { Rectangle().fill(L.strong).frame(width: 1) }
+      }
+    }
+
+    private func toggle(_ id: String) { if unfolded.remove(id) == nil { unfolded.insert(id) } }
+    private func chevron(_ open: Bool) -> some View {
+      Image(systemName: "chevron.right").font(.system(size: 8, weight: .bold)).rotationEffect(.degrees(open ? 90 : 0))
+    }
+
+    /// What the Mate is doing now, from the tool it called last: 「plan.md を書いています」.
+    static func doing(_ tool: String) -> String {
+      let parts = tool.split(separator: "\t", maxSplits: 1).map(String.init)
+      guard parts.count == 2 else { return tool }
+      switch parts[0] {
+      case "Edit", "Write", "MultiEdit", "NotebookEdit": return tr("%@ を書いています", parts[1])
+      case "Read": return tr("%@ を読んでいます", parts[1])
+      case "Grep", "Glob", "WebSearch": return tr("%@ を探しています", parts[1])
+      case "Bash": return tr("%@ を実行しています", parts[1])
+      default: return parts.joined(separator: " ")
       }
     }
 
@@ -1158,26 +1178,53 @@
       }
     }
 
-    private func working(_ c: TodoBoardCard) -> some View {
-      HStack(spacing: 8) {
-        MateFace(project: c.project ?? "", color: color(c.project), face: .work, size: 20)
-        Text(tr("%@ が進めています", Mate.name(c.project))).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
-      }.padding(.leading, 66).padding(.top, 8)
+    /// The live row at the thread's foot: who works, for how long, and on what; a click opens the steps so far.
+    private func working(_ c: TodoBoardCard, _ rows: Mate.Rows, _ files: Files) -> some View {
+      let work = rows.work
+      let since = log.last(where: Mate.fromOwner)?.anchor.date ?? work.first?.date
+      let tool = work.last { $0.role == "tool" }?.text
+      return HStack(alignment: .top, spacing: 10) {
+        MateFace(project: c.project ?? "", color: color(c.project), face: .work, size: 36)
+        VStack(alignment: .leading, spacing: 4) {
+          HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(tr("%@ が進めています", Mate.name(c.project))).font(Typography.font(Typography.sidebarStrong)).foregroundStyle(C.textPrimary)
+            if let since { Text(verbatim: mateAgo(since)).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted) }
+          }
+          if let first = work.first {
+            let id = "work:" + first.id
+            Button { toggle(id) } label: {
+              HStack(spacing: 6) {
+                Image(systemName: tool.map(Self.toolIcon) ?? "sparkles").font(.system(size: 10)).foregroundStyle(C.success)
+                Text(verbatim: tool.map(Self.doing) ?? tr("途中経過 %@ 件", work.count)).lineLimit(1)
+                chevron(unfolded.contains(id))
+              }.font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary).contentShape(Rectangle())
+            }.buttonStyle(Press())
+          }
+          steps(work)
+          made(c, files, round: rows.round, words: "")
+        }
+        Spacer(minLength: 0)
+      }.padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 6)
     }
 
-    @ViewBuilder private func mateMessages(_ c: TodoBoardCard, _ a: BoardAgent?, after: Sender) -> some View {
+    @ViewBuilder private func mateMessages(_ c: TodoBoardCard, _ a: BoardAgent?, _ rows: Mate.Rows, _ files: Files) -> some View {
       let p = c.project ?? ""
-      let head = after != .mate
+      let head = rows.above.last?.owner ?? true
       switch c.state {
       case .idle, .running:
-        // The files it left stay in the thread while it works on the next reply (they went with the report or question).
-        if !c.artifacts.isEmpty || c.todo.pr != nil {
-          message(mate: p, face: Mate.face(c.state), time: nil, head: head) { attachments(c) }
+        // Its files stand in the conversation, round by round, and on the live row; with neither to stand on, here.
+        let loose = c.state == .idle && log.isEmpty && !files.all.isEmpty
+        if c.todo.pr != nil || loose {
+          message(mate: p, face: .idle, time: nil, head: head) {
+            pullRequest(c)
+            if loose { made(c, files, round: 0, words: "") }
+          }
         }
       case .blocked:
         let sheet = c.asking > 0 ? DecisionSheet.load(card: c.todo.path) : nil
-        message(mate: p, face: .ask, time: c.asking > 0 ? modified(DecisionSheet.folder(card: c.todo.path) + "/ask.json") : nil, head: head) {
-          if let sheet, let q = sheet.current {
+        let q = sheet?.current
+        message(mate: p, face: .ask, time: c.asking > 0 ? modified(DecisionSheet.folder(card: c.todo.path) + "/ask.json") : nil, head: head, work: rows.work) {
+          if let sheet, let q {
             if let b = sheet.background, !b.isEmpty { words(b) }
             decision(c, sheet, q)
           } else if let a {
@@ -1186,11 +1233,12 @@
             words(tr("ターミナルで確認を待っています。"))
           }
           // What the question points at (a query to run, a draft) is a file the Mate left: show it while it asks too.
-          attachments(c)
+          pullRequest(c)
+          made(c, files, round: rows.round, words: [sheet?.background, q?.prompt, q?.context, q?.impact].compactMap { $0 }.joined(separator: " "))
         }
       case .done, .failed, .unreported:
-        message(mate: p, face: Mate.face(c.state), time: c.doneAt ?? modified(c.todo.path), head: head) {
-          report(c)
+        message(mate: p, face: Mate.face(c.state), time: c.doneAt ?? modified(c.todo.path), head: head, work: rows.work) {
+          report(c, files, round: rows.round)
         }
       }
     }
@@ -1338,17 +1386,12 @@
 
     /// ADR-0042's report as the Mate's message, as a card (canvas MateRichA): what came of it, then how it was checked, what it made and what is left,
     /// then the PR and the files it left.
-    private func report(_ c: TodoBoardCard) -> some View {
+    private func report(_ c: TodoBoardCard, _ files: Files, round: Int) -> some View {
       let t = c.todo, done = c.state == .done, tint = done ? C.success : C.danger
-      let rows = reportRows(checked: t.checked, output: t.output, pending: t.pending)
-      var took: String?
-      if let a = created(t.path), let d = c.doneAt {
-        let s = d.timeIntervalSince(a)
-        took = s < 3600 ? tr("%@ 分", max(1, Int(s / 60))) : tr("%@ 時間", Int(s / 3600))
-      }
+      let rows = reportRows(checked: t.checked, output: t.output, pending: t.pending, files)
       let title = done ? tr("完了の報告") : c.state == .unreported ? tr("報告せずに止まった") : tr("止まった")
       return VStack(alignment: .leading, spacing: 0) {
-        reportBar(title, icon: done ? "checkmark" : "xmark", tint: tint, took: done ? took : nil)
+        reportBar(title, icon: done ? "checkmark" : "xmark", tint: tint)
         Rectangle().fill(L.hairlineFaint).frame(height: 1)
         VStack(alignment: .leading, spacing: 10) {
           if let note = c.note {
@@ -1357,7 +1400,8 @@
             Text(tr("報告はありません")).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textTertiary)
           }
           if !rows.isEmpty { reportRows(rows) }
-          attachments(c)
+          pullRequest(c)
+          made(c, files, round: round, words: [t.note, t.checked, t.output].compactMap { $0 }.joined(separator: " "))
         }.padding(.horizontal, 14).padding(.vertical, 12)
       }
       .frame(maxWidth: 640, alignment: .leading)
@@ -1367,33 +1411,33 @@
       .textSelection(.enabled)
     }
 
-    private func reportBar(_ title: String, icon: String, tint: Color, took: String?) -> some View {
+    private func reportBar(_ title: String, icon: String, tint: Color) -> some View {
       HStack(spacing: 8) {
         Image(systemName: icon).font(.system(size: 9, weight: .heavy)).foregroundStyle(C.canvas)
           .frame(width: 18, height: 18).background(tint, in: Circle())
         Text(title).font(Typography.font(Typography.sidebarStrong)).foregroundStyle(tint)
         Spacer(minLength: 8)
-        if let took { Text(verbatim: took).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted) }
       }.padding(.horizontal, 14).frame(height: 40).background(tint.opacity(0.1))
     }
 
-    private func reportRows(checked: String?, output: String?, pending: String?) -> [(String, String)] {
-      let pairs: [(String, String?)] = [(tr("確認"), checked), (tr("成果物"), output), (tr("残り"), pending == "なし" ? nil : pending)]
+    /// 成果物 that only names a file is left to the file itself, shown below.
+    private func reportRows(checked: String?, output: String?, pending: String?, _ files: Files) -> [(String, String)] {
+      let isFile = output.map { o in files.all.contains { $0.paths.contains { $0 == o || ($0 as NSString).lastPathComponent == o } } } ?? false
+      let pairs: [(String, String?)] = [(tr("確認"), checked), (tr("成果物"), isFile ? nil : output), (tr("残り"), pending == "なし" ? nil : pending)]
       return pairs.compactMap { p in p.1.map { (p.0, $0) } }
     }
 
-    /// A report the Mate wrote in its words (結果 / 確認 / 成果物 / 未了), set as the report card's body.
-    private func replyCard(_ r: Mate.Reply) -> some View {
-      VStack(alignment: .leading, spacing: 10) {
-        Text(inline(r.note)).font(.system(size: 14, weight: .semibold)).lineSpacing(3).foregroundStyle(C.textPrimary).fixedSize(horizontal: false, vertical: true)
-        let rows = reportRows(checked: r.checked, output: r.output, pending: r.pending)
-        if !rows.isEmpty { reportRows(rows) }
-      }
-      .padding(.horizontal, 14).padding(.vertical, 12)
-      .frame(maxWidth: 640, alignment: .leading)
-      .background(W.soft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-      .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(L.strong))
-      .textSelection(.enabled)
+    /// An earlier round's report, as the Mate wrote it in its words (結果 / 確認 / 成果物 / 未了): a message, not a card, so
+    /// the one report card is the latest.
+    private func replyLines(_ r: Mate.Reply, _ files: Files) -> some View {
+      HStack(alignment: .firstTextBaseline, spacing: 7) {
+        Image(systemName: "checkmark").font(.system(size: 10, weight: .bold)).foregroundStyle(C.success)
+        VStack(alignment: .leading, spacing: 6) {
+          Text(inline(r.note)).font(.system(size: 14, weight: .semibold)).lineSpacing(3).foregroundStyle(C.textPrimary).fixedSize(horizontal: false, vertical: true)
+          let rows = reportRows(checked: r.checked, output: r.output, pending: r.pending, files)
+          if !rows.isEmpty { reportRows(rows) }
+        }
+      }.frame(maxWidth: 640, alignment: .leading).textSelection(.enabled)
     }
 
     private func reportRows(_ rows: [(String, String)]) -> some View {
@@ -1410,8 +1454,8 @@
       }
     }
 
-    /// The PR with its CI, then the card folder's files as cards (canvas MateRichA).
-    @ViewBuilder private func attachments(_ c: TodoBoardCard) -> some View {
+    /// The PR with its CI (canvas MateRichA).
+    @ViewBuilder private func pullRequest(_ c: TodoBoardCard) -> some View {
       let pr = c.todo.pr.flatMap(URL.init(string:)).flatMap { $0.scheme == "https" ? $0 : nil }
       if let pr {
         let (ci, dot): (String?, Color) = switch c.todo.ci {
@@ -1431,21 +1475,100 @@
           .padding(.horizontal, 10).frame(height: 24).background(W.strong, in: Capsule())
         }.buttonStyle(Press()).help(tr("PR を開く"))
       }
-      if !c.artifacts.isEmpty {
+    }
+
+    /// What one round made (canvas MateThreadTidy): pictures as pictures, the rest as cards, and everything else it left folded.
+    @ViewBuilder private func made(_ c: TodoBoardCard, _ files: Files, round: Int, words: String) -> some View {
+      let (main, rest) = Mate.shown(files.round(round), all: files.all, words: words)
+      ForEach(main.filter(\.isPicture)) { m in
+        MatePicture(path: m.paths[0], at: m.at, on: m.paths.contains { $0 == previewing }) { openPreview(m.paths[0], c.todo.path) } caption: {
+          Text(verbatim: m.name).font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textSecondary).lineLimit(1).truncationMode(.middle)
+          kinds(m, c)
+        }
+      }
+      let cards = main.filter { !$0.isPicture }
+      if !cards.isEmpty {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 200), spacing: 8)], alignment: .leading, spacing: 8) {
-          ForEach(c.artifacts, id: \.self) { path in fileCard(path, c) }
+          ForEach(cards) { fileCard($0.paths[0], c) }
         }.frame(maxWidth: 640)
+      }
+      if !rest.isEmpty {
+        let id = "files:\(c.todo.path):\(round)", open = unfolded.contains(id)
+        Button { toggle(id) } label: {
+          HStack(spacing: 5) { chevron(open); Text(tr("ほかのファイル %@ 件", rest.reduce(0) { $0 + $1.paths.count })) }
+            .font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary).contentShape(Rectangle())
+        }.buttonStyle(Press())
+        if open { VStack(spacing: 0) { ForEach(rest) { fileRow($0, c) } }.frame(maxWidth: 360) }
       }
     }
 
-    private func fileCard(_ path: String, _ c: TodoBoardCard) -> some View {
+    /// The file's icon, kind and colour.
+    private func look(_ path: String) -> (kind: String, tint: Color) {
       let ext = (path as NSString).pathExtension.lowercased()
-      let (kind, tint): (String, Color) = switch ext {
+      return switch ext {
       case "html", "htm": ("HTML", C.codeNumber)
       case "md": ("Markdown", C.debugBlue)
       case "png", "jpg", "jpeg", "gif", "webp", "svg": (ext.uppercased(), C.codeString)
       default: (ext.isEmpty ? tr("ファイル") : ext.uppercased(), C.textSecondary)
       }
+    }
+
+    /// 「PNG · DRAWIO」: a picture and its source, each opening itself.
+    private func kinds(_ m: Mate.Made, _ c: TodoBoardCard) -> some View {
+      HStack(spacing: 4) {
+        ForEach(m.paths, id: \.self) { path in
+          if path != m.paths[0] { Text(verbatim: "·") }
+          Button { filesOpen = false; openPreview(path, c.todo.path) } label: { Text(verbatim: look(path).kind).contentShape(Rectangle()) }
+            .buttonStyle(Press()).help((path as NSString).lastPathComponent)
+        }
+      }.font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted).fixedSize()
+    }
+
+    /// A file as one line, in the folded rest and the header's list.
+    private func fileRow(_ m: Mate.Made, _ c: TodoBoardCard) -> some View {
+      HStack(spacing: 8) {
+        Button { filesOpen = false; openPreview(m.paths[0], c.todo.path) } label: {
+          HStack(spacing: 8) {
+            Image(systemName: MateArtifactView.icon(m.paths[0])).font(.system(size: 11)).foregroundStyle(look(m.paths[0]).tint).frame(width: 14)
+            Text(verbatim: m.name).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textPrimary).lineLimit(1).truncationMode(.middle)
+            Spacer(minLength: 0)
+          }.contentShape(Rectangle())
+        }.buttonStyle(Press()).help(tr("右に開く"))
+        kinds(m, c)
+      }
+      .padding(.horizontal, 8).frame(height: 28)
+      .background(m.paths.contains { $0 == previewing } ? W.strong : .clear, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+      .modifier(HoverWash())
+    }
+
+    /// Everything the thread's Mate left, latest round first, under the words that asked for it (canvas MateThreadTidyDone).
+    private func fileList(_ c: TodoBoardCard, _ files: Files) -> some View {
+      let asks = [c.body.isEmpty ? c.todo.title : c.body] + log.compactMap { item in
+        if case .message(let m) = item, m.role == "user" { m.text } else { nil }
+      }
+      let rounds = asks.indices.reversed().filter { !files.round($0).isEmpty }
+      return VStack(alignment: .leading, spacing: 0) {
+        ScrollView {
+          VStack(alignment: .leading, spacing: 0) {
+            ForEach(rounds, id: \.self) { n in
+              HStack(spacing: 6) {
+                Text(verbatim: Mate.title(asks[n])).font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textSecondary).lineLimit(1)
+                Spacer(minLength: 6)
+                Text(verbatim: mateTime(files.round(n).first?.at)).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted).fixedSize()
+              }.padding(.horizontal, 8).padding(.top, 10).padding(.bottom, 4)
+              ForEach(files.round(n)) { fileRow($0, c) }
+            }
+          }
+        }.frame(height: min(CGFloat(files.all.count * 28 + rounds.count * 32), 440)).clairScroller()
+        Rectangle().fill(L.hairlineFaint).frame(height: 1).padding(.vertical, 6)
+        Button { filesOpen = false; reveal(c) } label: {
+          Text(tr("Finder で表示")).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 8).frame(height: 26)
+        }.buttonStyle(HoverWashStyle(radius: Radius.control)).font(Typography.font(Typography.chrome)).foregroundStyle(C.textSecondary)
+      }.padding(8).frame(width: 340)
+    }
+
+    private func fileCard(_ path: String, _ c: TodoBoardCard) -> some View {
+      let (kind, tint) = look(path)
       let on = previewing == path
       return Button { openPreview(path, c.todo.path) } label: {
         HStack(spacing: 10) {
@@ -1590,6 +1713,51 @@
       if let a { return openAgent(a.session) }
       openWhenLive = c.todo.path
       resume(c, message: nil)
+    }
+  }
+
+  /// A picture the Mate made, in the thread itself (owner, 2026-12-22): its thumbnail over its name.
+  private struct MatePicture<Caption: View>: View {
+    let path: String
+    let at: Date
+    let on: Bool
+    let open: () -> Void
+    @ViewBuilder let caption: () -> Caption
+    @State private var image: NSImage?
+    /// Read, whether or not it could be drawn: a broken picture keeps only its name.
+    @State private var read = false
+
+    var body: some View {
+      let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+      VStack(alignment: .leading, spacing: 0) {
+        if image != nil || !read {
+          Button(action: open) {
+            Group {
+              if let image {
+                Image(nsImage: image).resizable().aspectRatio(contentMode: .fit)
+                  .frame(maxWidth: min(360, image.size.width), maxHeight: min(260, image.size.height))
+              } else { Color.clear.frame(width: 360, height: 160) }
+            }.frame(minWidth: 200).background(C.panel).contentShape(Rectangle())
+          }.buttonStyle(Press()).help(tr("右に開く")).accessibilityLabel((path as NSString).lastPathComponent)
+        }
+        HStack(spacing: 6) { caption() }.padding(.horizontal, 10).frame(height: 28)
+      }
+      .fixedSize(horizontal: true, vertical: false)
+      .background(on ? W.strongest : W.soft).clipShape(shape).overlay(shape.strokeBorder(on ? L.stronger : L.strong))
+      .task(id: "\(path)\n\(at.timeIntervalSince1970)") {
+        let file = path
+        image = await Task.detached(priority: .utility) { Self.thumbnail(file) }.value.map { NSImage(cgImage: $0, size: NSSize(width: $0.width / 2, height: $0.height / 2)) }
+          ?? ((file as NSString).pathExtension.lowercased() == "svg" ? NSImage(contentsOfFile: file) : nil)
+        read = true
+      }
+    }
+
+    /// At most 720 px on its long side (360 pt on a Retina screen), so a thread of large screenshots stays light.
+    nonisolated private static func thumbnail(_ path: String) -> CGImage? {
+      guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil) else { return nil }
+      return CGImageSourceCreateThumbnailAtIndex(source, 0, [
+        kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: 720,
+      ] as CFDictionary)
     }
   }
 
