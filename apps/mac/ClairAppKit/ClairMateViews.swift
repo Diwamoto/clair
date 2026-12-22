@@ -866,6 +866,12 @@
 
     @ViewBuilder private func menu(_ c: TodoBoardCard) -> some View {
       Button(tr("TODO を開く")) { openFile(c.todo.path) }
+      // ~/.clair is hidden in Finder: open the card folder (Mate's HTML/CSV live there), or reveal the TODO without one.
+      Button(tr("Finder で表示")) {
+        let dir = (c.todo.path as NSString).deletingPathExtension
+        if FileManager.default.fileExists(atPath: dir) { NSWorkspace.shared.open(URL(fileURLWithPath: dir)) }
+        else { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: c.todo.path)]) }
+      }
       ForEach(c.artifacts, id: \.self) { path in
         Button((path as NSString).lastPathComponent) { selected = c.todo.path; openPreview(path, c.todo.path) }
       }
