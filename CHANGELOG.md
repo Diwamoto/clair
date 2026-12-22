@@ -6,6 +6,22 @@ All notable changes to Clair are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.95.0] - 2026-12-22
+
+### Added
+- A Mate request's conversation opens as a pane beside your editor and terminals, whichever Project it belongs to: ⌘-click it in the Mate list, or right-click and choose 「ペインで開く」. Files opened from that conversation appear beside it.
+
+### Changed
+- While you are in the IDE, asking a Mate with ⌘⇧I and opening the thread, or picking a recent request, opens the conversation as a pane instead of switching to the Mate screen.
+- Each reply in a Mate thread shows only the files from its own round, with pictures shown as pictures; the rest are folded, and the header's list still has them all. The steps behind a reply fold into one word beside its time.
+- A Mate request opens as soon as you press it, and its conversation comes in with a short motion. Reopening one is instant.
+- Dragging a divider moves only a line, and the panels resize once when you let go, so dragging stays smooth.
+- A Mate's agent keeps running until you archive its request, so work it left in the background is no longer cut off when it reports done.
+
+### Fixed
+- The Mate list shows new cards, replies, unread dots and order as they happen, instead of seconds later.
+- Claude Code's summary of a compacted conversation no longer appears in a Mate thread or the chat history as your own words, or moves the thread to the top.
+
 ## [0.94.1] - 2026-12-22
 
 ### Fixed
@@ -1573,7 +1589,8 @@ First public release of Clair, a native macOS workbench for coding with AI agent
 - **Mobile companion (preview)**: iOS app that pairs with the Mac to follow agent conversations, review diffs and attach to terminal sessions.
 - **Updates**: installed apps check for signed updates and install them on restart.
 
-[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.94.1...HEAD
+[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.95.0...HEAD
+[0.95.0]: https://github.com/Diwamoto/clair/compare/v0.94.1...v0.95.0
 [0.94.1]: https://github.com/Diwamoto/clair/compare/v0.94.0...v0.94.1
 [0.94.0]: https://github.com/Diwamoto/clair/compare/v0.93.1...v0.94.0
 [0.93.1]: https://github.com/Diwamoto/clair/compare/v0.93.0...v0.93.1
