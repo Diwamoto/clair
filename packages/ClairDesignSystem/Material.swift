@@ -44,6 +44,10 @@ public struct GlassWallpaper: View {
         gradients.frame(width: window.width, height: window.height).offset(x: -o.x, y: -o.y)
       }
       .clipped()
+      // `clipped` cuts only the drawing: the gradients still took the clicks of whatever stands beside this frame (the
+      // activity bar on the Mate screen). The frame itself keeps taking them, so none reach the panes underneath.
+      .allowsHitTesting(false)
+      .background(Color.black.opacity(0.001))
     } else {
       gradients.ignoresSafeArea()
     }

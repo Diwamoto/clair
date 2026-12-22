@@ -667,6 +667,7 @@ let clairTargets: [Target] = [
       "ClairAgent",
       "ClairAppKit",
       "ClairDaemonKit",
+      "ClairDesignSystem",
       "ClairEditorFixtures",
       "ClairEditorCore",
       "ClairEditorLanguage",
