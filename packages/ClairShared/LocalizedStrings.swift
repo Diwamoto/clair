@@ -1076,6 +1076,7 @@ extension LocalizedStrings {
     "%@ が受けました": "%@ took it", "%@ に依頼": "asked %@", "%@ に完了": "done %@", "%@ に返信": "Reply to %@", "%@ に頼む": "Ask %@",
     "%@ 件未読": "%@ unread", "%@ 分": "%@ min", "%@ 時間": "%@ h", "いま": "now",
     "@ で Mate を選んで頼む": "Type @ to pick a Mate and ask", "@ で相手を選んで、頼むことを書く": "Pick a Mate with @, then write what you need",
+    "ペインで開く": "Open in a Pane", "この依頼は見つかりません": "This request is gone", "Mate の依頼をペインで開く": "Open a Mate request in a pane", "Mate のファイルをプレビュー": "Preview a Mate's file",
     "Mate で見る": "View in Mate", "Mate に頼む": "Ask a Mate", "Mate に頼んだことがここに並びます": "What you ask your Mates shows up here",
     "あなた宛て": "For you", "いまあなた宛てのものはありません": "Nothing for you right now",
     "まだ始めていません": "Not started yet", "右に開く": "Open on the right", "%@ が作成": "Made by %@", "エディタで開く": "Open in Editor",

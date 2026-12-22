@@ -6,7 +6,8 @@ import Foundation
 public enum PaneKind: String, Sendable, Equatable, Codable {
   /// E15: `preview` renders the active Markdown file beside the editor. V17: `graph` is the commit graph.
   /// ADR-0036: `chat` is a Claude Code chat (its session id is `WorkbenchState.chats[pane]`).
-  case editor, terminal, preview, graph, chat
+  /// ADR-0045: `mate` is a request's conversation (its card is `WorkbenchState.mates[pane]`).
+  case editor, terminal, preview, graph, chat, mate
 
   /// U06: the Agent panel is gone — an agent is a raw terminal session (ADR-0002), so a saved
   /// `agent` leaf restores as a terminal instead of failing the whole workspace restore.

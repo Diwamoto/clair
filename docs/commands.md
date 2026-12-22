@@ -98,6 +98,8 @@ Clair の操作はすべて Command Registry (ADR-0007) のコマンドです。
 
 | コマンド | ID | English | 日本語 | ショートカット | リスク | AI | ⌘K | 引数 |
 |---|---|---|---|---|---|---|---|---|
+| `mate open` | `mate.open` | Mate: Open | Mate の依頼をペインで開く |  | read |  |  | `path`: string<br>`beside?`: bool |
+| `mate preview` | `mate.preview` | Mate: Preview | Mate のファイルをプレビュー |  | read |  |  | `path`: string |
 | `mate thread` | `mate.thread` | Mate: Thread | Mate の依頼の会話を読む |  | read | ✓ |  | `path`: string |
 | `mate ask` | `mate.ask` | Mate: Ask | Mate に頼む | ⌘⇧I | read |  | ✓ |  |
 

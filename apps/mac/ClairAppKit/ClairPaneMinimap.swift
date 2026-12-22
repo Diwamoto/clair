@@ -151,7 +151,7 @@
       case .terminal: "terminal"
       case .preview: "doc.richtext"
       case .graph: "point.3.connected.trianglepath.dotted"
-      case .chat: "bubble.left.and.bubble.right"
+      case .chat, .mate: "bubble.left.and.bubble.right"
       }
     }
   }

@@ -797,6 +797,47 @@ final class WorkbenchCommandTests: XCTestCase {
     XCTAssertEqual(s.tree.leaves.first { $0.id == s.tree.focused }?.kind, .chat)
   }
 
+  /// ADR-0045: a request's conversation is a pane of the Project shown; the list turns one pane, `beside` adds another.
+  func testMateConversationPanes() throws {
+    var s = WorkbenchState()
+    let r = CommandRegistry.workbench, editor = s.tree.focused, project = s.project
+    func panes() -> [Int] { s.tree.leaves.filter { $0.kind == .mate }.map(\.id) }
+    XCTAssertEqual(r.execute("mate.open", ["path": .string("/etc/hosts")], state: &s).failure?.code, .preconditionFailed)
+    CommandRegistry.openMatePane(&s, "/t/a.md", beside: false)
+    let a = s.tree.focused
+    XCTAssertEqual(s.mates, [a: "/t/a.md"]); XCTAssertEqual(s.project, project); XCTAssertEqual(s.selectedTitlebarTab, .mate(a))
+    // Another request turns the same pane, from an editor too; `beside` opens its own, and an open one only takes focus.
+    s.tree.focus(editor)
+    CommandRegistry.openMatePane(&s, "/t/b.md", beside: false)
+    XCTAssertEqual(panes(), [a]); XCTAssertEqual(s.mates[a], "/t/b.md")
+    CommandRegistry.openMatePane(&s, "/t/c.md", beside: true)
+    let c = s.tree.focused
+    XCTAssertEqual(panes(), [a, c])
+    CommandRegistry.openMatePane(&s, "/t/b.md", beside: false)
+    XCTAssertEqual(s.tree.focused, a); XCTAssertEqual(panes(), [a, c])
+    // What a pane shows goes with it when two are swapped.
+    try r.execute("pane.swap", ["idA": .int(a), "idB": .int(editor)], state: &s).get()
+    XCTAssertEqual(s.mates, [editor: "/t/b.md", c: "/t/c.md"]); XCTAssertEqual(panes(), [editor, c])
+    // A Mate's file stacks on the reading side; with only a conversation open it opens left of it.
+    var one = WorkbenchState(); one.tree = PaneTree(single: .mate); one.mates = [1: "/t/a.md"]
+    _ = CommandRegistry.openMatePreview(&one, "/t/a/plan.png")
+    XCTAssertEqual(one.tree.leaves.map(\.kind), [.preview, .mate]); XCTAssertEqual(one.previews[one.tree.focused], "/t/a/plan.png")
+    _ = CommandRegistry.openMatePreview(&one, "/t/a/plan.md")
+    XCTAssertEqual(PaneTree.columns(one.tree.root), 2); XCTAssertEqual(one.tree.leaves.count, 3)
+    _ = CommandRegistry.openMatePreview(&one, "/t/a/plan.png")
+    XCTAssertEqual(one.tree.leaves.count, 3); XCTAssertEqual(one.previews[one.tree.focused], "/t/a/plan.png")
+    // ⌘D beside a conversation is a shell, not an empty copy.
+    s.tree.focus(c)
+    try r.execute("pane.splitRight", state: &s).get()
+    XCTAssertEqual(s.tree.leaves.first { $0.id == s.tree.focused }?.kind, .terminal)
+    // Saved with the layout; closed, its card is forgotten.
+    let kept = try JSONDecoder().decode(ProjectLayout.self, from: JSONEncoder().encode(s.layout))
+    XCTAssertEqual(kept.mates, s.mates)
+    s.tree.focus(c)
+    try r.execute("pane.close", state: &s).get()
+    XCTAssertEqual(s.mates, [editor: "/t/b.md"])
+  }
+
   func testLastPaneAndTabPreconditions() {
     var s = WorkbenchState()
     r.execute("tab.close", state: &s)

@@ -2241,6 +2241,8 @@ import Observation
     // U05: sidebar mode + source-control view. GUI-local (no command); the stage buttons go through git.stage/unstage.
     /// The concierge screen is the chat beside the board; the board's TODOs are polled while it is up.
     private var conciergeBoard: Bool { ui.sidebarMode == "concierge" }
+    /// The Mate screen or a conversation pane (ADR-0045) is up: the cards are kept read.
+    private var readsMates: Bool { conciergeBoard || st.showsMates }
     @AppStorage("clair.sidebarWidth") private var sidebarWidth = 242.0
     /// タブの配置 = 縦: the tab column's width when open, whether it is folded to its icon rail, and the hover peek.
     @AppStorage("clair.tabColumnWidth") private var tabColumnWidth = 240.0
@@ -2375,7 +2377,7 @@ import Observation
           }
           if let sent = ui.mateSent {
             MateSentToast(project: sent.project, title: sent.title, color: mateColors[sent.project],
-              show: { ui.mateSent = nil; ui.boardSelected = sent.path; if !conciergeBoard { toggleBoard() } },
+              show: { ui.mateSent = nil; showMateThread(sent.path) },
               undo: { undoMateAsk(sent.path) })
               .transition(.move(edge: .trailing).combined(with: .opacity))
           }
@@ -2442,23 +2444,23 @@ import Observation
       .onChange(of: st.active) {
         if !store.conciergeHoldsActive { leaveConciergeOverlay() }
       }
-      .task(id: conciergeBoard) {
+      .task(id: readsMates) {
         // Card agents rewrite the TODO files while the board is open.
-        while conciergeBoard, !Task.isCancelled {
+        while readsMates, !Task.isCancelled {
           let (todos, files) = await Task.detached(priority: .userInitiated) {
             let todos = ClairTodo.list()
             return (todos, ClairWorkbenchStore.readCardFiles(todos))
           }.value
-          guard conciergeBoard, !Task.isCancelled else { break }
+          guard readsMates, !Task.isCancelled else { break }
           store.cardFilesRead(files)
           ui.todos = todos
           ui.todosPolled &+= 1
           try? await Task.sleep(for: .seconds(2))
         }
       }
-      .task(id: "pr-\(conciergeBoard)") {
+      .task(id: "pr-\(readsMates)") {
         // ADR-0042: what the cards' PRs and CI say, read with the user's `gh`; the loop above shows what changed.
-        while conciergeBoard, !Task.isCancelled {
+        while readsMates, !Task.isCancelled {
           let removed = await Task.detached(priority: .utility) { ClairPRCheck.refresh(ClairTodo.list()) }.value
           // A swept worktree's Project points at nothing now; project.close refuses unsaved buffers and the last Project.
           for path in removed { if let p = st.projects.first(where: { $0.path == path }) { store.run("project.close", ["name": .string(p.name)]) } }
@@ -2733,8 +2735,8 @@ import Observation
               case .file(let path):
                 fileTab(path, projectActive: active, project: p.name,
                   selected: selectedTab == tab, dirty: dirty.contains(path))
-              case .terminal(let id), .graph(let id), .preview(let id):
-                let title = tab == .graph(id) ? tr("コミットグラフ")
+              case .terminal(let id), .graph(let id), .preview(let id), .mate(let id):
+                let title = tab == .graph(id) ? tr("コミットグラフ") : tab == .mate(id) ? mateTitle(mateCard(p.name, id))
                   : tab == .preview(id) ? previewTabTitle(p.name, id) : terminalTabTitle(p.name, id)
                 let agent = st.agentSessions.first { $0.project == p.name && $0.pane == id && !$0.status.isExited }
                 let focus = {
@@ -2748,7 +2750,7 @@ import Observation
                   onClose: {
                     if !active { store.run("project.switch", ["name": .string(p.name)]) }
                     store.run("pane.focus", ["id": .int(id)]); store.run("pane.close")
-                  }, icon: tab == .graph(id) ? "point.3.connected.trianglepath.dotted" : tab == .preview(id) ? previewIcon(p.name, id) : "terminal",
+                  }, icon: tab == .graph(id) ? "point.3.connected.trianglepath.dotted" : tab == .mate(id) ? "bubble.left.and.bubble.right" : tab == .preview(id) ? previewIcon(p.name, id) : "terminal",
                   providerIcon: tab == .terminal(id) ? agent?.title : nil,
                   onMove: active ? { from in store.run("tab.reorder", ["source": .string(from), "target": .string(tab.dragID)]) } : nil)
                 .help(title)
@@ -3304,7 +3306,7 @@ import Observation
     private func focusConciergeChild(_ s: AgentSession) {
       if s.project != st.project { store.run("project.switch", ["name": .string(s.project)]) }
       store.run("pane.focus", ["id": .int(s.pane)])
-      leaveConcierge()
+      leaveConciergeOverlay()
     }
 
     // MARK: Mate (ADR-0044)
@@ -3316,9 +3318,41 @@ import Observation
 
     private func closeMateAsk() { withAnimation(reduceMotion ? nil : .easeOut(duration: Motion.overlayDuration)) { ui.mateAsk = nil } }
 
+    /// On the Mate screen its thread opens there; in the IDE it is a pane, without leaving the Project (ADR-0045).
     private func showMateThread(_ path: String) {
-      ui.boardSelected = path
-      if !conciergeBoard { toggleBoard() }
+      if conciergeBoard { ui.boardSelected = path } else { store.run("mate.open", ["path": .string(path)]) }
+    }
+
+    /// The card a Mate pane shows, in the active Project or a saved layout.
+    private func mateCard(_ project: String, _ pane: Int) -> String? {
+      project == st.project ? st.mates[pane] : st.layouts[project]?.mates[pane]
+    }
+
+    private func mateTitle(_ path: String?) -> String { ui.todos.first { $0.path == path }?.title ?? "Mate" }
+
+    /// ADR-0045: a request's conversation as a pane, whichever Project its Mate belongs to.
+    private func matePane(_ id: Int, _ path: String) -> AnyView {
+      let board = store.board(ui.todos), mine = { (c: TodoBoardCard) in c.todo.path == path }
+      return AnyView(MateScreen(
+        cards: board.cards.filter(mine), archived: board.archived.filter(mine), agent: boardAgent,
+        projects: mateProjects, colors: mateColors, roots: mateRoots,
+        run: { store.run($0, $1) }, confirm: { menus.ask($0) }, reload: { ui.todos = ClairTodo.list() }, interrupt: { store.interruptAgent($0) },
+        sent: store.mateSent.filter { $0.key == path }, send: { store.sendToMate($0, $1, settled: $2) },
+        openAgent: focusConciergeChild,
+        openFile: { store.run("file.open", ["path": .string($0)]) },
+        openPreview: { file, _ in store.run("mate.preview", ["path": .string(file)]) },
+        previewing: st.tree.leaves.first { $0.kind == .preview && st.previews[$0.id]?.hasPrefix("/") == true }.flatMap { st.previews[$0.id] },
+        request: { _, _, _ in nil }, addProject: { _ in nil },
+        selected: Binding(get: { path }, set: { now in
+          guard now == nil else { return }
+          store.run("pane.focus", ["id": .int(id)]); store.run("pane.close")
+        }),
+        poll: ui.todosPolled,
+        // The panes stay mounted under the Mate screen: there none of them has the keyboard.
+        pane: .init(focused: id == st.tree.focused && !conciergeBoard && !st.settingsOpen,
+                    onFocus: { store.run("pane.focus", ["id": .int(id)]) },
+                    drag: { ui.draggingPane = id; return NSItemProvider(object: NSString(string: "\(id)")) }))
+        .equatable().id(path))
     }
 
     private func mateAskOverlay(_ preset: String) -> some View {
@@ -3643,6 +3677,7 @@ import Observation
 
     /// ADR-0036: a chat pane's view. A restored pane has no process; resuming it is the user's own button press.
     private func chatPane(_ pane: Int) -> AnyView {
+      if let card = st.mates[pane] { return matePane(pane, card) }
       guard let chat = st.chats[pane] else { return AnyView(C.canvas) }
       return AnyView(ClaudeChatView(
         tabID: chat, session: store.chats.sessions[chat], fontSize: editorStyle(pane: pane).size + 1,  // ⌘= / ⌘- per pane
@@ -4735,11 +4770,11 @@ import Observation
             focused: st.settingsOpen ? -1 : st.tree.focused, launches: st.launches, project: store.activeRoot ?? st.project, onFocus: { store.run("pane.focus", ["id": .int($0)]) },
             onFacts: { store.facts(pane: $0, bells: $1, exit: $2, notification: $3) },
             onTitle: { [project = st.project] in store.title(project: project, pane: $0, $1) },
-            title: { st.chats[$0] != nil ? chatTitle(chatSession(st.project, $0)) : terminalTabTitle(st.project, $0) },
+            title: { st.mates[$0] != nil ? mateTitle(st.mates[$0]) : st.chats[$0] != nil ? chatTitle(chatSession(st.project, $0)) : terminalTabTitle(st.project, $0) },
             provider: { id in st.agentSessions.first { $0.project == st.project && $0.pane == id && !$0.status.isExited }?.title },
             mate: { id in
               // ponytail: the title comes from the last Mate screen / ⌘⇧I read of the cards; until then the terminal's title shows.
-              st.launches[id]?.card.map { path in
+              (st.mates[id] ?? st.launches[id]?.card).map { path in
                 let card = ui.todos.first { $0.path == path }
                 let p = card?.project ?? st.project
                 return PaneMate(project: p == ClairTodo.noProject ? "" : p, color: mateColors[p], title: card?.title)
@@ -4797,7 +4832,8 @@ import Observation
             openPreview: { store.openConciergePreview($0, card: $1) }, previewing: store.conciergeFile.flatMap { $0.card != nil ? $0.path : nil },
             request: { makeMateRequest($0, $1, Mate.title($1), $2) },
             addProject: addMateProject,
-            selected: bind.boardSelected, poll: ui.todosPolled)
+            selected: bind.boardSelected, poll: ui.todosPolled,
+            openPane: { store.run("mate.open", ["path": .string($0)]); leaveConciergeOverlay() })
             .equatable()
           if let t = store.conciergeShownTree {
             conciergeGap
@@ -6892,6 +6928,7 @@ import Observation
         let path = editor.editorFiles[id] ?? editor.path
         return .init(id: id, label: path.map { ($0 as NSString).lastPathComponent } ?? tr("エディタ"), symbol: path == nil ? "doc" : nil, path: path)
       case .graph: return .init(id: id, label: tr("コミットグラフ"), symbol: "arrow.triangle.branch")
+      case .mate: return .init(id: id, label: title(id), mate: mate(id))
       }
     }
 
@@ -6914,7 +6951,7 @@ import Observation
       // An editor showing a file gets the pane header (file name; its breadcrumb sits below). The home screen, a diff
       // (DiffView has its own header) and virtual tabs (browser, history, proposal) keep their own chrome.
       let file = (editor.editorFiles[id] ?? editor.path).flatMap { FileBrowser.isVirtualTab($0) ? nil : $0 }
-      let header = kind == .editor ? file != nil && diff?.pane != id : kind != .graph
+      let header = kind == .editor ? file != nil && diff?.pane != id : kind != .graph && kind != .mate  // a conversation's own header names it, drags it and closes it
         VStack(spacing: 0) {
           if let stack {
             PaneStackHeader(
@@ -6943,7 +6980,11 @@ import Observation
               run("file.open", input)
             }).id(ClairWorkbenchStore.terminalKey(root: project, pane: id)) }  // one surface per terminal leaf, attached to the daemon shell keyed by project#pane; .id rebuilds it on a project switch (updateNSView never re-attaches)
             else if kind == .graph { CommitGraphPane(root: project) }
-            else if kind == .chat { chat(id) }
+            else if kind == .chat || kind == .mate { chat(id) }
+            // A Mate's file (`mate.preview`): drawn as in the thread's own column. An HTML tool is also an absolute path.
+            else if kind == .preview, let path = editor.previews[id], path.hasPrefix("/"), !HTMLTools.isTool(path) {
+              MateArtifactView(path: path, openInEditor: { run("file.open", ["path": .string(path)]) }).id(path)
+            }
             else if kind == .preview, let path = editor.previews[id] ?? editor.path, TableFile.separator(path) != nil { TablePane(buffers: editor.buffers, path: path, onEdit: editor.onEdit, pane: id) }
             else if kind == .preview, let path = editor.previews[id] ?? editor.path, path.lowercased().hasSuffix(".html") || path.lowercased().hasSuffix(".htm") { HTMLPreviewPane(buffers: editor.buffers, root: editor.root, path: path, pane: id, reload: editor.previewReloads[id] ?? 0, onFocus: { if id != focused { onFocus(id) } }) }
             else if kind == .preview { MarkdownPreviewPane(buffers: editor.buffers, root: editor.root, path: editor.previews[id] ?? editor.path,
@@ -6974,7 +7015,7 @@ import Observation
           }
           // Dim an unfocused terminal's body only; its header keeps full strength (owner trial 2026-12-07, may revert).
           // Editor, preview and chat panes stay fully legible even when another pane is focused.
-          .opacity(kind == .editor || kind == .preview || kind == .chat || id == focused ? 1 : 0.75)
+          .opacity(kind == .editor || kind == .preview || kind == .chat || kind == .mate || id == focused ? 1 : 0.75)
         }
         .paneCard(focused: id == focused)
         .overlay { if kind == .editor || kind == .terminal { SettingsInspectOutline(kind: kind == .editor ? .editor : .terminal) } }

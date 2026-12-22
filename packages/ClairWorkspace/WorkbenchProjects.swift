@@ -21,6 +21,7 @@ public enum WorkbenchTab: Sendable, Codable, Hashable {
   case graph(Int)
   case preview(Int)
   case chat(Int)
+  case mate(Int)
   case diff(WorkbenchDiffTab)
 
   public var dragID: String {
@@ -30,6 +31,7 @@ public enum WorkbenchTab: Sendable, Codable, Hashable {
     case .graph(let id): return "graph:\(id)"
     case .preview(let id): return "preview:\(id)"
     case .chat(let id): return "chat:\(id)"
+    case .mate(let id): return "mate:\(id)"
     case .diff(let target): return "diff:\(target.staged):\(target.untracked):\(target.path)" + (target.against.map { "<\($0)" } ?? "")
     }
   }
@@ -126,13 +128,15 @@ public struct ProjectLayout: Sendable, Codable, Equatable {
   public var previews: [Int: String] = [:]
   /// ADR-0036: chat pane id → its Claude Code session id, persisted so a restored chat pane can resume its conversation.
   public var chats: [Int: String] = [:]
+  /// Mate pane id → its request's card path, persisted like `chats`.
+  public var mates: [Int: String] = [:]
   /// Split editor pane id → its own file (`WorkbenchState.editorFiles`), persisted like `previews`.
   public var editorFiles: [Int: String] = [:]
   /// Pane id → its own font size steps (`WorkbenchState.fontZoom`).
   public var fontZoom: [Int: Int] = [:]
   /// Every pane closed in this Project only; not persisted (restore reopens the layout).
   public var panesClosed = false
-  private enum CodingKeys: String, CodingKey { case tree, tabs, active, dirty, expanded, launches, diffTabs, activeDiff, tabOrder, recent, previews, chats, editorFiles, fontZoom }
+  private enum CodingKeys: String, CodingKey { case tree, tabs, active, dirty, expanded, launches, diffTabs, activeDiff, tabOrder, recent, previews, chats, mates, editorFiles, fontZoom }
 
   public init() {}
 
@@ -144,6 +148,7 @@ public struct ProjectLayout: Sendable, Codable, Equatable {
         case .graph: return .graph(leaf.id)
         case .preview: return .preview(leaf.id)
         case .chat: return .chat(leaf.id)
+        case .mate: return .mate(leaf.id)
         default: return nil
         }
       }
@@ -170,6 +175,7 @@ public struct ProjectLayout: Sendable, Codable, Equatable {
     recent = try c.decodeIfPresent([String].self, forKey: .recent) ?? []
     previews = try c.decodeIfPresent([Int: String].self, forKey: .previews) ?? [:]
     chats = try c.decodeIfPresent([Int: String].self, forKey: .chats) ?? [:]
+    mates = try c.decodeIfPresent([Int: String].self, forKey: .mates) ?? [:]
     editorFiles = try c.decodeIfPresent([Int: String].self, forKey: .editorFiles) ?? [:]
     fontZoom = try c.decodeIfPresent([Int: Int].self, forKey: .fontZoom) ?? [:]
     launches = (try c.decodeIfPresent([Int: AgentLaunch].self, forKey: .launches) ?? [:]).filter(\.value.persists)
@@ -180,10 +186,10 @@ extension WorkbenchState {
   var layout: ProjectLayout {
     get {
       var l = ProjectLayout(tree: tree, tabs: tabs, active: active, dirty: dirty, expanded: expanded, launches: launches, panesClosed: panesClosed, diffTabs: diffTabs, activeDiff: activeDiff, tabOrder: tabOrder)
-      l.previews = previews; l.chats = chats; l.editorFiles = editorFiles; l.fontZoom = fontZoom; l.recent = recent
+      l.previews = previews; l.chats = chats; l.mates = mates; l.editorFiles = editorFiles; l.fontZoom = fontZoom; l.recent = recent
       return l
     }
-    set { tree = newValue.tree; tabs = newValue.tabs; activeDiff = newValue.activeDiff; active = newValue.active; dirty = newValue.dirty; expanded = newValue.expanded; launches = newValue.launches; previews = newValue.previews; chats = newValue.chats; editorFiles = newValue.editorFiles; fontZoom = newValue.fontZoom; panesClosed = newValue.panesClosed; diffTabs = newValue.diffTabs; tabOrder = newValue.tabOrder; recent = newValue.recent }
+    set { tree = newValue.tree; tabs = newValue.tabs; activeDiff = newValue.activeDiff; active = newValue.active; dirty = newValue.dirty; expanded = newValue.expanded; launches = newValue.launches; previews = newValue.previews; chats = newValue.chats; mates = newValue.mates; editorFiles = newValue.editorFiles; fontZoom = newValue.fontZoom; panesClosed = newValue.panesClosed; diffTabs = newValue.diffTabs; tabOrder = newValue.tabOrder; recent = newValue.recent }
   }
 
   /// The open Project with the deepest root containing `file` (a nested Project wins over its parent).
@@ -305,6 +311,7 @@ extension WorkbenchState {
       return active.flatMap { tabs.contains($0) ? .file($0) : nil }
     case .preview: return .preview(pane.id)
     case .chat: return .chat(pane.id)
+    case .mate: return .mate(pane.id)
     case .terminal: return .terminal(pane.id)
     case .graph: return .graph(pane.id)
     }
@@ -321,8 +328,8 @@ extension WorkbenchState {
     case .terminal(let id):
       guard tree.leaves.contains(where: { $0.id == id && $0.kind == .terminal }) else { return }
       tree.focus(id)
-    case .graph(let id), .preview(let id), .chat(let id):
-      let kind: PaneKind = tab == .graph(id) ? .graph : tab == .chat(id) ? .chat : .preview
+    case .graph(let id), .preview(let id), .chat(let id), .mate(let id):
+      let kind: PaneKind = tab == .graph(id) ? .graph : tab == .chat(id) ? .chat : tab == .mate(id) ? .mate : .preview
       guard tree.leaves.contains(where: { $0.id == id && $0.kind == kind }) else { return }
       tree.focus(id)
     case .diff(let target):
@@ -427,6 +434,7 @@ extension WorkbenchState {
     l.launches = l.launches.filter { id, _ in l.tree.leaves.contains { $0.id == id } }
     l.previews = l.previews.filter { id, _ in l.tree.leaves.contains { $0.id == id } }
     l.chats = l.chats.filter { id, _ in l.tree.leaves.contains { $0.id == id && $0.kind == .chat } }
+    l.mates = l.mates.filter { id, _ in l.tree.leaves.contains { $0.id == id && $0.kind == .mate } }
     l.editorFiles = l.editorFiles.filter { id, file in l.tabs.contains(file) && l.tree.leaves.contains { $0.id == id && $0.kind == .editor } }
     l.fontZoom = l.fontZoom.filter { id, _ in l.tree.leaves.contains { $0.id == id } }
     layout = l

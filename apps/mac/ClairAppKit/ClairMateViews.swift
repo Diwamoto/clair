@@ -200,6 +200,7 @@
     static func == (l: Self, r: Self) -> Bool {
       l.cards == r.cards && l.archived == r.archived && l.projects == r.projects && l.colors == r.colors && l.roots == r.roots
         && l.previewing == r.previewing && l.selected == r.selected && l.poll == r.poll && l.sent == r.sent
+        && l.pane?.focused == r.pane?.focused
     }
     let cards: [TodoBoardCard]
     let archived: [TodoBoardCard]
@@ -232,6 +233,16 @@
     @Binding var selected: String?
     /// The TODO poll's count: the body also reads the cards' sheets and times itself, so each poll still redraws it.
     var poll = 0
+    /// ADR-0045: set, this is one of the Project's panes and shows only `selected`'s conversation (`cards` holds just that
+    /// request); its header is the pane's drag handle, and × closes the pane by clearing `selected`.
+    struct Pane {
+      let focused: Bool
+      let onFocus: () -> Void
+      let drag: () -> NSItemProvider
+    }
+    var pane: Pane? = nil
+    /// ⌘-click and the row's menu: that request's conversation as a pane of the Project shown.
+    var openPane: ((String) -> Void)? = nil
     /// The search words.
     @State private var query = ""
     /// The archive is pulled up from the list's foot (closed by default).
@@ -318,6 +329,7 @@
       // Narrowed once per render: a search reads every card's notes.
       let reqs = requests, order = reqs + shelf
       // Every request in one list, by section (canvas MateRichA, owner 2026-12-16), and the open thread or ＋'s draft.
+      if pane != nil { paneThread } else {
       GeometryReader { geo in
         let gap = DesignTokens.Glass.inset
         let room = max(geo.size.width - gap, 1)
@@ -343,12 +355,41 @@
       .onAppear {
         if selected == nil { selected = Mate.recent(cards.filter(Mate.needsYou), when: when).first?.todo.path }
       }
-      .onChange(of: cards) { _, now in
-        guard let path = openWhenLive, let a = now.first(where: { $0.todo.path == path }).flatMap(agent) else { return }
-        openWhenLive = nil; openAgent(a.session)
-      }
+      .onChange(of: cards) { _, now in openLive(now) }
       .onChange(of: selected) { _, path in if path != nil { drafting = false } }
       .onChange(of: selected, initial: true) { markOpenSeen() }
+      }
+    }
+
+    /// The conversation alone, as a pane (`pane`). The keyboard follows the pane's focus, and a click in its box focuses it.
+    @ViewBuilder private var paneThread: some View {
+      let session = current?.todo.session
+      Group {
+        if current == nil {
+          // Not read yet (a restored layout), or its card is gone.
+          Text(poll == 0 ? "" : tr("この依頼は見つかりません")).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textTertiary)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+          // Held to the pane's width: a picture shrinks with it instead of spilling over the next pane.
+          GeometryReader { g in
+            thread.frame(width: g.size.width, alignment: .leading).environment(\.matePictureWidth, min(360, max(g.size.width - 90, 120)))
+          }
+        }
+      }
+      .background(C.canvas).clipped()
+      .task(id: session) {
+        while !Task.isCancelled, let session { await countReplies([session]); try? await Task.sleep(for: .seconds(5)) }
+      }
+      .onChange(of: cards) { _, now in openLive(now) }
+      .onChange(of: selected, initial: true) { markOpenSeen() }
+      .onChange(of: pane?.focused) { _, on in if on == true { replying = true } }
+      .onChange(of: replying) { _, on in if on, pane?.focused == false { pane?.onFocus() } }
+    }
+
+    /// Goes to the terminal asked for before its agent was back (`openWhenLive`).
+    private func openLive(_ now: [TodoBoardCard]) {
+      guard let path = openWhenLive, let a = now.first(where: { $0.todo.path == path }).flatMap(agent) else { return }
+      openWhenLive = nil; openAgent(a.session)
     }
 
     // MARK: List
@@ -523,7 +564,7 @@
       .background(on ? DesignTokens.Glass.cardSelected : tint.opacity(0.07), in: box)
       .overlay(box.strokeBorder(tint.opacity(on ? 0.8 : 0.45)))
       .contentShape(Rectangle())
-      .onTapGesture { selected = c.todo.path }
+      .onTapGesture { choose(c) }
       .contextMenu { menu(c) }
       .accessibilityElement(children: .contain).accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
@@ -555,7 +596,7 @@
       .padding(.horizontal, 10).padding(.vertical, 12)
       .sidebarSelection(on).modifier(HoverWash(radius: Radius.card))
       .contentShape(Rectangle())
-      .onTapGesture { selected = c.todo.path }
+      .onTapGesture { choose(c) }
       .contextMenu { menu(c) }
       .accessibilityElement(children: .contain).accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
@@ -865,7 +906,13 @@
       }
     }
 
+    /// A click on a row opens it here; ⌘-click as a pane of the Project shown.
+    private func choose(_ c: TodoBoardCard) {
+      if let openPane, NSEvent.modifierFlags.contains(.command) { openPane(c.todo.path) } else { selected = c.todo.path }
+    }
+
     @ViewBuilder private func menu(_ c: TodoBoardCard) -> some View {
+      if let openPane { Button(tr("ペインで開く")) { openPane(c.todo.path) } }
       Button(tr("TODO を開く")) { openFile(c.todo.path) }
       // ~/.clair is hidden in Finder: open the card folder (Mate's HTML/CSV live there), or reveal the TODO without one.
       Button(tr("Finder で表示")) { reveal(c) }
@@ -920,8 +967,10 @@
         let a = agent(c)
         // ponytail: one stat per file of the open card per render (every 2 s); cache with the card's poll if folders grow to hundreds.
         let files = Files(all: Mate.made(c.artifacts.compactMap { p in modified(p).map { (path: p, at: $0) } }), replies: Mate.replies(log))
-        VStack(spacing: 0) {
-          header(c, a, files)
+        VStack(alignment: .leading, spacing: 0) {
+          if let pane {
+            header(c, a, files).contentShape(Rectangle()).onDrag(pane.drag)
+          } else { header(c, a, files) }
           Rectangle().fill(L.hairline).frame(height: 1)
           ScrollViewReader { proxy in
             ScrollView {
@@ -991,9 +1040,7 @@
           }.lineLimit(1)
         }
         Spacer(minLength: 8)
-        HStack(spacing: 5) { Circle().fill(tint).frame(width: 5, height: 5); Text(label) }
-          .font(Typography.font(Typography.chromeStrong)).foregroundStyle(tint == C.textMuted ? C.textTertiary : tint)
-          .padding(.horizontal, 10).frame(height: 22).background(tint.opacity(0.12), in: Capsule())
+        MateStateChip(label: label, tint: tint)
         if !files.all.isEmpty {
           Button { filesOpen.toggle() } label: {
             let n = files.all.reduce(0) { $0 + $1.paths.count }
@@ -1617,7 +1664,7 @@
       let stop: (() -> Void)? = a.flatMap { a in
         [.idle, .done].contains(a.session.status) ? nil : { _ = interrupt(a.key) }
       }
-      return MateReply(card: c.todo.path, placeholder: hint, focused: $replying, root: c.project.flatMap { roots[$0] }, deliver: deliver, stop: stop,
+      return MateReply(card: c.todo.path, placeholder: hint, focused: $replying, autofocus: pane?.focused ?? true, root: c.project.flatMap { roots[$0] }, deliver: deliver, stop: stop,
                        clear: { clear(c) })
     }
 
@@ -1631,7 +1678,8 @@
       }
       if let p = c.project, channels.contains(p) { draftTo = p }
       reload()
-      startDraft()
+      // A pane has no draft: it closes, and ⌘⇧I's bar asks for the next request.
+      if pane != nil { selected = nil; _ = run("mate.ask", [:]) } else { startDraft() }
     }
 
     // MARK: Actions
@@ -1716,6 +1764,25 @@
     }
   }
 
+  /// The thread header's state; in the narrowest panes only its dot, so the title and the buttons keep their room.
+  private struct MateStateChip: View {
+    let label: String
+    let tint: Color
+    @Environment(\.matePictureWidth) private var width
+
+    var body: some View {
+      HStack(spacing: 5) { Circle().fill(tint).frame(width: 5, height: 5); if width >= 280 { Text(label).fixedSize() } }
+        .font(Typography.font(Typography.chromeStrong)).foregroundStyle(tint == C.textMuted ? C.textTertiary : tint)
+        .padding(.horizontal, 10).frame(height: 22).background(tint.opacity(0.12), in: Capsule())
+        .accessibilityElement(children: .ignore).accessibilityLabel(label)
+    }
+  }
+
+  private extension EnvironmentValues {
+    /// The widest a picture in a thread gets: less than 360 in a narrow pane.
+    @Entry var matePictureWidth: CGFloat = 360
+  }
+
   /// A picture the Mate made, in the thread itself (owner, 2026-12-22): its thumbnail over its name.
   private struct MatePicture<Caption: View>: View {
     let path: String
@@ -1723,6 +1790,7 @@
     let on: Bool
     let open: () -> Void
     @ViewBuilder let caption: () -> Caption
+    @Environment(\.matePictureWidth) private var width
     @State private var image: NSImage?
     /// Read, whether or not it could be drawn: a broken picture keeps only its name.
     @State private var read = false
@@ -1735,12 +1803,13 @@
             Group {
               if let image {
                 Image(nsImage: image).resizable().aspectRatio(contentMode: .fit)
-                  .frame(maxWidth: min(360, image.size.width), maxHeight: min(260, image.size.height))
-              } else { Color.clear.frame(width: 360, height: 160) }
-            }.frame(minWidth: 200).background(C.panel).contentShape(Rectangle())
+                  .frame(maxWidth: min(width, image.size.width), maxHeight: min(260, image.size.height * min(1, width / image.size.width)))
+              } else { Color.clear.frame(width: width, height: 160) }
+            }.frame(minWidth: min(200, width)).background(C.panel).contentShape(Rectangle())
           }.buttonStyle(Press()).help(tr("右に開く")).accessibilityLabel((path as NSString).lastPathComponent)
         }
         HStack(spacing: 6) { caption() }.padding(.horizontal, 10).frame(height: 28)
+          .frame(maxWidth: width < 360 ? width : nil, alignment: .leading)
       }
       .fixedSize(horizontal: true, vertical: false)
       .background(on ? W.strongest : W.soft).clipShape(shape).overlay(shape.strokeBorder(on ? L.stronger : L.strong))
@@ -2177,6 +2246,8 @@
     let card: String
     let placeholder: String
     var focused: FocusState<Bool>.Binding
+    /// Takes the cursor as it appears; not in a pane beside the focused one.
+    let autofocus: Bool
     /// The Mate's folder, for the `/` skill suggestions.
     let root: String?
     let deliver: (String) -> Bool
@@ -2212,7 +2283,7 @@
         .onChange(of: Mate.skillQuery(text)) { pick = 0 }
         .onAppear { if let d = Self.drafts[card] { text = d.text; images = d.images } }
         .onDisappear { Self.drafts[card] = empty ? nil : (text, images) }
-        .task { focused.wrappedValue = true }
+        .task { if autofocus { focused.wrappedValue = true } }
     }
 
     private func send() {

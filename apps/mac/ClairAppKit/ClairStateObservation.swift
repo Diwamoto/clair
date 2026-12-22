@@ -19,7 +19,7 @@ extension ClairWorkbenchStore {
     field(\.tabs), field(\.active), field(\.recent), field(\.editorContext), field(\.browserContext),
     field(\.browserReveal), field(\.browserNavigationGeneration), field(\.favorites), field(\.fileProposals),
     field(\.untitled), field(\.diffTabs), field(\.activeDiff), field(\.tabOrder), field(\.dirty), field(\.expanded),
-    field(\.collapsedGroups), field(\.launches), field(\.closedTabs), field(\.previews), field(\.editorFiles), field(\.fontZoom),
+    field(\.collapsedGroups), field(\.launches), field(\.closedTabs), field(\.previews), field(\.mates), field(\.editorFiles), field(\.fontZoom),
     field(\.detectedLaunches), field(\.paneTitles), field(\.agentReports), field(\.notices), field(\.settingsOpen),
     field(\.noticesOpen), field(\.decisionSheetVersion), field(\.debugNavigationGeneration), field(\.shellRequests), field(\.previewReloads), field(\.sidebarHidden),
     field(\.debugPhase), field(\.section), field(\.palette), field(\.navigation), field(\.toggles), field(\.choices),
@@ -35,6 +35,7 @@ extension ClairWorkbenchStore {
     let layout: [PartialKeyPath<WorkbenchState>] = [\.tree, \.tabs, \.active, \.diffTabs, \.activeDiff, \.tabOrder, \.editorFiles]
     return [
       \.titlebarTabs: layout, \.selectedTitlebarTab: layout, \.diffPane: layout,
+      \.showsMates: [\.mates, \.layouts],
       \.isRepo: [\.projects, \.project],
       \.usedAgents: [\.toggles],
       \.agentSessions: [\.layouts, \.launches, \.project, \.detectedLaunches, \.notices, \.agentReports, \.paneTitles],

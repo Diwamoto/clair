@@ -232,6 +232,25 @@
         host.cacheDisplay(in: host.bounds, to: rep)
         try XCTUnwrap(rep.representation(using: .png, properties: [:])).write(to: URL(fileURLWithPath: "/tmp/cmp/mate-\(name).png"))
       }
+      // ADR-0045: the same conversation as a pane beside an editor, in the shell: /tmp/cmp/mate-pane.png.
+      let root = "/tmp/fx/" + UUID().uuidString + "/clair"
+      try fixture(root, ["Sources/StatusBar.swift": "import SwiftUI\n\nstruct StatusBar: View {\n  var body: some View { Text(1) }\n}\n"])
+      let store = ClairWorkbenchStore(persistAt: nil)
+      store.run("settings.choose", ["key": .string("projectLayout"), "value": .string("空")])
+      store.run("project.open", ["path": .string(root)])
+      try store.run("file.open", ["path": .string(root + "/Sources/StatusBar.swift")]).get()
+      try store.run("mate.open", ["path": .string(card + ".md")]).get()
+      for (name, prep) in [("pane", {}), ("pane-file", { store.run("mate.preview", ["path": .string(card + "/whole-plan7.png")]) })] as [(String, () -> Void)] {
+        prep()
+        let host = NSHostingView(rootView: ClairAppShell(store: store, sidebarMode: "folder").frame(width: 1440, height: 900))
+        let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1440, height: 900), styleMask: [.titled], backing: .buffered, defer: false)
+        win.contentView = host; win.orderBack(nil)
+        RunLoop.current.run(until: Date().addingTimeInterval(5))
+        host.layoutSubtreeIfNeeded()
+        let rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: rep)
+        try XCTUnwrap(rep.representation(using: .png, properties: [:])).write(to: URL(fileURLWithPath: "/tmp/cmp/mate-\(name).png"))
+      }
     }
 
     /// ADR-0036: the chat pane alone, wide (it fills the pane), narrow, mid-turn (canvas `ChatWorking` / `ChatComposer`): /tmp/cmp/chat-*.png.

@@ -178,7 +178,8 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
   mutating func splitFocused(_ axis: PaneTree.Axis, stacked: Bool = false) {
     if tree.leaves.first(where: { $0.id == tree.focused })?.kind == .editor { pinEditors() }
     let from = tree.focused
-    tree.splitFocused(axis, kind: active == nil ? .terminal : nil)
+    // A conversation is not doubled: the split starts a shell beside it.
+    tree.splitFocused(axis, kind: active == nil || mates[from] != nil ? .terminal : nil)
     if stacked { tree.stackLeaf(tree.focused, onto: from) }
     autoEqualize()
   }
@@ -190,6 +191,7 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
     case .terminal: return true
     case .preview:
       guard let path = previews[tree.focused] ?? active else { return false }
+      if path.hasPrefix("/"), !HTMLTools.isTool(path) { return false }  // a Mate's file, drawn without a find bar
       return HTMLTools.isHTML(path) || MarkdownPreview.isMarkdown(path) || TableFile.separator(path) != nil
     case .editor: return active.map { !FileBrowser.isVirtualTab($0) } ?? false
     default: return false
@@ -301,6 +303,11 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
   }
   /// ADR-0036: chat pane id → Claude Code session id (`ProjectLayout.chats`).
   public var chats: [Int: String] = [:]
+  /// ADR-0045: Mate pane id → the card of the request whose conversation it shows (`ProjectLayout.mates`). The card may
+  /// belong to any Project: opening it never switches the Project shown.
+  public var mates: [Int: String] = [:]
+  /// Whether some Project's layout has a request's conversation open, so the cards must be kept read.
+  public var showsMates: Bool { !mates.isEmpty || layouts.values.contains { !$0.mates.isEmpty } }
   /// Split editor pane id → the file it keeps showing. The editor without an entry is the current one and shows `active`;
   /// focusing a pinned editor makes it current (`syncEditorFiles`), so the focused editor always shows the active tab.
   public var editorFiles: [Int: String] = [:]
@@ -805,13 +812,46 @@ extension CommandRegistry {
       return .pane(pane.id)
     }
     if s.panesClosed {
-      s.tree = PaneTree(single: .preview); s.editorFiles = [:]; s.previews = [:]; s.chats = [:]; s.fontZoom = [:]; s.panesClosed = false
+      s.tree = PaneTree(single: .preview); s.editorFiles = [:]; s.previews = [:]; s.chats = [:]; s.mates = [:]; s.fontZoom = [:]; s.panesClosed = false
     } else {
       if s.tree.maximized != nil { s.tree.toggleMaximize() }
       s.tree.focus(s.addHTMLPreviewPane(beside: s.tree.focused))
     }
     s.previews[s.tree.focused] = path
     return .pane(s.tree.focused)
+  }
+
+  /// ADR-0045: `card`'s conversation in the active Project's panes. A pane already on it takes focus; else the Project's
+  /// conversation pane turns to it, as a list and its detail do; else (or `beside`) it splits right of the focused pane.
+  static func openMatePane(_ s: inout WorkbenchState, _ card: String, beside: Bool) {
+    s.settingsOpen = false; s.palette = nil
+    if s.panesClosed {
+      s.tree = PaneTree(single: .mate); s.editorFiles = [:]; s.previews = [:]; s.chats = [:]; s.mates = [:]; s.fontZoom = [:]; s.panesClosed = false
+    } else {
+      let panes = s.tree.leaves.filter { $0.kind == .mate }.map(\.id)
+      if let open = panes.first(where: { s.mates[$0] == card }) { return s.tree.focus(open) }
+      if !beside, let pane = panes.contains(s.tree.focused) ? s.tree.focused : panes.first { s.tree.focus(pane) } else {
+        if s.tree.maximized != nil { s.tree.toggleMaximize() }
+        s.tree.focus(s.tree.split(s.tree.focused, .horizontal, kind: .mate))
+        s.autoEqualize()
+      }
+    }
+    s.mates[s.tree.focused] = card
+  }
+
+  /// ADR-0045: a file from a conversation opens on the reading side, stacked onto the preview, editor or other pane there,
+  /// so it never narrows the conversation; with only conversations open it splits left of the focused one.
+  static func openMatePreview(_ s: inout WorkbenchState, _ path: String) -> CommandResult {
+    guard !s.panesClosed, !s.tree.leaves.contains(where: { $0.kind == .preview && s.previews[$0.id] == path }) else { return openToolPane(&s, path) }
+    if s.tree.maximized != nil { s.tree.toggleMaximize() }
+    let others = s.tree.leaves.filter { $0.kind != .mate }
+    let beside = others.first { $0.kind == .preview } ?? others.first { $0.kind == .editor } ?? others.first
+    if beside?.kind == .editor { s.pinEditors() }
+    let id = s.tree.split(beside?.id ?? s.tree.focused, .horizontal, kind: .preview, before: beside == nil)
+    if let beside { s.tree.stackLeaf(id, onto: beside.id) } else { s.autoEqualize() }
+    s.previews[id] = path
+    s.tree.focus(id)
+    return .pane(id)
   }
 
   private static func todoJSON(_ object: Any) -> String {
@@ -956,6 +996,9 @@ extension CommandRegistry {
       s.tree.swapLeaves(a, b)
       (s.launches[a], s.launches[b]) = (s.launches[b], s.launches[a])
       (s.editorFiles[a], s.editorFiles[b]) = (s.editorFiles[b], s.editorFiles[a])
+      (s.previews[a], s.previews[b]) = (s.previews[b], s.previews[a])
+      (s.chats[a], s.chats[b]) = (s.chats[b], s.chats[a])
+      (s.mates[a], s.mates[b]) = (s.mates[b], s.mates[a])
       (s.fontZoom[a], s.fontZoom[b]) = (s.fontZoom[b], s.fontZoom[a])
       return .ok
     },
@@ -981,6 +1024,7 @@ extension CommandRegistry {
       case .editor where s.tree.leaves.count > 1:
         if let file = s.editorFiles[focused] ?? s.active { s.recordClosed(.file(file), file: file) }
       case .chat: if let chat = s.chats[focused] { s.recordClosed(.chat(focused), file: chat) }
+      case .mate: if let card = s.mates[focused] { s.recordClosed(.mate(focused), file: card) }
       default: break
       }
       if s.tree.mainEditor == s.tree.focused, s.tree.leaves.count == 1 {
@@ -1086,7 +1130,7 @@ extension CommandRegistry {
       // ADR-0036: a chat is its own pane beside the focused one (an open chat on the same session just takes focus).
       if !s.panesClosed, let open = s.chats.first(where: { $0.value == id })?.key { s.tree.focus(open); return .text(id) }
       if s.panesClosed {
-        s.tree = PaneTree(single: .chat); s.editorFiles = [:]; s.previews = [:]; s.chats = [:]; s.fontZoom = [:]; s.panesClosed = false
+        s.tree = PaneTree(single: .chat); s.editorFiles = [:]; s.previews = [:]; s.chats = [:]; s.mates = [:]; s.fontZoom = [:]; s.panesClosed = false
       } else {
         s.tree.focus(s.tree.split(s.tree.focused, .horizontal, kind: .chat))
       }
@@ -1218,6 +1262,20 @@ extension CommandRegistry {
     cmd("todo.list", "TODO 一覧", .read, params: [CommandParam("done", .bool, required: false)], palette: false) { _, i in
       .text(todoJSON(ClairTodo.list().filter { t in i["done"]?.bool.map { $0 == t.done } ?? true }.map(\.json)))
     },
+    // ADR-0045: a request's conversation as a pane, in the Project shown. User-only: what is on screen is the person's.
+    cmd("mate.open", "Mate の依頼をペインで開く", .read, ai: false,
+        params: [CommandParam("path", .string), CommandParam("beside", .bool, required: false)], palette: false,
+        preflight: { _, i throws(CommandError) in
+          try require(ClairTodo.isTodoFile(i["path"]!.string!), "path is not a card under ~/.clair/todo"); return .read
+        }) { s, i in
+      openMatePane(&s, URL(fileURLWithPath: i["path"]!.string!).standardizedFileURL.path, beside: i["beside"]?.bool == true)
+      return .pane(s.tree.focused)
+    },
+    // A file a Mate made, as it reads, in a preview pane. User-only like `file.preview`: a page runs its JavaScript.
+    cmd("mate.preview", "Mate のファイルをプレビュー", .read, ai: false, params: [CommandParam("path", .string)], palette: false,
+        preflight: { _, i throws(CommandError) in
+          try require(WorkbenchProject.normalizedFile(i["path"]!.string!) != nil, "not a file \(i["path"]!.string!)"); return .read
+        }) { s, i in openMatePreview(&s, WorkbenchProject.normalizedFile(i["path"]!.string!)!) },
     // 他の Mate の依頼の会話を読む: カードの `session` の記録から、発言(あなたと Mate の文章)だけを古い順に返す。
     cmd("mate.thread", "Mate の依頼の会話を読む", .read, params: [CommandParam("path", .string)], palette: false) { _, i throws(CommandError) in
       let path = i["path"]!.string!
@@ -1446,6 +1504,9 @@ extension CommandRegistry {
           if let open = s.chats.first(where: { $0.value == chat })?.key { s.tree.focus(open); return .ok }
           s.tree.splitFocused(.horizontal, kind: .chat); s.autoEqualize()
           s.chats[s.tree.focused] = chat
+        case .mate:
+          guard let card = entry.file, ClairTodo.isTodoFile(card) else { continue }
+          openMatePane(&s, card, beside: false)
         }
         return .ok
       }
