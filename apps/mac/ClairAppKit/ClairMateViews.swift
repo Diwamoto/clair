@@ -324,10 +324,10 @@
           // minWidth 0: the header's fixed-size words get clipped instead of widening the list over the thread.
           list(reqs, order).frame(minWidth: 0, maxWidth: .infinity, alignment: .leading).paneCard(focused: false)
           if drafting || current != nil {
-            // The list keeps 280pt while there is room for it; a narrower screen splits evenly.
-            threadColumn.frame(width: min(room * threadShare, max(room - 280, room / 2)))
+            // No ceiling: the thread may take the whole room, down to hiding the list (2026-12-22 owner).
+            threadColumn.frame(width: room * min(threadShare, 1))
               .overlay(alignment: .leading) {
-                SplitHandle(horizontal: true, ratio: -threadShare, total: room, onRatio: { threadShare = min(max(-$0, 360 / room), 1 - 360 / room) },
+                SplitHandle(horizontal: true, ratio: -threadShare, total: room, onRatio: { threadShare = min(max(-$0, 360 / room), 1) },
                             onDoubleClick: { threadShare = 0.5 })
                   .frame(width: gap + 4).offset(x: -gap)
               }
