@@ -74,6 +74,11 @@ final class MateTests: XCTestCase {
     text += next
     try write(text)
     XCTAssertTrue(tally.update(session: "s", home: home)); check(tally, 3)
+    // Claude Code compacted the conversation: its summary is a "user" row, but nobody said it.
+    text += row("user", "This session is being continued", extra: #""isCompactSummary":true,"#)
+    try write(text)
+    XCTAssertTrue(tally.update(session: "s", home: home)); check(tally, 3)
+    XCTAssertFalse(AgentHistoryReader.transcript(file: file, provider: .claude).contains { $0.text.contains("being continued") })
     // Rewritten shorter: counted from the start again.
     text = row("user", "ask") + row("assistant", "a") + row("user", "b")
     try write(text)

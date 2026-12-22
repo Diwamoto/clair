@@ -636,7 +636,8 @@ public enum AgentHistoryReader {
           if role == "user" { turnEvents.append((true, date)) }
         } else {
           if type == "cost-state" { cost = row["totalCostUSD"] as? Double; return }
-          guard type == "user" || type == "assistant", subagentTitle != nil || row["isSidechain"] as? Bool != true else { return }
+          // A compaction's summary is a "user" row Claude Code wrote to itself, not the owner's words.
+          guard type == "user" || type == "assistant", row["isCompactSummary"] as? Bool != true, subagentTitle != nil || row["isSidechain"] as? Bool != true else { return }
           if type == "assistant" { turnEvents.append((false, date)) }
           if subagentTitle == nil, let id = row["sessionId"] as? String { sessionID = id }
           cwd = cwd ?? row["cwd"] as? String
@@ -861,7 +862,7 @@ public enum AgentHistoryReader {
       read = AgentHistoryReader.eachLine(file, from: read, partial: false) { data in
         // Tool results ride on "user" rows, can be huge, and never carry prompt text.
         guard wanted.contains(where: { data.range(of: $0) != nil }), data.range(of: result) == nil,
-              let row = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], row["isSidechain"] as? Bool != true,
+              let row = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], row["isSidechain"] as? Bool != true, row["isCompactSummary"] as? Bool != true,
               let role = row["type"] as? String, role == "user" || role == "assistant" else { return }
         let content = (row["message"] as? [String: Any])?["content"], parts = content as? [[String: Any]] ?? []
         func words(_ kind: String) -> String { parts.filter { $0["type"] as? String == kind }.compactMap { $0[kind] as? String }.joined(separator: "\n") }
