@@ -6,6 +6,19 @@ All notable changes to Clair are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.94.0] - 2026-12-22
+
+### Added
+- The Mate list's open archive can be grouped by Mate or by day, from a menu beside 「アーカイブ」. The choice is remembered.
+- A request's context menu in the Mate list has 「Finder で表示」, which opens the folder holding that request's files.
+
+### Changed
+- New TODO cards get short file names that are easy to type: the title's English words, or today's date when it has none. Existing cards keep their names.
+- The Mate thread column can be dragged as wide as you like, down to hiding the request list.
+
+### Fixed
+- The activity bar takes clicks again on the Mate screen.
+
 ## [0.93.1] - 2026-12-22
 
 ### Fixed
@@ -1554,7 +1567,8 @@ First public release of Clair, a native macOS workbench for coding with AI agent
 - **Mobile companion (preview)**: iOS app that pairs with the Mac to follow agent conversations, review diffs and attach to terminal sessions.
 - **Updates**: installed apps check for signed updates and install them on restart.
 
-[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.93.1...HEAD
+[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.94.0...HEAD
+[0.94.0]: https://github.com/Diwamoto/clair/compare/v0.93.1...v0.94.0
 [0.93.1]: https://github.com/Diwamoto/clair/compare/v0.93.0...v0.93.1
 [0.93.0]: https://github.com/Diwamoto/clair/compare/v0.92.0...v0.93.0
 [0.92.0]: https://github.com/Diwamoto/clair/compare/v0.91.1...v0.92.0
