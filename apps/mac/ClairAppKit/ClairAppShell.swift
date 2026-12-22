@@ -241,7 +241,7 @@ import Observation
         return
       }
       if project != state.project { run("project.switch", ["name": .string(project)]) }
-      run("pane.focus", ["id": .int(pane)])
+      if case .failure = run("pane.focus", ["id": .int(pane)]) { state.notices.markRead(project: project, pane: pane) }  // closed since
     }
 
     /// This Project's running agents that have a pane, so text can be typed into one the person sees.
@@ -350,6 +350,35 @@ import Observation
       if looks != glances { glances = looks }
       recordAgentPanes()
       runSchedules()
+    }
+
+    @ObservationIgnored private var endedTerminals = EndedTerminals()
+
+    /// Closes the panes whose process ended, in every Project and in the background (owner, 2026-12-23): on each detection
+    /// tick, as no surface reports the exit of a terminal nobody shows, and at once when a surface does.
+    func closeEndedTerminals() async {
+      let keys = state.projects.flatMap { p in
+        (p.name == state.project ? state.tree : state.layouts[p.name]?.tree)?.terminals.map { Self.terminalKey(root: p.path, pane: $0) } ?? []
+      }
+      guard !keys.isEmpty, let look = await Task.detached(priority: .utility, operation: { ClairDaemonLauncher.liveShells(keys: keys) }).value
+      else { return }
+      let ended = endedTerminals.look(keys, live: look.live, daemon: look.daemon)
+      // One launched out of sight that ended before any look saw it.
+      let missed = keys.filter { key in !look.live.contains(key) && launchedAt[key] != nil && !launching(key) && !ended.contains { $0.key == key } }
+      for key in look.live { launchedAt[key] = nil }
+      for (key, ran) in ended + missed.map({ ($0, 0) }) {
+        guard let t = state.terminal(key) else { continue }
+        let l = state.agentLaunch(in: t.project, pane: t.pane)
+        // One that ended as soon as it started (a command not found, a broken shell profile) stays, so its error can be
+        // read; a delegated run's is in `agent.output`, and nobody sees a background one.
+        guard ran >= 3 || l?.run != nil || state.isHidden(t.project, t.pane) else { continue }
+        if l != nil, !state.notices.items.contains(where: { $0.kind == .exited && $0.project == t.project && $0.pane == t.pane }) {
+          recordExit(t.project, t.pane, 0)
+        }
+        recordAgentPanes()  // while the pane still says how it ended
+        state.terminalEnded(key)
+        closeTerminal(key)
+      }
     }
 
     /// Each Claude Code's last report beside its own status, as the look before saw them.
@@ -1551,23 +1580,33 @@ import Observation
     /// Only facts from an agent running in a Clair terminal can produce a macOS notification.
     private var lastAgentNotification: (key: String, body: String, at: Date)?
 
-    public func facts(pane: Int, bells: Int, exit: Int?, notification: (title: String, body: String)?) {
-      guard state.agentLaunch(in: state.project, pane: pane) != nil else { return }
+    /// `project`: the one the pane is in, as a kept surface still reports after a switch to another Project.
+    public func facts(project: String, pane: Int, bells: Int, exit: Int?, notification: (title: String, body: String)?) {
+      if exit != nil { Task { await closeEndedTerminals() } }
+      guard state.agentLaunch(in: project, pane: pane) != nil else { return }
       // Agents may emit the same desktop notification over both OSC 9 and OSC 777.
       if exit == nil, let notification {
-        let key = NotificationLog.paneKey(state.project, pane)
+        let key = NotificationLog.paneKey(project, pane)
         if let last = lastAgentNotification, last.key == key, last.body == notification.body, Date().timeIntervalSince(last.at) < 2 { return }
         lastAgentNotification = (key, notification.body, Date())
       }
-      let sessionTitle = noticeSource(state.project, pane).session
+      let sessionTitle = noticeSource(project, pane).session
       // Only this GUI writes notices (from terminal facts, or an `agent.report` the registry tied to its terminal),
       // so an agent cannot fabricate one for another pane. History and badges always record; the toggles only gate the alert.
       // An unread "done" already says the agent waits; its idle bell a minute later would only repeat it.
-      if bells > 0, !state.notices.hasUnreadDone(project: state.project, pane: pane),
-        let n = state.notices.record(project: state.project, pane: pane, kind: .bell, sourceTitle: notification?.title, sourceBody: notification?.body, sessionTitle: sessionTitle)
+      if bells > 0, !state.notices.hasUnreadDone(project: project, pane: pane),
+        let n = state.notices.record(project: project, pane: pane, kind: .bell, sourceTitle: notification?.title, sourceBody: notification?.body, sessionTitle: sessionTitle)
       { announce(n, state.toggles["notifyOnBell"] != false) }
-      if let exit, let n = state.notices.record(project: state.project, pane: pane, kind: .exited, exitCode: exit, sessionTitle: sessionTitle) { announce(n, state.toggles["notifyOnExit"] != false) }
+      if let exit { recordExit(project, pane, exit) }
       refreshSleepAssertion()
+    }
+
+    /// `code` is what the surface saw, `clair attach`'s own; a delegated run recorded how the agent itself ended.
+    private func recordExit(_ project: String, _ pane: Int, _ code: Int) {
+      let code = state.agentLaunch(in: project, pane: pane)?.run.flatMap { AgentRun(id: $0).exitCode } ?? code
+      if let n = state.notices.record(project: project, pane: pane, kind: .exited, exitCode: code, sessionTitle: noticeSource(project, pane).session) {
+        announce(n, state.toggles["notifyOnExit"] != false)
+      }
     }
 
     /// `agent.report` from a Clair terminal (the registry checked the caller): a finished turn becomes a "done"
@@ -2233,6 +2272,7 @@ import Observation
       .task {
         while !Task.isCancelled {
           await store.refreshDetectedAgents()
+          await store.closeEndedTerminals()
           await store.settleInterruptedAgents()
           try? await Task.sleep(for: .seconds(2))
         }
@@ -3580,10 +3620,10 @@ import Observation
             guard !Task.isCancelled, ui.review?.selected == path else { return }
             ui.reviewFile = ReviewFile(path: path, lines: lines, highlighted: highlighted)
           }
-          if let pane = r.chat, let key = r.chatKey {
+          if let pane = r.chat, let key = r.chatKey, let launch = st.launches[pane] {  // gone once its agent quits
             Rectangle().fill(L.hairline).frame(width: 1)
             // ponytail: fixed width; a drag handle if people want it wider.
-            ClairGhosttySurface(launch: st.launches[pane].map { ($0.command, $0.cwd) }, pane: pane, sessionKey: key)
+            ClairGhosttySurface(launch: (launch.command, launch.cwd), pane: pane, sessionKey: key)
               .id(key).frame(width: 440).background(C.surface)
           }
         }
@@ -4565,7 +4605,7 @@ import Observation
             node: shown,
             // No pane is focused under settings, so a rebuilt editor/terminal cannot take the keyboard back; closing refocuses it.
             focused: st.settingsOpen ? -1 : st.tree.focused, launches: st.launches, project: store.activeRoot ?? st.project, onFocus: { store.run("pane.focus", ["id": .int($0)]) },
-            onFacts: { store.facts(pane: $0, bells: $1, exit: $2, notification: $3) },
+            onFacts: { [project = st.project] in store.facts(project: project, pane: $0, bells: $1, exit: $2, notification: $3) },
             onTitle: { [project = st.project] in store.title(project: project, pane: $0, $1) },
             title: { st.mates[$0] != nil ? mateTitle(st.mates[$0]) : st.chats[$0] != nil ? chatTitle(chatSession(st.project, $0)) : terminalTabTitle(st.project, $0) },
             provider: { id in st.agentSessions.first { $0.project == st.project && $0.pane == id && !$0.status.isExited }?.title },

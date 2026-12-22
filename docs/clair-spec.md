@@ -422,6 +422,12 @@ adapter は追加層である([ADR-0002](decisions/0002-layered-agent-remote-con
   (`request_timed_out`)も同じ扱いにする。timeout した input・daemon に届かない input は
   再送せず、拒否された input と同じく bell を鳴らして破棄する(input の失敗では pane を終了しない)。
   それでも daemon を失って `clair attach` が終了した pane は、バナーのボタンか任意のキーで同じ key に再接続する
+- terminal の process が終わったら、その pane は自動で閉じる(シェルの `exit`、agent の終了、委譲した子。裏のターミナルとほかの Project の
+  ターミナルも。2026-12-23 オーナー依頼)。終わったかどうかは画面ではなく daemon に聞き(検出 tick の 2 秒ごとと、画面が終了を伝えたとき)、
+  同じ daemon の実行(`instanceID`)が動かしていたものがなくなったときだけ終わったとみなす。daemon の停止・再起動・応答なしでは閉じない。
+  始まって 3 秒以内に終わった pane は、エラー(command not found など)を読めるように残す(委譲した子と裏のターミナルは残さない)。
+  委譲した子は閉じたあとも、Clair が動いている間は同じ key で `agent.status` / `agent.wait` / `agent.output` に答える(終了 code を残さずに
+  終わった子は `exited -1`)。それ以外の表示中の Project の pane は ⌘⇧T で開き直せる
 
 ペアリングは一回限りの承認、端末鍵、challenge、権限 scope、明示的な revoke を
 持つ。LAN trust をそのまま採用せず、private route を前提にし、平文 WebSocket を

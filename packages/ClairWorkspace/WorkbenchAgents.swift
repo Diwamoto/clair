@@ -130,6 +130,7 @@ public struct AgentLaunch: Sendable, Codable, Equatable {
 /// V16: the recorded output and exit status of one delegated (prompted) agent run.
 public struct AgentRun: Sendable {
   public let id: String
+  public init(id: String) { self.id = id }
   public static var directory: URL { ClairChannel.current.dataURL.appending(path: "agents") }
   var log: URL { Self.directory.appending(path: "\(id).log") }
   var exit: URL { Self.directory.appending(path: "\(id).exit") }
@@ -407,6 +408,20 @@ extension WorkbenchState {
     return l.tree.terminals.contains(pane) ? (p.name, pane) : nil
   }
 
+  /// The process in the terminal behind `key` ended, so its pane closes by itself (owner, 2026-12-23). A delegated run's
+  /// exit and output stay readable by key (`agent.wait` / `agent.output`); any other pane of the shown Project comes back
+  /// with ⌘⇧T, like one closed by hand.
+  public mutating func terminalEnded(_ key: String) {
+    guard let t = terminal(key) else { return }
+    let l = withLayoutCopy(t.project)
+    if let run = l.launches[t.pane], run.run != nil {
+      endedRuns[key] = run
+    } else if t.project == project, !l.tree.background.contains(t.pane) {
+      recordClosed(.terminal(t.pane), agent: resumableAgent(t.pane))
+    }
+    closeTerminal(key)
+  }
+
   /// Removes the terminal pane behind `root#pane`, in any Project, with its launch.
   public mutating func closeTerminal(_ key: String) {
     guard let t = terminal(key) else { return }
@@ -414,6 +429,8 @@ extension WorkbenchState {
     withLayout(t.project) { l in
       if let name = l.launches[t.pane]?.sandbox { AgentRun.removeSandbox(name) }
       l.tree.endBackground(t.pane)
+      // The tree keeps its last pane: an editor (the home screen with no file) takes its place, as in pane.close.
+      if l.tree.leaves.map(\.id) == [t.pane] { l.tree.ensureEditorAtLeft() }
       l.tree.close(t.pane); l.launches[t.pane] = nil
       if equalize { l.tree.equalize() }
     }
@@ -463,9 +480,10 @@ extension WorkbenchState {
     return (p, nil)
   }
 
-  /// A prompted agent launched by agent.launch, still open.
+  /// A prompted agent launched by agent.launch: still open, or ended with its pane closed (`terminalEnded`).
   func delegated(_ key: String) throws(CommandError) -> AgentLaunch {
-    guard let t = terminal(key), let l = withLayoutCopy(t.project).launches[t.pane], l.run != nil else {
+    let open = terminal(key).map { withLayoutCopy($0.project).launches[$0.pane] }
+    guard let l = open ?? endedRuns[key], l.run != nil else {
       throw CommandError(.preconditionFailed, "\(key) is not a delegated agent")
     }
     return l
@@ -597,4 +615,25 @@ extension WorkbenchState {
 
   /// Idle-sleep is blocked only while agents run, and on battery only if the user opted in.
   public func preventsSleep(onACPower: Bool) -> Bool { runningAgents > 0 && (onACPower || toggles["preventSleepOnBattery"] == true) }
+}
+
+/// Finds the terminals whose process ended by itself, from looks at the daemon that runs them.
+public struct EndedTerminals: Sendable {
+  private var running: [String: (daemon: UUID, since: Date)] = [:]
+  public init() {}
+
+  /// One look: `live` are those of `keys` whose shell runs in `daemon`. Returns the ones that ran in this same daemon
+  /// before and no longer do, once each, with how long they were seen running. A restarted daemon lost its shells, they
+  /// did not end; and a shell never seen running (a restored pane nobody has shown yet) has not ended either.
+  public mutating func look(_ keys: [String], live: Set<String>, daemon: UUID, now: Date = .now) -> [(key: String, ran: TimeInterval)] {
+    keys.compactMap { key in
+      if live.contains(key) {
+        if running[key]?.daemon != daemon { running[key] = (daemon, now) }
+        return nil
+      }
+      guard let was = running[key], was.daemon == daemon else { return nil }
+      running[key] = nil
+      return (key, now.timeIntervalSince(was.since))
+    }
+  }
 }

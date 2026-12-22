@@ -20,7 +20,7 @@ Inside Clair, use its panes proactively; the user wants this without being asked
   `clair agent output` on the relevant keys) so you don't duplicate or collide with their work.
 - To hand an already running agent more work, type into its pane instead of launching a new one:
   `clair agent send key="<key>" text="<message>"` (any Project; presses Return; asks for approval in Clair).
-- Clean up: close finished child panes (§3) before you report back.
+- A pane closes by itself when its process ends, so finished `prompt` children need no cleanup (§3).
 
 Works only inside a Clair terminal: `echo $CLAIR_TERMINAL_KEY` must print `<root>#<pane>`, and `clair`
 must be on PATH (Clair → 設定 → AIプロバイダー → `clair` コマンドをインストール).
@@ -66,8 +66,9 @@ Launch all children first, then wait on each key in turn.
 ## 3. Close and continue
 
 ```bash
-clair agent close key="<key>"
+clair agent close key="<key>"                 # only to end a child early (asks for approval in Clair)
 ```
 
-Closing your own finished child needs no approval. Worktree branches stay; merge or remove them
+A child's pane closes by itself when the child exits; `agent wait`, `status` and `output` keep working on
+its key afterwards. An `opening=` child stays open until someone quits it. Worktree branches stay; merge or remove them
 through the normal Git flow (the user can adopt them from Clair's Git panel).

@@ -99,6 +99,19 @@ import Foundation
       } catch ClairDaemonError.transportTimedOut { return false } catch { return true }
     }
 
+    /// Which of `keys` have a running shell, and the daemon run that answered; nil unless a healthy daemon answered for all.
+    /// Health comes last: a daemon that stopped or restarted in between must not vouch for the shells it took down.
+    static func liveShells(keys: [String]) -> (daemon: UUID, live: Set<String>)? {
+      let client = client
+      var live: Set<String> = []
+      for key in keys {
+        guard case .processID(let pid)? = try? client.terminal(.processID(key: key)) else { return nil }
+        if pid != nil { live.insert(key) }
+      }
+      guard let health = try? client.health(), health.status == .healthy else { return nil }
+      return (health.instanceID, live)
+    }
+
     /// Types `text` and Return into the daemon shell for `key` when no surface shows it (a headless agent in
     /// another Project). Return goes ~0.2 s later in its own write, so a TUI reads it as a key press, not a paste.
     static func submit(_ text: String, key: String) -> Bool {

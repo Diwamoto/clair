@@ -366,6 +366,58 @@ final class WorkbenchAgentLaunchTests: XCTestCase {
     XCTAssertNil(s.terminal(key))
   }
 
+  // A child that ended closes by itself, and its parent still collects it by key.
+  func testAnEndedChildClosesAndStaysReadable() throws {
+    var (s, root) = try opened()
+    let parent = WorkbenchState.terminalKey(root, 2)
+    func launch() throws -> String {
+      guard case .text(let key) = try r.execute(
+        "agent.launch", ["profile": .string("codex"), "prompt": .string("x"), "parent": .string(parent)], confirmed: true, state: &s
+      ).get() else { throw CocoaError(.coderInvalidValue) }
+      return key
+    }
+    let key = try launch(), killed = try launch(), run = AgentRun(id: try XCTUnwrap(s.delegated(key).run))
+    try FileManager.default.createDirectory(at: AgentRun.directory, withIntermediateDirectories: true)
+    try "3\n".write(to: run.exit, atomically: true, encoding: .utf8)
+    try "found it\n".write(to: run.log, atomically: true, encoding: .utf8)
+    defer { for f in [run.exit, run.log] { try? FileManager.default.removeItem(at: f) } }
+    let focused = s.tree.focused
+    s.terminalEnded(key); s.terminalEnded(killed)
+    XCTAssertNil(s.terminal(key)); XCTAssertNil(s.terminal(killed)); XCTAssertEqual(s.tree.focused, focused)
+    XCTAssertTrue(s.closedTabs.isEmpty)  // ⌘⇧T does not bring back a finished run as a bare shell
+    XCTAssertEqual(try r.execute("agent.status", ["key": .string(key)], state: &s).get(), .text("exited 3"))
+    XCTAssertEqual(try r.execute("agent.status", ["key": .string(killed)], state: &s).get(), .text("exited -1"))
+    XCTAssertEqual(try r.execute("agent.output", ["key": .string(key)], state: &s).get(), .text("found it"))
+    // Closing it as before still works, without an approval, and forgets it.
+    XCTAssertEqual(try r.preflight("agent.close", ["key": .string(key), "parent": .string(parent)], s).get(), .read)
+    try r.execute("agent.close", ["key": .string(key), "parent": .string(parent)], state: &s).get()
+    XCTAssertThrowsError(try s.delegated(key))
+  }
+
+  // Any other terminal closes too: ⌘⇧T resumes its conversation, and the last pane leaves an editor.
+  func testAnEndedTerminalClosesLikeOneClosedByHand() throws {
+    var (s, root) = try opened()
+    s.tree = PaneTree(single: .terminal)
+    s.launches[1] = AgentLaunch(profile: "claude", cwd: root, resume: "0f0e0d0c-0000-4000-8000-000000000000")
+    s.terminalEnded(WorkbenchState.terminalKey(root, 1))
+    XCTAssertEqual(s.tree.leaves.map(\.kind), [.editor]); XCTAssertTrue(s.launches.isEmpty); XCTAssertTrue(s.tree.isValid)
+    try r.execute("tab.reopenClosed", state: &s).get()
+    XCTAssertEqual(s.launches[s.tree.focused]?.resume, "0f0e0d0c-0000-4000-8000-000000000000")
+  }
+
+  // Only a shell the same daemon ran before has ended: not one never started, nor those a restarted daemon lost.
+  func testEndedTerminalsTellsAnEndFromALostDaemon() {
+    var t = EndedTerminals()
+    let a = UUID(), b = UUID(), start = Date(timeIntervalSince1970: 0)
+    XCTAssertTrue(t.look(["x", "y", "never"], live: ["x", "y"], daemon: a, now: start).isEmpty)
+    let ended = t.look(["x", "y", "never"], live: ["y"], daemon: a, now: start + 4)
+    XCTAssertEqual(ended.map(\.key), ["x"]); XCTAssertEqual(ended.first?.ran, 4)
+    XCTAssertTrue(t.look(["x", "y"], live: ["y"], daemon: a, now: start + 6).isEmpty)  // once
+    XCTAssertTrue(t.look(["y"], live: [], daemon: b, now: start + 8).isEmpty)
+    XCTAssertTrue(t.look(["y"], live: ["y"], daemon: b, now: start + 10).isEmpty)  // resumed in the new daemon
+    XCTAssertEqual(t.look(["y"], live: [], daemon: b, now: start + 12).map(\.key), ["y"])
+  }
+
   // The review chat is interactive (no run id, so not agent.close's) and must close even after a Project switch.
   func testCloseTerminalInAnotherProject() throws {
     var (s, root) = try opened()

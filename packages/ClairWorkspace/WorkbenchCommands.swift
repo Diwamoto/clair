@@ -263,6 +263,9 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
     public var agent: AgentLaunch? = nil
   }
   public var closedTabs: [ClosedTab] = []
+  /// Delegated runs whose pane closed when they ended, by terminal key, so their parent can still collect them. Transient.
+  // ponytail: one small launch per run until its parent closes it or Clair quits; cap it if a session runs thousands.
+  var endedRuns: [String: AgentLaunch] = [:]
   static let closedLimit = 10
   mutating func recordClosed(_ tab: WorkbenchTab, file: String? = nil, agent: AgentLaunch? = nil) {
     closedTabs.append(ClosedTab(project: project, tab: tab, file: file, agent: agent))
@@ -1159,8 +1162,9 @@ extension CommandRegistry {
     // V16: fan-in. `key` is the `root#pane` terminal key agent.launch returned.
     cmd("agent.status", "エージェントの状態", .read, params: [CommandParam("key", .string)], palette: false,
         preflight: { s, i throws(CommandError) in _ = try s.delegated(i["key"]!.string!); return .read }) { s, i in
-      let l = try! s.delegated(i["key"]!.string!)
-      return .text(AgentRun(id: l.run!).exitCode.map { "exited \($0)" } ?? "running")
+      let key = i["key"]!.string!, l = try! s.delegated(key)
+      // Ended without writing its exit code (killed): -1, as in its notice, or `agent.wait` would wait for good.
+      return .text((AgentRun(id: l.run!).exitCode ?? (s.terminal(key) == nil ? -1 : nil)).map { "exited \($0)" } ?? "running")
     },
     cmd("agent.output", "エージェントの出力", .read,
         params: [CommandParam("key", .string), CommandParam("lines", .int, required: false)], palette: false,
@@ -1182,10 +1186,12 @@ extension CommandRegistry {
         params: [CommandParam("key", .string), CommandParam("parent", .string, required: false)], palette: false,
         preflight: { s, i throws(CommandError) in
           let l = try s.delegated(i["key"]!.string!)
-          let own = l.parent != nil && l.parent == i["parent"]?.string && AgentRun(id: l.run!).exitCode != nil
+          let ended = AgentRun(id: l.run!).exitCode != nil || s.terminal(i["key"]!.string!) == nil
+          let own = l.parent != nil && l.parent == i["parent"]?.string && ended
           return own ? .read : .write
         }) { s, i in
       s.closeTerminal(i["key"]!.string!)
+      s.endedRuns[i["key"]!.string!] = nil
       return .ok
     },
     // #75: removes `clair-*` sandboxes no open pane runs in (left by a crash or a closed Project). Only Clair's own
