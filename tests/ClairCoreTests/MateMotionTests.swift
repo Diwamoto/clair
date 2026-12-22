@@ -1,5 +1,6 @@
 #if os(macOS)
   import AppKit
+  import ClairShared
   @testable import ClairWorkspace
   import SwiftUI
   import XCTest
@@ -101,6 +102,25 @@
       // Nothing is open: the row is as wide as the window, its dot further right.
       model.selected = card("c", .done).todo.path; spin(0.6)
       XCTAssertEqual(try red(), 0)
+    }
+
+    /// A request can be called done or put away whatever it is at (owner, 2026-12-22), from its row's own menu.
+    func testARequestIsArchivedFromItsRowAtAnyTime() throws {
+      for state in [TodoBoardCard.State.running, .blocked, .unreported, .idle, .done] {
+        let model = Model(), win = window([card("m-\(state)", state)], model)
+        defer { win.close() }
+        let event = try XCTUnwrap(NSEvent.mouseEvent(
+          with: .rightMouseDown, location: NSPoint(x: 200, y: 600 - 90), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+          windowNumber: win.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        let host = try XCTUnwrap(win.contentView), hit = host.hitTest(event.locationInWindow) ?? host
+        let menu = try XCTUnwrap(hit.menu(for: event) ?? host.menu(for: event), "\(state)")
+        menu.delegate?.menuNeedsUpdate?(menu)
+        let titles = menu.items.map(\.title)
+        XCTAssertEqual(titles.contains(tr("完了にする")), state != .done, "\(state): \(titles)")
+        let i = try XCTUnwrap(titles.firstIndex(of: tr("アーカイブ")), "\(state): \(titles)")
+        menu.performActionForItem(at: i); spin(0.1)
+        XCTAssertEqual(model.ran, ["todo.update"], "\(state)")
+      }
     }
 
     func testAConversationIsReadAgainOnlyWhenItsFileChanged() {
