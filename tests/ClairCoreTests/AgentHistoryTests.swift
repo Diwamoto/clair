@@ -391,18 +391,6 @@ final class AgentHistoryTests: XCTestCase {
     }
   }
 
-  func testWaitsOnBackgroundUntilEachLaunchIsNotified() throws {
-    let file = URL.temporaryDirectory.appending(path: "clair-bg-\(UUID().uuidString).jsonl")
-    defer { try? FileManager.default.removeItem(at: file) }
-    let bg = #"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_1","name":"Bash","input":{"command":"sleep 9","run_in_background":true}}]}}"#
-    let fg = #"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_2","name":"Bash","input":{"command":"ls","run_in_background":false}}]}}"#
-    let done = #"{"type":"queue-operation","operation":"enqueue","content":"<task-notification>\n<task-id>b1</task-id>\n<tool-use-id>toolu_1</tool-use-id>\n<status>completed</status>"}"#
-    for (lines, want) in [([fg], false), ([bg], true), ([bg, fg], true), ([bg, done], false)] {
-      try lines.joined(separator: "\n").write(to: file, atomically: true, encoding: .utf8)
-      XCTAssertEqual(AgentHistoryReader.waitsOnBackground(file: file), want, "\(lines)")
-    }
-  }
-
   func testClaudeCwdReadsTheFirstRecordedFolder() throws {
     let home = URL.temporaryDirectory.appending(path: "clair-cwd-\(UUID().uuidString)")
     defer { try? FileManager.default.removeItem(at: home) }

@@ -111,33 +111,34 @@ import Testing
     #expect(s.terminal(key) == nil && s.archivedAgent(path: path) == nil, "its pane is gone")
   }
 
-  /// 2026-12-17: a Mate's pane closes once its request is done, and calling it back keeps the report.
-  @Test func aDoneMateLeavesAndComesBackDone() throws {
+  /// 2026-12-22: a done Mate stays until it is archived, without sending the Project's next request to a worktree; one
+  /// whose Claude Code ended is called back with its report kept.
+  @Test func aDoneMateStaysAndComesBackDone() throws {
     let home = try Self.home()
     var s = try Self.state(home)
     let path = try Self.card(home, "mate", project: "p")
     try Self.read(path).with { $0.mate = true }.save()
     try s.runTodo(path: path, home: home)
     let key = try #require(try Self.read(path).agent)
-    #expect(!s.finishedMateAgent(key), "still working")
+    let t = try #require(s.terminal(key))
     try Self.read(path).with { $0.result = "ok"; $0.session = "0b8f6f2e-6a4b-4c57-9a3e-2f1d2c3b4a59" }.save()
-    #expect(s.finishedMateAgent(key, home: home))
-    let dir = home.appending(path: ".claude/projects/-p")
-    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-    let transcript = dir.appending(path: "0b8f6f2e-6a4b-4c57-9a3e-2f1d2c3b4a59.jsonl")
-    let bg = #"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_1","name":"Bash","input":{"run_in_background":true}}]}}"#
-    try bg.write(to: transcript, atomically: true, encoding: .utf8)
-    #expect(!s.finishedMateAgent(key, home: home), "its background shell still runs")
-    try (bg + "\n" + #"{"content":"<task-notification>\n<tool-use-id>toolu_1</tool-use-id>"}"#).write(to: transcript, atomically: true, encoding: .utf8)
-    #expect(s.finishedMateAgent(key, home: home), "the shell reported back")
+    s.agentReports[NotificationLog.paneKey(t.project, t.pane)] = AgentReport(state: .done)
+    func nextOpening(_ title: String) throws -> String {
+      let next = try Self.card(home, title, project: "p")
+      try s.runTodo(path: next, home: home)
+      let nextKey = try #require(s.archivedAgent(path: next))
+      let n = try #require(s.terminal(nextKey))
+      let opening = try #require(s.withLayoutCopy("p").launches[n.pane]?.opening)
+      s.closeTerminal(nextKey)
+      return opening
+    }
+    #expect(try !nextOpening("while done").contains("git worktree add"))
+    s.agentReports[NotificationLog.paneKey(t.project, t.pane)] = AgentReport(state: .working)
+    #expect(try nextOpening("while asked more").contains("git worktree add"))
+    #expect(s.archivedAgent(path: path) == key, "still open: only archiving ends it")
     s.closeTerminal(key)
     try s.runTodo(path: path, message: "もう少し", home: home)
     #expect(try Self.read(path).result == "ok", "a follow-up keeps the done report")
-    let plain = try Self.card(home, "todo", project: "p")
-    try s.runTodo(path: plain, home: home)
-    let other = try #require(try Self.read(plain).agent)
-    try Self.read(plain).with { $0.result = "ok" }.save()
-    #expect(!s.finishedMateAgent(other), "a board card's agent stays")
   }
 
   @Test func aCardWithAConversationResumesIt() throws {

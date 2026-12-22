@@ -36,18 +36,6 @@ extension WorkbenchState {
     return key
   }
 
-  /// A Mate pane `todo.run` started whose request reported done (`result: ok`) with nothing left to answer: the GUI closes
-  /// it when its turn ends, and the owner's next words resume the card's conversation (owner, 2026-12-17).
-  /// Not while a background task it started still runs: closing would kill it before its notification wakes the agent.
-  public func finishedMateAgent(_ key: String, home: URL = .homeDirectory) -> Bool {
-    guard let t = terminal(key), let launch = withLayoutCopy(t.project).launches[t.pane], let path = launch.card,
-          let text = try? String(contentsOfFile: path, encoding: .utf8) else { return false }
-    let c = ClairTodo.parse(path: path, text: text)
-    guard c.mate && c.result == "ok" && c.agent == key && DecisionSheet.load(card: path)?.state != .pending else { return false }
-    let file = (launch.session ?? c.session).flatMap { AgentHistoryReader.claudeTranscript(session: $0, home: home) }
-    return !(file.map(AgentHistoryReader.waitsOnBackground) ?? false)
-  }
-
   func cardAgent(_ key: String, path: String) -> Bool {
     if attachedCards[key] == path, terminal(key) != nil || chat(key) != nil { return true }  // ADR-0042: `todo.attach`
     guard let t = terminal(key) else { return false }
@@ -95,7 +83,10 @@ extension WorkbenchState {
       if let message, !message.isEmpty { input["opening"] = .string(message) }
     } else {
       let busy = withLayoutCopy(launchProject.name).launches.contains { pane, l in
-        l.card != nil && l.card != path && agentSessions.contains { $0.project == launchProject.name && $0.pane == pane && !$0.status.isExited }
+        // A finished request keeps its agent until it is archived (2026-12-22), but no longer works in the repository.
+        guard let card = l.card, card != path, let s = agentSessions.first(where: { $0.project == launchProject.name && $0.pane == pane }), !s.status.isExited,
+              let text = try? String(contentsOfFile: card, encoding: .utf8) else { return false }
+        return cardState(ClairTodo.parse(path: card, text: text), session: s, sheet: DecisionSheet.load(card: card)?.state == .pending) != .done
       }
       input["opening"] = .string(Self.cardPrompt(t, body: ClairTodo.split(text).body.trimmingCharacters(in: .whitespacesAndNewlines), busy: busy, specialist: specialist))
     }
@@ -116,7 +107,7 @@ extension WorkbenchState {
       l.launches[pane]?.card = path
     }
     t.agent = Self.terminalKey(launchProject.path, pane)
-    // A done request called back (its pane closes once it is done) keeps its report: its `working` reads 作業中 meanwhile.
+    // A done request called back (its agent had exited) keeps its report: its `working` reads 作業中 meanwhile.
     if !(input["resume"] != nil && t.result == "ok") {
       t.result = nil; t.note = nil; t.doneAt = nil; t.done = false; t.checked = nil; t.output = nil; t.pending = nil; t.ci = nil
     }
