@@ -2379,6 +2379,7 @@
     @State private var withSelection = true
     @State private var withFile = false
     @State private var images: [ClaudeChat.Image] = []
+    @State private var editor = MateEditor()
     @FocusState private var focused: Bool
 
     private var query: String? {
@@ -2409,27 +2410,29 @@
     }
 
     private var field: some View {
-      HStack(spacing: 8) {
-        if let mate {
-          HStack(spacing: 5) {
-            MateFace(project: mate, color: colors[mate], face: .idle, size: 16)
-            Text(verbatim: "@\(Mate.name(mate))").font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textPrimary)
-          }.padding(.horizontal, 6).frame(height: 22).background(W.strongest, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-        }
-        TextField(mate == nil ? tr("@ で相手を選んで、頼むことを書く") : tr("頼むことを書く"), text: $text, axis: .vertical)
-          .textFieldStyle(.plain).lineLimit(1...8).focused($focused).font(.system(size: 15)).foregroundStyle(C.textPrimary)
-          .onSubmit { submit(openThread: false) }
-          .modifier(ShiftReturnNewline())
-          .onKeyPress(.downArrow) { move(1) }
-          .onKeyPress(.upArrow) { move(-1) }
-          .onKeyPress(.delete) {
-            guard text.isEmpty, mate != nil else { return .ignored }
-            mate = nil; return .handled
+      VStack(alignment: .leading, spacing: 0) {
+        if mate != nil { MateFormatBar(editor: editor) }
+        HStack(alignment: .top, spacing: 8) {
+          if let mate {
+            HStack(spacing: 5) {
+              MateFace(project: mate, color: colors[mate], face: .idle, size: 16)
+              Text(verbatim: "@\(Mate.name(mate))").font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textPrimary)
+            }.padding(.horizontal, 6).frame(height: 22).background(W.strongest, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
           }
-          .onExitCommand(perform: close)
-          .accessibilityLabel(tr("Mate に頼む"))
+          MateTextView(text: $text, placeholder: mate == nil ? tr("@ で相手を選んで、頼むことを書く") : tr("頼むことを書く"), size: 15, lines: 1...8, editor: editor)
+            .focused($focused)
+            .modifier(ShiftReturnNewline(sends: { submit(openThread: false) }))
+            .onKeyPress(.downArrow) { move(1) }
+            .onKeyPress(.upArrow) { move(-1) }
+            .onKeyPress(.delete) {
+              guard text.isEmpty, mate != nil else { return .ignored }
+              mate = nil; return .handled
+            }
+            .onExitCommand(perform: close)
+            .padding(.vertical, 2)
+        }.padding(.horizontal, 12).padding(.vertical, 10)
       }
-      .padding(.horizontal, 12).padding(.vertical, 11).frame(minHeight: 42).fieldWell()
+      .frame(minHeight: 42).fieldWell()
       .modifier(MateImageInput(images: $images, text: $text, active: focused))
     }
 
@@ -2441,8 +2444,9 @@
     }
 
     private func choose(_ p: String) {
+      // Before `mate` is set: with one chosen there is no `query`, and the `@` word would stay in the request.
+      if let q = query { text = String(text.dropFirst(q.count + 1)).trimmingCharacters(in: .whitespaces) }
       mate = p
-      text = query.map { String(text.dropFirst($0.count + 1)).trimmingCharacters(in: .whitespaces) } ?? text
       focused = true
     }
 
@@ -2811,11 +2815,13 @@
     @ViewBuilder var extra: () -> Extra
     @AppStorage(MateModel.modelKey) private var model: String?
     @AppStorage(MateModel.effortKey) private var effort: String?
+    @State private var editor = MateEditor()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
       let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
       VStack(alignment: .leading, spacing: 0) {
+        MateFormatBar(editor: editor)
         if !images.isEmpty {
           MateImageInput.tray($images).padding(.horizontal, 12).padding(.top, 12)
         }
@@ -2826,9 +2832,8 @@
             .help(tr("ファイルを添える") + " · " + tr("⌘V で画像 · ドロップでファイル")).accessibilityLabel(tr("ファイルを添える"))
           // Every first-line item is 28 tall so the bottom-aligned row lines them up on one center.
           extra().frame(height: 28)
-          TextField(placeholder, text: $text, axis: .vertical).textFieldStyle(.plain).lineLimit(lines)
-            .font(.system(size: 14)).foregroundStyle(C.textPrimary)
-            .focused(focus).modifier(ShiftReturnNewline(sends: send)).accessibilityLabel(placeholder)
+          MateTextView(text: $text, placeholder: placeholder, lines: lines, editor: editor)
+            .focused(focus).modifier(ShiftReturnNewline(sends: send))
             .padding(.horizontal, 4).padding(.vertical, 5).frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
           ModelButton(
             settings: ClaudeChat.Settings(model: model, effort: effort.flatMap(ClaudeChat.Effort.init)), fontSize: 15, narrow: false,
@@ -2873,8 +2878,8 @@
   }
 
   /// Shift+Return breaks the line in a Mate's request instead of sending it, as in the chat (owner, 2026-12-16).
-  /// The IME's own Return (marked text) only commits. With `sends` (the Mate screen's boxes) Return and ⌘Return send
-  /// (owner, 2026-12-16: back from Slack's ⌘Return, which made typing awkward); without it Return is left to `onSubmit`.
+  /// The IME's own Return (marked text) only commits. With `sends` (the boxes that ask a Mate) Return and ⌘Return send
+  /// (owner, 2026-12-16: back from Slack's ⌘Return, which made typing awkward); without it Return is left to the field.
   struct ShiftReturnNewline: ViewModifier {
     var sends: (() -> Void)? = nil
     func body(content: Content) -> some View {

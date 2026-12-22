@@ -1075,6 +1075,7 @@ extension LocalizedStrings {
     "スレッドを見る": "View thread", "%@ 件の返信": "%@ replies", "最終 %@": "Last %@", "%@ に頼む（↩ で新しい依頼）": "Ask %@ (↩ starts a new request)",
     "%@ にまだ頼んでいません。下に書いて頼めます": "Nothing asked of %@ yet. Write below to ask",
     "@ 宛先": "@ To", "宛先": "To", "宛先を外す": "Clear recipient", "誰に頼む？": "Ask whom?",
+    "太字": "Bold", "斜体": "Italic", "取り消し線": "Strikethrough", "リンク": "Link", "番号付きリスト": "Numbered list", "箇条書き": "Bulleted list", "引用": "Quote", "コード": "Code", "コードブロック": "Code block", "書式": "Formatting",
     "⌘V で画像 · ドロップでファイル": "⌘V for images · drop files", "ファイルを添える": "Attach files",
     "その名前の Mate はいません": "No Mate by that name", "もっと前": "Earlier", "今日の完了": "Done today", "進めています": "In progress",
     "ターミナルで確認を待っています": "Waiting for approval in the terminal", "ターミナルで確認を待っています。": "Waiting for approval in the terminal.",

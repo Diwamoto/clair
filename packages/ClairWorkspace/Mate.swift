@@ -399,9 +399,11 @@ public enum Mate {
     return unread.contains { !$0.typed } ? .type : .wait
   }
 
-  /// A request's card title: its first line, cut at 60 characters; the whole text stays in the card's body.
+  /// A request's card title: its first line without its list, quote and bold marks, cut at 60 characters; the whole text
+  /// stays in the card's body.
   public static func title(_ request: String) -> String {
-    let line = request.split(separator: "\n").first.map(String.init)?.trimmingCharacters(in: .whitespaces) ?? ""
+    let line = (request.split(separator: "\n").first.map(String.init)?.trimmingCharacters(in: .whitespaces) ?? "")
+      .replacing(/^(?:[-*+>]|\d{1,9}[.)]|#{1,6})\s+/, with: "").replacing("**", with: "").replacing("~~", with: "")
     return line.count > 60 ? String(line.prefix(59)) + "…" : line
   }
 

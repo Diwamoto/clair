@@ -234,6 +234,8 @@ final class MateTests: XCTestCase {
 
   func testTitle() {
     XCTAssertEqual(Mate.title("直して\n詳しくは…"), "直して")
+    XCTAssertEqual(Mate.title("- **幅**を直して\n- 色も"), "幅を直して")
+    XCTAssertEqual(Mate.title("-5 度で止まる"), "-5 度で止まる")
     XCTAssertEqual(Mate.title(String(repeating: "あ", count: 70)).count, 60)
   }
 
