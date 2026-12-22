@@ -6,6 +6,12 @@ All notable changes to Clair are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.94.1] - 2026-12-22
+
+### Fixed
+- Words sent to a Mate are no longer lost when its Claude Code ends before reading them: Clair resumes the thread and hands them over again.
+- A Mate whose terminal ended out of sight can be called back, instead of failing because its pane still counted as open.
+
 ## [0.94.0] - 2026-12-22
 
 ### Added
@@ -1567,7 +1573,8 @@ First public release of Clair, a native macOS workbench for coding with AI agent
 - **Mobile companion (preview)**: iOS app that pairs with the Mac to follow agent conversations, review diffs and attach to terminal sessions.
 - **Updates**: installed apps check for signed updates and install them on restart.
 
-[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.94.0...HEAD
+[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.94.1...HEAD
+[0.94.1]: https://github.com/Diwamoto/clair/compare/v0.94.0...v0.94.1
 [0.94.0]: https://github.com/Diwamoto/clair/compare/v0.93.1...v0.94.0
 [0.93.1]: https://github.com/Diwamoto/clair/compare/v0.93.0...v0.93.1
 [0.93.0]: https://github.com/Diwamoto/clair/compare/v0.92.0...v0.93.0
