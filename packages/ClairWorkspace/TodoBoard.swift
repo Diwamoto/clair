@@ -119,7 +119,8 @@ extension WorkbenchState {
     }
   }
 
-  /// Every TODO as a card. Done cards older than `board.doneDays` go to `archived`; Inbox is priority, then due.
+  /// Every TODO as a card. Done cards older than `board.doneDays` go to `archived`, unless they were put aside
+  /// (「後で見る」): waiting on someone can take longer. Inbox is priority, then due.
   /// `files` reads what the card keeps on disk; the app passes a cache, as the board is rebuilt on every render.
   public func board(
     _ todos: [ClairTodo], files: (ClairTodo) -> TodoCardFiles = TodoCardFiles.read, now: Date = .now
@@ -136,7 +137,7 @@ extension WorkbenchState {
         doneAt: state == .done ? f.doneAt : nil, body: f.body, artifacts: f.artifacts, asking: f.asking)
     }
     let cutoff = now.addingTimeInterval(-Double(doneDays) * 86400)
-    func old(_ c: TodoBoardCard) -> Bool { c.state == .done && (c.doneAt ?? .distantPast) < cutoff }
+    func old(_ c: TodoBoardCard) -> Bool { c.state == .done && c.todo.later == nil && (c.doneAt ?? .distantPast) < cutoff }
     let order = TodoBoardCard.columns
     let kept = all.filter { !old($0) }.enumerated().sorted { a, b in
       func key(_ c: TodoBoardCard, _ i: Int) -> [String] {

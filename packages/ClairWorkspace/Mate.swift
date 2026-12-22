@@ -88,6 +88,15 @@ public enum Mate {
   /// The card needs the owner: a question, a stop, or an exit without a report. One put away, finished or not, does not.
   public static func needsYou(_ c: TodoBoardCard) -> Bool { !c.todo.archived && (c.state == .blocked || c.state == .failed || c.state == .unreported) }
 
+  /// Since when the owner has the request put aside (「後で見る」, owner 2026-12-22), nil when it is in the list. It comes back
+  /// by itself once something happens in it: it works again, it reports, or `moved` — when either side last spoke or the
+  /// Mate last asked — is later than that.
+  public static func aside(_ c: TodoBoardCard, moved: Date?) -> Date? {
+    guard !c.todo.archived, c.state != .running, let at = c.todo.laterAt else { return nil }
+    let reported = c.todo.doneAt.flatMap { try? Date($0, strategy: .iso8601) }
+    return [moved, reported].compactMap { $0 }.contains { $0 > at } ? nil : at
+  }
+
   /// What the owner has seen of each thread, as this Mac keeps it: one "<card path>\t<replies when last open>" per line.
   /// A bare path (kept before the count was, or opened before its count was read) is read up to now.
   public static func seen(_ list: String) -> [String: Int?] {

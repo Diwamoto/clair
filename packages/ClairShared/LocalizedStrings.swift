@@ -621,6 +621,7 @@ extension LocalizedStrings {
     "ファイルブラウザ": "File Browser",
     "ブレークポイントはありません": "No breakpoints", "マイツールはまだありません": "No tools of your own yet",
     "よく使う項目はまだありません": "No favorites yet",
+    "後で見る": "Later", "一覧に戻す": "Back to the List", "「後で見る」に置けません": "Cannot put aside for later", "一覧に戻せません": "Cannot bring back to the list",
     "過去": "Past", "すべてアーカイブ": "Archive all", "依頼・過去を検索": "Search requests and past chats", "新しいペインで開く": "Open in a New Pane",
     "1 か月以上前のチャットも表示": "Show chats older than a month", "1 か月以上前のチャットも探す": "Search chats older than a month too",
     "アーカイブした依頼と過去のチャット": "Archived requests and past chats", "右に並べて開く": "Open to the Right", "サブエージェント %@": "%@ subagents",

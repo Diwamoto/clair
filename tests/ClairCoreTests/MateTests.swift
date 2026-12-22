@@ -55,6 +55,7 @@ final class MateTests: XCTestCase {
       XCTAssertEqual(tally.replies, replies, line: line)
       XCTAssertEqual(tally.replies, Mate.replies(whole, status: false), line: line)
       XCTAssertEqual(tally.lastSaid, Mate.lastSaid(whole), line: line)
+      XCTAssertEqual(tally.lastWord, whole.last { $0.role == "assistant" }?.date, line: line)
     }
     var tally = AgentHistoryReader.ReplyTally()
     XCTAssertFalse(tally.update(session: "s", home: home), "no transcript yet")
@@ -155,6 +156,28 @@ final class MateTests: XCTestCase {
     XCTAssertEqual(mine.map(\.pane), [3, 4])
     let chats = [chat("s-a", "依頼 a"), chat("s-c", "開いている"), chat("s-d", "昔の話"), chat("s-d", "昔の話"), chat("s-e", Mate.summaryPrompt("依頼 a"))]
     XCTAssertEqual(Mate.past(chats, cards: cards, agents: mine).map(\.sessionID), ["s-d"])
+  }
+
+  /// 「後で見る」 holds a request until something happens in it, or the owner takes it back.
+  func testAside() {
+    let at = Date(timeIntervalSince1970: 1_800_000_000.5)
+    func with(_ state: TodoBoardCard.State, _ set: (inout ClairTodo) -> Void = { _ in }) -> TodoBoardCard {
+      var t = card("a", state).todo
+      t.later = at.formatted(ClairTodo.laterFormat); set(&t)
+      return TodoBoardCard(todo: ClairTodo.parse(path: t.path, text: t.render(onto: "")), project: "clair", pane: nil, state: state)
+    }
+    for state in [TodoBoardCard.State.done, .blocked, .failed, .unreported, .idle] {
+      XCTAssertEqual(Mate.aside(with(state), moved: nil), at)
+      XCTAssertEqual(Mate.aside(with(state), moved: at - 0.2), at, "said just before")
+      XCTAssertNil(Mate.aside(with(state), moved: at + 1), "said since")
+    }
+    XCTAssertNil(Mate.aside(with(.running), moved: nil))
+    XCTAssertNil(Mate.aside(with(.done) { $0.archived = true }, moved: nil))
+    XCTAssertNil(Mate.aside(with(.done) { $0.later = "false" }, moved: nil), "taken back")
+    XCTAssertNil(Mate.aside(card("a", .done), moved: nil))
+    let report = { (d: Date) in ISO8601DateFormatter().string(from: d) }
+    XCTAssertEqual(Mate.aside(with(.done) { $0.doneAt = report(at - 60) }, moved: nil), at)
+    XCTAssertNil(Mate.aside(with(.done) { $0.doneAt = report(at + 60) }, moved: nil), "reported since")
   }
 
   func testStep() {

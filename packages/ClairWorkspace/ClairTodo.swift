@@ -38,6 +38,12 @@ public struct ClairTodo: Equatable, Sendable {
   public var mate = false
   /// The owner put the finished request away: the Mate screen leaves it out unless a search finds it.
   public var archived = false
+  /// 「後で見る」 (owner, 2026-12-22): when the owner put the request aside to wait on someone else (ISO 8601), or `false`
+  /// once taken back by hand. `Mate.aside` says whether it still holds. Either way a done card no longer ages into 過去.
+  public var later: String?
+  public var laterAt: Date? { later.flatMap { try? Date($0, strategy: Self.laterFormat) } }
+  /// With fractions: a word said in the second before the click must not read as said after it.
+  static let laterFormat = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
 
   public static let results = ["ok", "failed"]
   public static let noProject = "none"
@@ -81,6 +87,7 @@ public struct ClairTodo: Equatable, Sendable {
       case "pending": t.pending = value.isEmpty ? nil : value
       case "ci": t.ci = value.isEmpty ? nil : value
       case "worktree": t.worktree = value.isEmpty ? nil : value
+      case "later": t.later = value.isEmpty ? nil : value
       default: t.extra[key] = value
       }
     }
@@ -89,12 +96,12 @@ public struct ClairTodo: Equatable, Sendable {
 
   public func with(_ change: (inout ClairTodo) -> Void) -> ClairTodo { var c = self; change(&c); return c }
 
-  static let keys: Set<String> = ["title", "priority", "due", "done", "mate", "archived", "branch", "pr", "agent", "project", "result", "note", "doneAt", "session", "checked", "output", "pending", "ci", "worktree"]
+  static let keys: Set<String> = ["title", "priority", "due", "done", "mate", "archived", "branch", "pr", "agent", "project", "result", "note", "doneAt", "session", "checked", "output", "pending", "ci", "worktree", "later"]
 
   /// The workflow keys present, in file order.
   var workflow: [(String, String)] {
     [("branch", branch), ("pr", pr), ("agent", agent), ("project", project), ("result", result), ("note", note),
-     ("doneAt", doneAt), ("session", session), ("checked", checked), ("output", output), ("pending", pending), ("ci", ci), ("worktree", worktree)]
+     ("doneAt", doneAt), ("session", session), ("checked", checked), ("output", output), ("pending", pending), ("ci", ci), ("worktree", worktree), ("later", later)]
       .compactMap { k, v in v.map { (k, $0) } }
   }
 

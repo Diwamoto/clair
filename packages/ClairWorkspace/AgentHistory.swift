@@ -808,6 +808,8 @@ public enum AgentHistoryReader {
     public private(set) var at: Date?
     public private(set) var replies = 0
     public private(set) var lastSaid: Date?
+    /// When the Mate last wrote words (not a tool call).
+    public private(set) var lastWord: Date?
     private var file: URL?
     private var read: UInt64 = 0
     /// The messages so far; only the owner's keep their words, which `chatItems` compares.
@@ -849,6 +851,7 @@ public enum AgentHistoryReader {
       }
       replies = Mate.replies(log, status: false)
       lastSaid = Mate.lastSaid(log)
+      lastWord = log.last { $0.role == "assistant" }?.date
       return true
     }
   }

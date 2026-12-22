@@ -293,6 +293,10 @@ import Testing
     let recent = try done("recent", daysAgo: 1), old = try done("old", daysAgo: 8)
     let inbox = [ClairTodo(path: "/a.md", title: "low", priority: 3), ClairTodo(path: "/b.md", title: "high late", priority: 1, due: "2026-12-01"),
                  ClairTodo(path: "/c.md", title: "high soon", priority: 1, due: "2026-11-20")]
+    // Put aside for later, or taken back from there: it stays out of 過去 however old.
+    for later in ["2026-12-01T00:00:00.000Z", "false"] {
+      #expect(WorkbenchState().board([old.with { $0.later = later }], now: now).archived.isEmpty)
+    }
     let (cards, archived) = WorkbenchState().board(inbox + [recent, old], now: now)
     #expect(archived.map(\.todo.title) == ["old"])
     #expect(cards.map(\.todo.title) == ["high soon", "high late", "low", "recent"])

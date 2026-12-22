@@ -269,7 +269,7 @@
   /// Every Mate session's reply count, kept for the app's life and shared by the Mate screen and the conversation panes:
   /// kept in the screen, each opening of it read every transcript again before a single row had its count.
   @MainActor @Observable final class MateTallies {
-    struct Count: Equatable { let at: Date, count: Int, said: Date? }
+    struct Count: Equatable { let at: Date, count: Int, said: Date?, word: Date? }
     static let shared = MateTallies()
     private(set) var counts: [String: Count] = [:]
     @ObservationIgnored private var tallies: [String: AgentHistoryReader.ReplyTally] = [:]
@@ -306,9 +306,9 @@
           for (s, t) in read {
             tallies[s] = t
             guard let at = t.at else { continue }
-            let new = Count(at: at, count: t.replies, said: t.lastSaid), old = fresh[s]
+            let new = Count(at: at, count: t.replies, said: t.lastSaid, word: t.lastWord), old = fresh[s]
             // A working Mate writes many times a second; its row's clock only counts minutes.
-            if old == nil || old?.count != new.count || old?.said != new.said || abs(at.timeIntervalSince(old!.at)) > 15 { fresh[s] = new }
+            if old == nil || old?.count != new.count || old?.said != new.said || old?.word != new.word || abs(at.timeIntervalSince(old!.at)) > 15 { fresh[s] = new }
           }
           next()
           if fresh != counts, shown.duration(to: .now) > .milliseconds(100) { publish(fresh); shown = .now }
@@ -416,6 +416,8 @@
     @State private var query = ""
     /// The archive is pulled up from the list's foot (closed by default).
     @State private var showArchived = false
+    /// 「後で見る」 at the list's end is unfolded, kept on this Mac.
+    @AppStorage("clair.mateLaterOpen") private var showLater = true
     /// How the open archive groups its rows: none, by Mate or by day (owner 2026-12-22), kept on this Mac.
     @AppStorage("clair.mateArchiveGroup") private var archiveGroup = Mate.ArchiveGrouping.none
     /// ＋'s draft of a new request, open in the right column; its words and Mate stay until sent, across restarts.
@@ -497,14 +499,15 @@
 
     @ViewBuilder private var screen: some View {
       // Narrowed once per render: a search reads every card's notes.
-      let reqs = requests, order = reqs + shelf
+      let (reqs, later) = split(requests), order = reqs + laterShown(later) + shelf
+      let sessions = (reqs + later.map(\.card) + shelf).compactMap(\.todo.session)
       // Every request in one list, by section (canvas MateRichA, owner 2026-12-16), and the open thread or ＋'s draft.
       GeometryReader { geo in
         let gap = DesignTokens.Glass.inset
         let room = max(geo.size.width - gap, 1)
         HStack(spacing: gap) {
           // minWidth 0: the header's fixed-size words get clipped instead of widening the list over the thread.
-          list(reqs, order).frame(minWidth: 0, maxWidth: .infinity, alignment: .leading).paneCard(focused: false)
+          list(reqs, later).frame(minWidth: 0, maxWidth: .infinity, alignment: .leading).paneCard(focused: false)
           if drafting || current != nil {
             // No ceiling: the thread may take the whole room, down to hiding the list (2026-12-22 owner).
             threadColumn.frame(width: room * min(threadShare, 1)).modifier(Arrive(x: 20))
@@ -517,10 +520,10 @@
         }
       }
       .background { listKeys(order) }
-      .task(id: Set(order.compactMap(\.todo.session))) { await MateTallies.shared.follow(order.compactMap(\.todo.session)) }
+      .task(id: Set(sessions)) { await MateTallies.shared.follow(sessions) }
       .onChange(of: replyCounts) { markOpenSeen() }
       .onAppear {
-        if selected == nil { selected = Mate.recent(cards.filter(Mate.needsYou), when: when).first?.todo.path }
+        if selected == nil { selected = Mate.recent(cards.filter { Mate.needsYou($0) && aside($0) == nil }, when: when).first?.todo.path }
       }
       .onChange(of: cards) { _, now in openLive(now); markOpenSeen() }
       .onChange(of: selected) { _, path in if path != nil { drafting = false } }
@@ -567,6 +570,34 @@
       Mate.recent(Mate.filter(Mate.visible(cards + archived, query: query), project: nil, query: query), when: when)
     }
 
+    /// Since when 「後で見る」 holds the request, nil when it is in the list.
+    private func aside(_ c: TodoBoardCard) -> Date? {
+      guard c.todo.later != nil else { return nil }
+      let t = c.todo.session.flatMap { replyCounts[$0] }
+      // A prompt in the terminal leaves no words, only the tool call in the transcript.
+      let prompt = c.state == .blocked && c.asking == 0 ? t?.at : nil
+      let asked = c.asking > 0 ? modified(DecisionSheet.folder(card: c.todo.path) + "/ask.json") : nil
+      return Mate.aside(c, moved: [t?.word, t?.said, prompt, asked, sent[c.todo.path]?.last?.at].compactMap { $0 }.max())
+    }
+
+    private typealias Later = (card: TodoBoardCard, since: Date)
+    /// The list, and what was put aside for later, the last put first. A search takes them all as one list.
+    private func split(_ all: [TodoBoardCard]) -> (now: [TodoBoardCard], later: [Later]) {
+      guard !searching else { return (all, []) }
+      var now: [TodoBoardCard] = [], later: [Later] = []
+      for c in all { if let since = aside(c) { later.append((c, since)) } else { now.append(c) } }
+      return (now, later.sorted { $0.since > $1.since })
+    }
+    private func laterShown(_ later: [Later]) -> [TodoBoardCard] { showLater ? later.map(\.card) : [] }
+
+    /// 「後で見る N」 at the list's end (canvas OneMate): quiet rows, each with how long ago it was put there.
+    @ViewBuilder private func laterSection(_ later: [Later]) -> some View {
+      if !later.isEmpty {
+        SidebarHeading(tr("後で見る"), count: later.count, open: $showLater).padding(.horizontal, -8)
+        if showLater { ForEach(later, id: \.card.todo.path) { row($0.card, clock: mateAgo($0.since)).id($0.card.todo.path) } }
+      }
+    }
+
     /// The archive, pulled up from the column's foot under its bar, in `archiveGroup`'s groups.
     private var shelfGroups: [[TodoBoardCard]] { showArchived && query.isEmpty ? Mate.grouped(shelved, by: archiveGroup, when: when) : [] }
     /// The archive's rows top to bottom, as ⌥↑↓ walk them.
@@ -578,7 +609,7 @@
     /// ponytail: they also win over a focused ⌘J shell, as the diff's ⌥↑↓ do; gate on the shell's focus if a shell needs them.
     private func listKeys(_ order: [TodoBoardCard]) -> some View {
       let paths = order.map(\.todo.path)
-      let flagged = Set(order.filter { Mate.needsYou($0) || unread($0) }.map(\.todo.path))
+      let flagged = Set(order.filter { (Mate.needsYou($0) || unread($0)) && aside($0) == nil }.map(\.todo.path))
       return ZStack {
         ForEach([(KeyEquivalent.upArrow, -1), (.downArrow, 1)], id: \.1) { key, d in
           Button("") { if let p = Mate.step(paths, from: selected, by: d) { selected = p } }
@@ -610,8 +641,8 @@
       }.buttonStyle(Press()).help(tr("新しい依頼")).accessibilityLabel(tr("新しい依頼"))
     }
 
-    /// Takes the requests narrowed once by `body` (a search reads every card's notes) and the list as shown.
-    private func list(_ requests: [TodoBoardCard], _ shown: [TodoBoardCard]) -> some View {
+    /// Takes the requests narrowed once by `body` (a search reads every card's notes) and those put aside for later.
+    private func list(_ requests: [TodoBoardCard], _ later: [Later]) -> some View {
       VStack(alignment: .leading, spacing: 0) {
         HStack(spacing: 8) {
           Text(verbatim: "Mate").font(Typography.font(Typography.title)).foregroundStyle(C.textPrimary).fixedSize()
@@ -628,7 +659,8 @@
                 ForEach(requests, id: \.todo.path) { c in
                   if Mate.needsYou(c) { waiting(c).id(c.todo.path) } else { row(c).id(c.todo.path) }
                 }
-                if shown.isEmpty, !hasDraft {
+                laterSection(later)
+                if requests.isEmpty, later.isEmpty, shelf.isEmpty, !hasDraft {
                   Text(!query.isEmpty ? tr("見つかりません") : tr("まだありません"))
                     .font(Typography.font(Typography.sidebar)).foregroundStyle(C.textTertiary).padding(14)
                 }
@@ -743,14 +775,16 @@
     /// The Mate panel (canvas OneMate / OnePast): one list, the latest first, and 過去 pulled up from its foot. One search
     /// reaches the requests, the agents and the past chats at once.
     private func sideList(_ side: Side) -> some View {
-      let reqs = requests
+      let (reqs, later) = split(requests)
       let past = Mate.past(searching ? found : chats, cards: cards + archived, agents: side.agents)
       let now = Mate.grouped(reqs.map(Mate.Entry.request) + side.agents.filter(matches).map(Mate.Entry.agent) + (searching ? past.map(Mate.Entry.chat) : []),
                              by: .none, project: project, when: date).first ?? []
       let drawer = showArchived && !searching
         ? Mate.grouped(shelved.map(Mate.Entry.request) + past.map(Mate.Entry.chat), by: pastGroup, project: project, when: date) : []
-      let order = (now + drawer.flatMap { $0 }).compactMap { if case .request(let c) = $0 { c } else { nil } }
-      let sessions = order.compactMap(\.todo.session) + side.agents.compactMap(\.sessionID)
+      func requestsIn(_ e: [Mate.Entry]) -> [TodoBoardCard] { e.compactMap { if case .request(let c) = $0 { c } else { nil } } }
+      let put = requestsIn(drawer.flatMap { $0 }), order = requestsIn(now) + laterShown(later) + put
+      // Those under a folded 「後で見る」 too: what is said in one brings it back.
+      let sessions = (requestsIn(now) + later.map(\.card) + put).compactMap(\.todo.session) + side.agents.compactMap(\.sessionID)
       return VStack(alignment: .leading, spacing: 0) {
         HStack(spacing: 8) {
           Text(verbatim: "Mate").font(Typography.font(Typography.title)).foregroundStyle(C.textPrimary).fixedSize()
@@ -762,7 +796,8 @@
             ScrollView {
               LazyVStack(alignment: .leading, spacing: 4) {
                 ForEach(now) { entry($0, clock: nil).id($0.id) }
-                if now.isEmpty, poll > 0 {
+                laterSection(later)
+                if now.isEmpty, later.isEmpty, poll > 0 {
                   Text(searching ? tr("見つかりません") : tr("まだありません"))
                     .font(Typography.font(Typography.sidebar)).foregroundStyle(C.textTertiary).padding(14)
                 }
@@ -944,7 +979,7 @@
     }
 
     /// A request that does not wait on the owner, or an archived one: one compact row — the Mate's face, the title, and what it is at.
-    /// `clock`: the time a row of the sidebar's 過去 shows instead.
+    /// `clock`: the time a row of the sidebar's 過去 or of 「後で見る」 shows instead.
     private func row(_ c: TodoBoardCard, clock: String? = nil) -> some View {
       let on = selected == c.todo.path && side?.current == nil, fresh = unread(c), n = replies(c)
       let (icon, trailing, tint): (String, String, Color) = switch c.state {
@@ -968,7 +1003,7 @@
               if side != nil {
                 // The face and the colour already say the state: the narrow panel gives the icon's room to the title.
                 Text(verbatim: clock ?? (c.state == .running || c.state == .idle ? trailing : mateAgo(lastWrite(c))))
-              } else { Label(trailing, systemImage: icon).labelStyle(MateStatusLabel()) }
+              } else { Label(clock ?? trailing, systemImage: clock == nil ? icon : "clock").labelStyle(MateStatusLabel()) }
             }.font(Typography.font(Typography.chrome)).foregroundStyle(tint).lineLimit(1).fixedSize()
           }
           Text(verbatim: sub).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted).lineLimit(1)
@@ -1294,11 +1329,15 @@
       if !unread(c), !c.todo.archived, !Mate.needsYou(c), replies(c) > 0 {
         Button(tr("未読にする")) { markSeen(c.todo.path, replies(c) - 1) }
       }
+      Divider()
+      if aside(c) != nil {
+        Button(tr("一覧に戻す")) { putAside(c, false) }
+      } else if !c.todo.archived, c.state != .running {
+        Button(tr("後で見る")) { putAside(c, true) }
+      }
       if c.todo.archived {
-        Divider()
         Button(tr("アーカイブから戻す")) { archive([c], false) }
       } else {
-        Divider()
         if c.state != .done {
           Button(tr("完了にする")) {
             if case .failure(let e) = run("todo.update", ["path": .string(c.todo.path), "done": .bool(true)]) {
@@ -2112,6 +2151,14 @@
         }
         // An archived thread leaves the screen with its row (owner, 2026-12-16).
         if on, c.todo.path == selected { selected = nil }
+      }
+      reload()
+    }
+
+    /// Puts a request aside for later, or back in the list. Its agent and its open thread stay as they are.
+    private func putAside(_ c: TodoBoardCard, _ on: Bool) {
+      if case .failure(let e) = run("todo.update", ["path": .string(c.todo.path), "later": .bool(on)]) {
+        return confirm(ClairDialog(title: on ? tr("「後で見る」に置けません") : tr("一覧に戻せません"), message: e.message) { _ in })
       }
       reload()
     }

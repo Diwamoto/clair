@@ -283,6 +283,8 @@
       try fixture(home, [".clair/todo/columns/ask.json": #"{"questions":[{"id":"a","kind":"single","prompt":"広がるときに、隣の列を押しのけますか？","recommended":"x","options":[{"id":"x","label":"重ねて広げる"},{"id":"y","label":"押しのける"}]}]}"#])
       try card("cert", "RC の署名証明書", "clair", 1) { $0.result = "failed"; $0.note = "証明書が期限切れで RC を出せません"; $0.doneAt = ago(1) }
       try card("nippou", "今日の日報", "life", 2) { $0.result = "ok"; $0.note = "作業 6 件"; $0.doneAt = ago(2) }
+      try card("quote", "見積もりの返信文", "work", 200) { $0.result = "ok"; $0.note = "下書きを送付、先方の返事待ち"; $0.doneAt = ago(200); $0.later = (Date.now - 5 * 3600).formatted(ClairTodo.laterFormat) }
+      try card("apikey", "API キーの申請", "clair", 73) { $0.result = "failed"; $0.doneAt = ago(73); $0.later = (Date.now - 72 * 3600).formatted(ClairTodo.laterFormat) }
       try card("icon", "完了アイコンの色", "clair", 25) { $0.result = "ok"; $0.archived = true; $0.doneAt = ago(25) }
       try card("sheet", "評価シートの下書き", "work", 200) { $0.result = "ok"; $0.archived = true; $0.doneAt = ago(200) }
       // An agent started by hand in another Project; its pane is never mounted, so nothing is launched.
