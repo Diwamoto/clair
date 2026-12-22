@@ -304,26 +304,43 @@ import Observation
         if let root = state.projects.first(where: { $0.name == s.project })?.path { claudePanes[Self.terminalKey(root: root, pane: s.pane)] = s.id }
       }
       let reported = state.agentSessions.compactMap(\.sessionID)
-      let (subs, live, looks, byKey) = await Task.detached(priority: .utility) {
-        var live: [String: ClairCLIProcessScanner.ClaudeLive] = [:]
-        let byKey = ClairCLIProcessScanner.claudeSessions(keys: Array(claudePanes.keys))
-        for (key, found) in byKey { if let pane = claudePanes[key] { live[pane] = found } }
+      // The rows' states first, and at the user's priority so they do not queue behind the agents' own builds.
+      let reports = state.agentReports
+      let claudeKeys = Array(claudePanes.keys)
+      let byKey = await Task.detached(priority: .userInitiated) { ClairCLIProcessScanner.claudeSessions(keys: claudeKeys) }.value
+      var live: [String: ClairCLIProcessScanner.ClaudeLive] = [:]
+      for (key, found) in byKey { if let pane = claudePanes[key] { live[pane] = found } }
+      if live != claudeSessions { claudeSessions = live }
+      settleReports(reports, live)
+      let (subs, looks) = await Task.detached(priority: .utility) { [live] in
         let sessions = Set(reported + live.values.map(\.session))
         let subs = sessions.reduce(into: [String: [ClaudeSubagent]]()) { all, id in
           let list = ClaudeSubagents.list(session: id)
           if !list.isEmpty { all[id] = list }
         }
         let looks = Dictionary(uniqueKeysWithValues: live.values.map { ($0.session, AgentHistoryReader.claudeGlance(session: $0.session)) })
-        return (subs, live, looks, byKey)
+        return (subs, looks)
       }.value
       // A Claude Code typed by hand has no launch to save: keep its session so a Mac restart resumes it.
       let hand = byKey.filter { candidates[$0.key] != nil }.mapValues(\.session)
       if hand != state.handSessions { state.handSessions = hand; persistState() }
       if subs != subagents { subagents = subs }
       if looks != glances { glances = looks }
-      if live != claudeSessions { claudeSessions = live }
       recordAgentPanes()
       runSchedules()
+    }
+
+    /// Each Claude Code's last report beside its own status, as the look before saw them.
+    @ObservationIgnored private var looked: [String: (AgentReport, String?)] = [:]
+
+    /// Corrects the reports Claude Code's own status contradicts (`AgentReport.settled`). `reports` were taken before the
+    /// statuses, and both must say the same on two looks: a hook and the status file are not written in one step.
+    func settleReports(_ reports: [String: AgentReport], _ live: [String: ClairCLIProcessScanner.ClaudeLive]) {
+      let now = live.reduce(into: [String: (AgentReport, String?)]()) { all, l in all[l.key] = reports[l.key].map { ($0, l.value.status) } }
+      for (pane, look) in now where looked[pane].map({ $0 == look }) == true && state.agentReports[pane] == look.0 {
+        if let right = look.0.settled(by: look.1) { state.agentReports[pane] = right }
+      }
+      looked = now
     }
 
     /// A terminal Claude Code's row with what its process and transcript say: its session, idle while Claude Code says
@@ -1839,6 +1856,7 @@ import Observation
         let new = words.filter { !$0.typed }
         if case .success = run("agent.send", ["key": .string(key), "text": .string(new.map(\.text).joined(separator: "\n\n"))]) {
           mark(new) { $0.typed = true }
+          if todo.done { _ = run("todo.update", ["path": .string(card), "done": .bool(false)]) }  // asked for more: not 完了 any longer
         }
         return true
       case .callBack:
@@ -2457,7 +2475,8 @@ import Observation
             let todos = ClairTodo.list()
             return (todos, ClairWorkbenchStore.readCardFiles(todos))
           }.value
-          guard readsMates, !Task.isCancelled else { break }
+          // Not `readsMates` too: false only for a moment, it ended the reads for good, as `id` never saw it change.
+          guard !Task.isCancelled else { break }
           // The owner archived, answered or asked meanwhile: this read may predate it and would put the old list back.
           guard reloads == ui.todosReloads else { wish.yield(); continue }
           store.cardFilesRead(files)
@@ -2476,7 +2495,7 @@ import Observation
       }
       .background { region {
         // `board` reads every card's files: once per render, not twice. ⌥⌘Y/N answer off the board too.
-        let blocked = ui.todos.isEmpty ? [] : store.board(ui.todos).cards.filter { $0.state == .blocked }.map(\.todo.path)
+        let blocked = ui.todos.isEmpty ? [] : store.board(ui.todos).cards.filter { $0.state == .blocked && !$0.todo.archived }.map(\.todo.path)
         BoardApprovalKeys(
           blocked: blocked,
           onBoard: conciergeBoard, selected: bind.boardSelected, answer: answerApproval)

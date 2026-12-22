@@ -213,6 +213,43 @@ import Testing
     #expect(s.cardState(t, session: session, sheet: false) == .done)
   }
 
+  /// 2026-12-22: 「完了にする」 did nothing while the agent was still at it after its report, or a sheet was open.
+  @Test func theOwnersDoneWinsOverWorkingAndASheet() {
+    var t = ClairTodo(path: "/x.md", title: "x", done: true); t.result = "ok"
+    var s = WorkbenchState()
+    let session = AgentSession(project: "p", pane: 1, title: "c", cwd: "/", status: .running, activity: nil, sessionID: nil)
+    s.agentReports[NotificationLog.paneKey("p", 1)] = AgentReport(state: .working)
+    #expect(s.cardState(t, session: session, sheet: false) == .done)
+    #expect(s.cardState(t, session: session, sheet: true) == .done)
+  }
+
+  /// A request called done while its agent works still holds the repository, and running it again takes the 完了 back.
+  @Test func aCardCalledDoneWhileWorkingIsStillBusyAndRunsAgain() throws {
+    let home = try Self.home()
+    var s = try Self.state(home)
+    let first = try Self.card(home, "first", project: "p"), second = try Self.card(home, "second", project: "p")
+    try s.runTodo(path: first, home: home)
+    let key = try #require(try Self.read(first).agent), t = try #require(s.terminal(key))
+    s.agentReports[NotificationLog.paneKey(t.project, t.pane)] = AgentReport(state: .working)
+    try Self.read(first).with { $0.done = true; $0.result = "ok"; $0.session = "0b8f6f2e-6a4b-4c57-9a3e-2f1d2c3b4a59" }.save()
+    try s.runTodo(path: second, home: home)
+    let other = try #require(try Self.read(second).agent)
+    #expect(Self.launch(s, other)?.opening?.contains("git worktree add") == true)
+    s.closeTerminal(key)
+    try s.runTodo(path: first, message: "もう少し", home: home)
+    let again = try Self.read(first)
+    #expect(!again.done && again.result == "ok")
+  }
+
+  /// Claude Code's own status corrects a report no hook will: a turn that ended without Stop, a permission given in the terminal.
+  @Test func aReportIsSettledByClaudeCodesStatus() {
+    #expect(AgentReport(state: .working).settled(by: "idle") == AgentReport(state: .done, seen: true))
+    #expect(AgentReport(state: .blocked).settled(by: "busy") == AgentReport(state: .working))
+    for (state, status) in [(AgentReport.State.working, "busy"), (.blocked, "waiting"), (.done, "idle"), (.done, "busy"), (.working, nil)] as [(AgentReport.State, String?)] {
+      #expect(AgentReport(state: state).settled(by: status) == nil)
+    }
+  }
+
   @Test func oldWorkflowKeysLoadAndStayInTheFile() throws {
     let text = "---\ntitle: \"old\"\npriority: 2\ndone: false\nstage: \"impl\"\nlane: \"code\"\nretry: \"1\"\ndifficulty: \"complex\"\nresult: \"ok\"\n---\nbody\n"
     let t = ClairTodo.parse(path: "/x.md", text: text)

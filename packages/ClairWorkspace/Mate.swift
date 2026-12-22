@@ -85,8 +85,8 @@ public enum Mate {
     return cards.filter { $0.todo.mate && (searching || !$0.todo.archived) }
   }
 
-  /// The card needs the owner: a question, a stop, or an exit without a report.
-  public static func needsYou(_ c: TodoBoardCard) -> Bool { c.state == .blocked || c.state == .failed || c.state == .unreported }
+  /// The card needs the owner: a question, a stop, or an exit without a report. One put away, finished or not, does not.
+  public static func needsYou(_ c: TodoBoardCard) -> Bool { !c.todo.archived && (c.state == .blocked || c.state == .failed || c.state == .unreported) }
 
   /// What the owner has seen of each thread, as this Mac keeps it: one "<card path>\t<replies when last open>" per line.
   /// A bare path (kept before the count was, or opened before its count was read) is read up to now.

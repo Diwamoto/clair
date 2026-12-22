@@ -86,7 +86,8 @@ extension WorkbenchState {
         // A finished request keeps its agent until it is archived (2026-12-22), but no longer works in the repository.
         guard let card = l.card, card != path, let s = agentSessions.first(where: { $0.project == launchProject.name && $0.pane == pane }), !s.status.isExited,
               let text = try? String(contentsOfFile: card, encoding: .utf8) else { return false }
-        return cardState(ClairTodo.parse(path: card, text: text), session: s, sheet: DecisionSheet.load(card: card)?.state == .pending) != .done
+        // One the owner called done may still be at it.
+        return agentReports[s.id]?.state == .working || cardState(ClairTodo.parse(path: card, text: text), session: s, sheet: DecisionSheet.load(card: card)?.state == .pending) != .done
       }
       input["opening"] = .string(Self.cardPrompt(t, body: ClairTodo.split(text).body.trimmingCharacters(in: .whitespacesAndNewlines), busy: busy, specialist: specialist))
     }
@@ -107,9 +108,10 @@ extension WorkbenchState {
       l.launches[pane]?.card = path
     }
     t.agent = Self.terminalKey(launchProject.path, pane)
+    t.done = false  // the owner's 完了 ends with their next words
     // A done request called back (its agent had exited) keeps its report: its `working` reads 作業中 meanwhile.
     if !(input["resume"] != nil && t.result == "ok") {
-      t.result = nil; t.note = nil; t.doneAt = nil; t.done = false; t.checked = nil; t.output = nil; t.pending = nil; t.ci = nil
+      t.result = nil; t.note = nil; t.doneAt = nil; t.checked = nil; t.output = nil; t.pending = nil; t.ci = nil
     }
     do { try t.save() } catch { throw CommandError(.preconditionFailed, error.localizedDescription) }
   }

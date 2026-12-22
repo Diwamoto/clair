@@ -193,6 +193,17 @@ public struct AgentReport: Sendable, Codable, Equatable {
   public var state: State
   /// A `done` turns `idle` once the user focuses the pane.
   public var seen = false
+
+  /// This report set right by the status Claude Code itself keeps (`idle` / `busy` / `waiting`), nil when it holds: a turn
+  /// that ends without a Stop hook (an API error) left `working` for good, and a permission answered in the terminal
+  /// stayed `blocked` until its tool was done.
+  public func settled(by status: String?) -> AgentReport? {
+    switch (state, status) {
+    case (.working, "idle"), (.blocked, "idle"): AgentReport(state: .done, seen: true)
+    case (.blocked, "busy"): AgentReport(state: .working)
+    default: nil
+    }
+  }
 }
 
 public struct AgentSession: Sendable, Equatable, Identifiable {

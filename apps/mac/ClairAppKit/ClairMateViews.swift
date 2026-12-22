@@ -1297,17 +1297,19 @@
       if c.todo.archived {
         Divider()
         Button(tr("アーカイブから戻す")) { archive([c], false) }
-      } else if c.state == .done {
-        Divider()
-        Button(tr("アーカイブ")) { archive([c], true) }
       } else {
         Divider()
-        Button(tr("完了にする")) {
-          if case .failure(let e) = run("todo.update", ["path": .string(c.todo.path), "done": .bool(true)]) {
-            return confirm(ClairDialog(title: tr("完了にできません"), message: e.message) { _ in })
+        if c.state != .done {
+          Button(tr("完了にする")) {
+            if case .failure(let e) = run("todo.update", ["path": .string(c.todo.path), "done": .bool(true)]) {
+              return confirm(ClairDialog(title: tr("完了にできません"), message: e.message) { _ in })
+            }
+            markSeen(c.todo.path, nil)  // the owner knows it is done: 「すべてアーカイブ」 takes it too
+            reload()
           }
-          reload()
         }
+        // At any time (owner, 2026-12-22): what still runs ends there, and its conversation resumes once brought back.
+        Button(tr("アーカイブ")) { archive([c], true) }
       }
     }
 
@@ -2101,7 +2103,7 @@
       consultText = ""; consulting = nil; reload()
     }
 
-    /// Puts finished requests away (or back): they leave the lists, and a search still finds them.
+    /// Puts requests away (or back): they leave the lists, and a search still finds them.
     private func archive(_ list: [TodoBoardCard], _ on: Bool) {
       for c in list {
         if case .failure(let e) = run("todo.update", ["path": .string(c.todo.path), "archived": .bool(on)]) {
