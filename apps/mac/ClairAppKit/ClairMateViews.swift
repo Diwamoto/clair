@@ -12,8 +12,9 @@
   // ADR-0044 / ADR-0045: the sidebar's list of requests, a request's conversation as a pane, and the ⌘⇧I request bar.
   // A conversation is drawn from its card's own files (the request, the decision sheet, the 4-line report) and transcript.
 
-  /// A Mate's face (canvas round 6, 「目だけ」, plus a mouth, owner 2026-12-18): its group colour, and
-  /// eyes and mouth that say the state. Working bobs, asking tilts.
+  /// A Mate's face (canvas round 6, 「目だけ」, plus a mouth, owner 2026-12-18): a rounded square in its group colour, cut
+  /// like the owner's own tile beside it (8 at 36; owner 2026-12-23), and eyes and mouth that say the state. Working bobs,
+  /// asking tilts.
   struct MateFace: View {
     let project: String
     /// The Project's group colour; nil wears the name's colour.
@@ -29,7 +30,7 @@
       let shape = Mate.eyeShape(project)
       Canvas { g, _ in
         g.scaleBy(x: size / 40, y: size / 40)
-        g.fill(Path(ellipseIn: CGRect(x: 2, y: 2, width: 36, height: 36)), with: .color(fill))
+        g.fill(Path(roundedRect: CGRect(x: 0, y: 0, width: 40, height: 40), cornerRadius: 9, style: .continuous), with: .color(fill))
         let y: CGFloat = 18.5
         for x in [13.5, 26.5] as [CGFloat] {
           var p = Path()
@@ -896,12 +897,15 @@
                   tint: C.textMuted, on: side?.current == h.id, fresh: false, ink: C.textSecondary) { side?.openChat(h) }
     }
 
+    /// A list row's icon fills the row but for 5pt at the edge, as large as the conversation's (owner 2026-12-23).
+    private let rowFace: CGFloat = 36
+
     private func providerRow(_ provider: AgentHistory.Provider?, title: String, sub: String, clock: String, tint: Color, on: Bool, fresh: Bool,
                              ink: Color, pick: @escaping () -> Void) -> some View {
       HStack(spacing: 10) {
         Group {
-          if let provider { ProviderAvatar(provider: provider, size: 16) } else { Image(systemName: "terminal").font(.system(size: 11)).foregroundStyle(C.textTertiary) }
-        }.frame(width: 22, height: 22).background(provider?.tint.opacity(0.16) ?? C.surfaceActive, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+          if let provider { ProviderAvatar(provider: provider, size: 26) } else { Image(systemName: "terminal").font(.system(size: 16)).foregroundStyle(C.textTertiary) }
+        }.frame(width: rowFace, height: rowFace).background(provider?.tint.opacity(0.16) ?? C.surfaceActive, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         VStack(alignment: .leading, spacing: 4) {
           HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(verbatim: title).font(Typography.font(fresh || on ? Typography.sidebarStrong : Typography.sidebar)).foregroundStyle(on ? C.textPrimary : ink).lineLimit(1)
@@ -912,7 +916,7 @@
           Text(verbatim: sub).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted).lineLimit(1)
         }
       }
-      .padding(.horizontal, 10).padding(.vertical, 6)
+      .padding(.leading, 5).padding(.trailing, 10).padding(.vertical, 5)
       .sidebarSelection(on).modifier(HoverWash(radius: Radius.card))
       .contentShape(Rectangle())
       .modifier(PickOnPress(pick: pick))
@@ -934,7 +938,7 @@
       let lead = c.state != .blocked ? tr("止まった") : c.asking > 0 ? tr("%@ が質問", Mate.name(c.project)) : tr("%@ が確認待ち", Mate.name(c.project))
       let box = RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
       return HStack(alignment: .top, spacing: 10) {
-        MateFace(project: c.project ?? "", color: color(c.project), face: Mate.face(c.state), size: 22)
+        MateFace(project: c.project ?? "", color: color(c.project), face: Mate.face(c.state), size: rowFace)
         VStack(alignment: .leading, spacing: 6) {
           HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(c.todo.title).font(Typography.font(Typography.sidebarStrong)).foregroundStyle(C.textPrimary).lineLimit(1)
@@ -946,9 +950,9 @@
           (Text(lead).fontWeight(.semibold).foregroundStyle(tint) + Text(verbatim: summary.map { " " + $0 } ?? "").foregroundStyle(C.textSecondary))
             .font(Typography.font(Typography.sidebar)).lineLimit(3)
           chips(c)
-        }
+        }.padding(.vertical, 4)
       }
-      .padding(.horizontal, 10).padding(.vertical, 9)
+      .padding(.leading, 5).padding(.trailing, 10).padding(.vertical, 5)
       .background(on ? DesignTokens.Glass.cardSelected : tint.opacity(0.07), in: box)
       .overlay(box.strokeBorder(tint.opacity(on ? 0.8 : 0.45)))
       .contentShape(Rectangle())
@@ -971,7 +975,7 @@
       let doing = c.state == .running ? c.todo.session.flatMap { side?.doing[$0] } : nil
       let sub = [Mate.name(c.project), doing ?? detail].compactMap { $0 }.joined(separator: " · ")
       return HStack(spacing: 10) {
-        MateFace(project: c.project ?? "", color: color(c.project), face: Mate.face(c.state), size: 22)
+        MateFace(project: c.project ?? "", color: color(c.project), face: Mate.face(c.state), size: rowFace)
         VStack(alignment: .leading, spacing: 4) {
           HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(c.todo.title).font(Typography.font(fresh || on ? Typography.sidebarStrong : Typography.sidebar))
@@ -983,7 +987,7 @@
           Text(verbatim: sub).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted).lineLimit(1)
         }
       }
-      .padding(.horizontal, 10).padding(.vertical, 6)
+      .padding(.leading, 5).padding(.trailing, 10).padding(.vertical, 5)
       .sidebarSelection(on).modifier(HoverWash(radius: Radius.card))
       .contentShape(Rectangle())
       .modifier(PickOnPress(pick: { choose(c) }, held: { hold(c, $0, $1) }))

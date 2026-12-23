@@ -1076,7 +1076,7 @@ C.PaneMinimap = function PaneMinimap(p) {
 };
 
 // ---- Mate (proposal: the messaging screen that replaces the board; no Swift view yet) ------------
-// MateAvatar: a Project's Mate (canvas round 6, 48 目だけ). A circle in the Project's group colour with eyes only: no mouth,
+// MateAvatar: a Project's Mate (canvas round 6, 48 目だけ). A rounded square in the Project's group colour with eyes only: no mouth,
 // no ornament. The eyes say the state (done ^ ^ with blush, blocked open, running lines, failed ×, idle closed); the name's
 // FNV-1a hash picks the open eyes' shape (round, tall, wide) and, with no group colour, one of the five colours.
 function nameHash(s) { var n = 2166136261; for (var i = 0; i < s.length; i++) { n ^= s.charCodeAt(i); n = Math.imul(n, 16777619); } return n >>> 0; }
@@ -1097,7 +1097,7 @@ C.MateAvatar = function MateAvatar(p) {
   });
   var blush = st === "done" ? [8.5, 31.5].map(function (x) { return h("circle", { key: "b" + x, cx: x, cy: 25.6, r: 2.75, fill: "#e27b83", opacity: 0.55 }); }) : null;
   return h("span", { className: "cl-mate-avatar", "aria-hidden": "true", style: { width: size, height: size } },
-    h("svg", { width: size, height: size, viewBox: "0 0 40 40" }, h("circle", { cx: 20, cy: 20, r: 18, fill: groupColor(color, 1) }), eyes, blush));
+    h("svg", { width: size, height: size, viewBox: "0 0 40 40" }, h("rect", { width: 40, height: 40, rx: 9, fill: groupColor(color, 1) }), eyes, blush));
 };
 
 // MessageRow: one message in a Mate channel or thread. Avatar, author (the Mate wears a 「Mate」 tag), time, the text

@@ -128,6 +128,10 @@
 
     /// A request is dragged between the list, 「後で見る」 and 過去 (owner, 2026-12-23); a drop where it is does nothing.
     func testARequestIsDraggedToAnotherPlace() throws {
+      // Another run may have left 「後で見る」 folded.
+      let open = UserDefaults.standard.object(forKey: "clair.mateLaterOpen")
+      UserDefaults.standard.set(true, forKey: "clair.mateLaterOpen")
+      defer { UserDefaults.standard.set(open, forKey: "clair.mateLaterOpen") }
       func aside(_ name: String) -> TodoBoardCard {
         let c = card(name, .idle)
         return TodoBoardCard(todo: c.todo.with { $0.later = Date.now.formatted(ClairTodo.laterFormat) }, project: "p", pane: nil, state: .idle)
