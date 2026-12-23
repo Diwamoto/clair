@@ -299,18 +299,18 @@
     @FocusState private var fieldFocused: Bool
     static let row: CGFloat = RowHeight.compact
 
-    /// Width and height for `popup`; text is measured roughly (12pt mono ≈ 7.3pt/char) and capped.
+    /// Width and height for `popup`; text is measured roughly (13pt mono ≈ 8pt/char) and capped.
     static func size(_ popup: LanguageFeatures.Popup) -> CGSize {
       switch popup {
       case .none: return .zero
       case .info(let text):
         let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
         let longest = lines.map(\.count).max() ?? 0
-        let wraps = lines.reduce(0) { $0 + max(1, Int((Double($1.count) * 7.3 / 480).rounded(.up))) }
-        return CGSize(width: min(max(CGFloat(longest) * 7.3 + 24, 160), 504), height: min(CGFloat(wraps) * 17 + 18, 260))
+        let wraps = lines.reduce(0) { $0 + max(1, Int((Double($1.count) * 8 / 480).rounded(.up))) }
+        return CGSize(width: min(max(CGFloat(longest) * 8 + 24, 160), 504), height: min(CGFloat(wraps) * 18 + 18, 260))
       case .signature(let s):
         let docLines = s.documentation.map { min($0.split(separator: "\n").count, 4) } ?? 0
-        return CGSize(width: min(max(CGFloat(s.label.count) * 7.3 + 24, 160), 560), height: 30 + CGFloat(docLines) * 16)
+        return CGSize(width: min(max(CGFloat(s.label.count) * 8 + 24, 160), 560), height: 32 + CGFloat(docLines) * 17)
       case .actions(let actions):
         let rows = CGFloat(actions.count + 1)  // room for the "Agent で直す" row when there is one
         return CGSize(width: 380, height: min(rows * row + 8, 8 * row + 8))

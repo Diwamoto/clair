@@ -189,12 +189,10 @@ def build_tokens(root: pathlib.Path) -> dict:
 
     sizes = {}
     for n, s, w in re.findall(r"static let (\w+) = TypeSpec\(size: (\d+), weight: \.\w+, numericWeight: (\d+)\)", typo):
-        drawn = int(s) + 1 if "size == 11 || size == 9 ? size + 1" in typo and s in ("11", "9") else int(s)
-        sizes[n] = (drawn, int(w), int(s))
+        sizes[n] = (int(s), int(w))
     def style(n: str, usage: str, **kw) -> dict:
-        d, w, s = sizes[n]
-        note = f" Defined {s}, drawn {d} (Typography.chromeSize)." if d != s else ""
-        return {"name": kebab(n), "fontSize": f"{d}px", "lineHeight": 1.35, "fontWeight": w, "usage": usage + note, **kw}
+        d, w = sizes[n]
+        return {"name": kebab(n), "fontSize": f"{d}px", "lineHeight": 1.35, "fontWeight": w, "usage": usage, **kw}
     groups = [
         {"name": "Chrome", "family": "sans", "styles": [
             style("title", "Panel and card titles, dialog titles."),

@@ -11,13 +11,12 @@ enum SidebarStyle {
   static let indent: CGFloat = 12
   /// Where a row's text (and every heading) starts: inset + inner padding.
   static let lead: CGFloat = 16
-  // Computed through `Typography.font`, so the 11pt step reads 12 (Liquid Glass) like the rest of the chrome.
   static var title: Font { Typography.font(Typography.sidebar) }
   static var titleStrong: Font { Typography.font(Typography.sidebarStrong) }
   static var detail: Font { Typography.font(Typography.chrome) }
-  /// A section heading: the micro step (10 under glass), semibold and tracked, in secondary ink, so it reads
+  /// A section heading: the micro step, semibold and tracked, in secondary ink, so it reads
   /// apart from both the glass and the muted notes under it (2026-12-05 owner, pattern A).
-  static var heading: Font { .system(size: Typography.chromeSize(Typography.micro.size), weight: .semibold) }
+  static var heading: Font { .system(size: Typography.micro.size, weight: .semibold) }
   static let headingTracking: CGFloat = 0.6
   static var headingInk: Color { DesignTokens.Color.textSecondary }
 }
@@ -74,7 +73,7 @@ struct SidebarChevron: View {
   let open: Bool
   init(open: Bool) { self.open = open }
   var body: some View {
-    Image(systemName: "chevron.right").font(.system(size: Typography.chromeSize(9), weight: .semibold)).foregroundStyle(DesignTokens.Color.textTertiary)
+    Image(systemName: "chevron.right").font(.system(size: Typography.micro.size, weight: .semibold)).foregroundStyle(DesignTokens.Color.textTertiary)
       .rotationEffect(.degrees(open ? 90 : 0)).frame(width: 10)
   }
 }

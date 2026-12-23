@@ -12,10 +12,13 @@ final class TypographyTests: XCTestCase {
   }
 
   private static let cases: [(name: String, spec: TypeSpec, expected: Expected)] = [
-    ("title", Typography.title, Expected(size: 13, numericWeight: 600, weight: .semibold)),
-    ("chromeStrong", Typography.chromeStrong, Expected(size: 11, numericWeight: 600, weight: .semibold)),
-    ("chrome", Typography.chrome, Expected(size: 11, numericWeight: 400, weight: .regular)),
-    ("micro", Typography.micro, Expected(size: 9, numericWeight: 500, weight: .medium)),
+    ("title", Typography.title, Expected(size: 14, numericWeight: 600, weight: .semibold)),
+    ("chromeStrong", Typography.chromeStrong, Expected(size: 13, numericWeight: 600, weight: .semibold)),
+    ("chrome", Typography.chrome, Expected(size: 13, numericWeight: 400, weight: .regular)),
+    ("micro", Typography.micro, Expected(size: 11, numericWeight: 500, weight: .medium)),
+    ("sidebarStrong", Typography.sidebarStrong, Expected(size: 14, numericWeight: 600, weight: .semibold)),
+    ("sidebar", Typography.sidebar, Expected(size: 14, numericWeight: 400, weight: .regular)),
+    ("sidebarMicro", Typography.sidebarMicro, Expected(size: 13, numericWeight: 500, weight: .medium)),
     ("chat", Typography.chat, Expected(size: 16, numericWeight: 400, weight: .regular)),
     ("chatStrong", Typography.chatStrong, Expected(size: 16, numericWeight: 600, weight: .semibold)),
     ("chatDetail", Typography.chatDetail, Expected(size: 14, numericWeight: 400, weight: .regular)),

@@ -119,7 +119,7 @@
     @ViewBuilder var text: () -> Label
     var body: some View {
       HStack(alignment: .firstTextBaseline, spacing: 8) {
-        if let lead { Text(lead).font(.system(size: 11, design: .monospaced)).foregroundStyle(DesignTokens.Color.textMuted) }
+        if let lead { Text(lead).font(.system(size: 12, design: .monospaced)).foregroundStyle(DesignTokens.Color.textMuted) }
         text().lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
       }
       .padding(.horizontal, 6).padding(.vertical, 4)

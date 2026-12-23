@@ -34,8 +34,8 @@ Clair is a native macOS workbench for running coding agents beside an editor and
 ### Type
 
 - Two families only: `sans` (SF Pro, with Hiragino for Japanese) and `mono` (SF Mono). The editor and terminal font is the user's setting and sits outside this scale.
-- Chrome uses three drawn sizes, 13 / 12 / 10: `title`, `chrome-strong` and `chrome`, `micro`. The code defines 11 and 9, and `Typography.chromeSize` draws them one point larger under glass. Weights are 400 / 500 / 600; never bold 700.
-- Sidebar panels add their own steps: row text `sidebar` 13 (`sidebar-strong` when selected), notes `chrome` 12, and the section heading `sidebar-heading` (10, 600, tracked 0.6, in `text-secondary`). A heading must read brighter than a note and smaller than a row. A heading that folds its section (the Mate list's 「後で見る」, 「ほかの agent」) is `sidebar-strong` 13 instead.
+- Chrome uses three sizes, 14 / 13 / 11: `title`, `chrome-strong` and `chrome`, `micro` (one step up from 13 / 12 / 10, owner, 2026-12-24). Weights are 400 / 500 / 600; never bold 700.
+- Sidebar panels add their own steps: row text `sidebar` 14 (`sidebar-strong` when selected), notes `chrome` 13, and the section heading `sidebar-heading` (11, 600, tracked 0.6, in `text-secondary`). A heading must read brighter than a note and smaller than a row. A heading that folds its section (the Mate list's 「後で見る」, 「ほかの agent」) is `sidebar-strong` 14 instead.
 - A conversation (a Mate's thread, the chat pane) is read, not glanced at, so it has its own steps, those of the common AI chat apps: `chat` 16 / 1.6 for what is said and typed (`chat-strong` for a question, a result, the thread's title), `chat-detail` 14 for detail and buttons, `chat-note` 13 for times, tags and hints. Never set a message in `sidebar` or `chrome`. The list of requests beside it stays on the sidebar steps.
 
 ### Space, size, shape
@@ -56,7 +56,7 @@ Clair is a native macOS workbench for running coding agents beside an editor and
 
 ## Iconography
 
-- The app uses SF Symbols at the chrome size, in the ink of the text beside it: 16 in the activity bar, 13 in the titlebar, 11–12 in rows. SF Symbols cannot ship outside Apple platforms, so `Clair.Icon` draws stroke stand-ins with the same names. Treat them as placeholders for the real symbol, never as new icons. The git branch is the app's own `GitBranchGlyph` path.
+- The app uses SF Symbols at the chrome size, in the ink of the text beside it: 16 in the activity bar, 14 in the titlebar, 12–13 in rows. SF Symbols cannot ship outside Apple platforms, so `Clair.Icon` draws stroke stand-ins with the same names. Treat them as placeholders for the real symbol, never as new icons. The git branch is the app's own `GitBranchGlyph` path.
 - File and language icons come from `FileIcon.swift`'s table. Languages show their Simple Icons mark (CC0, the copy the app ships, drawn 1.4× the point size); everything else shows a glyph. They are monochrome and take the caller's ink (`Clair.FileIcon`).
 - Provider marks: the app draws Claude's own tray symbol in `provider-claude`. Outside the app, `Clair.ProviderIcon` falls back to a glyph, as the code does when the symbol is missing.
 - No emoji, anywhere.

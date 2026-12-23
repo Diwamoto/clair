@@ -15,14 +15,15 @@ public struct TypeSpec: Sendable, Equatable {
 /// `mono` and checklist §2.2. Only two font families exist — there is no
 /// third "display" family or arbitrary custom font.
 public enum Typography {
-  public static let title = TypeSpec(size: 13, weight: .semibold, numericWeight: 600)
-  public static let chromeStrong = TypeSpec(size: 11, weight: .semibold, numericWeight: 600)
-  public static let chrome = TypeSpec(size: 11, weight: .regular, numericWeight: 400)
-  public static let micro = TypeSpec(size: 9, weight: .medium, numericWeight: 500)
-  /// The sidebar's own two sizes, shared by every panel: 13 for a row's text, 11 for what annotates it.
-  public static let sidebarStrong = TypeSpec(size: 13, weight: .semibold, numericWeight: 600)
-  public static let sidebar = TypeSpec(size: 13, weight: .regular, numericWeight: 400)
-  public static let sidebarMicro = TypeSpec(size: 11, weight: .medium, numericWeight: 500)
+  // Every step is the size it is drawn at, one up from the first scale's 13 / 12 / 10 (owner, 2026-12-24).
+  public static let title = TypeSpec(size: 14, weight: .semibold, numericWeight: 600)
+  public static let chromeStrong = TypeSpec(size: 13, weight: .semibold, numericWeight: 600)
+  public static let chrome = TypeSpec(size: 13, weight: .regular, numericWeight: 400)
+  public static let micro = TypeSpec(size: 11, weight: .medium, numericWeight: 500)
+  /// The sidebar's own two sizes, shared by every panel: 14 for a row's text, 13 for what annotates it.
+  public static let sidebarStrong = TypeSpec(size: 14, weight: .semibold, numericWeight: 600)
+  public static let sidebar = TypeSpec(size: 14, weight: .regular, numericWeight: 400)
+  public static let sidebarMicro = TypeSpec(size: 13, weight: .medium, numericWeight: 500)
 
   /// A conversation (a Mate's thread, the chat pane) is read, not glanced at like chrome, so it has its own steps, those of
   /// the chat apps (owner, 2026-12-24): 16 for what is said, 14 for detail and buttons, 13 for times and hints.
@@ -47,12 +48,6 @@ public enum Typography {
 
   /// Builds the `Font` for a type-scale entry in a given family.
   public static func font(_ spec: TypeSpec, family: FontFamily = .sans) -> Font {
-    .system(size: chromeSize(spec.size), weight: spec.weight, design: family == .sans ? .default : .monospaced)
-  }
-
-  /// A chrome type size: Liquid Glass sets chrome 11 → 12 and micro 9 → 10 (canvas Tokens `GLASS の中身`,
-  /// 2026-11-10); every other size passes through.
-  public static func chromeSize(_ size: CGFloat) -> CGFloat {
-    size == 11 || size == 9 ? size + 1 : size
+    .system(size: spec.size, weight: spec.weight, design: family == .sans ? .default : .monospaced)
   }
 }

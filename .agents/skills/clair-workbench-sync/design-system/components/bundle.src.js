@@ -125,7 +125,7 @@ C.Button = function Button(p) {
   var v = p.variant || "normal";
   return h("button", { type: "button", disabled: p.disabled, onClick: p.onClick, "aria-label": p.ariaLabel,
     className: cx("cl-btn", "cl-btn-" + v, p.destructive && "is-destructive", p.className), style: p.style },
-    p.icon ? h(C.Icon, { name: p.icon, size: 13 }) : null, p.children);
+    p.icon ? h(C.Icon, { name: p.icon, size: 14 }) : null, p.children);
 };
 
 // titlebarAction: a 32 pt circle; `on` fills it (capsuleSelected) and lifts the ink to chromeInk.
@@ -162,7 +162,7 @@ C.TextField = function TextField(p) {
 // searchField (titlebar): a 32 pt pill well that names what it finds and its key.
 C.SearchField = function SearchField(p) {
   return h("button", { type: "button", className: "cl-search", style: p.style, "aria-label": "検索" },
-    h(C.Icon, { name: "magnifyingglass", size: 13 }),
+    h(C.Icon, { name: "magnifyingglass", size: 14 }),
     h("span", { className: "cl-search-text" }, p.placeholder || "ファイル、シンボル"),
     h("span", { className: "cl-search-key" }, p.shortcut || "⌘⇧F"));
 };
@@ -172,9 +172,9 @@ C.SearchField = function SearchField(p) {
 C.FileTab = function FileTab(p) {
   var hv = useHover(), hovered = p.hovered || hv[0], width = p.width || "fixed";
   var tint = p.selected ? "var(--chrome-ink)" : "var(--text-tertiary)";
-  var icon = p.provider ? h(C.ProviderIcon, { provider: p.provider, size: 13 })
-    : p.icon ? h("span", { style: { color: tint } }, h(C.Icon, { name: p.icon, size: 13 }))
-    : h(C.FileIcon, { path: p.path || p.name, size: 11, ink: tint });
+  var icon = p.provider ? h(C.ProviderIcon, { provider: p.provider, size: 14 })
+    : p.icon ? h("span", { style: { color: tint } }, h(C.Icon, { name: p.icon, size: 14 }))
+    : h(C.FileIcon, { path: p.path || p.name, size: 12, ink: tint });
   return h("div", Object.assign({ role: "tab", "aria-selected": !!p.selected, title: p.path || p.name,
     className: cx("cl-tab", "is-" + width, p.selected && "is-selected", hovered && "is-hovered"), style: { color: tint } }, hv[1]),
     icon,
@@ -182,7 +182,7 @@ C.FileTab = function FileTab(p) {
       h("span", { className: cx("cl-tab-name", p.selected ? "chrome-strong" : "chrome") }, p.name),
       p.dirty ? h("span", { className: "cl-dot", style: { background: p.selected ? "var(--text-tertiary)" : "var(--text-muted)" } }) : null,
       h("button", { type: "button", className: "cl-tab-close", "aria-label": "閉じる", style: { opacity: p.selected || hovered ? 1 : 0 } },
-        h(C.Icon, { name: "xmark", size: 10, weight: 2 }))));
+        h(C.Icon, { name: "xmark", size: 11, weight: 2 }))));
 };
 
 function groupColor(key, alpha) {
@@ -270,7 +270,7 @@ C.StatusItem = function StatusItem(p) {
     style: p.tone ? { color: "var(--" + p.tone + ")" } : null },
     p.dot ? h("span", { className: "cl-dot", style: { background: "var(--" + (p.tone || "text-tertiary") + ")" } }) : null,
     p.provider ? h(C.ProviderIcon, { provider: p.provider, size: 15 }) : null,
-    p.icon ? h(C.Icon, { name: p.icon, size: 12, weight: p.icon === "branch" ? 2 : 1.8 }) : null, p.children,
+    p.icon ? h(C.Icon, { name: p.icon, size: 13, weight: p.icon === "branch" ? 2 : 1.8 }) : null, p.children,
     p.meter != null ? quotaMeter(p.meter) : null);
 };
 // The quota capsule's bar and figure (ClairAppShell quotaMeter): 48 × 5, filled by what is left; success up to half used,
@@ -296,13 +296,13 @@ C.SidebarRow = function SidebarRow(p) {
       p.chevron != null ? h(Chevron, { open: p.chevron }) : p.leaf ? h("span", { className: "cl-chevron" }) : null,
       p.avatar ? h("span", { className: "cl-row-icon" }, h(C.MateAvatar, { name: p.avatar.name, color: p.avatar.color, state: p.avatar.state, size: 18 })) :
       p.icon ? h("span", { className: "cl-row-icon", style: { color: p.iconInk || "var(--text-tertiary)" } },
-        p.file ? h(C.FileIcon, { path: p.file, folder: p.folder, open: p.chevron, size: 11, ink: p.iconInk || "var(--text-tertiary)" }) : h(C.Icon, { name: p.icon, size: 14 })) : null,
+        p.file ? h(C.FileIcon, { path: p.file, folder: p.folder, open: p.chevron, size: 12, ink: p.iconInk || "var(--text-tertiary)" }) : h(C.Icon, { name: p.icon, size: 14 })) : null,
       h("span", { className: "cl-row-label", style: { color: p.ink || "var(--text-secondary)", fontWeight: p.strong ? 600 : 400 } }, p.label),
       p.detail ? h("span", { className: "cl-row-detail" }, p.detail) : null,
       p.trailing ? h("span", { className: "cl-row-trailing" }, p.trailing) : null));
 };
 function Chevron(p) {
-  return h("span", { className: "cl-chevron", style: { transform: p.open ? "rotate(90deg)" : "none" } }, h(C.Icon, { name: "chevron.right", size: 10, weight: 2.6 }));
+  return h("span", { className: "cl-chevron", style: { transform: p.open ? "rotate(90deg)" : "none" } }, h(C.Icon, { name: "chevron.right", size: 11, weight: 2.6 }));
 };
 // SidebarHeading: the micro step, semibold, tracked 0.6, text-secondary, its `count` as a badge. With `open`, it folds its section and is sidebar-strong (13).
 C.SidebarHeading = function SidebarHeading(p) {
@@ -317,7 +317,7 @@ C.SidebarNote = function SidebarNote(p) { return h("p", { className: "cl-note ch
 // SidebarState: an empty section as the Popover's state line (tile, strong line, quieter line) on a wash-faint card.
 C.SidebarState = function SidebarState(p) {
   return h("div", { className: "cl-sidebar-state chrome" },
-    h("span", { className: "cl-popover-tile", style: { color: p.tint ? "var(--" + p.tint + ")" : "var(--text-primary)" } }, h(C.Icon, { name: p.icon, size: 13 })),
+    h("span", { className: "cl-popover-tile", style: { color: p.tint ? "var(--" + p.tint + ")" : "var(--text-primary)" } }, h(C.Icon, { name: p.icon, size: 14 })),
     h("span", { className: "cl-sidebar-state-text" }, h("b", null, p.title), p.detail ? h("span", null, p.detail) : null));
 };
 C.SidebarAction = function SidebarAction(p) {
@@ -327,7 +327,7 @@ C.SidebarAction = function SidebarAction(p) {
 // chip or trailing control over a faint hairline); `foot` is the Popover's foot band under the list.
 C.SidebarPanel = function SidebarPanel(p) {
   var head = p.title ? h("div", { className: "cl-sidebar-head" },
-    h("span", { className: "cl-popover-tile" }, h(C.Icon, { name: p.icon || "folder", size: 13 })),
+    h("span", { className: "cl-popover-tile" }, h(C.Icon, { name: p.icon || "folder", size: 14 })),
     h("span", { className: "title", style: { color: "var(--text-primary)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" } }, p.title),
     p.badge ? h("span", { className: "cl-popover-badge micro" }, p.badge) : null,
     h("span", { style: { flex: 1 } }),
@@ -342,11 +342,11 @@ C.PaneHeader = function PaneHeader(p) {
   var hv = useHover(), hovered = p.hovered || hv[0], ink = p.focused ? "var(--text-tertiary)" : "var(--text-muted)";
   return h("div", Object.assign({ className: "cl-pane-header" }, hv[1]),
     h("span", { className: "cl-pane-grip", style: { opacity: hovered ? 1 : 0 } }),
-    h("span", { className: "cl-pane-icon", style: { color: ink } }, p.provider ? h(C.ProviderIcon, { provider: p.provider, size: 12 })
-      : p.path ? h(C.FileIcon, { path: p.path, size: 11, ink: ink }) : h(C.Icon, { name: p.icon || "terminal", size: 12 })),
+    h("span", { className: "cl-pane-icon", style: { color: ink } }, p.provider ? h(C.ProviderIcon, { provider: p.provider, size: 13 })
+      : p.path ? h(C.FileIcon, { path: p.path, size: 12, ink: ink }) : h(C.Icon, { name: p.icon || "terminal", size: 13 })),
     h("span", { className: "cl-pane-label chrome", style: { color: p.focused ? "var(--text-secondary)" : "var(--text-muted)", fontWeight: p.focused ? 500 : 400 } }, p.label),
     h("button", { type: "button", className: "cl-pane-close", "aria-label": "パネルを閉じる", style: { opacity: hovered || p.focused ? 1 : 0 } },
-      h(C.Icon, { name: "xmark", size: 10, weight: 2.4 })));
+      h(C.Icon, { name: "xmark", size: 11, weight: 2.4 })));
 };
 // PaneStackHeader: one 22 pt capsule tab per stacked pane in the 30 pt row.
 C.PaneStackHeader = function PaneStackHeader(p) {
@@ -354,9 +354,9 @@ C.PaneStackHeader = function PaneStackHeader(p) {
     var on = i === (p.selected || 0), ink = on && p.focused ? "var(--text-secondary)" : "var(--text-muted)";
     return h("div", { key: i, role: "tab", "aria-selected": on, className: "cl-stack-tab", style: {
         background: on ? (p.focused ? "var(--wash-selected)" : "var(--wash-medium)") : "transparent", color: ink } },
-      h("span", { className: "cl-pane-icon" }, t.provider ? h(C.ProviderIcon, { provider: t.provider, size: 12 }) : t.path ? h(C.FileIcon, { path: t.path, size: 11, ink: ink }) : h(C.Icon, { name: t.icon || "terminal", size: 12 })),
+      h("span", { className: "cl-pane-icon" }, t.provider ? h(C.ProviderIcon, { provider: t.provider, size: 13 }) : t.path ? h(C.FileIcon, { path: t.path, size: 12, ink: ink }) : h(C.Icon, { name: t.icon || "terminal", size: 13 })),
       h("span", { className: "cl-pane-label chrome", style: { fontWeight: on && p.focused ? 500 : 400 } }, t.label),
-      h("span", { className: "cl-stack-close", style: { opacity: on ? 1 : 0 } }, h(C.Icon, { name: "xmark", size: 9, weight: 2.4 })));
+      h("span", { className: "cl-stack-close", style: { opacity: on ? 1 : 0 } }, h(C.Icon, { name: "xmark", size: 10, weight: 2.4 })));
   }));
 };
 // A pane: its own rounded canvas card (paneCard), rim-lit while focused, with a header.
@@ -401,8 +401,8 @@ C.SettingsInspector = function SettingsInspector(p) {
       section ? [h("span", { key: "b", className: "cl-inspector-back" }, h(C.Icon, { name: "chevron.left", size: 12, weight: 2.4 })),
         h(C.SettingsSectionIcon, { key: "i", section: section, size: 20 })] : null,
       h("span", { className: "title", style: { flex: 1, color: "var(--text-primary)" } }, section || "設定"),
-      h("span", { className: "cl-inspector-close" }, h(C.Icon, { name: "xmark", size: 13 }))),
-    h("div", { className: "cl-inspector-search chrome" }, h(C.Icon, { name: "magnifyingglass", size: 11 }),
+      h("span", { className: "cl-inspector-close" }, h(C.Icon, { name: "xmark", size: 14 }))),
+    h("div", { className: "cl-inspector-search chrome" }, h(C.Icon, { name: "magnifyingglass", size: 12 }),
       h("span", { style: { color: p.query ? "var(--text-primary)" : "var(--text-muted)" } }, p.query || "設定を検索")),
     h("div", { className: "cl-inspector-body" }, section || p.children ? p.children : SETTINGS_GROUPS.map(function (g, i) {
       return h("div", { key: i, className: "cl-settings-box is-list" }, g.map(function (name) {
@@ -442,12 +442,12 @@ C.Menu = function Menu(p) {
     (p.entries || []).map(function (e, i) {
       if (e === "-") return h("div", { key: i, className: "cl-menu-rule", role: "separator" });
       if (e.color) return h("div", { key: i, className: "cl-menu-color" }, h("span", { className: "cl-menu-swatch", style: { background: e.color } }),
-        h("span", { className: "chrome", style: { flex: 1, color: "var(--text-secondary)" } }, "色を変更"), h(C.Icon, { name: "chevron.down", size: 9, weight: 2.6 }));
+        h("span", { className: "chrome", style: { flex: 1, color: "var(--text-secondary)" } }, "色を変更"), h(C.Icon, { name: "chevron.down", size: 10, weight: 2.6 }));
       var on = e.active && !e.disabled, quiet = e.disabled || !on ? "var(--text-muted)" : "var(--text-secondary)";
       return h("div", { key: i, role: "menuitem", "aria-disabled": e.disabled || undefined, className: cx("cl-menu-row", on && "is-on") },
         h("span", { className: e.destructive ? "chrome-strong" : "chrome", style: { flex: 1, color: e.disabled ? "var(--text-muted)" : on || e.destructive ? "var(--text-primary)" : "var(--text-secondary)" } }, e.label),
         e.shortcut ? h("span", { className: "chrome cl-menu-key", style: { color: quiet } }, e.shortcut) : null,
-        e.submenu ? h("span", { style: { color: quiet, paddingLeft: 12 } }, h(C.Icon, { name: "chevron.right", size: 9, weight: 2.6 })) : null);
+        e.submenu ? h("span", { style: { color: quiet, paddingLeft: 12 } }, h(C.Icon, { name: "chevron.right", size: 10, weight: 2.6 })) : null);
     }));
 };
 
@@ -467,14 +467,14 @@ C.Dialog = function Dialog(p) {
 C.CommandPalette = function CommandPalette(p) {
   var rows = p.rows || [], sel = p.selected || 0, mode = p.mode || "commands";
   return h(C.GlassPanel, { variant: "palette", className: "cl-palette", style: p.style },
-    h("div", { className: "cl-palette-field" }, h("span", { style: { color: "var(--text-muted)" } }, h(C.Icon, { name: "magnifyingglass", size: 13 })),
+    h("div", { className: "cl-palette-field" }, h("span", { style: { color: "var(--text-muted)" } }, h(C.Icon, { name: "magnifyingglass", size: 14 })),
       h("span", { className: "sidebar", style: { flex: 1, color: p.query ? "var(--text-primary)" : "var(--text-muted)" } }, p.query || ""),
       h("span", { className: "chrome", style: { color: "var(--text-muted)" } }, rows.length + " 件")),
     h("div", { className: "cl-palette-list", role: "listbox" }, rows.map(function (r, i) {
       var on = i === sel;
       return h("div", { key: i, role: "option", "aria-selected": on, className: cx("cl-palette-row", on && "is-on") },
-        r.path ? h("span", { className: "cl-palette-icon" }, h(C.FileIcon, { path: r.path, size: 11, ink: "var(--text-tertiary)" }))
-          : r.icon ? h("span", { className: "cl-palette-icon", style: { color: "var(--text-tertiary)" } }, h(C.Icon, { name: r.icon, size: 11 })) : null,
+        r.path ? h("span", { className: "cl-palette-icon" }, h(C.FileIcon, { path: r.path, size: 12, ink: "var(--text-tertiary)" }))
+          : r.icon ? h("span", { className: "cl-palette-icon", style: { color: "var(--text-tertiary)" } }, h(C.Icon, { name: r.icon, size: 12 })) : null,
         h("span", { className: "sidebar cl-ellipsis", style: { color: on ? "var(--text-primary)" : "var(--text-secondary)" } }, r.path ? r.path.split("/").pop() : r.title),
         r.detail ? h("span", { className: "chrome cl-ellipsis", style: { color: "var(--text-muted)" } }, r.detail) : null,
         h("span", { style: { flex: 1 } }),
@@ -496,7 +496,7 @@ C.NoticeCard = function NoticeCard(p) {
       h("span", { className: "cl-dot", style: { background: p.read ? "transparent" : failed ? "var(--danger)" : "var(--attention)" } }),
       h("span", { className: "title cl-ellipsis", style: { flex: 1, color: "var(--text-primary)" } }, p.title),
       h("span", { style: { color: "var(--text-muted)" } }, p.time),
-      p.closable === false ? null : h("span", { className: "cl-notice-close" }, h(C.Icon, { name: "xmark", size: 9, weight: 2.6 }))),
+      p.closable === false ? null : h("span", { className: "cl-notice-close" }, h(C.Icon, { name: "xmark", size: 10, weight: 2.6 }))),
     h("div", { className: "cl-notice-indent" },
       h("div", { className: "cl-ellipsis", style: { color: failed ? "var(--attention)" : "var(--text-tertiary)" } }, p.fact),
       p.body ? h("div", { className: "cl-clamp3", style: { color: "var(--text-secondary)" } }, p.body) : null));
@@ -512,7 +512,7 @@ C.NoticeMore = function NoticeMore(p) {
 // sidebar's inset, hover-washed rows; empty is a SidebarState.
 C.NoticePanel = function NoticePanel(p) {
   var items = p.items || [], unread = items.filter(function (n) { return !n.read; }).length;
-  var act = function (icon, label, off) { return h(C.IconButton, { icon: icon, label: label, size: 13, className: "is-bare", style: off ? { color: "var(--text-muted)" } : null }); };
+  var act = function (icon, label, off) { return h(C.IconButton, { icon: icon, label: label, size: 14, className: "is-bare", style: off ? { color: "var(--text-muted)" } : null }); };
   return h(C.SidebarPanel, { title: "通知", icon: "bell", badge: unread || null, width: 360, style: p.style,
     trailing: h("span", { className: "cl-row-gap" }, act("checkmark.circle", "すべて既読", !unread), act("trash", "消去", !items.length)) },
     items.length ? items.map(function (n, i) {
@@ -533,7 +533,7 @@ C.UpdateToast = function UpdateToast(p) {
 // click hint (a 「クリック」 key cap and what it does), buttons, and a muted note on the right.
 C.Popover = function Popover(p) {
   var head = p.title ? h("div", { className: "cl-popover-head" },
-    h("span", { className: "cl-popover-tile", style: { color: p.tint ? "var(--" + p.tint + ")" : "var(--text-primary)" } }, p.provider ? h(C.ProviderIcon, { provider: p.provider, size: 16 }) : h(C.Icon, { name: p.icon || "doc.text", size: 13 })),
+    h("span", { className: "cl-popover-tile", style: { color: p.tint ? "var(--" + p.tint + ")" : "var(--text-primary)" } }, p.provider ? h(C.ProviderIcon, { provider: p.provider, size: 16 }) : h(C.Icon, { name: p.icon || "doc.text", size: 14 })),
     h("span", { className: "title", style: { color: "var(--text-primary)" } }, p.title),
     p.badge != null ? h("span", { className: "cl-popover-badge micro" }, p.badge) : null,
     h("span", { style: { flex: 1 } }),
@@ -545,11 +545,11 @@ C.Popover = function Popover(p) {
 };
 // A body section label with its count, and a row: a muted mono lead (hash, line), the text, a trailing note.
 C.PopoverSection = function PopoverSection(p) {
-  return h("div", { className: "cl-popover-section" }, p.icon ? h(C.Icon, { name: p.icon, size: 12 }) : null, h("span", { className: "chrome-strong" }, p.label),
+  return h("div", { className: "cl-popover-section" }, p.icon ? h(C.Icon, { name: p.icon, size: 13 }) : null, h("span", { className: "chrome-strong" }, p.label),
     p.count != null ? h("span", { className: "cl-popover-badge micro" }, p.count) : null);
 };
 C.PopoverRow = function PopoverRow(p) {
-  return h("div", { className: "cl-popover-row" }, p.icon ? h("span", { style: { color: p.tint ? "var(--" + p.tint + ")" : "inherit", display: "inline-flex" } }, h(C.Icon, { name: p.icon, size: 12 })) : null,
+  return h("div", { className: "cl-popover-row" }, p.icon ? h("span", { style: { color: p.tint ? "var(--" + p.tint + ")" : "inherit", display: "inline-flex" } }, h(C.Icon, { name: p.icon, size: 13 })) : null,
     p.lead ? h("span", { className: "cl-popover-lead" }, p.lead) : null, h("span", { className: "cl-popover-text" }, p.children),
     p.trail ? h("span", { style: { color: p.tint ? "var(--" + p.tint + ")" : "var(--text-muted)", flex: "none" } }, p.trail) : null);
 };
@@ -722,9 +722,9 @@ C.DecisionSheet = function DecisionSheet(p) {
 // 200 pt canvas inputs (ring when focused), Aa / .* toggles, the count, ↑ ↓ ×, and the replace row.
 C.FindBar = function FindBar(p) {
   function tog(t, on) { return h("span", { className: cx("cl-find-toggle", on && "is-on") }, t); }
-  function btn(n) { return h("span", { className: "cl-find-btn" }, h(C.Icon, { name: n, size: 11 })); }
+  function btn(n) { return h("span", { className: "cl-find-btn" }, h(C.Icon, { name: n, size: 12 })); }
   return h("div", { className: "cl-find chrome" },
-    p.replace != null ? h("span", { className: "cl-find-chevron" }, h(C.Icon, { name: p.replaceOpen ? "chevron.down" : "chevron.right", size: 10, weight: 2.2 })) : null,
+    p.replace != null ? h("span", { className: "cl-find-chevron" }, h(C.Icon, { name: p.replaceOpen ? "chevron.down" : "chevron.right", size: 11, weight: 2.2 })) : null,
     h("div", { className: "cl-find-rows" },
       h("div", { className: "cl-row-gap", style: { gap: 4 } },
         h("span", { className: "cl-find-input is-focused", style: { color: p.query ? "var(--text-primary)" : "var(--text-muted)" } }, p.query || "検索"),
@@ -749,7 +749,7 @@ C.EditorPopup = function EditorPopup(p) {
   else body = h("div", { className: "cl-popup-list" }, (p.items || []).map(function (it, i) {
     var on = i === (p.selected || 0);
     return h("div", { key: i, className: cx("cl-popup-row", on && "is-on") },
-      k === "actions" ? h("span", { style: { color: "var(--text-tertiary)", width: 14 } }, h(C.Icon, { name: it.icon || "lightbulb", size: 11 })) : null,
+      k === "actions" ? h("span", { style: { color: "var(--text-tertiary)", width: 14 } }, h(C.Icon, { name: it.icon || "lightbulb", size: 12 })) : null,
       h("span", { className: cx(k === "completion" ? "mono" : "chrome", "cl-ellipsis"), style: { color: on ? "var(--text-primary)" : "var(--text-secondary)" } }, it.label),
       h("span", { style: { flex: 1 } }), it.detail ? h("span", { className: "chrome cl-ellipsis", style: { color: "var(--text-muted)" } }, it.detail) : null);
   }));
@@ -764,15 +764,15 @@ C.QuickLook = function QuickLook(p) {
       h("span", { className: "sidebar cl-ellipsis", style: { color: "var(--text-primary)" } }, p.title),
       h("span", { className: "chrome cl-ellipsis", style: { color: "var(--text-tertiary)" } }, (p.status || "あなた待ち") + " · " + (p.project || "clair")),
       h("span", { style: { flex: 1 } }),
-      h("span", { className: "cl-quicklook-open chrome" }, h(C.Icon, { name: "arrow.up.right", size: 11 }), "ターミナルを開く"),
-      h("span", { className: "cl-quicklook-close" }, h(C.Icon, { name: "xmark", size: 10, weight: 2.4 }))),
+      h("span", { className: "cl-quicklook-open chrome" }, h(C.Icon, { name: "arrow.up.right", size: 12 }), "ターミナルを開く"),
+      h("span", { className: "cl-quicklook-close" }, h(C.Icon, { name: "xmark", size: 11, weight: 2.4 }))),
     h("div", { className: "cl-quicklook-body" }, p.live === false ? h("div", { className: "sidebar cl-center", style: { color: "var(--text-tertiary)" } }, "このペインのターミナルはもう動いていません") : p.children));
 };
 
 // CodeReviewView: comments inline under a code line. kind: thread (chrome-raised card, 解決する) | add (the 22 pt 「+ コメント」) | compose.
 C.ReviewComment = function ReviewComment(p) {
   var k = p.kind || "thread";
-  if (k === "add") return h("span", { className: "cl-review-add chrome", style: p.style }, h(C.Icon, { name: "plus", size: 11, weight: 2.4 }), "コメント");
+  if (k === "add") return h("span", { className: "cl-review-add chrome", style: p.style }, h(C.Icon, { name: "plus", size: 12, weight: 2.4 }), "コメント");
   if (k === "compose") return h("div", { className: "cl-review-card is-compose chrome", style: p.style },
     h("span", { className: "cl-review-input", style: { color: p.draft ? "var(--text-primary)" : "var(--text-muted)" } }, p.draft || "コメント"),
     h("span", { className: "cl-find-text" }, "追加"), h("span", { className: "cl-find-text", style: { color: "var(--text-tertiary)" } }, "キャンセル"));
@@ -813,7 +813,7 @@ C.Breadcrumb = function Breadcrumb(p) {
     var last = i === parts.length - 1;
     return [i ? h("span", { key: "s" + i, style: { color: "var(--text-muted)" } }, "›") : null,
       h("span", { key: i, className: last ? "chrome-strong" : "", style: { color: last ? "var(--text-secondary)" : "var(--text-muted)" } }, part)];
-  })), h("span", { style: { flex: 1 } }), p.closable ? h("span", { style: { color: "var(--text-secondary)" } }, h(C.Icon, { name: "xmark", size: 11 })) : null);
+  })), h("span", { style: { flex: 1 } }), p.closable ? h("span", { style: { color: "var(--text-secondary)" } }, h(C.Icon, { name: "xmark", size: 12 })) : null);
 };
 
 // One line of code: a string, or a list of [token, text] where token is kw | type | func | string | number | comment | bright.
@@ -864,16 +864,16 @@ C.DiffView = function DiffView(p) {
   var side = p.side || "変更", staged = p.staged;
   return h("div", { className: "cl-diff", style: p.style },
     p.header === false ? null : h("div", { className: "cl-diff-head" },
-      h(C.FileIcon, { path: p.path || "", size: 11, ink: "var(--text-tertiary)" }),
+      h(C.FileIcon, { path: p.path || "", size: 12, ink: "var(--text-tertiary)" }),
       h("span", { className: "mono cl-ellipsis", style: { color: "var(--text-secondary)" } }, p.path),
       add + del ? h("span", { className: "mono" }, h("span", { style: { color: "var(--success)" } }, "+" + add), " ", h("span", { style: { color: "var(--danger)" } }, "−" + del)) : null,
       h("span", { style: { flex: 1 } }),
       h("span", { className: "cl-side-pill", style: { "--tint": staged ? "var(--success)" : "var(--text-tertiary)" } }, side),
-      h("span", { className: "cl-find-text chrome" }, h(C.Icon, { name: "square.split.2x1", size: 12 })), h("span", { className: "cl-find-text chrome" }, "全文脈"),
+      h("span", { className: "cl-find-text chrome" }, h(C.Icon, { name: "square.split.2x1", size: 13 })), h("span", { className: "cl-find-text chrome" }, "全文脈"),
       h("span", { className: "micro", style: { color: "var(--text-muted)" } }, "1/" + Math.max(1, rows.filter(function (r) { return r.k === "@@"; }).length)),
-      h("span", { className: "cl-find-btn", style: { color: "var(--chrome-ink)" } }, h(C.Icon, { name: "chevron.up", size: 11 })),
-      h("span", { className: "cl-find-btn", style: { color: "var(--chrome-ink)" } }, h(C.Icon, { name: "chevron.down", size: 11 })),
-      h("span", { className: "cl-find-btn", style: { color: "var(--chrome-ink)" } }, h(C.Icon, { name: "xmark", size: 11 }))),
+      h("span", { className: "cl-find-btn", style: { color: "var(--chrome-ink)" } }, h(C.Icon, { name: "chevron.up", size: 12 })),
+      h("span", { className: "cl-find-btn", style: { color: "var(--chrome-ink)" } }, h(C.Icon, { name: "chevron.down", size: 12 })),
+      h("span", { className: "cl-find-btn", style: { color: "var(--chrome-ink)" } }, h(C.Icon, { name: "xmark", size: 12 }))),
     h("div", { className: "cl-diff-body" }, rows.map(function (r, i) {
       if (r.k === "fold") return h("div", { key: i, className: "cl-diff-fold chrome" }, "⋯ 変更のない " + r.count + " 行を表示");
       var tint = r.k === "+" ? "cl-diff-add" : r.k === "-" ? "cl-diff-del" : "";
@@ -970,7 +970,7 @@ C.BoardCard = function BoardCard(p) {
   return h("div", { className: cx("cl-board-card", p.selected && "is-selected", p.state === "blocked" && "is-waiting") },
     h("div", { className: "cl-row-gap", style: { alignItems: "flex-start", gap: 6 } },
       h("span", { className: "sidebar", style: { flex: 1, color: p.state === "done" ? "var(--text-tertiary)" : "var(--text-primary)" } }, p.title),
-      p.agent ? h("span", { className: "cl-board-open" }, h(C.Icon, { name: "arrow.up.right", size: 11 })) : null),
+      p.agent ? h("span", { className: "cl-board-open" }, h(C.Icon, { name: "arrow.up.right", size: 12 })) : null),
     h("div", { className: "chrome cl-row-gap", style: { gap: 6, color: "var(--text-tertiary)" } },
       lab ? [h("span", { key: 1, className: "cl-dot", style: { background: lab[1] } }), h("span", { key: 2, style: { color: lab[1] === "var(--text-muted)" ? "var(--text-tertiary)" : lab[1] } }, lab[0])] : null,
       p.project ? h("span", null, lab ? "· " + p.project : p.project) : null),
@@ -1023,7 +1023,7 @@ C.CommitRow = function CommitRow(p) {
 C.FileColumn = function FileColumn(p) {
   return h("div", { className: "cl-fb-col" }, (p.rows || []).map(function (r, i) {
     return h("div", { key: i, className: "cl-fb-row", style: { background: r.selected ? "var(--surface-active)" : r.trail ? "var(--surface-hover)" : "transparent" } },
-      h("span", { style: { width: 14, display: "inline-flex", justifyContent: "center" } }, h(C.FileIcon, { path: r.name, folder: r.folder, size: 11, ink: "var(--text-tertiary)" })),
+      h("span", { style: { width: 14, display: "inline-flex", justifyContent: "center" } }, h(C.FileIcon, { path: r.name, folder: r.folder, size: 12, ink: "var(--text-tertiary)" })),
       h("span", { className: "sidebar cl-ellipsis", style: { flex: 1, color: r.hidden ? "var(--text-muted)" : r.selected || r.trail ? "var(--text-primary)" : "var(--text-secondary)" } }, r.name),
       r.date ? h("span", { className: "chrome cl-tabular", style: { color: "var(--text-muted)" } }, r.date) : null,
       h("span", { style: { color: "var(--text-muted)", opacity: r.folder ? 1 : 0 } }, h(C.Icon, { name: "chevron.right", size: 8, weight: 3 })));
@@ -1035,7 +1035,7 @@ C.FileColumn = function FileColumn(p) {
 C.HTMLToolCard = function HTMLToolCard(p) {
   return h("div", { className: "cl-tool-card", style: p.style },
     h("div", { className: "cl-tool-preview" }, p.children || h("div", { className: "chrome cl-center", style: { color: "var(--text-muted)" } }, "HTML")),
-    h("div", { className: "cl-tool-foot" }, h("span", { style: { color: "var(--text-tertiary)" } }, h(C.Icon, { name: "hammer", size: 12 })),
+    h("div", { className: "cl-tool-foot" }, h("span", { style: { color: "var(--text-tertiary)" } }, h(C.Icon, { name: "hammer", size: 13 })),
       h("span", { className: "sidebar cl-ellipsis", style: { flex: 1, color: "var(--text-primary)" } }, p.name),
       h("span", { className: "chrome", style: { color: "var(--text-muted)" } }, p.builtin ? "標準" : "マイツール")));
 };

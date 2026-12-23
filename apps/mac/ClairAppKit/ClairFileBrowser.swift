@@ -174,7 +174,7 @@
         Spacer(minLength: 0)
         Button { menus.open(sortMenu, at: CGPoint(x: sortFrame.minX, y: sortFrame.maxY + 4)) } label: {
           HStack(spacing: 4) {
-            Image(systemName: "arrow.up.arrow.down").font(.system(size: Typography.chromeSize(11), weight: .semibold))
+            Image(systemName: "arrow.up.arrow.down").font(.system(size: Typography.chrome.size, weight: .semibold))
             Text(sortLabel(model.sort)).font(Typography.font(Typography.chrome))
           }.foregroundStyle(C.textTertiary).padding(.horizontal, 6).frame(height: RowHeight.compact)
         }
@@ -210,7 +210,7 @@
 
     private func navButton(_ symbol: String, _ label: String, enabled: Bool, _ action: @escaping () -> Void) -> some View {
       Button(action: action) {
-        Image(systemName: symbol).font(.system(size: Typography.chromeSize(11), weight: .semibold)).frame(width: RowHeight.compact, height: RowHeight.compact)
+        Image(systemName: symbol).font(.system(size: Typography.chrome.size, weight: .semibold)).frame(width: RowHeight.compact, height: RowHeight.compact)
           .foregroundStyle(enabled ? C.textTertiary : C.textMuted)
       }.buttonStyle(HoverWashStyle(radius: Radius.control)).disabled(!enabled).opacity(enabled ? 1 : 0.5).help(label)
     }
@@ -271,7 +271,7 @@
         if let m = e.modified {
           Text(Self.shortDate(m)).font(Typography.font(Typography.chrome)).monospacedDigit().foregroundStyle(C.textMuted).lineLimit(1)
         }
-        Image(systemName: "chevron.right").font(.system(size: Typography.chromeSize(9), weight: .semibold)).foregroundStyle(C.textMuted)
+        Image(systemName: "chevron.right").font(.system(size: Typography.micro.size, weight: .semibold)).foregroundStyle(C.textMuted)
           .opacity(e.isDirectory ? 1 : 0)
       }
       .padding(.horizontal, 8).frame(height: RowHeight.default)

@@ -320,12 +320,12 @@
                                       windowNumber: win.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) { win.sendEvent(e) }
         RunLoop.current.run(until: Date().addingTimeInterval(0.1))
       }
-      drag(.leftMouseDown, 377); drag(.leftMouseDragged, 430); drag(.leftMouseDragged, 480)
+      drag(.leftMouseDown, 427); drag(.leftMouseDragged, 480); drag(.leftMouseDragged, 530)
       try shot("mate-side-drag")
-      drag(.leftMouseDragged, 377); drag(.leftMouseUp, 377)
+      drag(.leftMouseDragged, 427); drag(.leftMouseUp, 427)
       // A request's row turns the conversation pane to it; the panes, the file in front and the Project stay.
       let panes = store.state.tree.leaves.map(\.id)
-      click(420, 377)
+      click(420, 427)
       XCTAssertEqual(store.state.mates.values.map { ($0 as NSString).lastPathComponent }, ["nippou.md"])
       XCTAssertEqual(store.state.tree.leaves.map(\.id), panes); XCTAssertEqual(store.state.project, here)
       try shot("mate-side-row")

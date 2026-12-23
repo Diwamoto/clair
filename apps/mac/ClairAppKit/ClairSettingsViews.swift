@@ -47,7 +47,7 @@
           control
         }
       }
-      .frame(minHeight: 36).padding(.vertical, 4)
+      .frame(minHeight: 36).padding(.vertical, 6)
       .overlay(alignment: .top) { Rectangle().fill(DesignTokens.Glass.guide).frame(height: 1) }
       .contentShape(Rectangle())
       .onHover { inside in if let inspect { hover(inside ? inspect : nil) } }

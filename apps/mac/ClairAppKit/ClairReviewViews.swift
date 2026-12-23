@@ -572,7 +572,7 @@
           Spacer()
           let side = label ?? target.against ?? (target.staged ? tr("ステージ済み") : target.untracked ? tr("未追跡") : tr("変更"))
           let tint = target.staged || target.untracked ? C.success : C.textTertiary
-          Text(side).font(.system(size: Typography.chromeSize(9), weight: .semibold)).foregroundStyle(tint).lineLimit(1)
+          Text(side).font(.system(size: Typography.micro.size, weight: .semibold)).foregroundStyle(tint).lineLimit(1)
             .padding(.horizontal, 6).frame(height: 18).background(tint.opacity(0.14), in: RoundedRectangle(cornerRadius: Radius.control))
             .help(target.against.map { "\($0) → \(target.path)" } ?? (target.staged ? "HEAD → index" : target.untracked ? tr("未追跡ファイル") : tr("index → 作業ツリー")))
           if editor != nil {
@@ -1056,7 +1056,7 @@
         if open { collapsed.insert(row.path) } else { collapsed.remove(row.path) }
       } label: {
         HStack(spacing: 6) {
-          Image(systemName: "chevron.right").font(.system(size: Typography.chromeSize(9), weight: .semibold)).foregroundStyle(C.textTertiary)
+          Image(systemName: "chevron.right").font(.system(size: Typography.micro.size, weight: .semibold)).foregroundStyle(C.textTertiary)
             .rotationEffect(.degrees(open ? 90 : 0)).frame(width: 10)
           if row.kind == .file { FileIcon.forPath(row.path).image(size: 11, ink: C.textTertiary) }
           Text(row.name).font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textTertiary).lineLimit(1)

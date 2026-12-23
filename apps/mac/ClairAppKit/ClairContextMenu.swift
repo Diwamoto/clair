@@ -263,7 +263,7 @@
         Spacer(minLength: 0)
         if let s = it.shortcut { Text(s).font(Typography.font(Typography.chrome).monospacedDigit()).foregroundStyle(quiet).padding(.leading, 12) }
         if it.submenu != nil {
-          Image(systemName: "chevron.right").font(.system(size: Typography.chromeSize(9), weight: .semibold)).foregroundStyle(quiet).padding(.leading, 12)
+          Image(systemName: "chevron.right").font(.system(size: Typography.micro.size, weight: .semibold)).foregroundStyle(quiet).padding(.leading, 12)
         }
       }
       .padding(.horizontal, 8).frame(height: RowHeight.default)
@@ -361,7 +361,7 @@
             RoundedRectangle(cornerRadius: Radius.control).fill(Color(hue: h, saturation: s, brightness: b)).frame(width: 18, height: 12)
             Text(tr("色を変更")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textSecondary)
             Spacer(minLength: 0)
-            Image(systemName: open ? "chevron.up" : "chevron.down").font(.system(size: Typography.chromeSize(9), weight: .semibold)).foregroundStyle(C.textMuted)
+            Image(systemName: open ? "chevron.up" : "chevron.down").font(.system(size: Typography.micro.size, weight: .semibold)).foregroundStyle(C.textMuted)
           }
           .contentShape(Rectangle())
         }

@@ -2393,7 +2393,7 @@ import Observation
           if !compact {
             Text(tr("ファイル、シンボル")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary).lineLimit(1)
             Spacer(minLength: 0)
-            Text("⌘⇧F").font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
+            Text("⌘⇧F").font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted).lineLimit(1).fixedSize()
           }
         }
         .padding(.horizontal, compact ? 0 : 12).frame(maxWidth: compact ? RowHeight.control : .infinity).frame(height: RowHeight.control)
@@ -2529,7 +2529,7 @@ import Observation
             // Only agents waiting for input badge the chip; plain bells / exits stay in the notification popover.
             let waiting = st.agentSessions.filter { $0.project == p.name && $0.status == .attention }.count
             if waiting > 0 {
-              Text("\(waiting)").font(.system(size: Typography.chromeSize(9), weight: .semibold)).foregroundStyle(C.textPrimary)
+              Text("\(waiting)").font(.system(size: Typography.micro.size, weight: .semibold)).foregroundStyle(C.textPrimary)
                 .padding(.horizontal, 4).background(color, in: Capsule()).offset(x: 2, y: -4)
             }
           }
@@ -2645,7 +2645,7 @@ import Observation
           }
         }
         HStack(spacing: 4) {
-          Image(systemName: "arrow.triangle.branch").font(.system(size: Typography.chromeSize(10)))
+          Image(systemName: "arrow.triangle.branch").font(.system(size: Typography.micro.size))
           if !compact { Text("\(worktrees.count)").font(Typography.font(Typography.chrome)) }
         }
         .foregroundStyle(C.textMuted).padding(.horizontal, compact ? 0 : 7).frame(width: compact ? RowHeight.control : nil, height: 20)
@@ -2932,13 +2932,13 @@ import Observation
           Text(query.isEmpty && !section.isEmpty ? tr(section) : tr("設定")).font(Typography.font(Typography.title)).foregroundStyle(C.textPrimary)
           Spacer(minLength: 0)
           Button { store.run("settings.close") } label: {
-            Image(systemName: "xmark").font(.system(size: Typography.chromeSize(13), weight: .medium)).foregroundStyle(C.textMuted)
+            Image(systemName: "xmark").font(.system(size: Typography.title.size, weight: .medium)).foregroundStyle(C.textMuted)
               .frame(width: RowHeight.default, height: RowHeight.default)
           }.buttonStyle(.hoverWash).keyboardShortcut(.cancelAction).help(tr("設定を閉じる"))
         }
         .padding(.leading, 14).padding(.trailing, 8).frame(height: 44)
         HStack(spacing: 8) {
-          Image(systemName: "magnifyingglass").font(.system(size: 11)).foregroundStyle(C.textMuted)
+          Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(C.textMuted)
           TextField(tr("設定を検索"), text: bind.settingsQuery).textFieldStyle(.plain).font(Typography.font(Typography.chrome))
         }
         .padding(.horizontal, 12).frame(height: 30).fieldWell(radius: Radius.pill)
@@ -3703,7 +3703,7 @@ import Observation
           Image(systemName: "paperplane.fill").font(Typography.font(Typography.chrome))
           Text(tr("送信先")).font(Typography.font(Typography.chromeStrong))
           if count > 0 { Text("\(count)").font(Typography.font(Typography.chromeStrong)).monospacedDigit() }
-          Image(systemName: "chevron.up").font(.system(size: Typography.chromeSize(9), weight: .semibold))
+          Image(systemName: "chevron.up").font(.system(size: Typography.micro.size, weight: .semibold))
         }
         .foregroundStyle(C.canvas).padding(.horizontal, 12).frame(height: RowHeight.control)
         .background(count > 0 ? C.textSecondary : C.textMuted, in: Capsule())
@@ -3824,7 +3824,7 @@ import Observation
         if store.scanning && st.files.isEmpty {
           SidebarNote(tr("読み込み中…"))
         } else {
-          // Project root: the panel head (title size, not the 10pt heading, which read too small for a name — owner,
+          // Project root: the panel head (title size, not the micro heading, which read too small for a name — owner,
           // 2026-12-08). A click folds the whole tree (GUI-local).
           SidebarPanelHead(icon: "folder", title: st.project, action: { ui.rootFolded.toggle() }) {
             if let added = currentProject?.folders?.count, added > 0 { SidebarChip(tr("%@ フォルダ", "\(added + 1)")) }
@@ -4283,7 +4283,7 @@ import Observation
               Text(ui.debugMode == "test" ? tr("Go: package テスト") : ui.debugMode == "attach" ? tr("プロセスに attach") : tr("Go: 現在のファイル"))
                 .lineLimit(1)
               Spacer(minLength: 0)
-              Image(systemName: "chevron.up.chevron.down").font(.system(size: Typography.chromeSize(9), weight: .semibold)).foregroundStyle(C.textMuted)
+              Image(systemName: "chevron.up.chevron.down").font(.system(size: Typography.micro.size, weight: .semibold)).foregroundStyle(C.textMuted)
             }
             .font(SidebarStyle.title)
             .foregroundStyle(C.textSecondary)
@@ -5173,7 +5173,7 @@ import Observation
           Text(ui.quota.isEmpty ? tr("利用枠を取得中…") : tr("利用枠 —")).foregroundStyle(C.textMuted)
         }
       }
-      .font(Typography.font(Typography.sidebar)).monospacedDigit()  // one step above the bar's 11pt: the number the owner reads most (2026-10-13)
+      .font(Typography.font(Typography.sidebar)).monospacedDigit()  // one step above the bar's type: the number the owner reads most (2026-10-13)
       .footerItem(pressable: true)
       .footerPopover("quota", bind.footerHover, trailing: true) {
         FooterCard(icon: "gauge.with.dots.needle.33percent", title: tr("利用枠")) {
@@ -5310,7 +5310,7 @@ import Observation
           Spacer(minLength: 8)
           Text(n.at.formatted(date: .omitted, time: .shortened)).foregroundStyle(C.textMuted)
           if let close {
-            Button(action: close) { Image(systemName: "xmark").font(.system(size: Typography.chromeSize(9), weight: .semibold)).frame(width: 16, height: 16) }
+            Button(action: close) { Image(systemName: "xmark").font(.system(size: Typography.micro.size, weight: .semibold)).frame(width: 16, height: 16) }
               .buttonStyle(.hoverWash).foregroundStyle(C.textMuted).help(tr("閉じる")).accessibilityLabel(tr("閉じる"))
           }
         }
@@ -5483,7 +5483,7 @@ import Observation
               HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Image(systemName: span.severity == .error ? "xmark.circle.fill" : "exclamationmark.triangle.fill")
                   .foregroundStyle(span.severity == .error ? C.danger : C.attention)
-                Text(line.map { "L\($0)" } ?? "").font(.system(size: 11, design: .monospaced)).foregroundStyle(C.textMuted)
+                Text(line.map { "L\($0)" } ?? "").font(.system(size: 12, design: .monospaced)).foregroundStyle(C.textMuted)
                   .frame(minWidth: 34, alignment: .leading)
                 Text(span.message).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
               }.padding(.horizontal, 6).padding(.vertical, 4).contentShape(Rectangle())
@@ -5593,7 +5593,7 @@ import Observation
               .footerItem()
               .footerPopover("gitMessage", bind.footerHover) {
                 FooterCard(icon: "exclamationmark.triangle", tint: C.attention, title: tr("Git の操作に失敗しました"), meta: tr("テキストは選択してコピーできます")) {
-                  Text(gitMessage).font(.system(size: 11, design: .monospaced)).foregroundStyle(C.textTertiary).lineLimit(12)
+                  Text(gitMessage).font(.system(size: 12, design: .monospaced)).foregroundStyle(C.textTertiary).lineLimit(12)
                     .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                     .padding(.horizontal, 10).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
                     .fieldWell(radius: Radius.control).padding(4)
@@ -6165,7 +6165,7 @@ import Observation
           .foregroundStyle(focused ? C.textSecondary : C.textMuted)
           .lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
         Button(action: onClose) {
-          Image(systemName: "xmark").font(.system(size: Typography.chromeSize(8.5), weight: .bold))
+          Image(systemName: "xmark").font(.system(size: 9.5, weight: .bold))
             .frame(width: 20, height: 20)
         }.buttonStyle(HoverWashStyle(radius: 10)).foregroundStyle(C.textMuted)
           .help(tr("パネルを閉じる")).accessibilityLabel(tr("パネルを閉じる")).opacity((isHovered || focused) ? 1 : 0)
@@ -6292,7 +6292,7 @@ import Observation
         Text(t.label).font(Typography.font(Typography.chrome)).fontWeight(on && focused ? .medium : .regular)
           .foregroundStyle(ink).lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
         Button { onClose(t.id) } label: {
-          Image(systemName: "xmark").font(.system(size: Typography.chromeSize(7.5), weight: .bold)).frame(width: 16, height: 16)
+          Image(systemName: "xmark").font(.system(size: 8.5, weight: .bold)).frame(width: 16, height: 16)
         }.buttonStyle(HoverWashStyle(radius: 8)).foregroundStyle(C.textMuted)
           .help(tr("パネルを閉じる")).accessibilityLabel(tr("パネルを閉じる"))
           .opacity(on || hovered == t.id ? 1 : 0)

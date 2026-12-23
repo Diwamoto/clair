@@ -2058,7 +2058,7 @@
           ScrollView {
             LazyVStack(alignment: .leading, spacing: 10) {
               ForEach(Array(MarkdownPreview.parse(text).enumerated()), id: \.offset) { _, b in
-                MarkdownBlockView(block: b.block, root: folder, path: path, scale: 1)
+                MarkdownBlockView(block: b.block, root: folder, path: path, scale: Typography.chat.size / 13)
               }
             }.padding(24).frame(maxWidth: .infinity, alignment: .leading)
           }.textSelection(.enabled).clairScroller()

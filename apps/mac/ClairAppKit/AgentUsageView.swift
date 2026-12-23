@@ -66,7 +66,7 @@ struct AgentUsageView: View {
         }
         FooterButton(title: tr("再集計")) { Task { await reload(refresh: true) } }.controlFill(on: false)
         Button(action: onClose) {
-          Image(systemName: "xmark").font(.system(size: Typography.chromeSize(13), weight: .medium)).foregroundStyle(C.textMuted)
+          Image(systemName: "xmark").font(.system(size: Typography.title.size, weight: .medium)).foregroundStyle(C.textMuted)
             .frame(width: RowHeight.default, height: RowHeight.default)
         }.buttonStyle(.hoverWash).keyboardShortcut(.cancelAction).help(tr("閉じる")).accessibilityLabel(tr("閉じる"))
       }

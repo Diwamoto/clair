@@ -4,13 +4,12 @@ import XCTest
 /// Verifies radius/spacing/chrome-budget/mobile-metric primitives against
 /// checklist §2.3, §2.4 and §2.6.
 final class SpacingRadiusTests: XCTestCase {
-  /// Canvas Tokens `GLASS の中身` (2026-11-10): radius 8 / 10 / 13, pressables are capsules, chrome type 12 / 10.
-  func testGlassStepsRadiusAndChromeType() {
+  /// Canvas Tokens `GLASS の中身` (2026-11-10): radius 8 / 10 / 13, pressables are capsules.
+  func testGlassStepsRadius() {
     XCTAssertEqual(Radius.control, 8)
     XCTAssertEqual(Radius.card, 10)
     XCTAssertEqual(Radius.overlay, 13)
     XCTAssertEqual(Radius.pill, 999)
-    XCTAssertEqual([9, 11, 12, 13].map(Typography.chromeSize), [10, 12, 12, 13])
   }
 
   func testDesktopSpacingScaleMatchesChecklist() {
