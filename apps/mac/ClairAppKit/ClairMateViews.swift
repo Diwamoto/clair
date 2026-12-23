@@ -783,7 +783,7 @@
             }.clairScroller().dropRing(drag.over == .list).placed { drag.frames[.list] = $0 }
             laterBar
             VStack(spacing: 0) {
-              if !searching { pastBar(reqs, count: shelved.count + past.count) }
+              if !searching { pastBar(reqs) }
               if showArchived, !searching {
                 ScrollView {
                   LazyVStack(alignment: .leading, spacing: 2) {
@@ -838,15 +838,14 @@
       }
     }
 
-    /// The bar at the panel's foot: 「過去 N」 pulls up what was put away and every past chat.
-    private func pastBar(_ requests: [TodoBoardCard], count: Int) -> some View {
+    /// The bar at the panel's foot: 「過去」 pulls up what was put away and every past chat. No count: it only ever grows (owner 2026-12-23).
+    private func pastBar(_ requests: [TodoBoardCard]) -> some View {
       let done = requests.filter { $0.state == .done && !$0.todo.archived && !unread($0) }
       return HStack(spacing: 6) {
         Button { withAnimation(.snappy) { showArchived.toggle() } } label: {
           HStack(spacing: 6) {
             Image(systemName: showArchived ? "chevron.down" : "chevron.up").font(.system(size: 9, weight: .semibold)).frame(width: 10)
             Text(tr("過去")).font(Typography.font(Typography.sidebarStrong))
-            if count > 0 { Text(verbatim: "\(count)").font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted) }
           }.foregroundStyle(C.textTertiary).contentShape(Rectangle())
         }.buttonStyle(Press()).help(tr("アーカイブした依頼と過去のチャット"))
         Spacer(minLength: 4)
