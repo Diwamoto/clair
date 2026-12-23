@@ -66,6 +66,9 @@
       let panes = store.state.tree.leaves.count
       open()
       XCTAssertEqual(store.state.tree.leaves.count, panes)
+      // `mode=preview` shows it to read instead.
+      XCTAssertTrue(store.openFromMate("file.open", ["path": .string(q), "mode": .string("preview")], caller: "/r#3", todos: [card]))
+      XCTAssertTrue(store.state.previews.values.contains(q))
       // Not a Mate's agent, or `clair open --wait`: the command runs as usual.
       XCTAssertFalse(store.openFromMate("file.open", ["path": .string(q)], caller: "/r#4", todos: [card]))
       XCTAssertFalse(store.openFromMate("file.open", ["path": .string(q), "wait": .bool(true)], caller: "/r#3", todos: [card]))

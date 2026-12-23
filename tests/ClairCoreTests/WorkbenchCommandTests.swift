@@ -873,6 +873,51 @@ final class WorkbenchCommandTests: XCTestCase {
     XCTAssertEqual(s.project, project); XCTAssertEqual(s.mates, [talk: "/t/a.md"])
   }
 
+  /// Owner, 2026-12-23: pages and pictures open to read, every other text (Markdown too) to write in; `mode` decides otherwise.
+  func testAFileOpensToReadOrToWriteIn() throws {
+    let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString).resolvingSymlinksInPath()
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    func file(_ name: String, _ data: Data = Data("x".utf8)) throws -> String {
+      let url = dir.appending(path: name); try data.write(to: url); return url.resolvingSymlinksInPath().path
+    }
+    let md = try file("a.md"), sql = try file("q.sql"), html = try file("p.html"), svg = try file("i.SVG"), png = try file("i.png", Data([0x89, 0, 1]))
+    for (path, reads) in [(md, false), (sql, false), (html, true), (svg, true), (png, true)] {
+      XCTAssertEqual(CommandRegistry.readsAsPreview(path), reads, path)
+      var s = WorkbenchState()
+      CommandRegistry.openMatePane(&s, "/t/a.md", beside: false)
+      try r.execute("mate.preview", ["path": .string(path)], state: &s).get()
+      XCTAssertEqual(s.previews.values.contains(path), reads, path)
+      if path == md { XCTAssertFalse(s.showsRendered(s.active)) }
+    }
+    var s = WorkbenchState()
+    func open(_ path: String, _ more: CommandInput = [:]) -> Result<CommandResult, CommandError> {
+      r.execute("file.open", ["path": .string(path)].merging(more) { $1 }, state: &s)
+    }
+    try open(md).get(); XCTAssertTrue(s.showsRendered(s.active), "no mode: as before")
+    try open(md, ["mode": .string("edit")]).get(); XCTAssertFalse(s.showsRendered(s.active))
+    try open(md, ["mode": .string("preview")]).get(); XCTAssertTrue(s.showsRendered(s.active))
+    try open(md, ["wait": .bool(true)]).get(); XCTAssertFalse(s.showsRendered(s.active), "someone waits for what is written")
+    try open(html, ["mode": .string("edit")]).get(); XCTAssertFalse(s.previews.values.contains(html))
+    try open(svg, ["mode": .string("preview")]).get(); XCTAssertTrue(s.previews.values.contains(svg))
+    XCTAssertEqual(open(md, ["wait": .bool(true), "mode": .string("preview")]).failure?.code, .preconditionFailed)
+    XCTAssertEqual(open(md, ["mode": .string("both")]).failure?.code, .invalidInput)
+    XCTAssertEqual(try r.preflight("file.open", ["path": .string(html), "mode": .string("preview")], s).get(), .write, "a page runs its JavaScript")
+
+    // Before the gate: a Mate's file by its type, a page only through `file.preview` and its card.
+    func settled(_ path: String, _ more: CommandInput = [:], mate: Bool = true) -> WorkbenchIPCRequest {
+      WorkbenchIPCRequest(command: "file.open", input: ["path": .string(path)].merging(more) { $1 }).openingMode(fromMate: mate)
+    }
+    XCTAssertEqual(settled(html).command, "file.preview")
+    XCTAssertEqual(settled(html, ["mode": .string("preview")], mate: false).command, "file.preview")
+    XCTAssertEqual(settled(svg).input["mode"], .string("preview"))
+    XCTAssertNil(settled(md).input["mode"])
+    for more: CommandInput in [["mode": .string("edit")], ["line": .int(3)], ["wait": .bool(true)]] {
+      XCTAssertEqual(settled(html, more), WorkbenchIPCRequest(command: "file.open", input: ["path": .string(html)].merging(more) { $1 }))
+    }
+    XCTAssertEqual(settled(html, mate: false).command, "file.open")
+  }
+
   func testLastPaneAndTabPreconditions() {
     var s = WorkbenchState()
     r.execute("tab.close", state: &s)

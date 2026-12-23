@@ -551,7 +551,7 @@ import Observation
         }
         return ClairCLIProcessScanner.terminal(of: pid, keys: keys, extra: chats)
       }) { req in
-        let req = req.callerAsParent()
+        let req = req.openingMode(fromMate: ClairTodo.list().contains { $0.mate && $0.agent != nil && $0.agent == req.caller }).callerAsParent()
         return MCPGate.handle(
           req, registry: CommandRegistry.workbench,
           snapshot: {
@@ -707,9 +707,9 @@ import Observation
       else { return false }
       // `tool.add` still keeps its copy among the HTML tools; only the pane is not opened.
       if command == "tool.add" { var i = input; i["open"] = .bool(false); _ = run(command, i, confirmed: confirmed) }
-      // `file.open` asks the owner to write in it, so it opens in the editor; the others are to read.
+      // `file.open` opens in the editor, to write in, unless its `mode` says to read it (`openingMode`); the others are to read.
       mateFiles.removeAll { $0.card == card.path && $0.path == path }
-      mateFiles.append((card.path, path, command == "file.open"))
+      mateFiles.append((card.path, path, command == "file.open" && input["mode"] != .string("preview")))
       showMateFiles()
       return true
     }
@@ -3164,7 +3164,11 @@ import Observation
         openAgent: focusAgent,
         openFile: { store.run("file.open", ["path": .string($0)]) },
         openPreview: { store.run("mate.preview", ["path": .string($0)]) },
-        previewing: st.tree.leaves.first { $0.kind == .preview && st.previews[$0.id]?.hasPrefix("/") == true }.flatMap { st.previews[$0.id] },
+        // The attachment on screen: in a preview, else the editor's file.
+        previewing: st.tree.leaves.first { $0.kind == .preview && st.previews[$0.id]?.hasPrefix("/") == true }.flatMap { st.previews[$0.id] }
+          ?? st.active.flatMap { file in
+            store.activeRoot.map { URL(fileURLWithPath: file, relativeTo: URL(fileURLWithPath: $0, isDirectory: true)).standardizedFileURL.path }
+          },
         selected: Binding(get: { path }, set: { now in
           guard now == nil else { return }
           store.run("pane.focus", ["id": .int(id)]); store.run("pane.close")

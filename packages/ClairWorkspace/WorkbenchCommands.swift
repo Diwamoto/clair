@@ -289,6 +289,8 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
   public func showsRendered(_ path: String?) -> Bool {
     path.map { MarkdownPreview.isMarkdown($0) && !markdownSource.contains($0) } ?? false
   }
+  /// Markdown `path` as its code, ready to write in.
+  mutating func showSource(_ path: String?) { if let path, MarkdownPreview.isMarkdown(path) { markdownSource.insert(path) } }
   /// ADR-0036: chat pane id → Claude Code session id (`ProjectLayout.chats`).
   public var chats: [Int: String] = [:]
   /// ADR-0045: Mate pane id → the card of the request whose conversation it shows (`ProjectLayout.mates`). The card may
@@ -845,11 +847,18 @@ extension CommandRegistry {
     return .ok
   }
 
+  /// How a Mate's file opens when nobody says (owner, 2026-12-23): a page or a picture as it reads, and what the editor
+  /// cannot show; every other text, Markdown too, ready to write in.
+  public static func readsAsPreview(_ path: String) -> Bool {
+    HTMLTools.isHTML(path) || path.lowercased().hasSuffix(".svg") || !FileBrowser.isText(path)
+  }
+
   /// The file as a tab of the Project shown (`../…` when another one owns it), its preview pane given up for it.
   private static func editMateFile(_ s: inout WorkbenchState, _ path: String, as file: String) -> CommandResult {
     let preview = s.tree.leaves.first { $0.kind == .preview && s.previews[$0.id] == path }?.id
     if s.tree.maximized != nil { s.tree.toggleMaximize() }
     s.openTab(file)
+    s.showSource(file)
     if let preview { s.tree.close(preview); s.previews[preview] = nil }
     if let pane = s.editorPane(showing: file) { s.tree.focus(pane) }
     s.autoEqualize()
@@ -1297,13 +1306,13 @@ extension CommandRegistry {
       openMatePane(&s, URL(fileURLWithPath: i["path"]!.string!).standardizedFileURL.path, beside: i["beside"]?.bool == true)
       return .pane(s.tree.focused)
     },
-    // A file a Mate made, as it reads, in a preview pane, or in the editor (`edit`). `focus=false`: a Mate opened it, and the
-    // keyboard stays where the owner has it. User-only like `file.preview`: a page runs its JavaScript.
+    // A file a Mate made, as it reads, in a preview pane, or in the editor (`edit`; by its type when left out,
+    // `readsAsPreview`). `focus=false`: a Mate opened it, and the keyboard stays where the owner has it. User-only like `file.preview`: a page runs its JavaScript.
     cmd("mate.preview", "Mate のファイルをプレビュー", .read, ai: false, params: [CommandParam("path", .string), CommandParam("edit", .bool, required: false), CommandParam("focus", .bool, required: false)], palette: false,
         preflight: { _, i throws(CommandError) in
           try require(WorkbenchProject.normalizedFile(i["path"]!.string!) != nil, "not a file \(i["path"]!.string!)"); return .read
         }) { s, i in
-      openMateFile(&s, WorkbenchProject.normalizedFile(i["path"]!.string!)!, edit: i["edit"]?.bool == true, focus: i["focus"]?.bool != false)
+      openMateFile(&s, WorkbenchProject.normalizedFile(i["path"]!.string!)!, edit: i["edit"]?.bool ?? !readsAsPreview(i["path"]!.string!), focus: i["focus"]?.bool != false)
     },
     // 他の Mate の依頼の会話を読む: カードの `session` の記録から、発言(あなたと Mate の文章)だけを古い順に返す。
     cmd("mate.thread", "Mate の依頼の会話を読む", .read, params: [CommandParam("path", .string)], palette: false) { _, i throws(CommandError) in
@@ -1696,16 +1705,24 @@ extension CommandRegistry {
     cmd("file.open", "パスからファイルを開く", .additive,
         // `wait`: `clair open --wait` ($VISUAL, git's editor) waits on the tab, so a Mate's call still opens one.
         params: [CommandParam("path", .string), CommandParam("line", .int, required: false), CommandParam("column", .int, required: false),
-                 CommandParam("wait", .bool, required: false)],
+                 CommandParam("wait", .bool, required: false), CommandParam("mode", .string, required: false, allowed: ["edit", "preview"])],
         palette: false,
         preflight: { _, i throws(CommandError) in
           let path = i["path"]!.string!
           guard let file = WorkbenchProject.normalizedFile(path) else { throw CommandError(.preconditionFailed, "not a file \(path)") }
           try require(i["line"]?.int.map { $0 >= 1 } ?? true, "line must be 1 or more")
           try require(i["column"]?.int.map { $0 >= 0 } ?? true, "column must be 0 or more")
-          return .additive
+          let preview = i["mode"]?.string == "preview"
+          try require(!preview || i["wait"]?.bool != true, "wait needs mode=edit")
+          // The page runs its JavaScript. An IPC call never gets here with one: `openingMode` makes it a `file.preview`.
+          return preview && HTMLTools.isHTML(file) ? .write : .additive
         }) { s, i in
-      s.openFile(WorkbenchProject.normalizedFile(i["path"]!.string!)!)
+      let file = WorkbenchProject.normalizedFile(i["path"]!.string!)!, mode = i["mode"]?.string
+      if mode == "preview", !MarkdownPreview.isMarkdown(file) { return openMatePreview(&s, file) }
+      s.openFile(file)
+      // `wait`: someone is waiting for what the owner writes. Without either, Markdown keeps how it was last shown.
+      if mode == "edit" || i["wait"]?.bool == true { s.showSource(s.active) }
+      else if mode == "preview", let tab = s.active { s.markdownSource.remove(tab) }
       return .ok
     },
     cmd("file.isOpen", "ファイルがタブで開いているか", .read, params: [CommandParam("path", .string)], palette: false) { s, i in

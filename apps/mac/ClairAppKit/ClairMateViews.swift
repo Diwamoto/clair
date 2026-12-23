@@ -2060,7 +2060,9 @@
           HTMLWebView(html: text, directory: URL(fileURLWithPath: folder, isDirectory: true))
         } else if ext == "svg" {
           // NSImage's SVG support varies by macOS; the page draws it the same everywhere.
-          HTMLWebView(html: "<body style=\"margin:0;display:grid;place-items:center;min-height:100vh\"><img src=\"\(name)\" style=\"max-width:100%\"></body>",
+          // Encoded: a Mate names the file, and a quote in it must not become markup.
+          let encoded = name.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
+          HTMLWebView(html: "<body style=\"margin:0;display:grid;place-items:center;min-height:100vh\"><img src=\"\(encoded)\" style=\"max-width:100%\"></body>",
                       directory: URL(fileURLWithPath: folder, isDirectory: true))
         } else if let image = NSImage(contentsOfFile: path) {
           ScrollView {

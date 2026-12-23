@@ -125,7 +125,7 @@ Clair の操作はすべて Command Registry (ADR-0007) のコマンドです。
 |---|---|---|---|---|---|---|---|---|
 | `file save` | `file.save` | File: Save | 保存 | ⌘S | write | ✓ | ✓ |  |
 | `file new` | `file.new` | File: New | 新しいファイル | ⌘N | read |  | ✓ |  |
-| `file open` | `file.open` | File: Open | パスからファイルを開く |  | additive | ✓ |  | `path`: string<br>`line?`: int<br>`column?`: int<br>`wait?`: bool |
+| `file open` | `file.open` | File: Open | パスからファイルを開く |  | additive | ✓ |  | `path`: string<br>`line?`: int<br>`column?`: int<br>`wait?`: bool<br>`mode?`: string (edit / preview) |
 | `file is_open` | `file.isOpen` | File: Is Open | ファイルがタブで開いているか |  | read | ✓ |  | `path`: string |
 | `file preview` | `file.preview` | File: Preview | HTML をプレビュー |  | write | ✓ |  | `path`: string<br>`project?`: string<br>`parent?`: string |
 

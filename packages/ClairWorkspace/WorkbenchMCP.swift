@@ -68,6 +68,19 @@ public enum MCPGate {
 }
 
 extension WorkbenchIPCRequest {
+  /// Settles how `file.open` shows its file before the gate sees it: a Mate that names no `mode` gets its type's
+  /// (`readsAsPreview`; a `line` or `wait` is for the editor), and an HTML preview becomes the `file.preview` it is, with
+  /// that command's approval card and the owner's setting for it.
+  public func openingMode(fromMate: @autoclosure () -> Bool) -> Self {
+    guard command == "file.open", input["wait"] != .bool(true), case .string(let path)? = input["path"] else { return self }
+    var r = self
+    if input["mode"] == nil, input["line"] == nil, CommandRegistry.readsAsPreview(path), fromMate() { r.input["mode"] = .string("preview") }
+    guard r.input["mode"] == .string("preview"), HTMLTools.isHTML(path) else { return r }
+    r.command = "file.preview"
+    r.input = ["path": .string(path)]
+    return r
+  }
+
   /// V16: an agent.* command's (and todo.update's, an HTML preview's / tool's) `parent` is whoever called, never what the client claims. Only commands that take a
   /// `parent` get one: the rest (agent.status / output / list) would refuse it as an unknown argument.
   public func callerAsParent(_ registry: CommandRegistry = .workbench) -> Self {

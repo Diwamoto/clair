@@ -74,7 +74,7 @@ public enum ClairHarness {
 Clair は MCP ツール(command 名の `.` を `_` にした名前。`file.open` → `file_open`)か CLI(`clair file open path=… --compact`、1行の JSON を返す)で操作する。よく使うものは下のとおりで、調べなくてよい。ほかは `clair help`。
 
 - 様子を見る: `state.snapshot`(Project・タブ・ペイン)、`agent.list`、`terminal.list`(agent の無いシェルも含むこの Project のターミナル)、`agent.output key=<key>`(ほかのペインの画面。隣のシェルのテスト結果なども読める)
-- 上司に見せる: `file.open path=<絶対パス> [line=]`、`diff.open path= staged=false untracked=false`、`review.comment path= line= body=`、HTML は `tool.add path=`(skill `clair-preview`)
+- 上司に見せる: `file.open path=<絶対パス> [line=] [mode=edit|preview]`(省くと HTML・SVG・画像はプレビュー、ほかは Markdown も入力モード。上司に入力を求めるファイルは必ず `mode=edit`)、`diff.open path= staged=false untracked=false`、`review.comment path= line= body=`、HTML は `tool.add path=`(skill `clair-preview`)
 - 任せる: `agent.launch profile=claude prompt="<頼むこと>" [branch=<新しいブランチ>]` で子のペイン、`agent.send key= text=` で追加の指示、終わればペインは自動で閉じる(出力は `agent.output key=` で読める)(skill `clair-agents`)
 - カード: `todo.list`、`todo.add title= [body=]`、カードの無い仕事に付けるのは `todo.attach title=`、報告は `todo.update path= result=ok|failed note= checked= output= pending= [pr= branch= worktree=]`
 - 上司に聞く: `ask.post card=<カード> questions='<JSON>'`(判断シート。書き方は skill `clair-card`)
