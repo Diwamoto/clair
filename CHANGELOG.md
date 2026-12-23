@@ -6,6 +6,27 @@ All notable changes to Clair are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.98.0] - 2026-12-23
+
+### Added
+- Drag a request in the Mate list to 「後で見る」, to 「過去」 or back to the list. The place it would land is ringed while you hold it.
+- `clair file open` takes `mode=edit` or `mode=preview`, so an agent can choose whether a file opens to write in or to read.
+
+### Changed
+- Files from a Mate open by their type: HTML, SVG and images as a preview, and other text, Markdown too, in the editor ready to write in. Attachments you click in a conversation do the same.
+- A Mate's conversation opens as the leftmost pane, with the editor, files and terminals to its right. You can still move panes, and saved layouts stay as they are.
+- Usage opens as a window over the middle of the app instead of an editor tab. Esc closes it.
+- The ⌘⇧I bar opens in the middle of the window.
+- The reply box in a conversation starts at three lines and grows to twelve.
+
+### Fixed
+- Typing a reply in a long conversation no longer stutters.
+- The folding headings in the Mate list, such as 「後で見る」 and 「ほかの agent」, are as large as the rows' titles, so they can be read.
+- A request brought back from 「過去」 stays in the list instead of going straight back when it was done long ago.
+
+### Security
+- The name of an SVG file can no longer add markup to the page that previews it.
+
 ## [0.97.0] - 2026-12-23
 
 ### Changed
@@ -1626,7 +1647,8 @@ First public release of Clair, a native macOS workbench for coding with AI agent
 - **Mobile companion (preview)**: iOS app that pairs with the Mac to follow agent conversations, review diffs and attach to terminal sessions.
 - **Updates**: installed apps check for signed updates and install them on restart.
 
-[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.97.0...HEAD
+[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.98.0...HEAD
+[0.98.0]: https://github.com/Diwamoto/clair/compare/v0.97.0...v0.98.0
 [0.97.0]: https://github.com/Diwamoto/clair/compare/v0.96.0...v0.97.0
 [0.96.0]: https://github.com/Diwamoto/clair/compare/v0.95.0...v0.96.0
 [0.95.0]: https://github.com/Diwamoto/clair/compare/v0.94.1...v0.95.0
