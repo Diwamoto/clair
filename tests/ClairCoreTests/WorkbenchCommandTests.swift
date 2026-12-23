@@ -805,6 +805,7 @@ final class WorkbenchCommandTests: XCTestCase {
     CommandRegistry.openMatePane(&s, "/t/a.md", beside: false)
     let a = s.tree.focused
     XCTAssertEqual(s.mates, [a: "/t/a.md"]); XCTAssertEqual(s.project, project); XCTAssertEqual(s.selectedTitlebarTab, .mate(a))
+    XCTAssertEqual(s.tree.leaves.first?.id, a, "a conversation is the leftmost pane")
     // Another request turns the same pane, from an editor too; `beside` opens its own, and an open one only takes focus.
     s.tree.focus(editor)
     CommandRegistry.openMatePane(&s, "/t/b.md", beside: false)
@@ -816,11 +817,11 @@ final class WorkbenchCommandTests: XCTestCase {
     XCTAssertEqual(s.tree.focused, a); XCTAssertEqual(panes(), [a, c])
     // What a pane shows goes with it when two are swapped.
     try r.execute("pane.swap", ["idA": .int(a), "idB": .int(editor)], state: &s).get()
-    XCTAssertEqual(s.mates, [editor: "/t/b.md", c: "/t/c.md"]); XCTAssertEqual(panes(), [editor, c])
-    // A Mate's file stacks on the reading side; with only a conversation open it opens left of it.
+    XCTAssertEqual(s.mates, [editor: "/t/b.md", c: "/t/c.md"]); XCTAssertEqual(panes(), [c, editor])
+    // A Mate's file stacks on the reading side; with only a conversation open it opens right of it.
     var one = WorkbenchState(); one.tree = PaneTree(single: .mate); one.mates = [1: "/t/a.md"]
     _ = CommandRegistry.openMatePreview(&one, "/t/a/plan.png")
-    XCTAssertEqual(one.tree.leaves.map(\.kind), [.preview, .mate]); XCTAssertEqual(one.previews[one.tree.focused], "/t/a/plan.png")
+    XCTAssertEqual(one.tree.leaves.map(\.kind), [.mate, .preview]); XCTAssertEqual(one.previews[one.tree.focused], "/t/a/plan.png")
     _ = CommandRegistry.openMatePreview(&one, "/t/a/plan.md")
     XCTAssertEqual(PaneTree.columns(one.tree.root), 2); XCTAssertEqual(one.tree.leaves.count, 3)
     _ = CommandRegistry.openMatePreview(&one, "/t/a/plan.png")

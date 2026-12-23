@@ -257,7 +257,7 @@ extension WorkbenchState {
 
   /// One open file is one editor pane, like a terminal or preview (2026-12-07 owner request). An editor already showing
   /// the file brings it forward; else, when the current editor shows another file, the file gets its own editor stacked
-  /// onto that one; with no editor it opens on the left edge. Focus stays where it was unless it was on an editor.
+  /// onto that one; with no editor it opens on the left edge, right of a Mate's conversation. Focus stays where it was unless it was on an editor.
   mutating func openTab(_ path: String) {
     let editors = tree.leaves.filter { $0.kind == .editor }.map(\.id)
     guard let current = editors.first(where: { editorFiles[$0] == nil }), let shown = active, shown != path, tabs.contains(shown),

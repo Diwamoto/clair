@@ -810,7 +810,8 @@ extension CommandRegistry {
   }
 
   /// ADR-0045: `card`'s conversation in the active Project's panes. A pane already on it takes focus; else the Project's
-  /// conversation pane turns to it, as a list and its detail do; else (or `beside`) it splits right of the focused pane.
+  /// conversation pane turns to it, as a list and its detail do; else it opens on the left edge, the leftmost pane (owner,
+  /// 2026-12-23). `beside` opens another one right of the conversations.
   static func openMatePane(_ s: inout WorkbenchState, _ card: String, beside: Bool) {
     s.settingsOpen = false; s.palette = nil
     if s.panesClosed {
@@ -820,7 +821,8 @@ extension CommandRegistry {
       if let open = panes.first(where: { s.mates[$0] == card }) { return s.tree.focus(open) }
       if !beside, let pane = panes.contains(s.tree.focused) ? s.tree.focused : panes.first { s.tree.focus(pane) } else {
         if s.tree.maximized != nil { s.tree.toggleMaximize() }
-        s.tree.focus(s.tree.split(s.tree.focused, .horizontal, kind: .mate))
+        if let last = panes.contains(s.tree.focused) ? s.tree.focused : panes.last { s.tree.focus(s.tree.split(last, .horizontal, kind: .mate)) }
+        else { s.tree.openAtLeft(.mate) }
         s.autoEqualize()
       }
     }
@@ -855,14 +857,14 @@ extension CommandRegistry {
   }
 
   /// A file from a conversation opens on the reading side, stacked onto the preview, editor or other pane there,
-  /// so it never narrows the conversation; with only conversations open it splits left of the focused one.
+  /// so it never narrows the conversation; with only conversations open it opens right of them.
   static func openMatePreview(_ s: inout WorkbenchState, _ path: String) -> CommandResult {
     guard !s.panesClosed, !s.tree.leaves.contains(where: { $0.kind == .preview && s.previews[$0.id] == path }) else { return openToolPane(&s, path) }
     if s.tree.maximized != nil { s.tree.toggleMaximize() }
     let others = s.tree.leaves.filter { $0.kind != .mate }
     let beside = others.first { $0.kind == .preview } ?? others.first { $0.kind == .editor } ?? others.first
     if beside?.kind == .editor { s.pinEditors() }
-    let id = s.tree.split(beside?.id ?? s.tree.focused, .horizontal, kind: .preview, before: beside == nil)
+    let id = beside.map { s.tree.split($0.id, .horizontal, kind: .preview) } ?? s.tree.openAtLeft(.preview)
     if let beside { s.tree.stackLeaf(id, onto: beside.id) } else { s.autoEqualize() }
     s.previews[id] = path
     s.tree.focus(id)

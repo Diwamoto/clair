@@ -112,18 +112,18 @@ public struct PaneTree: Sendable, Equatable, Codable {
   }
 
   /// Puts a background terminal among the panes, stacked where a conversation's files open so the conversation keeps its
-  /// width: onto a terminal, else a preview, an editor or another pane; with only conversations open, left of the focused one.
+  /// width: onto a terminal, else a preview, an editor or another pane; with only conversations open, right of them.
   private mutating func reveal(_ id: Int) {
     let hosts = leaves.filter { $0.kind != .mate }
     let host = [PaneKind.terminal, .preview, .editor].lazy.compactMap { k in hosts.first { $0.kind == k } }.first ?? hosts.first
-    let target = host?.id ?? focused, leaf = Node.leaf(id: id, kind: .terminal)
+    let leaf = Node.leaf(id: id, kind: .terminal)
+    maximized = nil
+    guard let target = host?.id else { root = Self.lead(root, leaf); return }
     root = Self.map(root) { n in
       guard Self.isFrame(n, of: target) else { return nil }
-      if host == nil { return .split(axis: .horizontal, ratio: 0.5, first: leaf, second: n) }
       if case .stack(_, let panes) = n { return .stack(selected: id, panes: panes + [leaf]) }
       return .stack(selected: id, panes: [n, leaf])
     }
-    maximized = nil
   }
 
   /// Panes side by side across the widest row: what the pane area needs room for before it scrolls sideways.
@@ -231,15 +231,47 @@ public struct PaneTree: Sendable, Equatable, Codable {
     if maximized == old { maximized = replacement }
   }
 
-  /// An editor opens on the left edge; once open it moves and stacks like any pane (2026-12-07 owner request).
+  /// A new pane on the left edge, one column wide. Mates' conversations stay leftmost (owner, 2026-12-23): any other
+  /// kind goes right of the ones there. Takes focus; returns its id.
+  @discardableResult
+  public mutating func openAtLeft(_ kind: PaneKind) -> Int {
+    let new = nextID
+    nextID += 1
+    root = Self.lead(root, .leaf(id: new, kind: kind))
+    focused = new
+    maximized = nil
+    return new
+  }
+
+  private static func lead(_ n: Node, _ leaf: Node) -> Node {
+    guard !startsWithMate(leaf), startsWithMate(n) else { return .split(axis: .horizontal, ratio: 1 / Double(columns(n) + 1), first: leaf, second: n) }
+    guard case .split(.horizontal, let ratio, let a, let b) = n, !(onlyMates(a) && onlyMates(b)) else {
+      let c = Double(columns(n))
+      return .split(axis: .horizontal, ratio: c / (c + 1), first: n, second: leaf)
+    }
+    return onlyMates(a) ? .split(axis: .horizontal, ratio: ratio, first: a, second: lead(b, leaf))
+      : .split(axis: .horizontal, ratio: ratio, first: lead(a, leaf), second: b)
+  }
+
+  /// A conversation is on `n`'s left edge.
+  private static func startsWithMate(_ n: Node) -> Bool {
+    switch n {
+    case .leaf(_, let kind): kind == .mate
+    case .stack(_, let panes): panes.contains(where: startsWithMate)
+    case .split(.horizontal, _, let a, _): startsWithMate(a)
+    case .split(.vertical, _, let a, let b): startsWithMate(a) || startsWithMate(b)
+    }
+  }
+
+  /// Every column of `n` holds a conversation.
+  private static func onlyMates(_ n: Node) -> Bool {
+    if case .split(.horizontal, _, let a, let b) = n { onlyMates(a) && onlyMates(b) } else { startsWithMate(n) }
+  }
+
+  /// An editor opens on the left edge, right of Mates' conversations; once open it moves and stacks like any pane (2026-12-07 owner request).
   /// It takes one column's share, as wide as each column beside it, not 62% (2026-12-15 owner: too large).
   public mutating func ensureEditorAtLeft() {
-    guard mainEditor == nil else { return }
-    let editor = nextID
-    nextID += 1
-    root = .split(axis: .horizontal, ratio: 1 / Double(Self.columns(root) + 1), first: .leaf(id: editor, kind: .editor), second: root)
-    focused = editor
-    maximized = nil
+    if mainEditor == nil { openAtLeft(.editor) }
   }
 
   /// False for a decoded tree that could crash or mislead the UI (restore degrades to the default layout).

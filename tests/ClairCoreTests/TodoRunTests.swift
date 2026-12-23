@@ -225,7 +225,7 @@ import Testing
     // With only conversations open it opens beside one; once its agent ended, closing it closes it.
     s.tree.close(editor)
     try r.execute("pane.focus", ["id": .int(pane)], state: &s).get()
-    #expect(s.tree.leaves.map(\.kind) == [.terminal, .mate])
+    #expect(s.tree.leaves.map(\.kind) == [.mate, .terminal])
     _ = s.notices.record(project: "p", pane: pane, kind: .exited, exitCode: 0)
     try r.execute("pane.close", state: &s).get()
     #expect(s.terminal(key) == nil && s.launches[pane] == nil)

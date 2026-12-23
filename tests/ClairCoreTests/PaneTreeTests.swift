@@ -272,6 +272,33 @@ final class PaneTreeTests: XCTestCase {
     XCTAssertEqual(third, 1.0 / 3, accuracy: 1e-9)
   }
 
+  /// A Mate's conversation is leftmost: it opens there, and an editor opens right of the ones there (owner, 2026-12-23).
+  func testConversationsStayLeftOfTheEditor() {
+    var t = PaneTree(single: .terminal)
+    let a = t.openAtLeft(.mate)
+    XCTAssertEqual(t.focused, a)
+    let b = t.split(a, .horizontal)
+    t.ensureEditorAtLeft()
+    XCTAssertEqual(t.leaves.map(\.kind), [.mate, .mate, .editor, .terminal])
+    XCTAssertEqual(PaneTree.frames(t.root).map(\.frame.width), [0.25, 0.25, 0.25, 0.25], "the conversations keep their width")
+    XCTAssertTrue(t.isValid)
+    // Only conversations, a stack and one over a terminal too: right of all of them.
+    t.close(1); t.close(t.mainEditor!)
+    t.stackLeaf(b, onto: a)
+    t.ensureEditorAtLeft()
+    XCTAssertEqual(t.leaves.map(\.kind), [.mate, .mate, .editor])
+    var over = PaneTree(single: .mate)
+    over.split(1, .vertical, kind: .terminal)
+    over.split(1, .horizontal, kind: .terminal)
+    over.ensureEditorAtLeft()
+    XCTAssertEqual(over.leaves.first?.kind, .mate)
+    // A conversation the owner moved elsewhere does not hold the editor back from the left edge.
+    var moved = PaneTree(single: .terminal)
+    moved.split(1, .horizontal, kind: .mate)
+    moved.ensureEditorAtLeft()
+    XCTAssertEqual(moved.leaves.map(\.kind), [.editor, .terminal, .mate])
+  }
+
   /// Closing or moving focus across other panes never switches a stack's tab (2026-12-07 owner report: it jumped to the last).
   func testOtherPanesLeaveStackSelectionAlone() {
     var t = PaneTree()  // editor 1 | (terminal 2 / terminal 3)
