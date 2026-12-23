@@ -35,7 +35,7 @@ Clair is a native macOS workbench for running coding agents beside an editor and
 
 - Two families only: `sans` (SF Pro, with Hiragino for Japanese) and `mono` (SF Mono). The editor and terminal font is the user's setting and sits outside this scale.
 - Chrome uses three drawn sizes, 13 / 12 / 10: `title`, `chrome-strong` and `chrome`, `micro`. The code defines 11 and 9, and `Typography.chromeSize` draws them one point larger under glass. Weights are 400 / 500 / 600; never bold 700.
-- Sidebar panels add their own steps: row text `sidebar` 13 (`sidebar-strong` when selected), notes `chrome` 12, and the section heading `sidebar-heading` (10, 600, tracked 0.6, in `text-secondary`). A heading must read brighter than a note and smaller than a row.
+- Sidebar panels add their own steps: row text `sidebar` 13 (`sidebar-strong` when selected), notes `chrome` 12, and the section heading `sidebar-heading` (10, 600, tracked 0.6, in `text-secondary`). A heading must read brighter than a note and smaller than a row. A heading that folds its section (the Mate list's 「後で見る」, 「ほかの agent」) is `sidebar-strong` 13 instead.
 
 ### Space, size, shape
 

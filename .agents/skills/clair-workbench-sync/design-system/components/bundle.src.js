@@ -304,11 +304,11 @@ C.SidebarRow = function SidebarRow(p) {
 function Chevron(p) {
   return h("span", { className: "cl-chevron", style: { transform: p.open ? "rotate(90deg)" : "none" } }, h(C.Icon, { name: "chevron.right", size: 10, weight: 2.6 }));
 };
-// SidebarHeading: the micro step, semibold, tracked 0.6, text-secondary, its `count` as a badge. With `open`, it folds its section.
+// SidebarHeading: the micro step, semibold, tracked 0.6, text-secondary, its `count` as a badge. With `open`, it folds its section and is sidebar-strong (13).
 C.SidebarHeading = function SidebarHeading(p) {
   return h("div", { role: "heading", "aria-level": 3, className: cx("cl-heading", p.open != null && "has-chevron") },
     p.open != null ? h(Chevron, { open: p.open }) : null,
-    h("span", { className: "cl-heading-title sidebar-heading" }, p.title),
+    h("span", { className: cx("cl-heading-title", p.open != null ? "sidebar-strong" : "sidebar-heading") }, p.title),
     p.count ? h("span", { className: "cl-popover-badge micro", style: { marginLeft: 2 } }, p.count) : null,
     h("span", { style: { flex: 1 } }),
     p.accessory ? h("span", { className: "cl-heading-acc chrome" }, p.accessory) : null);

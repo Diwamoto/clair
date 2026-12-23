@@ -143,7 +143,7 @@ struct SidebarState: View {
 }
 
 /// A section heading at the row text's x (`SidebarStyle.heading`), with its count as a badge. With `open`, it folds
-/// its section.
+/// its section and is as large as a row's title: at 10 the Mate list's could not be read (2026-12-23 owner).
 struct SidebarHeading<Accessory: View>: View {
   let title: String
   let count: Int?
@@ -155,7 +155,7 @@ struct SidebarHeading<Accessory: View>: View {
   var body: some View {
     let label = HStack(spacing: 4) {
       if let open { SidebarChevron(open: open.wrappedValue) }
-      Text(title).font(SidebarStyle.heading).tracking(SidebarStyle.headingTracking).foregroundStyle(SidebarStyle.headingInk).lineLimit(1)
+      Text(title).font(open == nil ? SidebarStyle.heading : SidebarStyle.titleStrong).tracking(open == nil ? SidebarStyle.headingTracking : 0).foregroundStyle(SidebarStyle.headingInk).lineLimit(1)
       if let count, count > 0 { FooterBadge(count: count).padding(.leading, 2) }
       Spacer(minLength: 0)
     }.contentShape(Rectangle())
