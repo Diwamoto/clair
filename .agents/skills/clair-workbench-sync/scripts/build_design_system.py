@@ -209,6 +209,13 @@ def build_tokens(root: pathlib.Path) -> dict:
             {"name": "sidebar-heading", "fontSize": f"{sizes['micro'][0]}px", "lineHeight": 1.35, "fontWeight": 600,
              "letterSpacing": "0.6px", "usage": "Section heading in every panel, in text-secondary. The only tracked text."},
         ]},
+        {"name": "Conversation", "family": "sans", "styles": [
+            style("chatStrong", "A question, a report's result, a thread's title.") | {"lineHeight": 1.6},
+            style("chat", "What is said and what you type, in a Mate's thread and the chat pane.") | {"lineHeight": 1.6},
+            style("chatDetailStrong", "Buttons, options and file names in a conversation."),
+            style("chatDetail", "Detail under what is said: a report's rows, an option's explanation."),
+            style("chatNote", "Times, tags and hints in a conversation."),
+        ]},
     ]
     durations = [{"name": f"duration-{kebab(k.replace('Duration', ''))}", "value": f"{float(v) * 1000:g}ms", "usage": "Motion budget."}
                  for k, v in re.findall(r"static let (\w+Duration): \w+ = ([\d.]+)", motion)]

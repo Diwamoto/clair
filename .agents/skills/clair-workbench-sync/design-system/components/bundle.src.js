@@ -576,7 +576,7 @@ C.PermissionCard = function PermissionCard(p) {
   return h("div", { className: "cl-permission", style: { borderColor: pending ? "color-mix(in srgb, var(--attention) 70%, transparent)" : "color-mix(in srgb, var(--divider) 60%, transparent)" } },
     h("div", { className: "cl-permission-head" }, h("span", { style: { color: pending ? "var(--attention)" : "var(--text-muted)" } }, h(C.Icon, { name: "hand.raised", size: 13 })),
       h("span", { style: { flex: 1, fontWeight: 600, color: "var(--text-primary)" } }, (p.tool || "Bash") + " の許可"),
-      p.verdict ? h("span", { style: { fontSize: 11, color: "var(--text-muted)" } }, p.verdict) : null),
+      p.verdict ? h("span", { style: { fontSize: 13, color: "var(--text-muted)" } }, p.verdict) : null),
     h("pre", { className: "cl-permission-detail" }, p.detail),
     pending ? h("div", { className: "cl-row-gap" }, h("span", { className: "cl-tint-btn", style: { "--tint": "var(--success)" } }, "許可"),
       h("span", { className: "cl-tint-btn", style: { "--tint": "var(--danger)" } }, "拒否"),
@@ -901,7 +901,7 @@ C.ChatTurn = function ChatTurn(p) {
   if (k === "user") return h("div", { className: "cl-chat-user" }, h("div", { className: "cl-chat-bubble" }, p.text));
   if (k === "status") return h("div", { className: "cl-chat-status" }, h("span", { style: { color: p.error ? "var(--danger)" : "var(--text-tertiary)" } }, p.text));
   if (k === "thinking") return h("div", { className: "cl-chat-fold" }, h(C.Icon, { name: "chevron.right", size: 8, weight: 2.6 }), p.title || "途中経過 1 件");
-  if (k === "working") return h("div", { className: "cl-chat-working" }, h("span", { style: { color: "var(--attention)" } }, h(C.Icon, { name: "asterisk", size: 13, weight: 2.6 })),
+  if (k === "working") return h("div", { className: "cl-chat-working" }, h("span", { style: { color: "var(--attention)" } }, h(C.Icon, { name: "asterisk", size: 15, weight: 2.6 })),
     h("span", { style: { color: "var(--text-secondary)" } }, p.text || "考えています…"), h("span", { className: "cl-tabular", style: { color: "var(--text-muted)" } }, (p.elapsed || "12秒") + " · Esc で止める"));
   if (k === "tools") {
     var failed = (p.tools || []).some(function (t) { return t.error; });
@@ -916,14 +916,14 @@ C.ChatTurn = function ChatTurn(p) {
   return h("div", { className: "cl-chat-assistant" }, (p.paragraphs || [p.text]).map(function (t, i) { return h("p", { key: i }, t); }));
 };
 
-// The chat composer: a chat-well at radius 12 with a chat-line edge. The input (13 pt, the chat type), then + (attach), the mode,
+// The chat composer: a chat-well at radius 14 with a chat-line edge. The input (16 pt, the chat type), then + (attach), the mode,
 // context, model and the send circle (chat-ink, or a stop square while a turn runs).
 C.ChatComposer = function ChatComposer(p) {
   return h("div", { className: "cl-composer", style: p.style },
     h("div", { className: "cl-composer-input", style: { color: p.text ? "var(--text-primary)" : "var(--text-muted)" } }, p.text || p.placeholder || "何を進めますか？"),
     h("div", { className: "cl-composer-row" },
-      h("span", { className: "cl-composer-plus" }, h(C.Icon, { name: "plus", size: 13, weight: 2.4 })),
-      h("span", { className: "cl-composer-chip" }, h(C.Icon, { name: "hand.raised", size: 11 }), p.mode || "毎回聞く", h("span", { className: "cl-composer-kbd" }, "⇧⇥")),
+      h("span", { className: "cl-composer-plus" }, h(C.Icon, { name: "plus", size: 15, weight: 2.2 })),
+      h("span", { className: "cl-composer-chip" }, h(C.Icon, { name: "hand.raised", size: 13 }), p.mode || "毎回聞く", h("span", { className: "cl-composer-kbd" }, "⇧⇥")),
       h("span", { style: { flex: 1 } }),
       h("span", { className: "cl-composer-chip", style: { color: "var(--text-tertiary)" } }, p.context || "12%"),
       h("span", { className: "cl-composer-chip" }, p.model || "Opus", h("span", { style: { color: "var(--text-muted)" } }, "·"), p.effort || "高", h(C.Icon, { name: "chevron.down", size: 8, weight: 3 })),
@@ -1115,17 +1115,17 @@ C.MateState = function MateState(p) {
 C.MessageRow = function MessageRow(p) {
   var text = p.text || "", long = text.length > 140, t = p.thread, r = p.report;
   return h("div", { className: cx("cl-msg", p.selected && "is-selected", p.compact && "is-compact") },
-    p.author === undefined ? h("span") : h(C.MateAvatar, { name: p.mate ? p.project || p.author : p.author, color: p.color, person: !p.mate, state: p.mate ? p.state || (t && t.state) : undefined, size: p.compact ? 28 : 32 }),
+    p.author === undefined ? h("span") : h(C.MateAvatar, { name: p.mate ? p.project || p.author : p.author, color: p.color, person: !p.mate, state: p.mate ? p.state || (t && t.state) : undefined, size: p.compact ? 28 : 36 }),
     h("div", { className: "cl-msg-body" },
       h("div", { className: "cl-msg-head" },
-        h("span", { className: "sidebar-strong", style: { color: "var(--text-primary)" } }, p.author),
+        h("span", { className: "chat-detail-strong", style: { color: "var(--text-primary)" } }, p.author),
         (p.tag != null ? p.tag : p.mate ? "Mate" : "") ? h("span", { className: "cl-msg-tag" }, p.tag != null ? p.tag : "Mate") : null,
-        p.time ? h("span", { className: "chrome cl-tabular", style: { color: "var(--text-muted)" } }, p.time) : null,
+        p.time ? h("span", { className: "chat-note cl-tabular", style: { color: "var(--text-muted)" } }, p.time) : null,
         p.state && !t ? h(C.MateState, { state: p.state }) : null),
       text ? h("p", { className: "cl-msg-text" }, long ? text.slice(0, 140) + "…" : text,
         long ? h("button", { type: "button", className: "cl-msg-more" }, "続きを表示") : null) : null,
       p.children,
-      r ? h("div", { className: "cl-board-result chrome cl-msg-report" }, [
+      r ? h("div", { className: "cl-board-result chat-detail cl-msg-report" }, [
         ["結果", r.result, "var(--text-primary)"], ["確認", r.checked, "var(--text-secondary)"], ["成果物", r.output, "var(--text-secondary)"],
         ["未了", r.pending || "なし", r.pending ? "var(--attention)" : "var(--text-muted)"],
         r.pr ? ["PR", r.pr + " · " + (CI[r.ci] || CI.none)[0], (CI[r.ci] || CI.none)[1]] : null
@@ -1133,14 +1133,14 @@ C.MessageRow = function MessageRow(p) {
       (p.files || []).map(function (f, i) {
         return h("div", { key: i, className: "cl-msg-file" },
           h("span", { className: "cl-popover-tile" }, h(C.Icon, { name: f.kind === "md" ? "doc.text" : "rectangle", size: 13 })),
-          h("span", { className: "cl-msg-file-text" }, h("span", { className: "sidebar-strong cl-ellipsis", style: { color: "var(--text-primary)" } }, f.title),
-            h("span", { className: "chrome cl-ellipsis", style: { color: "var(--text-tertiary)" } }, (f.kind === "md" ? "Markdown" : "HTML") + (f.note ? " · " + f.note : ""))),
-          h("span", { className: "chrome", style: { color: "var(--text-secondary)" } }, "開く"));
+          h("span", { className: "cl-msg-file-text" }, h("span", { className: "chat-detail-strong cl-ellipsis", style: { color: "var(--text-primary)" } }, f.title),
+            h("span", { className: "chat-note cl-ellipsis", style: { color: "var(--text-tertiary)" } }, (f.kind === "md" ? "Markdown" : "HTML") + (f.note ? " · " + f.note : ""))),
+          h("span", { className: "chat-detail", style: { color: "var(--text-secondary)" } }, "開く"));
       }),
       p.actions ? h("div", { className: "cl-row-gap", style: { gap: 6 } }, p.actions.map(function (a, i) {
         return h(C.Button, { key: i, variant: "normal", icon: a.icon }, a.label || a);
       })) : null,
-      t ? h("button", { type: "button", className: "cl-msg-thread chrome" },
+      t ? h("button", { type: "button", className: "cl-msg-thread chat-note" },
         h(C.MateState, { state: t.state, elapsed: t.elapsed }),
         t.replies ? h("span", { style: { color: "var(--text-primary)", fontWeight: 600, whiteSpace: "nowrap" } }, t.replies + " 件の返信") : null,
         t.last ? h("span", { className: "cl-ellipsis", style: { color: "var(--text-tertiary)" } }, t.last) : null) : null));

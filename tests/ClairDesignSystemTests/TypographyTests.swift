@@ -16,6 +16,11 @@ final class TypographyTests: XCTestCase {
     ("chromeStrong", Typography.chromeStrong, Expected(size: 11, numericWeight: 600, weight: .semibold)),
     ("chrome", Typography.chrome, Expected(size: 11, numericWeight: 400, weight: .regular)),
     ("micro", Typography.micro, Expected(size: 9, numericWeight: 500, weight: .medium)),
+    ("chat", Typography.chat, Expected(size: 16, numericWeight: 400, weight: .regular)),
+    ("chatStrong", Typography.chatStrong, Expected(size: 16, numericWeight: 600, weight: .semibold)),
+    ("chatDetail", Typography.chatDetail, Expected(size: 14, numericWeight: 400, weight: .regular)),
+    ("chatDetailStrong", Typography.chatDetailStrong, Expected(size: 14, numericWeight: 600, weight: .semibold)),
+    ("chatNote", Typography.chatNote, Expected(size: 13, numericWeight: 400, weight: .regular)),
   ]
 
   func testTypeScaleMatchesChecklistValues() {

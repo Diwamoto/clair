@@ -24,6 +24,16 @@ public enum Typography {
   public static let sidebar = TypeSpec(size: 13, weight: .regular, numericWeight: 400)
   public static let sidebarMicro = TypeSpec(size: 11, weight: .medium, numericWeight: 500)
 
+  /// A conversation (a Mate's thread, the chat pane) is read, not glanced at like chrome, so it has its own steps, those of
+  /// the chat apps (owner, 2026-12-24): 16 for what is said, 14 for detail and buttons, 13 for times and hints.
+  public static let chat = TypeSpec(size: 16, weight: .regular, numericWeight: 400)
+  public static let chatStrong = TypeSpec(size: 16, weight: .semibold, numericWeight: 600)
+  public static let chatDetail = TypeSpec(size: 14, weight: .regular, numericWeight: 400)
+  public static let chatDetailStrong = TypeSpec(size: 14, weight: .semibold, numericWeight: 600)
+  public static let chatNote = TypeSpec(size: 13, weight: .regular, numericWeight: 400)
+  /// Between the lines of `chat` text of `size`: 16 sits on about 26.
+  public static func chatLeading(_ size: CGFloat) -> CGFloat { (size * 0.4).rounded() }
+
   /// The two font families the canvas defines. The mock's CSS stacks
   /// (`-apple-system, ..., 'SF Pro Text', system-ui, sans-serif` and
   /// `"SF Mono", ui-monospace, "JetBrains Mono", Menlo, monospace`) both

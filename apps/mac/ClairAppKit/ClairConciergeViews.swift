@@ -48,7 +48,7 @@
         // The chat has no Project file to resolve against, so images stay what they are.
         Label(alt.isEmpty ? source : alt, systemImage: "photo").font(.system(size: size - 2)).foregroundStyle(C.textMuted)
       default:
-        MarkdownBlockView(block: block, root: "", path: "", scale: size / 13, ink: C.textPrimary).lineSpacing(5)
+        MarkdownBlockView(block: block, root: "", path: "", scale: size / 13, ink: C.textPrimary).lineSpacing(Typography.chatLeading(size))
       }
     }
   }

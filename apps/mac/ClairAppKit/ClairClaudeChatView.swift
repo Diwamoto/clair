@@ -62,7 +62,7 @@
           } else {
             VStack(spacing: 12) {
               Text(tr("このチャットのプロセスは終了しています")).font(.system(size: fontSize)).foregroundStyle(C.textTertiary)
-              Button(action: onStart) { Label(tr("チャットを再開"), systemImage: "arrow.uturn.forward").padding(.horizontal, 10).frame(height: 28) }
+              Button(action: onStart) { Label(tr("チャットを再開"), systemImage: "arrow.uturn.forward").padding(.horizontal, 14).frame(height: RowHeight.control) }
                 .buttonStyle(.hoverWash).foregroundStyle(C.textSecondary)
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
           }
@@ -153,7 +153,7 @@
     }
 
     private func composerBox(_ s: ClaudeChatSession, narrow: Bool) -> some View {
-      VStack(alignment: .leading, spacing: 8) {
+      VStack(alignment: .leading, spacing: 12) {
         if let placing, !s.started { ChatPlaceChips(place: placing, session: s, fontSize: fontSize) }
         let picked = offered(s)
         if !s.images.isEmpty || !s.files.isEmpty || picked != nil {
@@ -185,10 +185,10 @@
             return token
           },
           onCycleMode: { s.setMode(s.settings.mode.next) }
-        ).frame(height: min(max(inputHeight, 22), 180))
-        HStack(spacing: narrow ? 4 : 6) {
+        ).frame(height: min(max(inputHeight, 24), 240))
+        HStack(spacing: narrow ? 4 : 8) {
           Button(action: choose) {
-            Image(systemName: "plus").font(.system(size: 13, weight: .semibold)).frame(width: 28, height: 28)
+            Image(systemName: "plus").font(.system(size: 15, weight: .medium)).frame(width: 32, height: 32)
               .background(ChatTone.bubble, in: Circle())
           }.buttonStyle(.plain).foregroundStyle(C.textSecondary).help(tr("画像・ファイルを添付")).accessibilityLabel(tr("添付"))
           ModeButton(session: s, fontSize: fontSize, narrow: narrow)
@@ -211,9 +211,9 @@
           }
         }.frame(height: 32)
       }
-      .padding(.leading, 14).padding(.trailing, 10).padding(.top, 12).padding(.bottom, 8)
-      .background(ChatTone.well, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-      .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(ChatTone.line, lineWidth: 1))
+      .padding(.leading, 16).padding(.trailing, 12).padding(.top, 14).padding(.bottom, 12)
+      .background(ChatTone.well, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+      .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(ChatTone.line, lineWidth: 1))
       .shadow(color: .black.opacity(0.35), radius: 15, y: 10)
     }
 
@@ -327,11 +327,11 @@
                   Text(tr("Project として開いてから始める")).font(.system(size: fontSize - 4)).foregroundStyle(C.textTertiary)
                 }
               }
-            }.padding(6).frame(width: 260)
+            }.padding(6).frame(width: 300)
           }
         if place.isRepo, !noProject {
           chip(location, icon: session.newBranch != nil || place.current.origin != nil ? "arrow.triangle.branch" : "smallcircle.filled.circle") { whereOpen.toggle() }
-            .popover(isPresented: $whereOpen, arrowEdge: .top) { whereMenu.padding(6).frame(width: 280) }
+            .popover(isPresented: $whereOpen, arrowEdge: .top) { whereMenu.padding(6).frame(width: 320) }
         }
         Spacer(minLength: 0)
       }
@@ -386,7 +386,7 @@
           Image(systemName: icon).font(.system(size: fontSize - 6)).foregroundStyle(tint)
           Text(verbatim: title).lineLimit(1).truncationMode(.middle)
           Image(systemName: "chevron.down").font(.system(size: fontSize - 7, weight: .bold)).foregroundStyle(C.textMuted)
-        }.font(.system(size: fontSize - 3)).foregroundStyle(C.textSecondary).padding(.horizontal, 8).frame(height: 24)
+        }.font(.system(size: fontSize - 3)).foregroundStyle(C.textSecondary).padding(.horizontal, 12).frame(height: RowHeight.default)
           .background(ChatTone.island, in: Capsule()).overlay(Capsule().strokeBorder(ChatTone.line)).contentShape(Capsule())
       }.buttonStyle(.plain)
     }
@@ -437,7 +437,7 @@
               .padding(.horizontal, 4).padding(.vertical, 1).background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 4))
           }
         }.font(.system(size: fontSize - 2)).foregroundStyle(C.textPrimary)
-          .padding(.horizontal, 8).frame(height: 26)
+          .padding(.horizontal, narrow ? 10 : 12).frame(height: RowHeight.control)
           .overlay(Capsule().strokeBorder(Color.white.opacity(0.14)))
           .contentShape(Capsule())
       }.buttonStyle(.plain).help(tr("モード (⇧⇥ で切り替え)")).accessibilityLabel(tr("モード: %@", Self.label(mode)))
@@ -454,7 +454,7 @@
                 }
               }
             }
-          }.padding(6).frame(width: 280)
+          }.padding(6).frame(width: 320)
         }
     }
   }
@@ -489,7 +489,7 @@
           Text(verbatim: model).lineLimit(1)
           if let e = settings.effort { Text(verbatim: "·").foregroundStyle(C.textMuted); Text(Self.label(e)) }
           if !narrow { Image(systemName: "chevron.down").font(.system(size: fontSize - 6, weight: .bold)) }
-        }.font(.system(size: fontSize - 2)).foregroundStyle(C.textSecondary).padding(.horizontal, 8).frame(height: 26).contentShape(Capsule())
+        }.font(.system(size: fontSize - 2)).foregroundStyle(C.textSecondary).padding(.horizontal, narrow ? 6 : 10).frame(height: RowHeight.control).contentShape(Capsule())
       }.buttonStyle(.plain).help(tr("モデルと effort")).accessibilityLabel(tr("モデル: %@", model))
         .popover(isPresented: $open, arrowEdge: .top) {
           VStack(alignment: .leading, spacing: 2) {
@@ -510,13 +510,13 @@
                 let on = settings.effort == e
                 Button { setEffort(on ? nil : e) } label: {
                   Text(Self.label(e)).font(.system(size: fontSize - 3, weight: on ? .semibold : .regular))
-                    .foregroundStyle(on ? C.textPrimary : C.textTertiary).frame(maxWidth: .infinity).frame(height: 24)
+                    .foregroundStyle(on ? C.textPrimary : C.textTertiary).frame(maxWidth: .infinity).frame(height: RowHeight.default)
                     .background(on ? ChatTone.line : .clear, in: RoundedRectangle(cornerRadius: 6)).contentShape(Rectangle())
                 }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
               }
             }.padding(3).background(ChatTone.well, in: RoundedRectangle(cornerRadius: 8)).padding(.horizontal, 6)
             Text(note).font(.system(size: fontSize - 4)).foregroundStyle(C.textTertiary).padding(.horizontal, 9).padding(.vertical, 4)
-          }.padding(6).frame(width: 260)
+          }.padding(6).frame(width: 300)
         }
     }
 
@@ -543,7 +543,7 @@
               Circle().trim(from: 0, to: CGFloat(min(c.percentage, 100)) / 100).stroke(tint, style: StrokeStyle(lineWidth: 2.4, lineCap: .round)).rotationEffect(.degrees(-90))
             }.frame(width: 13, height: 13)
             Text(verbatim: "\(shown)%")
-          }.font(.system(size: fontSize - 2).monospacedDigit()).foregroundStyle(tint).padding(.horizontal, 6).frame(height: 26).contentShape(Capsule())
+          }.font(.system(size: fontSize - 2).monospacedDigit()).foregroundStyle(tint).padding(.horizontal, 8).frame(height: RowHeight.control).contentShape(Capsule())
         }.buttonStyle(.plain).help(tr("文脈")).accessibilityLabel(tr("文脈 %@", "\(c.percentage)%"))
           .popover(isPresented: $open, arrowEdge: .top) {
             VStack(alignment: .leading, spacing: 8) {
@@ -561,12 +561,12 @@
               Button {
                 session.send("/compact", images: []); open = false
               } label: {
-                Text(tr("今すぐ要約する")).font(.system(size: fontSize - 2)).foregroundStyle(C.textPrimary).frame(maxWidth: .infinity).frame(height: 30)
+                Text(tr("今すぐ要約する")).font(.system(size: fontSize - 2)).foregroundStyle(C.textPrimary).frame(maxWidth: .infinity).frame(height: RowHeight.control)
                   .background(ChatTone.line, in: RoundedRectangle(cornerRadius: Radius.control))
               }.buttonStyle(.plain).disabled(session.stopped || session.transcript.running)
               Text(tr("一杯に近づくと Claude Code が自動で要約する。")).font(.system(size: fontSize - 4)).foregroundStyle(C.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)
-            }.padding(12).frame(width: 250)
+            }.padding(16).frame(width: 290)
           }
       }
     }
@@ -587,7 +587,7 @@
           label()
           Spacer(minLength: 4)
           if selected { Image(systemName: "checkmark").font(.system(size: fontSize - 4, weight: .bold)).foregroundStyle(C.textPrimary) }
-        }.font(.system(size: fontSize - 2)).padding(.horizontal, 9).padding(.vertical, 6)
+        }.font(.system(size: fontSize - 2)).padding(.horizontal, 10).padding(.vertical, 8)
           .background(selected || hovered ? Color.white.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
           .contentShape(Rectangle())
       }.buttonStyle(.plain).onHover { hovered = $0 }.accessibilityAddTraits(selected ? .isSelected : [])
@@ -648,7 +648,7 @@
     var body: some View {
       ScrollViewReader { proxy in
         ScrollView {
-          LazyVStack(alignment: .leading, spacing: 12) {
+          LazyVStack(alignment: .leading, spacing: 16) {
             let runs = ClaudeChat.Transcript.runs(transcript.items)
             ForEach(Array(runs.enumerated()), id: \.element.first!.id) { index, run in
               if case .tool = run[0].kind {
@@ -690,7 +690,7 @@
       case .user(let text, let images):
         UserCard(text: text, images: images, fontSize: fontSize).padding(.top, previous == nil ? 0 : 12)
       case .text(let text, _):
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
           ForEach(Array(MarkdownPreview.parse(text).enumerated()), id: \.offset) { _, b in ChatBlock(block: b.block, size: fontSize) }
         }.textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(.top, startsRun(previous) ? 12 : 0)
       case .thinking(let text): Folded(title: tr("途中経過 %@ 件", 1), text: text, fontSize: fontSize)
@@ -728,7 +728,7 @@
           Label(tr("画像 %@ 枚", images), systemImage: "photo").font(.system(size: fontSize - 3)).foregroundStyle(C.textMuted)
         }
         if !text.isEmpty {
-          Text(inline(expanded ? text : head ?? text)).font(.system(size: fontSize)).lineSpacing(3).foregroundStyle(C.textPrimary).textSelection(.enabled)
+          Text(inline(expanded ? text : head ?? text)).font(.system(size: fontSize)).lineSpacing(Typography.chatLeading(fontSize)).foregroundStyle(C.textPrimary).textSelection(.enabled)
         }
         if head != nil {
           Button { expanded.toggle() } label: {
@@ -738,7 +738,7 @@
             }.contentShape(Rectangle())
           }.buttonStyle(.plain).font(.system(size: fontSize - 3)).foregroundStyle(C.textTertiary).padding(.top, 2)
         }
-      }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.vertical, 8)  // text on the input text's line
+      }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.vertical, 12)  // text on the input text's line
         .background(ChatTone.card, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(ChatTone.line))
     }
@@ -866,13 +866,13 @@
             if permission.canAlways { button(tr("このセッションでは常に許可"), tint: C.textTertiary) { answer(.allowAlways) } }
           }
         }
-      }.padding(12).background(C.surfaceHover, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+      }.padding(16).background(C.surfaceHover, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(decision == nil ? C.attention.opacity(0.7) : C.divider.opacity(0.6), lineWidth: 1))
     }
 
     private func button(_ title: String, tint: Color, action: @escaping () -> Void) -> some View {
       Button(action: action) {
-        Text(title).font(.system(size: fontSize - 2, weight: .medium)).foregroundStyle(tint).padding(.horizontal, 10).frame(height: 26)
+        Text(title).font(.system(size: fontSize - 2, weight: .medium)).foregroundStyle(tint).padding(.horizontal, 14).frame(height: RowHeight.control)
           .background(tint.opacity(0.14), in: RoundedRectangle(cornerRadius: Radius.control))
       }.buttonStyle(.hoverWash)
     }

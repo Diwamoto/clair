@@ -1326,7 +1326,7 @@
         Group {
           if user {
             VStack(alignment: .trailing, spacing: 4) {
-              Text(inline(text)).font(.system(size: fontSize)).lineSpacing(3).foregroundStyle(C.textPrimary).textSelection(.enabled)
+              Text(inline(text)).font(.system(size: fontSize)).lineSpacing(Typography.chatLeading(fontSize)).foregroundStyle(C.textPrimary).textSelection(.enabled)
                 .padding(.horizontal, 16).padding(.vertical, 10)
                 .background(C.surfaceActive, in: RoundedRectangle(cornerRadius: Radius.overlay, style: .continuous))
               HStack(spacing: 6) {

@@ -88,16 +88,16 @@
     var body: some View {
       HStack(spacing: 2) {
         ForEach(Self.groups.indices, id: \.self) { g in
-          if g > 0 { Rectangle().fill(L.hairline).frame(width: 1, height: 14).padding(.horizontal, 4) }
+          if g > 0 { Rectangle().fill(L.hairline).frame(width: 1, height: 16).padding(.horizontal, 4) }
           ForEach(Self.groups[g], id: \.self) { f in
             Button { editor.view?.format(f) } label: {
-              Image(systemName: f.icon).font(.system(size: 12, weight: .medium)).frame(width: 26, height: 24)
+              Image(systemName: f.icon).font(.system(size: 14, weight: .medium)).frame(width: 32, height: 28)
             }.buttonStyle(HoverWashStyle(radius: 6)).help(f.label + " " + f.keys).accessibilityLabel(f.label)
           }
         }
         Spacer(minLength: 0)
       }
-      .foregroundStyle(C.textTertiary).padding(.horizontal, 6).frame(height: 32)
+      .foregroundStyle(C.textTertiary).padding(.horizontal, 10).frame(height: 40)
       .overlay(alignment: .bottom) { Rectangle().fill(L.hairline).frame(height: 1) }
       .accessibilityElement(children: .contain).accessibilityLabel(tr("書式"))
     }
@@ -108,7 +108,7 @@
   struct MateTextView: NSViewRepresentable {
     @Binding var text: String
     let placeholder: String
-    var size: CGFloat = 14
+    var size: CGFloat = Typography.chat.size
     /// Grows with the words from the first to the last of these, then scrolls.
     let lines: ClosedRange<Int>
     let editor: MateEditor
@@ -311,7 +311,7 @@
       override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
         guard string.isEmpty else { return }
-        let p = NSMutableParagraphStyle(); p.lineBreakMode = .byTruncatingTail
+        let p = NSMutableParagraphStyle(); p.lineBreakMode = bounds.height < lineHeight * 2 ? .byTruncatingTail : .byWordWrapping
         (placeholder as NSString).draw(in: bounds, withAttributes: [.font: font14, .foregroundColor: NSColor(C.textMuted), .paragraphStyle: p])
       }
     }

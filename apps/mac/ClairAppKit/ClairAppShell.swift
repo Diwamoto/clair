@@ -3547,7 +3547,7 @@ import Observation
       if let card = st.mates[pane] { return matePane(pane, card) }
       guard let chat = st.chats[pane] else { return AnyView(C.canvas) }
       return AnyView(ClaudeChatView(
-        tabID: chat, session: store.chats.sessions[chat], fontSize: editorStyle(pane: pane).size + 1,  // ⌘= / ⌘- per pane
+        tabID: chat, session: store.chats.sessions[chat], fontSize: editorStyle(pane: pane).size + Self.chatStep,  // ⌘= / ⌘- per pane
         place: chatLocation(chat),
         placing: chatPlace(pane, chat), selection: st.editorContext,
         onStart: {
@@ -4675,7 +4675,7 @@ import Observation
     /// A history chat tab in the editor; a restored tab finds its chat before showing it.
     @ViewBuilder private func historyTab(_ id: String) -> some View {
       if let chat = ui.historyTabs[id] {
-        AgentChatView(history: chat, fontSize: editorStyle.size + 1,
+        AgentChatView(history: chat, fontSize: editorStyle.size + Self.chatStep,
           onResume: st.projects.first(where: { $0.path == chat.project }).map { p in { resume(chat, in: p.name) } },
           onResumeChat: chat.provider == .claude ? st.projects.first(where: { $0.path == chat.project }).map { p in { resumeChat(chat, in: p.name) } } : nil)
           .id(chat.id)
@@ -5047,6 +5047,9 @@ import Observation
         .labelsHidden().frame(width: 140)
       }
     }
+
+    /// A chat's text over the editor's: 12 → `Typography.chat`'s 16.
+    private static let chatStep: CGFloat = 4
 
     private var editorStyle: EditorStyle {
       EditorStyle(family: st.fonts["editor"] ?? "", size: CGFloat(Double(st.choices["editorFontSize"] ?? "") ?? 12),

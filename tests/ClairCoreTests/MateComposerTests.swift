@@ -58,7 +58,7 @@
     }
 
     func testWritingWithFormatting() throws {
-      let model = Model(), win = window(Host(model: model), NSSize(width: 640, height: 300))
+      let model = Model(), win = window(Host(model: model), NSSize(width: 720, height: 300))
       defer { win.close() }
       try shot(win, "mate-box-empty")
       model.focusNow += 1; spin(0.3)

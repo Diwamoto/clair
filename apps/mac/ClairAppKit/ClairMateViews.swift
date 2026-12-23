@@ -131,13 +131,15 @@
   private func modified(_ path: String) -> Date? { (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date }
   private func created(_ path: String) -> Date? { (try? FileManager.default.attributesOfItem(atPath: path))?[.creationDate] as? Date }
 
-  /// A small capsule: list-row choices, the composer's chips, attachments.
+  /// A capsule to press: a question's answers, a list row's choices, a notice's.
   private struct Pill: ViewModifier {
     var on = false
+    /// In a list row or a notice, which keep chrome's type.
+    var small = false
     @State private var hover = false
     func body(content: Content) -> some View {
-      content.font(Typography.font(Typography.chromeStrong)).foregroundStyle(on || hover ? C.textPrimary : C.textSecondary).lineLimit(1)
-        .padding(.horizontal, 10).frame(height: RowHeight.compact)
+      content.font(Typography.font(small ? Typography.chromeStrong : Typography.chatDetailStrong)).foregroundStyle(on || hover ? C.textPrimary : C.textSecondary).lineLimit(1)
+        .padding(.horizontal, small ? 12 : 14).frame(height: small ? RowHeight.default : RowHeight.control)
         .background(on ? W.strongest : hover ? W.strong : W.soft, in: Capsule())
         .contentShape(Capsule()).onHover { hover = $0 }
         .animation(.easeOut(duration: Motion.overlayDuration), value: hover)
@@ -537,7 +539,7 @@
         } else {
           // Held to the pane's width: a picture shrinks with it instead of spilling over the next pane.
           GeometryReader { g in
-            thread.frame(width: g.size.width, alignment: .leading).environment(\.matePictureWidth, min(360, max(g.size.width - 90, 120)))
+            thread.frame(width: g.size.width, alignment: .leading).environment(\.matePictureWidth, min(360, max(g.size.width - 96, 120)))
           }
         }
       }
@@ -1035,14 +1037,14 @@
               HStack(spacing: 5) {
                 if q.recommended?.contains(o.id) == true { Circle().fill(C.success).frame(width: 5, height: 5) }
                 Text(verbatim: o.label)
-              }.modifier(Pill())
+              }.modifier(Pill(small: true))
             }.buttonStyle(Press())
           }
-          Button { delegate(c, q) } label: { Text(tr("任せる")).modifier(Pill()) }.buttonStyle(Press())
+          Button { delegate(c, q) } label: { Text(tr("任せる")).modifier(Pill(small: true)) }.buttonStyle(Press())
         }.padding(.top, 4)
       } else if c.state == .failed || c.state == .unreported {
         HStack(spacing: 6) {
-          Button { resume(c, message: nil) } label: { Text(tr("再開する")).modifier(Pill()) }.buttonStyle(Press())
+          Button { resume(c, message: nil) } label: { Text(tr("再開する")).modifier(Pill(small: true)) }.buttonStyle(Press())
         }.padding(.top, 4)
       }
     }
@@ -1177,56 +1179,57 @@
       let sub = [mateTime(created(c.todo.path)).isEmpty ? nil : tr("%@ に依頼", mateTime(created(c.todo.path))),
                  c.state == .done ? tr("%@ に完了", mateTime(c.doneAt)) : nil].compactMap { $0 }.joined(separator: " · ")
       let ink = color(c.project) ?? C.debugBlue
-      return HStack(spacing: 10) {
-        MateFace(project: c.project ?? "", color: color(c.project), face: Mate.face(c.state), size: 34)
+      return HStack(spacing: narrow ? 6 : 10) {
+        MateFace(project: c.project ?? "", color: color(c.project), face: Mate.face(c.state), size: 36).padding(.trailing, narrow ? 4 : 2)
         VStack(alignment: .leading, spacing: 4) {
-          Text(c.todo.title).font(.system(size: 15, weight: .bold)).foregroundStyle(C.textPrimary).lineLimit(1)
+          Text(c.todo.title).font(Typography.font(Typography.chatStrong)).foregroundStyle(C.textPrimary).lineLimit(1)
           // canvas MateRichA: the Mate and Project, the branch, then when it was asked and done.
           HStack(spacing: 6) {
             Text(verbatim: ([Mate.name(c.project)] + [c.project.map(matePlace)].compactMap { $0 }).joined(separator: " · "))
-              .font(Typography.font(Typography.chromeStrong)).foregroundStyle(ink)
-              .padding(.horizontal, 8).frame(height: 20).background(ink.opacity(0.18), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-            if let b = c.todo.branch, !b.isEmpty {
-              Label(b, systemImage: "arrow.triangle.branch").font(Typography.font(Typography.chrome, family: .mono)).foregroundStyle(C.textSecondary)
-                .padding(.horizontal, 8).frame(height: 20).background(W.medium, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+              .font(Typography.font(Typography.chatNote).weight(.semibold)).foregroundStyle(ink)
+              .padding(.horizontal, 8).frame(height: RowHeight.compact).background(ink.opacity(0.18), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            // A narrow pane has room for whose it is, not for the rest as three "…".
+            if !narrow, let b = c.todo.branch, !b.isEmpty {
+              Label(b, systemImage: "arrow.triangle.branch").font(Typography.font(Typography.chatNote, family: .mono)).foregroundStyle(C.textSecondary)
+                .padding(.horizontal, 8).frame(height: RowHeight.compact).background(W.medium, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
             }
-            Text(verbatim: sub).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
+            if !narrow { Text(verbatim: sub).font(Typography.font(Typography.chatNote)).foregroundStyle(C.textMuted) }
           }.lineLimit(1)
-        }
+        }.help([c.todo.title, c.todo.branch, sub].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n"))
         Spacer(minLength: 8)
         MateStateChip(label: label, tint: tint)
         if !files.all.isEmpty {
           Button { filesOpen.toggle() } label: {
             let n = files.all.reduce(0) { $0 + $1.paths.count }
             Label(narrow ? "\(n)" : tr("ファイル %@", n), systemImage: "folder").fixedSize().accessibilityLabel(tr("ファイル %@", n))
-              .padding(.horizontal, 8).frame(height: RowHeight.compact)
-          }.buttonStyle(HoverWashStyle(radius: Radius.control)).font(Typography.font(Typography.chrome)).foregroundStyle(C.textSecondary)
+              .padding(.horizontal, narrow ? 8 : 10).frame(height: RowHeight.control)
+          }.buttonStyle(HoverWashStyle(radius: Radius.control)).font(Typography.font(Typography.chatNote)).foregroundStyle(C.textSecondary)
             .help(tr("この依頼のファイル")).popover(isPresented: $filesOpen, arrowEdge: .bottom) { fileList(c, files) }
         }
         if let n = c.todo.session.flatMap({ subagents[$0]?.count }) {
           Menu { subagentItems(c.todo.session) } label: {
             Label(narrow ? "\(n)" : tr("サブエージェント %@", n), systemImage: "arrow.turn.down.right").fixedSize()
           }.menuStyle(.button).buttonStyle(HoverWashStyle(radius: Radius.control)).menuIndicator(.hidden).fixedSize()
-            .font(Typography.font(Typography.chrome)).foregroundStyle(C.textSecondary)
+            .font(Typography.font(Typography.chatNote)).foregroundStyle(C.textSecondary)
             .help(tr("サブエージェント %@", n)).accessibilityLabel(tr("サブエージェント %@", n))
         }
         if a != nil || c.todo.session != nil {
           Button { openTerminal(c, a) } label: {
             HStack(spacing: 6) { Image(systemName: "terminal"); if !narrow { Text(tr("ターミナルで開く")).fixedSize() } }
-              .padding(.horizontal, 8).frame(height: RowHeight.compact)
-          }.buttonStyle(HoverWashStyle(radius: Radius.control)).font(Typography.font(Typography.chrome)).foregroundStyle(C.textSecondary)
+              .padding(.horizontal, narrow ? 8 : 10).frame(height: RowHeight.control)
+          }.buttonStyle(HoverWashStyle(radius: Radius.control)).font(Typography.font(Typography.chatNote)).foregroundStyle(C.textSecondary)
             .help(tr("ターミナルで開く")).accessibilityLabel(tr("ターミナルで開く"))
         }
-        Button { selected = nil } label: { Image(systemName: "xmark").font(Typography.font(Typography.chrome)).frame(width: 24, height: 24) }
+        Button { selected = nil } label: { Image(systemName: "xmark").font(Typography.font(Typography.chatNote)).frame(width: 32, height: 32) }
           .buttonStyle(HoverWashStyle(radius: Radius.control)).foregroundStyle(C.textTertiary).help(tr("閉じる")).accessibilityLabel(tr("閉じる"))
-      }.padding(.horizontal, 18).frame(height: 64)
+      }.padding(.leading, 24).padding(.trailing, narrow ? 12 : 16).frame(height: 72)
     }
 
     /// Slack's message: a 36pt avatar column, then the name and time; `head: false` continues the sender's run under it.
     /// `work` is what the Mate did to get here, folded into one quiet word beside the time.
     private func message<Content: View>(mate: String?, face: Mate.Face, time: Date?, head: Bool = true, work: [AgentHistory.Message] = [],
                                         @ViewBuilder _ content: () -> Content) -> some View {
-      HStack(alignment: .top, spacing: 10) {
+      HStack(alignment: .top, spacing: 12) {
         Group {
           if !head {
             Color.clear
@@ -1240,8 +1243,8 @@
         VStack(alignment: .leading, spacing: 6) {
           if head {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-              Text(verbatim: mate.map { Mate.name($0) } ?? NSUserName()).font(.system(size: 14, weight: .bold)).foregroundStyle(C.textPrimary)
-              Text(verbatim: mateTime(time)).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
+              Text(verbatim: mate.map { Mate.name($0) } ?? NSUserName()).font(.system(size: 15, weight: .semibold)).foregroundStyle(C.textPrimary)
+              Text(verbatim: mateTime(time)).font(Typography.font(Typography.chatNote)).foregroundStyle(C.textMuted)
               if !work.isEmpty { worked(work, until: time) }
             }
           } else if !work.isEmpty {
@@ -1252,16 +1255,16 @@
         }
         Spacer(minLength: 0)
       }
-      .padding(.horizontal, 20).padding(.top, head ? 14 : 6).padding(.bottom, 6)
+      .padding(.horizontal, 24).padding(.top, head ? 16 : 6).padding(.bottom, 8)
       .modifier(HoverWash())
     }
 
-    /// What someone wrote in the thread, as Markdown (headings, lists, `code`, tables), at Slack's 14pt (2026-12-16 owner).
+    /// What someone wrote in the thread, as Markdown (headings, lists, `code`, tables), at the chat apps' 16pt (2026-12-24 owner).
     private func markdown(_ text: String) -> some View { MateWords(text: text) }
 
-    /// A message's text, as Slack sets it, with its links.
+    /// A message's text, with its links.
     private func words(_ text: String) -> some View {
-      Text(inline(text)).font(.system(size: 14)).lineSpacing(3).foregroundStyle(C.textPrimary).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+      Text(inline(text)).font(Typography.font(Typography.chat)).lineSpacing(Typography.chatLeading(16)).foregroundStyle(C.textPrimary).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
     }
 
     private func toEnd(_ proxy: ScrollViewProxy) {
@@ -1322,7 +1325,7 @@
           HStack(spacing: 6) {
             ProgressView().controlSize(.mini)
             Text(live && !waiting[i].recalled ? tr("%@ に届けました。今の作業を止めて読みます", Mate.name(c.project)) : tr("%@ を呼び戻して渡しています", Mate.name(c.project)))
-          }.font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
+          }.font(Typography.font(Typography.chatNote)).foregroundStyle(C.textTertiary)
         }.modifier(Arrive(y: 12))
       }
     }
@@ -1333,7 +1336,7 @@
       let took = s < 60 ? tr("1 分未満の作業") : s < 3600 ? tr("%@ 分の作業", Int(s / 60)) : tr("%@ 時間の作業", Int(s / 3600))
       return Button { toggle(id) } label: {
         HStack(alignment: .firstTextBaseline, spacing: 5) { Text(took); chevron(unfolded.contains(id)) }
-          .font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted).contentShape(Rectangle())
+          .font(Typography.font(Typography.chatNote)).foregroundStyle(C.textMuted).contentShape(Rectangle())
       }.buttonStyle(Press()).help(tr("途中経過 %@ 件", work.count))
     }
 
@@ -1347,7 +1350,7 @@
 
     private func toggle(_ id: String) { if unfolded.remove(id) == nil { unfolded.insert(id) } }
     private func chevron(_ open: Bool) -> some View {
-      Image(systemName: "chevron.right").font(.system(size: 8, weight: .bold)).rotationEffect(.degrees(open ? 90 : 0))
+      Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).rotationEffect(.degrees(open ? 90 : 0))
         .animation(reduceMotion ? nil : .easeOut(duration: Motion.overlayDuration), value: open)
     }
 
@@ -1377,7 +1380,7 @@
     private func step(_ m: AgentHistory.Message) -> some View {
       let tool = m.role == "tool"
       let ink: Color = m.role == "thinking" ? C.textMuted : C.textSecondary
-      return Text(verbatim: tool ? "› " + m.text.replacing("\t", with: " ") : m.text).font(Typography.font(Typography.chrome, family: tool ? .mono : .sans))
+      return Text(verbatim: tool ? "› " + m.text.replacing("\t", with: " ") : m.text).font(Typography.font(Typography.chatNote, family: tool ? .mono : .sans))
         .foregroundStyle(ink).lineLimit(4).textSelection(.enabled)
     }
 
@@ -1399,12 +1402,12 @@
       let work = rows.work
       let since = log.last(where: Mate.fromOwner)?.anchor.date ?? work.first?.date
       let tool = work.last { $0.role == "tool" }?.text
-      return HStack(alignment: .top, spacing: 10) {
+      return HStack(alignment: .top, spacing: 12) {
         MateFace(project: c.project ?? "", color: color(c.project), face: .work, size: 36)
         VStack(alignment: .leading, spacing: 4) {
           HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(tr("%@ が進めています", Mate.name(c.project))).font(Typography.font(Typography.sidebarStrong)).foregroundStyle(C.textPrimary)
-            if let since { Text(verbatim: mateAgo(since)).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted) }
+            Text(tr("%@ が進めています", Mate.name(c.project))).font(Typography.font(Typography.chatDetailStrong)).foregroundStyle(C.textPrimary)
+            if let since { Text(verbatim: mateAgo(since)).font(Typography.font(Typography.chatNote)).foregroundStyle(C.textMuted) }
           }
           if let first = work.first {
             let id = "work:" + first.id
@@ -1413,14 +1416,14 @@
                 Image(systemName: tool.map(Self.toolIcon) ?? "sparkles").font(.system(size: 10)).foregroundStyle(C.success)
                 Text(verbatim: tool.map(Self.doing) ?? tr("途中経過 %@ 件", work.count)).lineLimit(1)
                 chevron(unfolded.contains(id))
-              }.font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary).contentShape(Rectangle())
+              }.font(Typography.font(Typography.chatNote)).foregroundStyle(C.textTertiary).contentShape(Rectangle())
             }.buttonStyle(Press())
           }
           steps(work)
           made(c, files, round: rows.round, words: "")
         }
         Spacer(minLength: 0)
-      }.padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 6)
+      }.padding(.horizontal, 24).padding(.top, 16).padding(.bottom, 8)
     }
 
     @ViewBuilder private func mateMessages(_ c: TodoBoardCard, _ a: BoardAgent?, _ rows: Mate.Rows, _ files: Files) -> some View {
@@ -1468,17 +1471,17 @@
       let typed = notes[key]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
       let ready = q.kind == .text || mine ? !typed.isEmpty : !picked.isEmpty
       let card = RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
-      return VStack(alignment: .leading, spacing: 8) {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
+      return VStack(alignment: .leading, spacing: 12) {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
           Circle().fill(C.attention).frame(width: 6, height: 6)
-          Text(q.prompt).font(Typography.font(Typography.sidebarStrong)).foregroundStyle(C.textPrimary).fixedSize(horizontal: false, vertical: true)
+          Text(q.prompt).font(Typography.font(Typography.chatStrong)).lineSpacing(Typography.chatLeading(16)).foregroundStyle(C.textPrimary).fixedSize(horizontal: false, vertical: true)
           Spacer(minLength: 6)
           if sheet.questions.count > 1, let i = sheet.questions.firstIndex(where: { $0.id == q.id }) {
-            Text(verbatim: "\(i + 1) / \(sheet.questions.count)").font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted).fixedSize()
+            Text(verbatim: "\(i + 1) / \(sheet.questions.count)").font(Typography.font(Typography.chatNote)).foregroundStyle(C.textMuted).fixedSize()
           }
         }
         let why = [q.context, q.impact].compactMap { $0 }.joined(separator: " ")
-        if !why.isEmpty { Text(why).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary).fixedSize(horizontal: false, vertical: true) }
+        if !why.isEmpty { Text(why).font(Typography.font(Typography.chatDetail)).lineSpacing(4).foregroundStyle(C.textTertiary).fixedSize(horizontal: false, vertical: true) }
         if let html = q.html {
           Button { openPreview(html) } label: { Label(tr("資料を開く"), systemImage: MateArtifactView.icon(html)).modifier(Pill(on: previewing == html)) }.buttonStyle(Press())
         }
@@ -1491,15 +1494,15 @@
             VStack(alignment: .leading, spacing: 3) {
               HStack(spacing: 6) {
                 if q.kind == .multi { Image(systemName: on ? "checkmark.square.fill" : "square").foregroundStyle(on ? C.textPrimary : C.textTertiary) }
-                Text(verbatim: o.label).font(Typography.font(Typography.sidebarStrong)).foregroundStyle(C.textPrimary)
+                Text(verbatim: o.label).font(Typography.font(Typography.chatDetailStrong)).foregroundStyle(C.textPrimary)
                 if q.recommended?.contains(o.id) == true {
-                  Text(tr("推奨")).font(Typography.font(Typography.micro)).foregroundStyle(C.success)
-                    .padding(.horizontal, 6).frame(height: 16).background(C.success.opacity(0.14), in: Capsule())
+                  Text(tr("推奨")).font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.success)
+                    .padding(.horizontal, 8).frame(height: 20).background(C.success.opacity(0.14), in: Capsule())
                 }
               }
-              if let d = o.detail { Text(d).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary).fixedSize(horizontal: false, vertical: true) }
+              if let d = o.detail { Text(d).font(Typography.font(Typography.chatDetail)).lineSpacing(3).foregroundStyle(C.textTertiary).fixedSize(horizontal: false, vertical: true) }
               if q.recommended?.first == o.id, let r = q.reason {
-                Text(tr("推奨の理由: %@", r)).font(Typography.font(Typography.chrome)).foregroundStyle(C.success).fixedSize(horizontal: false, vertical: true)
+                Text(tr("推奨の理由: %@", r)).font(Typography.font(Typography.chatDetail)).lineSpacing(3).foregroundStyle(C.success).fixedSize(horizontal: false, vertical: true)
               }
             }
             .padding(10).frame(maxWidth: .infinity, alignment: .leading)
@@ -1521,10 +1524,10 @@
         if q.kind != .text {
           Button { own.insert(key) } label: {
             VStack(alignment: .leading, spacing: 3) {
-              Label(tr("自分の答え"), systemImage: "pencil").font(Typography.font(Typography.sidebarStrong)).foregroundStyle(C.textPrimary)
-              Text(tr("どの選択肢でもない答えを下に書く")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
+              Label(tr("自分の答え"), systemImage: "pencil").font(Typography.font(Typography.chatDetailStrong)).foregroundStyle(C.textPrimary)
+              Text(tr("どの選択肢でもない答えを下に書く")).font(Typography.font(Typography.chatNote)).foregroundStyle(C.textTertiary)
             }
-            .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 14).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading)
             .background(mine ? W.strongest : .clear, in: card)
             .overlay(card.strokeBorder(mine ? L.ring : .clear))
             .contentShape(Rectangle())
@@ -1532,21 +1535,21 @@
         }
         // A text question's answer, the owner's own answer, or a choice's 補足 (`ask.answer`'s `notes`, ADR-0030).
         TextField(q.kind == .text || mine ? tr("答えを書く") : tr("補足(任意)"), text: Binding(get: { notes[key] ?? "" }, set: { notes[key] = $0 }), axis: .vertical)
-          .lineLimit(1...6).textFieldStyle(.plain).font(Typography.font(Typography.chrome)).foregroundStyle(C.textPrimary)
+          .lineLimit(1...6).textFieldStyle(.plain).font(Typography.font(Typography.chatDetail)).foregroundStyle(C.textPrimary)
           .modifier(ShiftReturnNewline()).modifier(SheetField())
         // ADR-0041's exchange on this question: the owner's asks and the Mate's replies.
         ForEach(q.thread.indices, id: \.self) { i in
           let m = q.thread[i]
           Text(verbatim: (m.owner ? NSUserName() : Mate.name(c.project)) + ": " + m.text)
-            .font(Typography.font(Typography.chrome)).foregroundStyle(m.owner ? C.textSecondary : C.textPrimary).fixedSize(horizontal: false, vertical: true)
+            .font(Typography.font(Typography.chatDetail)).lineSpacing(4).foregroundStyle(m.owner ? C.textSecondary : C.textPrimary).fixedSize(horizontal: false, vertical: true)
         }
         if q.status == .waiting {
-          Text(tr("%@ の返事を待っています", Mate.name(c.project))).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
+          Text(tr("%@ の返事を待っています", Mate.name(c.project))).font(Typography.font(Typography.chatNote)).foregroundStyle(C.textMuted)
         }
         if consulting == key {
           HStack(alignment: .bottom, spacing: 6) {
             TextField(sendingBack ? tr("突き返す理由(agent が問を書き直して出し直します)") : tr("この問について聞く"), text: $consultText, axis: .vertical)
-              .lineLimit(1...6).textFieldStyle(.plain).font(Typography.font(Typography.chrome)).foregroundStyle(C.textPrimary)
+              .lineLimit(1...6).textFieldStyle(.plain).font(Typography.font(Typography.chatDetail)).foregroundStyle(C.textPrimary)
               .modifier(ShiftReturnNewline(sends: { sendingBack ? sendBack(c, q) : consult(c, q) })).modifier(SheetField(autofocus: true))
             // The reason is optional when sending back (`ask.return`'s `reason`); a question needs words.
             let ready = sendingBack || !consultText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -1566,23 +1569,23 @@
           Spacer(minLength: 0)
           Button { answer(c, q, q.kind == .text ? [typed] : picked) } label: {
             HStack(spacing: 6) { Text(tr("これで決める")); Text(verbatim: "⌘↩").foregroundStyle(Color.black.opacity(0.45)) }
-              .font(Typography.font(Typography.chromeStrong)).foregroundStyle(.black)
-              .padding(.horizontal, 12).frame(height: 26).background(Color.white.opacity(ready ? 0.92 : 0.4), in: Capsule())
+              .font(Typography.font(Typography.chatDetailStrong)).foregroundStyle(.black)
+              .padding(.horizontal, 16).frame(height: RowHeight.control).background(Color.white.opacity(ready ? 0.92 : 0.4), in: Capsule())
           }.buttonStyle(Press()).keyboardShortcut(.return, modifiers: .command).disabled(!ready)
             .scaleEffect(ready || reduceMotion ? 1 : 0.92).animation(reduceMotion ? nil : .spring(duration: 0.28, bounce: 0.45), value: ready)
         }
       }
-      .padding(12).background(W.soft, in: RoundedRectangle(cornerRadius: Radius.overlay, style: .continuous))
+      .padding(16).background(W.soft, in: RoundedRectangle(cornerRadius: Radius.overlay, style: .continuous))
       .overlay(RoundedRectangle(cornerRadius: Radius.overlay, style: .continuous).strokeBorder(L.strong))
     }
 
     /// Claude Code asks in its terminal: the screen's last lines (what it wants to do) and the ⌥⌘Y / ⌥⌘N answers.
     private func approval(_ a: BoardAgent) -> some View {
-      VStack(alignment: .leading, spacing: 8) {
-        Text(tr("これを実行してよいか聞いています。")).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textPrimary)
+      VStack(alignment: .leading, spacing: 12) {
+        Text(tr("これを実行してよいか聞いています。")).font(Typography.font(Typography.chat)).foregroundStyle(C.textPrimary)
         TimelineView(.periodic(from: .now, by: 1)) { _ in
           Text(verbatim: CardScreen.tail(ClairGhosttySurfaceView.screenText(key: a.key) ?? "", lines: 12))
-            .font(.system(size: 11, design: .monospaced)).foregroundStyle(C.textSecondary).lineLimit(12)
+            .font(.system(size: 13, design: .monospaced)).foregroundStyle(C.textSecondary).lineLimit(12)
             .frame(maxWidth: .infinity, alignment: .leading).padding(10)
             .background(C.panel, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
         }
@@ -1591,12 +1594,12 @@
           Button { openAgent(a.session) } label: { Text(tr("ターミナルで開く")).modifier(Pill()) }.buttonStyle(Press())
           Spacer(minLength: 0)
           Button { ClairGhosttySurfaceView.pressYes(key: a.key) } label: {
-            Text(tr("許可")).font(Typography.font(Typography.chromeStrong)).foregroundStyle(.black)
-              .padding(.horizontal, 14).frame(height: 26).background(Color.white.opacity(0.92), in: Capsule())
+            Text(tr("許可")).font(Typography.font(Typography.chatDetailStrong)).foregroundStyle(.black)
+              .padding(.horizontal, 18).frame(height: RowHeight.control).background(Color.white.opacity(0.92), in: Capsule())
           }.buttonStyle(Press())
         }
       }
-      .padding(12).background(W.soft, in: RoundedRectangle(cornerRadius: Radius.overlay, style: .continuous))
+      .padding(16).background(W.soft, in: RoundedRectangle(cornerRadius: Radius.overlay, style: .continuous))
       .overlay(RoundedRectangle(cornerRadius: Radius.overlay, style: .continuous).strokeBorder(L.strong))
     }
 
@@ -1609,18 +1612,18 @@
       return VStack(alignment: .leading, spacing: 0) {
         reportBar(title, icon: done ? "checkmark" : "xmark", tint: tint)
         Rectangle().fill(L.hairlineFaint).frame(height: 1)
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
           if let note = c.note {
-            Text(inline(note)).font(.system(size: 14, weight: .semibold)).lineSpacing(3).foregroundStyle(C.textPrimary).fixedSize(horizontal: false, vertical: true)
+            Text(inline(note)).font(Typography.font(Typography.chatStrong)).lineSpacing(Typography.chatLeading(16)).foregroundStyle(C.textPrimary).fixedSize(horizontal: false, vertical: true)
           } else if rows.isEmpty {
-            Text(tr("報告はありません")).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textTertiary)
+            Text(tr("報告はありません")).font(Typography.font(Typography.chatDetail)).foregroundStyle(C.textTertiary)
           }
           if !rows.isEmpty { reportRows(rows) }
           pullRequest(c)
           made(c, files, round: round, words: [t.note, t.checked, t.output].compactMap { $0 }.joined(separator: " "))
-        }.padding(.horizontal, 14).padding(.vertical, 12)
+        }.padding(16)
       }
-      .frame(maxWidth: 640, alignment: .leading)
+      .frame(maxWidth: 720, alignment: .leading)
       .background(W.soft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
       .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
       .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(L.strong))
@@ -1631,9 +1634,9 @@
       HStack(spacing: 8) {
         Image(systemName: icon).font(.system(size: 9, weight: .heavy)).foregroundStyle(C.canvas)
           .frame(width: 18, height: 18).background(tint, in: Circle())
-        Text(title).font(Typography.font(Typography.sidebarStrong)).foregroundStyle(tint)
+        Text(title).font(Typography.font(Typography.chatDetailStrong)).foregroundStyle(tint)
         Spacer(minLength: 8)
-      }.padding(.horizontal, 14).frame(height: 40).background(tint.opacity(0.1))
+      }.padding(.horizontal, 16).frame(height: 44).background(tint.opacity(0.1))
     }
 
     /// 成果物 that only names a file is left to the file itself, shown below.
@@ -1649,22 +1652,22 @@
       HStack(alignment: .firstTextBaseline, spacing: 7) {
         Image(systemName: "checkmark").font(.system(size: 10, weight: .bold)).foregroundStyle(C.success)
         VStack(alignment: .leading, spacing: 6) {
-          Text(inline(r.note)).font(.system(size: 14, weight: .semibold)).lineSpacing(3).foregroundStyle(C.textPrimary).fixedSize(horizontal: false, vertical: true)
+          Text(inline(r.note)).font(Typography.font(Typography.chatStrong)).lineSpacing(Typography.chatLeading(16)).foregroundStyle(C.textPrimary).fixedSize(horizontal: false, vertical: true)
           let rows = reportRows(checked: r.checked, output: r.output, pending: r.pending, files)
           if !rows.isEmpty { reportRows(rows) }
         }
-      }.frame(maxWidth: 640, alignment: .leading).textSelection(.enabled)
+      }.frame(maxWidth: 720, alignment: .leading).textSelection(.enabled)
     }
 
     private func reportRows(_ rows: [(String, String)]) -> some View {
       // A fixed label column, not a Grid: the Grid wrapped the values narrow and measured them shorter than it drew them,
       // so the next message overlapped the card.
-      VStack(alignment: .leading, spacing: 6) {
+      VStack(alignment: .leading, spacing: 8) {
         ForEach(rows.indices, id: \.self) { i in
           HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text(rows[i].0).font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textTertiary).frame(width: 48, alignment: .leading)
-            Text(inline(rows[i].1)).font(Typography.font(Typography.sidebar)).foregroundStyle(rows[i].0 == tr("残り") ? C.attention : C.textSecondary)
-              .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+            Text(rows[i].0).font(Typography.font(Typography.chatNote).weight(.semibold)).foregroundStyle(C.textTertiary).frame(width: 56, alignment: .leading)
+            Text(inline(rows[i].1)).font(Typography.font(Typography.chatDetail)).foregroundStyle(rows[i].0 == tr("残り") ? C.attention : C.textSecondary)
+              .lineSpacing(4).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
           }
         }
       }
@@ -1687,8 +1690,8 @@
             Circle().fill(dot).frame(width: 6, height: 6)
             Text(verbatim: (["PR " + (pr.lastPathComponent.isEmpty ? pr.absoluteString : "#" + pr.lastPathComponent)] + [ci].compactMap { $0 }).joined(separator: " · "))
             Image(systemName: "arrow.up.right").font(.system(size: 9, weight: .semibold))
-          }.font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textPrimary)
-          .padding(.horizontal, 10).frame(height: 24).background(W.strong, in: Capsule())
+          }.font(Typography.font(Typography.chatNote).weight(.semibold)).foregroundStyle(C.textPrimary)
+          .padding(.horizontal, 12).frame(height: RowHeight.control).background(W.strong, in: Capsule())
         }.buttonStyle(Press()).help(tr("PR を開く"))
       }
     }
@@ -1698,23 +1701,23 @@
       let (main, rest) = Mate.shown(files.round(round), all: files.all, words: words)
       ForEach(main.filter(\.isPicture)) { m in
         MatePicture(path: m.paths[0], at: m.at, on: m.paths.contains { $0 == previewing }) { openPreview(m.paths[0]) } caption: {
-          Text(verbatim: m.name).font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textSecondary).lineLimit(1).truncationMode(.middle)
+          Text(verbatim: m.name).font(Typography.font(Typography.chatNote).weight(.semibold)).foregroundStyle(C.textSecondary).lineLimit(1).truncationMode(.middle)
           kinds(m, c)
         }
       }
       let cards = main.filter { !$0.isPicture }
       if !cards.isEmpty {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 200), spacing: 8)], alignment: .leading, spacing: 8) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 10)], alignment: .leading, spacing: 10) {
           ForEach(cards) { fileCard($0.paths[0], c) }
-        }.frame(maxWidth: 640)
+        }.frame(maxWidth: 720)
       }
       if !rest.isEmpty {
         let id = "files:\(c.todo.path):\(round)", open = unfolded.contains(id)
         Button { toggle(id) } label: {
           HStack(spacing: 5) { chevron(open); Text(tr("ほかのファイル %@ 件", rest.reduce(0) { $0 + $1.paths.count })) }
-            .font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary).contentShape(Rectangle())
+            .font(Typography.font(Typography.chatNote)).foregroundStyle(C.textTertiary).contentShape(Rectangle())
         }.buttonStyle(Press())
-        if open { VStack(spacing: 0) { ForEach(rest) { fileRow($0, c) } }.frame(maxWidth: 360) }
+        if open { VStack(spacing: 0) { ForEach(rest) { fileRow($0, c) } }.frame(maxWidth: 420) }
       }
     }
 
@@ -1737,7 +1740,7 @@
           Button { filesOpen = false; openPreview(path) } label: { Text(verbatim: look(path).kind).contentShape(Rectangle()) }
             .buttonStyle(Press()).help((path as NSString).lastPathComponent)
         }
-      }.font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted).fixedSize()
+      }.font(Typography.font(Typography.chatNote)).foregroundStyle(C.textMuted).fixedSize()
     }
 
     /// A file as one line, in the folded rest and the header's list.
@@ -1746,13 +1749,13 @@
         Button { filesOpen = false; openPreview(m.paths[0]) } label: {
           HStack(spacing: 8) {
             Image(systemName: MateArtifactView.icon(m.paths[0])).font(.system(size: 11)).foregroundStyle(look(m.paths[0]).tint).frame(width: 14)
-            Text(verbatim: m.name).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textPrimary).lineLimit(1).truncationMode(.middle)
+            Text(verbatim: m.name).font(Typography.font(Typography.chatDetail)).foregroundStyle(C.textPrimary).lineLimit(1).truncationMode(.middle)
             Spacer(minLength: 0)
           }.contentShape(Rectangle())
         }.buttonStyle(Press()).help(tr("ペインで開く"))
         kinds(m, c)
       }
-      .padding(.horizontal, 8).frame(height: 28)
+      .padding(.horizontal, 10).frame(height: RowHeight.control)
       .background(m.paths.contains { $0 == previewing } ? W.strong : .clear, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
       .modifier(HoverWash())
     }
@@ -1768,19 +1771,19 @@
           VStack(alignment: .leading, spacing: 0) {
             ForEach(rounds, id: \.self) { n in
               HStack(spacing: 6) {
-                Text(verbatim: Mate.title(asks[n])).font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textSecondary).lineLimit(1)
+                Text(verbatim: Mate.title(asks[n])).font(Typography.font(Typography.chatNote).weight(.semibold)).foregroundStyle(C.textSecondary).lineLimit(1)
                 Spacer(minLength: 6)
-                Text(verbatim: mateTime(files.round(n).first?.at)).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted).fixedSize()
+                Text(verbatim: mateTime(files.round(n).first?.at)).font(Typography.font(Typography.chatNote)).foregroundStyle(C.textMuted).fixedSize()
               }.padding(.horizontal, 8).padding(.top, 10).padding(.bottom, 4)
               ForEach(files.round(n)) { fileRow($0, c) }
             }
           }
-        }.frame(height: min(CGFloat(files.all.count * 28 + rounds.count * 32), 440)).clairScroller()
+        }.frame(height: min(CGFloat(files.all.count * 32 + rounds.count * 32), 440)).clairScroller()
         Rectangle().fill(L.hairlineFaint).frame(height: 1).padding(.vertical, 6)
         Button { filesOpen = false; reveal(c) } label: {
-          Text(tr("Finder で表示")).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 8).frame(height: 26)
-        }.buttonStyle(HoverWashStyle(radius: Radius.control)).font(Typography.font(Typography.chrome)).foregroundStyle(C.textSecondary)
-      }.padding(8).frame(width: 340)
+          Text(tr("Finder で表示")).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).frame(height: RowHeight.control)
+        }.buttonStyle(HoverWashStyle(radius: Radius.control)).font(Typography.font(Typography.chatNote)).foregroundStyle(C.textSecondary)
+      }.padding(8).frame(width: 380)
     }
 
     private func fileCard(_ path: String, _ c: TodoBoardCard) -> some View {
@@ -1788,15 +1791,15 @@
       let on = previewing == path
       return Button { openPreview(path) } label: {
         HStack(spacing: 10) {
-          Image(systemName: MateArtifactView.icon(path)).font(.system(size: 14)).foregroundStyle(tint)
-            .frame(width: 32, height: 32).background(tint.opacity(0.22), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-          VStack(alignment: .leading, spacing: 1) {
-            Text(verbatim: (path as NSString).lastPathComponent).font(Typography.font(Typography.sidebarStrong)).foregroundStyle(C.textPrimary)
+          Image(systemName: MateArtifactView.icon(path)).font(.system(size: 16)).foregroundStyle(tint)
+            .frame(width: 36, height: 36).background(tint.opacity(0.22), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+          VStack(alignment: .leading, spacing: 2) {
+            Text(verbatim: (path as NSString).lastPathComponent).font(Typography.font(Typography.chatDetailStrong)).foregroundStyle(C.textPrimary)
               .lineLimit(1).truncationMode(.middle)
-            Text(verbatim: kind).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
+            Text(verbatim: kind).font(Typography.font(Typography.chatNote)).foregroundStyle(C.textMuted)
           }
           Spacer(minLength: 0)
-        }.padding(.horizontal, 10).frame(height: 52)
+        }.padding(.horizontal, 12).frame(height: 60)
         .background(on ? W.strongest : W.soft, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(on ? L.stronger : L.strong))
         .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -1812,7 +1815,7 @@
           Text(tr("アーカイブ済み")).foregroundStyle(C.textTertiary)
           Spacer(minLength: 8)
           Button(tr("アーカイブから戻す")) { archive([c], false) }.buttonStyle(HoverWashStyle(radius: Radius.control)).foregroundStyle(C.textSecondary)
-        }.font(Typography.font(Typography.chrome)).padding(.horizontal, 18).frame(height: 44)
+        }.font(Typography.font(Typography.chatDetail)).padding(.horizontal, 24).frame(height: 56)
       } else {
         liveComposer(c, a)
       }
@@ -1953,8 +1956,8 @@
   private struct MateWords: View {
     let text: String
     var body: some View {
-      VStack(alignment: .leading, spacing: 8) {
-        ForEach(Array(MarkdownPreview.parse(text).enumerated()), id: \.offset) { _, b in ChatBlock(block: b.block, size: 14) }
+      VStack(alignment: .leading, spacing: 12) {
+        ForEach(Array(MarkdownPreview.parse(text).enumerated()), id: \.offset) { _, b in ChatBlock(block: b.block, size: Typography.chat.size) }
       }.textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
     }
   }
@@ -1967,8 +1970,8 @@
 
     var body: some View {
       HStack(spacing: 5) { Circle().fill(tint).frame(width: 5, height: 5); if width >= 280 { Text(label).fixedSize() } }
-        .font(Typography.font(Typography.chromeStrong)).foregroundStyle(tint == C.textMuted ? C.textTertiary : tint)
-        .padding(.horizontal, 10).frame(height: 22).background(tint.opacity(0.12), in: Capsule())
+        .font(Typography.font(Typography.chatNote).weight(.semibold)).foregroundStyle(tint == C.textMuted ? C.textTertiary : tint)
+        .padding(.horizontal, 12).frame(height: RowHeight.default).background(tint.opacity(0.12), in: Capsule())
         .accessibilityElement(children: .ignore).accessibilityLabel(label)
     }
   }
@@ -2003,7 +2006,7 @@
             }.frame(minWidth: min(200, width)).background(C.panel).contentShape(Rectangle())
           }.buttonStyle(Press()).help(tr("ペインで開く")).accessibilityLabel((path as NSString).lastPathComponent)
         }
-        HStack(spacing: 6) { caption() }.padding(.horizontal, 10).frame(height: 28)
+        HStack(spacing: 8) { caption() }.padding(.horizontal, 12).frame(height: 36)
           .frame(maxWidth: width < 360 ? width : nil, alignment: .leading)
       }
       .fixedSize(horizontal: true, vertical: false)
@@ -2178,7 +2181,7 @@
               Text(verbatim: "@\(Mate.name(mate))").font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textPrimary)
             }.padding(.horizontal, 6).frame(height: 22).background(W.strongest, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
           }
-          MateTextView(text: $text, placeholder: mate == nil ? tr("@ で相手を選んで、頼むことを書く") : tr("頼むことを書く"), size: 15, lines: 1...8, editor: editor)
+          MateTextView(text: $text, placeholder: mate == nil ? tr("@ で相手を選んで、頼むことを書く") : tr("頼むことを書く"), lines: 1...8, editor: editor)
             .focused($focused)
             .modifier(ShiftReturnNewline(sends: { submit(openThread: false) }))
             .onKeyPress(.downArrow) { move(1) }
@@ -2407,8 +2410,8 @@
           }
           Text(verbatim: "\(project) · \(title) · \(tr("新しいセッション"))").font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary).lineLimit(1)
           HStack(spacing: 6) {
-            Button(action: show) { Text(tr("Mate で見る")).modifier(Pill(on: true)) }.buttonStyle(Press())
-            Button(action: undo) { Text(tr("取り消す")).modifier(Pill()) }.buttonStyle(Press())
+            Button(action: show) { Text(tr("Mate で見る")).modifier(Pill(on: true, small: true)) }.buttonStyle(Press())
+            Button(action: undo) { Text(tr("取り消す")).modifier(Pill(small: true)) }.buttonStyle(Press())
           }.padding(.top, 2)
         }
       }
@@ -2478,7 +2481,7 @@
             .padding(6).frame(width: 420, alignment: .leading)
             .background(C.overlayGround, in: RoundedRectangle(cornerRadius: Radius.overlay, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: Radius.overlay, style: .continuous).strokeBorder(L.strong))
-            .padding(.horizontal, 14).padding(.bottom, 6)
+            .padding(.horizontal, 20).padding(.bottom, 6)
         }
         MateBox(placeholder: placeholder, text: $text, images: $images, focus: focused, canSend: !empty, send: send, stop: stop) { EmptyView() }
           .onKeyPress(.downArrow) { guard !skills.isEmpty else { return .ignored }; pick = min(pick + 1, skills.count - 1); return .handled }
@@ -2509,7 +2512,7 @@
 
     func body(content: Content) -> some View {
       let shape = RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
-      content.focused($on).padding(.horizontal, 10).padding(.vertical, 8)
+      content.focused($on).padding(.horizontal, 14).padding(.vertical, 10)
         .background(shape.fill(C.panel.opacity(on ? 0.92 : 0)).animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: on))
         .overlay(shape.strokeBorder(on ? L.ring : L.strong, lineWidth: on ? 1.5 : 1).animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: on))
         .task { if autofocus { on = true } }
@@ -2582,34 +2585,34 @@
       VStack(alignment: .leading, spacing: 0) {
         MateFormatBar(editor: editor)
         if !images.isEmpty {
-          MateImageInput.tray($images).padding(.horizontal, 12).padding(.top, 12)
+          MateImageInput.tray($images).padding(.horizontal, 16).padding(.top, 14)
         }
         // One row, Slack-like (owner, 2026-12-16): + and the 宛先 left of the words, send on the right; the row grows with the words.
-        HStack(alignment: .bottom, spacing: 4) {
-          Button(action: attach) { Image(systemName: "plus").font(Typography.font(Typography.chrome)).frame(width: 26, height: 28) }
-            .buttonStyle(HoverWashStyle(radius: 7)).foregroundStyle(C.textTertiary)
+        HStack(alignment: .bottom, spacing: 6) {
+          Button(action: attach) { Image(systemName: "plus").font(.system(size: 15)).frame(width: 32, height: 32) }
+            .buttonStyle(HoverWashStyle(radius: Radius.control)).foregroundStyle(C.textTertiary)
             .help(tr("ファイルを添える") + " · " + tr("⌘V で画像 · ドロップでファイル")).accessibilityLabel(tr("ファイルを添える"))
-          // Every first-line item is 28 tall so the bottom-aligned row lines them up on one center.
-          extra().frame(height: 28)
+          // Every first-line item is 32 tall so the bottom-aligned row lines them up on one center.
+          extra().frame(height: 32)
           MateTextView(text: $text, placeholder: placeholder, lines: lines, editor: editor)
             .focused(focus).modifier(ShiftReturnNewline(sends: send))
-            .padding(.horizontal, 4).padding(.vertical, 5).frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+            .padding(.horizontal, 4).padding(.vertical, 6).frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
           ModelButton(
-            settings: ClaudeChat.Settings(model: model, effort: effort.flatMap(ClaudeChat.Effort.init)), fontSize: 15, narrow: false,
+            settings: ClaudeChat.Settings(model: model, effort: effort.flatMap(ClaudeChat.Effort.init)), fontSize: Typography.chat.size, narrow: false,
             note: tr("次の依頼から効く"), setModel: { model = $0 }, setEffort: { effort = $0?.rawValue })
           if let stop {
             Button(action: stop) {
-              Image(systemName: "stop.fill").font(.system(size: 11, weight: .bold)).frame(width: 30, height: 28)
+              Image(systemName: "stop.fill").font(.system(size: 12, weight: .bold)).frame(width: 32, height: 32)
                 .background(W.medium, in: RoundedRectangle(cornerRadius: 8, style: .continuous)).foregroundStyle(C.textPrimary)
             }.buttonStyle(Press()).help(tr("止める")).accessibilityLabel(tr("止める"))
           }
           Button(action: send) {
-            Image(systemName: "arrow.up").font(.system(size: 13, weight: .bold)).frame(width: 30, height: 28)
+            Image(systemName: "arrow.up").font(.system(size: 15, weight: .bold)).frame(width: 32, height: 32)
               .background(canSend ? Color.white.opacity(0.92) : W.medium, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
               .foregroundStyle(canSend ? Color.black : C.textMuted)
           }.buttonStyle(Press()).disabled(!canSend).help(tr("送る") + " ↩").accessibilityLabel(tr("送る"))
             .scaleEffect(canSend || reduceMotion ? 1 : 0.86).animation(reduceMotion ? nil : .spring(duration: 0.28, bounce: 0.45), value: canSend)
-        }.padding(6)
+        }.padding(10)
       }
       .modifier(MateImageInput(images: $images, text: $text, active: focus.wrappedValue, tray: false))
       // A click anywhere on the box, not only on the line of words, puts the cursor in it.
@@ -2620,10 +2623,10 @@
       .overlay(
         shape.strokeBorder(focus.wrappedValue ? L.ring : L.strong, lineWidth: focus.wrappedValue ? 1.5 : 1)
           .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: focus.wrappedValue))
-      .padding(.horizontal, 14).padding(.bottom, 14).padding(.top, 4)
+      .padding(.horizontal, 20).padding(.bottom, 20).padding(.top, 6)
       .overlay(alignment: .bottomTrailing) {
-        Text(tr("⇧↩ で改行")).font(Typography.font(Typography.micro)).foregroundStyle(C.textMuted)
-          .frame(height: 14).padding(.trailing, 22)
+        Text(tr("⇧↩ で改行")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
+          .frame(height: 18).padding(.trailing, 32)
           .opacity(text.isEmpty ? 0 : 1).animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: text.isEmpty)
       }
     }

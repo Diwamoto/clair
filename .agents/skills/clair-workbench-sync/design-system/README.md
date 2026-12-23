@@ -36,11 +36,12 @@ Clair is a native macOS workbench for running coding agents beside an editor and
 - Two families only: `sans` (SF Pro, with Hiragino for Japanese) and `mono` (SF Mono). The editor and terminal font is the user's setting and sits outside this scale.
 - Chrome uses three drawn sizes, 13 / 12 / 10: `title`, `chrome-strong` and `chrome`, `micro`. The code defines 11 and 9, and `Typography.chromeSize` draws them one point larger under glass. Weights are 400 / 500 / 600; never bold 700.
 - Sidebar panels add their own steps: row text `sidebar` 13 (`sidebar-strong` when selected), notes `chrome` 12, and the section heading `sidebar-heading` (10, 600, tracked 0.6, in `text-secondary`). A heading must read brighter than a note and smaller than a row. A heading that folds its section (the Mate list's 「後で見る」, 「ほかの agent」) is `sidebar-strong` 13 instead.
+- A conversation (a Mate's thread, the chat pane) is read, not glanced at, so it has its own steps, those of the common AI chat apps: `chat` 16 / 1.6 for what is said and typed (`chat-strong` for a question, a result, the thread's title), `chat-detail` 14 for detail and buttons, `chat-note` 13 for times, tags and hints. Never set a message in `sidebar` or `chrome`. The list of requests beside it stays on the sidebar steps.
 
 ### Space, size, shape
 
-- Spacing steps are 2 / 4 / 6 / 8 / 10 / 12 / 16 / 24 (`space-*`). A row or control takes one of three heights: `row-compact` 22, `row-default` 26 and `row-control` 32.
-- The frame: a `chrome-titlebar` of 48 above, a `chrome-status-bar` of 26 below, and a `chrome-activity-bar-width` column of 48 on the left. The sidebar defaults to `sidebar-width` 242.
+- Spacing steps are 2 / 4 / 6 / 8 / 10 / 12 / 16 / 24 (`space-*`). A row or control takes one of three heights: `row-compact` 22, `row-default` 26 and `row-control` 32. In a conversation anything you press is `row-control` with 14 at its sides; in a list row or a notice, `row-default` with 12.
+- The frame: a `chrome-titlebar` of 48 above, a `chrome-status-bar` of 26 below, and a `chrome-activity-bar-width` column of 48 on the left. The sidebar defaults to `sidebar-width` 280.
 - Radii: `radius-control` 8, `radius-card` 10, `radius-overlay` 13, panels 18. An inner radius is the outer radius minus the padding between them.
 - Anything you press is a capsule (`radius-pill`): tabs, buttons, segmented controls, status bar items. A primary or selected control is white 20% (`glass-capsule-selected`); a normal one is white 8% (`glass-capsule-fill`). A destructive action is weight 600, not red.
 - Where you type is a well cut into the glass (`glass-well-fill` + `glass-well-edge`), never a raised box. The titlebar search is a 32 pt pill well; other fields take `radius-card`, and sidebar fields `radius-control`.
