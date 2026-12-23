@@ -6,6 +6,19 @@ All notable changes to Clair are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.97.0] - 2026-12-23
+
+### Changed
+- A Mate's agent, and the agents it launches, run in the background instead of adding terminal tabs among your panes. "Open in Terminal" shows one, and ⌘W puts it back with the agent still running.
+- Notices, ⌥⇥ and the session list open a Mate request's conversation instead of its terminal.
+- Agents you started by hand have their own folding heading in the Mate list, 「ほかの agent」, below the requests and 「後で見る」. A search still covers both.
+- A pane closes by itself once its process ends, in every Project and in the background. One that ends within 3 seconds of starting stays, so you can read its error.
+
+### Fixed
+- Agents of a Project whose folder is gone no longer stay in the Mate list as running, where clicking them did nothing and they kept the Mac awake.
+- Opening a past chat or a file always brings it into sight, even when another pane is maximized or stacked over its editor.
+- After you switch Projects, a terminal's status is no longer recorded on a pane of the Project now shown.
+
 ## [0.96.0] - 2026-12-22
 
 ### Added
@@ -1613,7 +1626,8 @@ First public release of Clair, a native macOS workbench for coding with AI agent
 - **Mobile companion (preview)**: iOS app that pairs with the Mac to follow agent conversations, review diffs and attach to terminal sessions.
 - **Updates**: installed apps check for signed updates and install them on restart.
 
-[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.96.0...HEAD
+[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.97.0...HEAD
+[0.97.0]: https://github.com/Diwamoto/clair/compare/v0.96.0...v0.97.0
 [0.96.0]: https://github.com/Diwamoto/clair/compare/v0.95.0...v0.96.0
 [0.95.0]: https://github.com/Diwamoto/clair/compare/v0.94.1...v0.95.0
 [0.94.1]: https://github.com/Diwamoto/clair/compare/v0.94.0...v0.94.1
