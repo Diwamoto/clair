@@ -143,7 +143,8 @@ struct SidebarState: View {
 }
 
 /// A section heading at the row text's x (`SidebarStyle.heading`), with its count as a badge. With `open`, it folds
-/// its section and is as large as a row's title: at 10 the Mate list's could not be read (2026-12-23 owner).
+/// its section, with the chevron at that x (hung left of it, it touched the panel's edge), and is as large as a row's
+/// title: at 10 the Mate list's could not be read (2026-12-23 owner).
 struct SidebarHeading<Accessory: View>: View {
   let title: String
   let count: Int?
@@ -153,10 +154,10 @@ struct SidebarHeading<Accessory: View>: View {
     self.title = title; self.count = count; self.open = open; self.accessory = accessory()
   }
   var body: some View {
-    let label = HStack(spacing: 4) {
+    let label = HStack(spacing: 6) {
       if let open { SidebarChevron(open: open.wrappedValue) }
       Text(title).font(open == nil ? SidebarStyle.heading : SidebarStyle.titleStrong).tracking(open == nil ? SidebarStyle.headingTracking : 0).foregroundStyle(SidebarStyle.headingInk).lineLimit(1)
-      if let count, count > 0 { FooterBadge(count: count).padding(.leading, 2) }
+      if let count, count > 0 { FooterBadge(count: count) }
       Spacer(minLength: 0)
     }.contentShape(Rectangle())
     return HStack(spacing: 6) {
@@ -164,7 +165,7 @@ struct SidebarHeading<Accessory: View>: View {
       if let open { Button { open.wrappedValue.toggle() } label: { label }.buttonStyle(.plain) } else { label }
       accessory.font(SidebarStyle.detail).foregroundStyle(DesignTokens.Color.textMuted)
     }
-    .padding(.leading, open == nil ? SidebarStyle.lead : SidebarStyle.lead - 14).padding(.trailing, SidebarStyle.lead)
+    .padding(.horizontal, SidebarStyle.lead)
     .padding(.top, 14).padding(.bottom, 4)
     .accessibilityAddTraits(.isHeader)
   }
