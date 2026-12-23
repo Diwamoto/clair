@@ -16,13 +16,14 @@ private enum Ink {
   static let green = C.success
 }
 
-/// 設定 › 使用状況 (canvas: SettingsUsage). Activity is the prompts the user sent, across all three provider histories.
+/// 設定 › 使用状況, the modal in the middle of the window (canvas: Usage). Activity is the prompts the user sent, across all three provider histories.
 /// Each card has its own accent so the work reads at a glance (canvas: SettingsUsage); activity volume is the
 /// green ramp, and an agent is told apart by its icon.
 struct AgentUsageView: View {
   let projects: [WorkbenchProject]
   /// Active Project name; the commit chart starts on it.
   let activeProject: String
+  let onClose: () -> Void
   let onResume: (AgentHistory) -> Void
 
   /// Kept across window openings so Settings shows the last totals at once; 再集計 rescans.
@@ -54,14 +55,32 @@ struct AgentUsageView: View {
   }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 12) {
-      HStack(spacing: 10) {
-        Spacer()
+    VStack(spacing: 0) {
+      HStack(spacing: 8) {
+        SettingsSectionIcon(section: WorkbenchState.usageSection, size: 20)
+        Text(tr(WorkbenchState.usageSection)).font(Typography.font(Typography.title)).foregroundStyle(C.textPrimary)
+          .accessibilityAddTraits(.isHeader)
+        Spacer(minLength: 0)
         if let at = loaded?.at {
           Text(tr("%@ に集計", at.formatted(date: .omitted, time: .shortened))).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textTertiary)
         }
-        Button(tr("再集計")) { Task { await reload(refresh: true) } }.font(Typography.font(Typography.sidebar))
+        FooterButton(title: tr("再集計")) { Task { await reload(refresh: true) } }.controlFill(on: false)
+        Button(action: onClose) {
+          Image(systemName: "xmark").font(.system(size: Typography.chromeSize(13), weight: .medium)).foregroundStyle(C.textMuted)
+            .frame(width: RowHeight.default, height: RowHeight.default)
+        }.buttonStyle(.hoverWash).keyboardShortcut(.cancelAction).help(tr("閉じる")).accessibilityLabel(tr("閉じる"))
       }
+      .padding(.leading, 14).padding(.trailing, 8).frame(height: 44)
+      ScrollView { cards.padding(.horizontal, 24).padding(.top, 4).padding(.bottom, 24) }
+    }
+    .task {
+      guard loaded == nil else { return }
+      await reload(refresh: false)
+    }
+  }
+
+  private var cards: some View {
+    VStack(alignment: .leading, spacing: 12) {
       if let summary, summary.histories.isEmpty {
         Text(tr("まだ依頼がありません。ターミナルで Claude Code・Codex・OpenCode を使うと、ここに集計されます。"))
           .font(Typography.font(Typography.sidebar)).foregroundStyle(C.textTertiary).multilineTextAlignment(.center)
@@ -101,10 +120,6 @@ struct AgentUsageView: View {
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
-    .task {
-      guard loaded == nil else { return }
-      await reload(refresh: false)
-    }
   }
 
   private func group(_ title: String) -> some View {

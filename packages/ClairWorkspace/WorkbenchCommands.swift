@@ -33,8 +33,8 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
   public enum Palette: String, Sendable, Codable { case commands, files, search, symbols, references, branches, compare, recent, languages }
 
   public static let sections = ["一般", "AIプロバイダー", "使用状況", "エディタ", "ターミナル", "通知", "モバイル", "アップデート", "スケジュール"]
-  /// The usage view's editor tab (`settings.open section=使用状況`).
-  public static let usageTab = "usage:"
+  /// The section drawn as a modal in the middle of the window, not in the inspector.
+  public static let usageSection = "使用状況"
   public static let toggleKeys = ["restoreLayout", "confirmClose", "hideQuota", "preventSleepOnBattery", "formatOnSave", "showWhitespace", "softWrap", "terminalApprovals", "lineNumbers", "minimap", "terminalCursorBlink", "notifyEnabled", "notifyOnBell", "notifyOnExit", "notifyWhenActive", "notifySound", "autoEqualize", "focusExpand"]
     + AgentProfile.all.map { agentKey($0.id) } + autoApproveCommands.keys.sorted().map(autoApproveKey)
   /// ADR-0027: commands the owner may let an agent in a Clair terminal run without the approval card. Off by default.
@@ -2012,8 +2012,7 @@ extension CommandRegistry {
         shortcut: "⌘,") { s, i in
       s.palette = nil
       s.section = i["section"]?.string ?? ""
-      // 使用状況 is too big for the inspector: it is an editor tab (2026-12-05 owner).
-      if s.section == "使用状況" { s.settingsOpen = false; s.openTab(WorkbenchState.usageTab) } else { s.settingsOpen = true }
+      s.settingsOpen = true
       return .ok
     },
     // The GUI performs these after success (they touch the file system outside any Project); state is unchanged here.

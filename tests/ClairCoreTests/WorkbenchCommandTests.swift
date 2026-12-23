@@ -443,10 +443,12 @@ final class WorkbenchCommandTests: XCTestCase {
 
   func testUsageSectionIsReachableThroughSettingsCommand() throws {
     var state = WorkbenchState()
-    state.settingsOpen = true
+    let tabs = state.tabs
     _ = try r.execute("settings.open", ["section": .string("使用状況")], state: &state).get()
-    XCTAssertFalse(state.settingsOpen)  // an editor tab, not an inspector section
-    XCTAssertEqual(state.active, WorkbenchState.usageTab)
+    XCTAssertTrue(state.settingsOpen)  // the modal, and no editor tab (2026-12-23 owner)
+    XCTAssertEqual(state.section, WorkbenchState.usageSection)
+    XCTAssertEqual(state.tabs, tabs)
+    XCTAssertFalse(state.keepsTab("usage:", scanned: []), "a saved usage tab closes on restore")
   }
 
   func testSettingsOpenStartsOnTheSectionList() throws {

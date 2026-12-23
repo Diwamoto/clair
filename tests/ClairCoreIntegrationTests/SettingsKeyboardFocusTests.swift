@@ -28,8 +28,10 @@
       XCTAssertTrue(win.firstResponder is ClairEditorView)
 
       // A settings change rebuilds the editor (new font); the rebuilt one must not take the keyboard back either.
-      for change in [{}, { store.run("settings.choose", ["key": .string("editorFontSize"), "value": .string("14")]) }] as [() -> Void] {
-        store.run("settings.open", ["section": .string("エディタ")])
+      // 使用状況 is the same settings state drawn as a modal, with its own ✕.
+      for (section, change) in [("エディタ", {}), ("エディタ", { store.run("settings.choose", ["key": .string("editorFontSize"), "value": .string("14")]) }),
+                                (WorkbenchState.usageSection, {})] as [(String, () -> Void)] {
+        store.run("settings.open", ["section": .string(section)])
         RunLoop.current.run(until: Date().addingTimeInterval(0.5))
         change()
         RunLoop.current.run(until: Date().addingTimeInterval(1))

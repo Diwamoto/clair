@@ -144,7 +144,7 @@
       try shot("CurrentSplit") { store.run("terminal.show") }
       try shot("CurrentGraph") { store.run("git.graph") }
       try shot("CurrentSettingsList") { store.run("settings.open") }
-      // 使用状況 (index 2) is an editor tab, not an inspector section.
+      // 使用状況 (index 2) is the modal in the middle, not an inspector section.
       for (i, section) in WorkbenchState.sections.enumerated() {
         try shot("CurrentSettings\(i)", height: 1500) { store.run("settings.open", ["section": .string(section)]) }
       }

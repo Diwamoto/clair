@@ -2179,7 +2179,7 @@ import Observation
           .allowsHitTesting(!st.settingsOpen)
           .accessibilityHidden(st.settingsOpen)
           .environment(\.settingsInspect, st.settingsOpen ? ui.settingsInspect : nil)
-          if st.settingsOpen {
+          if st.settingsOpen && st.section != WorkbenchState.usageSection {
             // A click on the workbench closes settings, like Esc and ✕.
             Color.black.opacity(0.001).contentShape(Rectangle()).onTapGesture { store.run("settings.close") }
               .accessibilityHidden(true)
@@ -2204,6 +2204,7 @@ import Observation
       .frame(minWidth: 900, minHeight: 560)
       .clairMenuHost(menus)
       .environment(menus)  // pane headers below take their menu from here
+      .overlay { region { usageOverlay } }
       .overlay {
         if st.palette == .search { region { searchOverlay } }
         else if let p = st.palette { region { paletteView(p) } }
@@ -2736,10 +2737,10 @@ import Observation
       // ADR-0025: a browser tab is named after the folder its columns start from; a proposal stays marked until answered.
       let browser = FileBrowser.root(tab: path) != nil ? store.browser(path) : nil
       let proposal = FileProposal.id(tab: path).flatMap { st.fileProposals[$0] }
-      let gallery = path == HTMLTools.galleryTab, usage = path == WorkbenchState.usageTab
-      let label = usage ? tr("使用状況") : gallery ? tr("HTML ツール") : browser.map { ($0.root as NSString).lastPathComponent }
+      let gallery = path == HTMLTools.galleryTab
+      let label = gallery ? tr("HTML ツール") : browser.map { ($0.root as NSString).lastPathComponent }
         ?? (FileProposal.id(tab: path) != nil ? tr("整理の提案") : historyID == nil ? name(path) : chat?.title ?? tr("チャット履歴"))
-      let icon: String? = usage ? "chart.bar" : gallery ? HTMLToolsSidebar.mode : browser != nil ? Self.browserMode : FileProposal.id(tab: path) != nil ? "sparkles" : historyID == nil ? nil : "bubble.left.and.bubble.right"
+      let icon: String? = gallery ? HTMLToolsSidebar.mode : browser != nil ? Self.browserMode : FileProposal.id(tab: path) != nil ? "sparkles" : historyID == nil ? nil : "bubble.left.and.bubble.right"
       return FileTabButton(
         path: WorkbenchTab.file(path).dragID, name: label, selected: selected, dirty: dirty || proposal?.state == .pending,
         onActivate: {
@@ -2983,7 +2984,8 @@ import Observation
       .overlayShadow()
       .padding(.top, DesignTokens.Glass.inset)
       .padding(.trailing, 20).padding(.bottom, DesignTokens.Glass.inset)
-      .onChange(of: st.settingsOpen) { _, open in if !open { ui.settingsQuery = ""; ui.settingsInspect = nil } }
+      // Not `settingsOpen` going false: 使用状況 takes the inspector away and leaves settings open.
+      .onDisappear { ui.settingsQuery = ""; ui.settingsInspect = nil }
     }
 
     /// The palette's settings rows (`settings.set` / `settings.choose` / `settings.open`) that match `query`.
@@ -3173,6 +3175,30 @@ import Observation
                     drag: { ui.draggingPane = id; return NSItemProvider(object: NSString(string: "\(id)")) }),
         subagents: store.subagents, openSubagent: openSubagent)
         .equatable().id(path))
+    }
+
+    /// 設定 › 使用状況 floats in the middle of the window (canvas: Usage). It is still the settings state, so
+    /// `settings.close` closes it, and the workbench under it takes no input.
+    private var usageOverlay: some View {
+      let open = st.settingsOpen && st.section == WorkbenchState.usageSection
+      return ZStack {
+        if open {
+          Color.black.opacity(0.32).contentShape(Rectangle()).onTapGesture { store.run("settings.close") }
+            .accessibilityHidden(true)
+          AgentUsageView(projects: st.projects, activeProject: st.project, onClose: { store.run("settings.close") }) { history in
+            guard let project = st.projects.first(where: { $0.path == history.project }) else { return }
+            store.run("settings.close")
+            resume(history, in: project.name)
+          }
+          .frame(maxWidth: 888, maxHeight: 860)
+          .sheetSurface(palette: true)
+          .overlayShadow()
+          .background(ResignWorkbenchFocus())
+          .padding(40)
+          .transition(.scale(scale: Motion.overlayOpenScale).combined(with: .opacity))
+        }
+      }
+      .animation(reduceMotion ? nil : .easeOut(duration: Motion.overlayDuration), value: open)
     }
 
     private func mateAskOverlay(_ preset: String) -> some View {
@@ -4189,15 +4215,6 @@ import Observation
 
     /// Tabs that are not files: a browser's columns, or an agent's file-operation proposal.
     private func customTab(_ path: String) -> AnyView? {
-      if path == WorkbenchState.usageTab {
-        return AnyView(ScrollView {
-          AgentUsageView(projects: st.projects, activeProject: st.project) { history in
-            guard let project = st.projects.first(where: { $0.path == history.project }) else { return }
-            resume(history, in: project.name)
-          }
-          .padding(24).frame(maxWidth: 880, alignment: .leading).frame(maxWidth: .infinity, alignment: .leading)
-        }.background(C.canvas))
-      }
       if path == HTMLTools.galleryTab {
         return AnyView(HTMLToolsGallery(open: { store.run("tool.open", ["name": .string($0)]) }, add: addTools, menus: menus))
       }
