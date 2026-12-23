@@ -136,6 +136,8 @@
     func makeNSView(context: Context) -> NSScrollView {
       let tv = Editor(size: size)
       tv.delegate = context.coordinator
+      // As tall as the box: a click under the words lands in them too.
+      tv.minSize.height = tv.lineHeight * CGFloat(lines.lowerBound)
       let scroll = NSScrollView()
       scroll.drawsBackground = false; scroll.hasVerticalScroller = false; scroll.verticalScrollElasticity = .none
       scroll.documentView = tv

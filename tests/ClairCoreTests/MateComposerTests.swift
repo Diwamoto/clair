@@ -74,14 +74,19 @@
       let font = try XCTUnwrap(tv.textStorage?.attribute(.font, at: 6, effectiveRange: nil) as? NSFont)
       XCTAssertTrue(NSFontManager.shared.traits(of: font).contains(.boldFontMask), "bold shows while typing")
 
-      let one = tv.enclosingScrollView!.frame.height
+      let empty = tv.enclosingScrollView!.frame.height
+      XCTAssertGreaterThanOrEqual(empty, tv.lineHeight * 3, "three lines tall from the start")
+      // A click under the one line written puts the cursor back in the words.
+      win.makeFirstResponder(nil)
+      let low = tv.enclosingScrollView!.convert(NSPoint(x: 40, y: tv.enclosingScrollView!.isFlipped ? empty - 4 : 4), to: nil)
+      XCTAssertTrue(win.contentView!.hitTest(low) === tv, "the blank lines are the words' too")
+      win.makeFirstResponder(tv)
       key("\r", 36, .shift, in: win)
       key("8", 28, [.command, .shift], in: win)
       type("幅")
       key("\r", 36, .shift, in: win)
       type("色")
       XCTAssertEqual(model.text, "ここが**カクつく**。直して\n- 幅\n- 色")
-      XCTAssertGreaterThan(tv.enclosingScrollView!.frame.height, one * 2, "the box grows with its lines")
       key("\t", 48, in: win)
       XCTAssertEqual(model.text, "ここが**カクつく**。直して\n- 幅\n  - 色")
 
@@ -96,7 +101,10 @@
       XCTAssertTrue(model.text.hasPrefix("ここが**カクつく**。直して\n- 幅"), "⌘Z takes back the last words, not the list: \(model.text)")
       type(" `onDrag` と *斜体* ~~消す~~ [仕様](https://a.b)")
       try shot(win, "mate-box")
+      XCTAssertEqual(tv.enclosingScrollView!.frame.height, empty, accuracy: tv.lineHeight / 2, "three lines fit; Japanese ones are a little taller")
       model.text = "列の検索を直したい。\n1. ホバーで**カクつく**のを止める。長い項目は次の行に折り返しても、文字の頭が番号の右で揃うようにしておく\n2. `onDrag` は*残す*\n> 前に ~~試した~~ [案](https://a.b)\n```\nswift test\n```"
+      spin(0.2)
+      XCTAssertGreaterThan(tv.enclosingScrollView!.frame.height, empty * 2, "the box grows with its lines")
       try shot(win, "mate-box-long")
 
       key("\r", 36, in: win)

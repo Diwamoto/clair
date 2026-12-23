@@ -462,6 +462,7 @@
     /// 「ほかの agent」 under it is unfolded, kept on this Mac.
     @AppStorage("clair.mateAgentsOpen") private var showAgents = true
     @State private var drag = RowDrag()
+    @State private var links = Links()
     /// The open thread's reply box has the cursor.
     @FocusState private var replying: Bool
     /// The threads the owner has opened and how many replies each had then (the unread dot, `Mate.seen`).
@@ -1146,13 +1147,12 @@
         // A click anywhere on the thread puts the cursor in its box, as opening it does (owner, 2026-12-17).
         .background(ClickToFocus { replying = true })
         // A link in the Mate's words: a page opens in the browser, a file it names opens in Clair at its line.
-        .environment(\.openURL, OpenURLAction { url in
+        .environment(\.openURL, links.action { url in
           switch Mate.link(url, folder: c.todo.worktree ?? c.project.flatMap { roots[$0] } ?? WorkbenchState.workdir) {
           case .web(let u): NSWorkspace.shared.open(u)
           case .file(let path, let line): _ = run("file.open", ["path": .string(path)].merging(line.map { ["line": .int($0)] } ?? [:]) { $1 })
           case nil: break
           }
-          return .handled
         })
         .task(id: c.todo.path + (c.todo.session ?? "")) { await follow(c.todo.path, c.todo.session) }
       }
@@ -1254,11 +1254,7 @@
     }
 
     /// What someone wrote in the thread, as Markdown (headings, lists, `code`, tables), at Slack's 14pt (2026-12-16 owner).
-    private func markdown(_ text: String) -> some View {
-      VStack(alignment: .leading, spacing: 8) {
-        ForEach(Array(MarkdownPreview.parse(text).enumerated()), id: \.offset) { _, b in ChatBlock(block: b.block, size: 14) }
-      }.textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
-    }
+    private func markdown(_ text: String) -> some View { MateWords(text: text) }
 
     /// A message's text, as Slack sets it, with its links.
     private func words(_ text: String) -> some View {
@@ -1941,6 +1937,25 @@
     }
   }
 
+  /// One link action for the thread's life, doing what the latest render says: a new action on each render redrew every
+  /// text in the thread.
+  @MainActor private final class Links {
+    private var open: (URL) -> Void = { _ in }
+    private lazy var kept = OpenURLAction { [weak self] url in self?.open(url); return .handled }
+    func action(_ open: @escaping (URL) -> Void) -> OpenURLAction { self.open = open; return kept }
+  }
+
+  /// A message's Markdown. A view of its own, so it is parsed again only when its words change: the thread is redrawn
+  /// every 2 seconds, and parsing all of a long one each time held up what was being typed.
+  private struct MateWords: View {
+    let text: String
+    var body: some View {
+      VStack(alignment: .leading, spacing: 8) {
+        ForEach(Array(MarkdownPreview.parse(text).enumerated()), id: \.offset) { _, b in ChatBlock(block: b.block, size: 14) }
+      }.textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+    }
+  }
+
   /// The thread header's state; in the narrowest panes only its dot, so the title and the buttons keep their room.
   private struct MateStateChip: View {
     let label: String
@@ -2548,8 +2563,8 @@
     let send: () -> Void
     /// Set while the Mate is mid-turn: a stop button beside send.
     var stop: (() -> Void)? = nil
-    /// How many lines the words take before scrolling: one line grows in a thread's reply, a draft starts taller.
-    var lines: ClosedRange<Int> = 1...8
+    /// How many lines of words the box shows at least, and at most before it scrolls (owner, 2026-12-23: taller).
+    var lines: ClosedRange<Int> = 3...12
     /// Beside + in the foot row.
     @ViewBuilder var extra: () -> Extra
     @AppStorage(MateModel.modelKey) private var model: String?
