@@ -3178,7 +3178,7 @@ import Observation
     private func mateAskOverlay(_ preset: String) -> some View {
       let root = st.projects.first { $0.name == st.project }?.path
       let file = st.active.flatMap { a in root.map { URL(fileURLWithPath: $0).appending(path: a).standardizedFileURL.path } }
-      return ZStack(alignment: .top) {
+      return ZStack {
         Color(red: 8 / 255, green: 10 / 255, blue: 12 / 255).opacity(0.5).onTapGesture(perform: closeMateAsk)
         Button("", action: closeMateAsk).keyboardShortcut(.cancelAction).opacity(0).frame(width: 0, height: 0)
         MateAskBar(
@@ -3186,7 +3186,7 @@ import Observation
           cards: store.board(ui.todos).cards.filter(\.todo.mate), selection: st.editorContext.flatMap { $0.path == file ? $0 : nil }, file: file,
           preset: preset.isEmpty ? nil : preset, send: sendMateAsk,
           openCard: { closeMateAsk(); showMateThread($0) }, close: closeMateAsk)
-          .sheetSurface(palette: true).padding(.top, 72)
+          .sheetSurface(palette: true)
           .transition(.scale(scale: 0.97).combined(with: .opacity))
       }
     }
