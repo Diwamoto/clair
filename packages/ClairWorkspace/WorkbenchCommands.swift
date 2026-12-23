@@ -1387,8 +1387,7 @@ extension CommandRegistry {
         if let v = i["priority"]?.int { t.priority = v }
         if let v = i["due"]?.string { t.due = v.isEmpty ? nil : v }  // due="" clears it
         if let v = i["done"]?.bool { t.done = v }
-        if let v = i["archived"]?.bool { t.archived = v; if v { t.later = nil } }
-        if let v = i["later"]?.bool { t.later = v ? Date.now.formatted(ClairTodo.laterFormat) : t.later.map { _ in "false" } }
+        t.put(archived: i["archived"]?.bool, later: i["later"]?.bool)
         // "" clears a card key.
         func text(_ k: String) -> String?? { i[k]?.string.map { $0.isEmpty ? nil : $0 } }
         if let v = text("branch") { t.branch = v }

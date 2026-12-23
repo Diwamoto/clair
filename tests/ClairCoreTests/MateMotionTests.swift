@@ -11,7 +11,7 @@
   @available(macOS 15.0, *)
   @MainActor
   final class MateMotionTests: XCTestCase {
-    @Observable final class Model { var selected: String? = "none"; var ran: [String] = [] }
+    @Observable final class Model { var selected: String? = "none"; var ran: [String] = []; var inputs: [CommandInput] = [] }
 
     /// Clicks reach a window that is not on screen only if it counts as key and takes a first click.
     final class KeyWindow: NSWindow {
@@ -25,7 +25,7 @@
       var body: some View {
         MateScreen(
           cards: cards, archived: [], agent: { _ in nil }, projects: ["p"], colors: [:], roots: [:],
-          run: { id, _ in model.ran.append(id); return .failure(CommandError(.denied, "test")) }, confirm: { _ in }, reload: {},
+          run: { id, input in model.ran.append(id); model.inputs.append(input); return .failure(CommandError(.denied, "test")) }, confirm: { _ in }, reload: {},
           interrupt: { _ in false }, sent: [:], send: { _, _, _ in }, openAgent: { _ in }, openFile: { _ in }, openPreview: { _ in },
           previewing: nil, selected: $model.selected,
           side: .init(agents: [], doing: [:], current: nil, keys: false, focus: { _ in }, beside: { _ in }, close: { _ in }, terminal: { _ in },
@@ -124,6 +124,42 @@
         menu.performActionForItem(at: i); spin(0.1)
         XCTAssertEqual(model.ran, ["todo.update"], "\(state)")
       }
+    }
+
+    /// A request is dragged between the list, 「後で見る」 and 過去 (owner, 2026-12-23); a drop where it is does nothing.
+    func testARequestIsDraggedToAnotherPlace() throws {
+      func aside(_ name: String) -> TodoBoardCard {
+        let c = card(name, .idle)
+        return TodoBoardCard(todo: c.todo.with { $0.later = Date.now.formatted(ClairTodo.laterFormat) }, project: "p", pane: nil, state: .idle)
+      }
+      func drag(_ cards: [TodoBoardCard], from: CGFloat, to: CGFloat, shot: String? = nil, open: Bool = false) throws -> CommandInput? {
+        let model = Model(), win = window(cards, model)
+        defer { win.close() }
+        if open { try mouse(.leftMouseDown, 30, 582, win); spin(0.05); try mouse(.leftMouseUp, 30, 582, win); spin(0.8) }
+        try mouse(.leftMouseDown, 200, from, win); spin(0.1)
+        for i in 1...5 { try mouse(.leftMouseDragged, 200, from + (to - from) * CGFloat(i) / 5, win); spin(0.05) }
+        if let shot, ProcessInfo.processInfo.environment["CLAIR_SNAPSHOT"] != nil {
+          let host = try XCTUnwrap(win.contentView), rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+          host.cacheDisplay(in: host.bounds, to: rep)
+          try FileManager.default.createDirectory(atPath: "/tmp/cmp", withIntermediateDirectories: true)
+          try XCTUnwrap(rep.representation(using: .png, properties: [:])).write(to: URL(fileURLWithPath: "/tmp/cmp/mate-drag-\(shot).png"))
+        }
+        try mouse(.leftMouseUp, 200, to, win); spin(0.2)
+        XCTAssertLessThanOrEqual(model.ran.count, 1)
+        return model.inputs.last
+      }
+      let a = card("a", .idle), b = aside("b"), path = CommandArg.string(a.todo.path)
+      XCTAssertEqual(try drag([a, b], from: 80, to: 155, shot: "later"), ["path": path, "later": .bool(true)])
+      XCTAssertEqual(try drag([a, b], from: 155, to: 70, shot: "list"), ["path": .string(b.todo.path), "later": .bool(false)])
+      XCTAssertEqual(try drag([a, b], from: 80, to: 582, shot: "past"), ["path": path, "archived": .bool(true)])
+      // No 「後で見る」 in sight: the bar over 過去 stands in for it.
+      XCTAssertEqual(try drag([a], from: 80, to: 546, shot: "bar"), ["path": path, "later": .bool(true)])
+      XCTAssertNil(try drag([a], from: 80, to: 300), "it is in the list already")
+      XCTAssertNil(try drag([a, b], from: 80, to: 84), "a press that shakes is no drag")
+      XCTAssertNil(try drag([card("r", .running), b], from: 80, to: 155), "one still working cannot wait")
+      // Dated tomorrow, above this Mac's own past chats.
+      let put = TodoBoardCard(todo: a.todo.with { $0.archived = true }, project: "p", pane: nil, state: .done, doneAt: .now + 86_400)
+      XCTAssertEqual(try drag([put], from: 400, to: 100, shot: "back", open: true), ["path": path, "archived": .bool(false)])
     }
 
     func testAConversationIsReadAgainOnlyWhenItsFileChanged() {

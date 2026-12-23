@@ -204,13 +204,77 @@
   }
 
   /// A row picked as the mouse goes down, as Mail and Finder do, not once it is back up; a button on the row keeps its click.
+  /// `held`: where the row is dragged to in the panel (`RowDrag.space`) once 6pt from the press; nil once let go or called off.
   private struct PickOnPress: ViewModifier {
     let pick: () -> Void
+    var held: (_ at: CGPoint?, _ dropped: Bool) -> Void = { _, _ in }
     @GestureState private var down = false
     func body(content: Content) -> some View {
-      content.gesture(DragGesture(minimumDistance: 0).updating($down) { _, down, _ in down = true })
-        .onChange(of: down) { _, on in if on { pick() } }
+      content.gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named(RowDrag.space)).updating($down) { _, down, _ in down = true }
+          .onChanged { if hypot($0.translation.width, $0.translation.height) >= 6 { held($0.location, false) } }
+          .onEnded { _ in held(nil, true) })
+        .onChange(of: down) { _, on in if on { pick() } else { held(nil, false) } }
+        .onDisappear { held(nil, false) }
         .accessibilityAction { pick() }
+    }
+  }
+
+  /// A request dragged between the list, 「後で見る」 and 過去 (canvas OneDrag; owner 2026-12-23). A class, so that a move of
+  /// the pointer redraws only what follows it, not the list.
+  /// ponytail: the row's own gesture, not `.onDrag`: that one and a row picked on the press each want the mouse. Move to
+  /// `.onDrag` once a request can be dropped outside the panel.
+  @MainActor @Observable private final class RowDrag {
+    enum Place { case list, later, past }
+    static let space = "mateList"
+    var card: TodoBoardCard?
+    /// Where it would land; nil where letting go does nothing.
+    var over: Place?
+    /// 「後で見る」 was out of sight as the drag began: a bar over 過去 stands in for it.
+    var laterBar = false
+    var at = CGPoint.zero
+    @ObservationIgnored var frames: [Place: CGRect] = [:]
+    @ObservationIgnored var bar = CGRect.zero
+
+    /// The place under `p`. What is neither 過去 nor 「後で見る」 is the list, the panel's head too.
+    func place(_ p: CGPoint) -> Place {
+      if frames[.past]?.contains(p) == true { return .past }
+      if laterBar ? bar.contains(p) : frames[.later]?.contains(p) == true && frames[.list]?.contains(p) == true { return .later }
+      return .list
+    }
+  }
+
+  /// What is dragged, under the pointer: the tab drag's card.
+  private struct RowGhost: View {
+    let drag: RowDrag
+    let color: Color?
+    var body: some View {
+      if let c = drag.card {
+        HStack(spacing: 6) {
+          MateFace(project: c.project ?? "", color: color, face: Mate.face(c.state), size: 16)
+          Text(c.todo.title).font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textPrimary).lineLimit(1)
+        }
+        .padding(.horizontal, 10).frame(height: RowHeight.control).frame(maxWidth: 200).fixedSize(horizontal: true, vertical: false)
+        .background(C.surface, in: RoundedRectangle(cornerRadius: Radius.card))
+        .overlay(RoundedRectangle(cornerRadius: Radius.card).stroke(L.ring, lineWidth: 1))
+        .opacity(0.9).offset(x: drag.at.x + 10, y: drag.at.y - 14)
+        .allowsHitTesting(false).accessibilityHidden(true)
+      }
+    }
+  }
+
+  private extension View {
+    /// The pane drop's ring and wash, while a dragged request would land here.
+    func dropRing(_ on: Bool) -> some View {
+      overlay {
+        if on {
+          RoundedRectangle(cornerRadius: Radius.card).fill(L.ring.opacity(0.18))
+            .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(L.ring, lineWidth: 1.5)).allowsHitTesting(false)
+        }
+      }
+    }
+    /// Tells `set` where the view is in the panel, and nil once it is gone.
+    func placed(_ set: @escaping (CGRect?) -> Void) -> some View {
+      onGeometryChange(for: CGRect.self) { $0.frame(in: .named(RowDrag.space)) } action: { set($0) }.onDisappear { set(nil) }
     }
   }
 
@@ -397,6 +461,7 @@
     @AppStorage("clair.mateLaterOpen") private var showLater = true
     /// 「ほかの agent」 under it is unfolded, kept on this Mac.
     @AppStorage("clair.mateAgentsOpen") private var showAgents = true
+    @State private var drag = RowDrag()
     /// The open thread's reply box has the cursor.
     @FocusState private var replying: Bool
     /// The threads the owner has opened and how many replies each had then (the unread dot, `Mate.seen`).
@@ -520,10 +585,62 @@
     private func laterShown(_ later: [Later]) -> [TodoBoardCard] { showLater ? later.map(\.card) : [] }
 
     /// 「後で見る N」 at the list's end (canvas OneMate): quiet rows, each with how long ago it was put there.
+    /// One view, not rows of the lazy list: a request is dropped on it as a whole.
     @ViewBuilder private func laterSection(_ later: [Later]) -> some View {
       if !later.isEmpty {
-        SidebarHeading(tr("後で見る"), count: later.count, open: $showLater).padding(.horizontal, -8)
-        if showLater { ForEach(later, id: \.card.todo.path) { row($0.card, clock: mateAgo($0.since)).id($0.card.todo.path) } }
+        VStack(alignment: .leading, spacing: 4) {
+          SidebarHeading(tr("後で見る"), count: later.count, open: $showLater).padding(.horizontal, -8)
+          if showLater { ForEach(later, id: \.card.todo.path) { row($0.card, clock: mateAgo($0.since)).id($0.card.todo.path) } }
+        }.dropRing(drag.over == .later && !drag.laterBar).placed { drag.frames[.later] = $0 }
+      }
+    }
+
+    // MARK: Dragging a request
+
+    private func place(_ c: TodoBoardCard) -> RowDrag.Place {
+      c.todo.archived || archived.contains { $0.todo.path == c.todo.path } ? .past : aside(c) != nil ? .later : .list
+    }
+
+    /// The row's menu by hand: nothing for the place it is in, nor 「後で見る」 for one that still works.
+    private func hold(_ c: TodoBoardCard, _ at: CGPoint?, _ dropped: Bool) {
+      guard let at else {
+        guard drag.card?.todo.path == c.todo.path else { return }
+        let to = drag.over
+        drag.card = nil; drag.over = nil; drag.laterBar = false
+        if dropped, let to { move(c, to) }
+        return
+      }
+      guard !searching else { return }  // one list then, with no 「後で見る」 or 過去 to drop on
+      if drag.card == nil {
+        let list = drag.frames[.list] ?? .zero
+        // The heading and a row's worth of it, or it is no target to aim at.
+        drag.laterBar = place(c) != .later && c.state != .running && !(drag.frames[.later].map { $0.minY + 60 < list.maxY && $0.maxY > list.minY + 30 } ?? false)
+        drag.card = c
+      }
+      guard drag.card?.todo.path == c.todo.path else { return }
+      drag.at = at
+      let to = drag.place(at), over = to == place(c) || (to == .later && c.state == .running) ? nil : to
+      if drag.over != over { drag.over = over }
+    }
+
+    private func move(_ c: TodoBoardCard, _ to: RowDrag.Place) {
+      switch to {
+      case .past: archive([c], true)
+      case .later: putAside(c, true)
+      case .list: if place(c) == .past { archive([c], false) } else { putAside(c, false) }
+      }
+    }
+
+    /// 「後で見る」 while a request is held and the section is out of sight or empty.
+    @ViewBuilder private var laterBar: some View {
+      if drag.laterBar {
+        HStack(spacing: 6) {
+          Image(systemName: "clock").font(.system(size: 9, weight: .semibold)).frame(width: 10)
+          Text(tr("後で見る")).font(Typography.font(Typography.sidebarStrong))
+          Spacer(minLength: 0)
+        }.foregroundStyle(C.textTertiary).padding(.horizontal, 16).frame(height: 36)
+        .overlay(alignment: .top) { Rectangle().fill(L.hairline).frame(height: 1) }
+        .dropRing(drag.over == .later).placed { drag.bar = $0 ?? .zero }
       }
     }
 
@@ -662,23 +779,28 @@
                 }
                 if searching { olderRow(tr("1 か月以上前のチャットも探す")) }
               }.padding(.horizontal, 8).padding(.bottom, 8)
-            }.clairScroller()
-            if !searching { pastBar(reqs, count: shelved.count + past.count) }
-            if showArchived, !searching {
-              ScrollView {
-                LazyVStack(alignment: .leading, spacing: 2) {
-                  ForEach(drawer, id: \.first?.id) { group in
-                    if pastGroup != .none, let first = group.first { groupHead(pastGroup, project(first), date(first)) }
-                    ForEach(group) { e in entry(e, clock: pastGroup == .day ? date(e)?.formatted(date: .omitted, time: .shortened) : date(e).map { listTime($0) }).id(e.id) }
-                  }
-                  olderRow(tr("1 か月以上前のチャットも表示"))
-                }.padding(.horizontal, 8).padding(.bottom, 8)
-              }.clairScroller().transition(.move(edge: .bottom))
-            }
+            }.clairScroller().dropRing(drag.over == .list).placed { drag.frames[.list] = $0 }
+            laterBar
+            VStack(spacing: 0) {
+              if !searching { pastBar(reqs, count: shelved.count + past.count) }
+              if showArchived, !searching {
+                ScrollView {
+                  LazyVStack(alignment: .leading, spacing: 2) {
+                    ForEach(drawer, id: \.first?.id) { group in
+                      if pastGroup != .none, let first = group.first { groupHead(pastGroup, project(first), date(first)) }
+                      ForEach(group) { e in entry(e, clock: pastGroup == .day ? date(e)?.formatted(date: .omitted, time: .shortened) : date(e).map { listTime($0) }).id(e.id) }
+                    }
+                    olderRow(tr("1 か月以上前のチャットも表示"))
+                  }.padding(.horizontal, 8).padding(.bottom, 8)
+                }.clairScroller().transition(.move(edge: .bottom))
+              }
+            }.dropRing(drag.over == .past).placed { drag.frames[.past] = $0 }
           }.clipped()
           .onChange(of: selected) { _, p in if let p { withAnimation(.snappy) { proxy.scrollTo(p) } } }
         }
       }
+      .overlay(alignment: .topLeading) { RowGhost(drag: drag, color: color(drag.card?.project)) }
+      .coordinateSpace(name: RowDrag.space)
       .background { if side.keys { listKeys(order) } }
       .task(id: Set(sessions)) { await MateTallies.shared.follow(sessions) }
       // Read again as 過去 opens: a chat that just ended is there.
@@ -830,7 +952,7 @@
       .background(on ? DesignTokens.Glass.cardSelected : tint.opacity(0.07), in: box)
       .overlay(box.strokeBorder(tint.opacity(on ? 0.8 : 0.45)))
       .contentShape(Rectangle())
-      .modifier(PickOnPress { choose(c) })
+      .modifier(PickOnPress(pick: { choose(c) }, held: { hold(c, $0, $1) }))
       .contextMenu { menu(c) }
       .accessibilityElement(children: .contain).accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
@@ -864,7 +986,7 @@
       .padding(.horizontal, 10).padding(.vertical, 6)
       .sidebarSelection(on).modifier(HoverWash(radius: Radius.card))
       .contentShape(Rectangle())
-      .modifier(PickOnPress { choose(c) })
+      .modifier(PickOnPress(pick: { choose(c) }, held: { hold(c, $0, $1) }))
       .contextMenu { menu(c) }
       .accessibilityElement(children: .contain).accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }

@@ -346,6 +346,21 @@ import Testing
     #expect(TodoBoardCard.search(cards, "").count == cards.count)
   }
 
+  /// Brought back from 過去 it stays in the list, however long done; put aside, it leaves the archive.
+  @Test func aCardBroughtBackStaysOutOfThePast() {
+    var t = ClairTodo(path: "/a.md", title: "old")
+    t.result = "ok"; t.doneAt = "2020-01-01T00:00:00Z"
+    #expect(WorkbenchState().board([t]).archived.count == 1)
+    t.put(archived: false, later: nil)
+    #expect(WorkbenchState().board([t]).archived.isEmpty && t.laterAt == nil)
+    t.put(archived: true, later: nil)
+    #expect(t.archived && t.later == nil)
+    t.put(archived: nil, later: true)
+    #expect(!t.archived && t.laterAt != nil)
+    t.put(archived: nil, later: false)
+    #expect(t.later == "false")
+  }
+
   @Test func searchReReadsAnArtifactOnceItChanges() throws {
     let dir = FileManager.default.temporaryDirectory.appending(path: "clair-search-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

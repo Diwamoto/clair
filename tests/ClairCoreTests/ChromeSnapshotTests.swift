@@ -314,6 +314,15 @@
         }
       }
       try shot("mate-side")
+      // 今日の日報 held over 「後で見る」 (canvas OneDrag), then let go where it was: nothing moves.
+      func drag(_ type: NSEvent.EventType, _ y: CGFloat) {
+        if let e = NSEvent.mouseEvent(with: type, location: NSPoint(x: 400, y: 900 - y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                      windowNumber: win.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) { win.sendEvent(e) }
+        RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+      }
+      drag(.leftMouseDown, 377); drag(.leftMouseDragged, 430); drag(.leftMouseDragged, 480)
+      try shot("mate-side-drag")
+      drag(.leftMouseDragged, 377); drag(.leftMouseUp, 377)
       // A request's row turns the conversation pane to it; the panes, the file in front and the Project stay.
       let panes = store.state.tree.leaves.map(\.id)
       click(420, 377)

@@ -45,6 +45,15 @@ public struct ClairTodo: Equatable, Sendable {
   /// With fractions: a word said in the second before the click must not read as said after it.
   static let laterFormat = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
 
+  /// Moves the card between the list, 「後で見る」 and the archive (`todo.update`). One brought back from the archive keeps
+  /// `later: false`, or a done one past `board.doneDays` would go straight back to 過去; one put aside leaves the archive.
+  mutating func put(archived: Bool?, later: Bool?) {
+    if let archived { self.archived = archived; self.later = archived ? nil : self.later ?? "false" }
+    guard let later else { return }
+    if later { self.archived = false }
+    self.later = later ? Date.now.formatted(Self.laterFormat) : self.later.map { _ in "false" }
+  }
+
   public static let results = ["ok", "failed"]
   public static let noProject = "none"
 
