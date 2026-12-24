@@ -306,7 +306,7 @@ macOS の `NSTextInputClient` は行ローカルの UTF-16 空間で答える(�
 - Markdown preview の ```` ```mermaid ```` fence は WebView / JS を使わず native に描画する(flowchart と sequenceDiagram。未対応の図はコードブロックのまま表示)
 - CSV / TSV の表エディタ(preview と同じボタン・⌘⇧V で開き、セル編集は buffer への 1 undo 単位の書き戻し。保存は通常の ⌘S)
 - HTML / HTM のプレビュー(preview と同じボタン・⌘⇧V で開き、未保存 buffer の内容と JavaScript の動作を表示)。相対パスの local file 参照(`<link>` / `<script>` / `fetch` / ES module)はプレビュー対象ファイルと同じフォルダ内のみ解決できる(Project の外のファイルも自身のフォルダ。`..` や symlink でそのフォルダの外へは出られない)。Clair が専用 scheme でそのフォルダのファイルだけを返す。プレビュー内でのページ遷移は許可しない。JavaScript とリモートリソースはネットワーク通信できる。WebView は非永続のデータストアを使う。明示的にクリックした http/https/mailto リンクは既定のアプリで開く。フォーカス中の HTML プレビュー(WebView 内のクリックでもフォーカスする)でウインドウの再起動のキー(既定 ⌘R)を押すと、ウインドウを再起動せずそのプレビューだけを再読み込みする(`preview.reload`。palette・CLI からも呼べ、AI 不可。editor で開いていないファイルはディスクから、同じフォルダのファイルも読み直す。2026-11-30 オーナー依頼)。プレビューの大きさが変わると(ペインの幅・高さの変更、ウインドウのリサイズ)、ページの表示領域の大きさ `幅 × 高さ`(CSS px)を中央に小さく出し、変化が止まって少しすると消す。右クリックメニュー(WebKit の既定の項目に追加)の「スマホ表示」で、ページを 390 × 844 の表示領域で中央に描く(もう一度選ぶと戻る。保存しない。2026-12-14 オーナー依頼)。WebView は editor の入力・描画経路に使用しない
-- 画像の表示(UTF-8 テキストでなく NSImage が読めるファイルは editor tab で読み取り専用に表示し、pane より大きければ縮小、拡大はしない。SVG はテキストとして開く)
+- 画像の表示(UTF-8 テキストでなく NSImage が読めるファイルは editor tab で読み取り専用に表示し、pane より大きければ全体が入るまで縮小して開く。クリックするとその点を中心に拡大し(原寸か全体表示の 2 倍の大きいほう)、もう一度クリックすると全体に戻る。拡大中はドラッグで動かす。右下のスライダーで全体表示〜800% を選び、ピンチと 2 本指のスクロールも使える。Mate のプレビューの画像も同じ。canvas `ImageZoom`、2026-12-24 オーナー依頼。SVG はテキストとして開く)
 - 定義ジャンプの直接操作(⌘+click、F12、前後の位置へ戻る/進む)
 - 言語機能(2026-10-03 オーナー依頼「LSP をめっちゃ強化」)。すべて generic LSP 経由で、server のない言語では出さない
   - 言語ごとの既定 server: gopls / typescript-language-server / pyright / rust-analyzer / sourcekit-lsp / clangd / ruby-lsp / jdtls / intelephense / terraform-ls / bash-language-server / vscode-{json,html,css}-language-server / yaml-language-server / taplo / marksman / kotlin-language-server / metals / csharp-ls / dart language-server / lua-language-server / elixir-ls / zls / haskell-language-server / perlnavigator / R languageserver / nil / lemminx / vue-language-server / svelteserver / graphql-lsp / buf lsp / docker-langserver / neocmakelsp。データ・設定形式(CSV、INI、.gitignore など)と zsh / fish / PowerShell には既定 server を持たない。PATH(ログインシェルの PATH と `~/go/bin` `~/.cargo/bin` Homebrew)にないものは動かず、状態表示だけ出す
@@ -582,7 +582,7 @@ adapter は追加層である([ADR-0002](decisions/0002-layered-agent-remote-con
   出すのは主なものだけ: その発言に名前が出てくるファイル(3 つまで。ほかの回のものでも)、名前が出てこなければその回のもの全部(3 つまでのとき)か、いちばん新しい 1 つ。末尾の番号だけが違う前の版は数えない。残りは「ほかのファイル N 件」に畳み、押すと 1 行ずつ出る。
   画像は中身をその場に(360×260pt まで)、ほかは種類の色のアイコンと名前・種類のカードで出す。画像と同じ名前の元のファイル(`plan.png` と `plan.drawio`。Markdown と HTML は除く)は 1 つにまとめ、「PNG · DRAWIO」のそれぞれを押せる。
   見出しの「ファイル N」は、すべてのファイルを頼んだ言葉ごとに新しい順で並べた一覧と「Finder で表示」を開く。
-  ファイルを押すと会話の隣のペインに、種類で決まる開き方(下の `mate.preview`)で開く(× で閉じる。プレビューでは、HTML は HTML プレビューと同じ制限の WebView、画像は原寸まで、
+  ファイルを押すと会話の隣のペインに、種類で決まる開き方(下の `mate.preview`)で開く(× で閉じる。プレビューでは、HTML は HTML プレビューと同じ制限の WebView、画像は全体が入る大きさ(原寸まで。クリック・スライダーで拡大)、
   Markdown は描画し、ほかのテキストはそのまま等幅で出す。右上の鉛筆で「エディタで開く」。2026-12-15 オーナー依頼)。完了の報告と判断シートは、出した時刻の位置に会話の間に置き、その後の発言はその下に続く。
   見出しの「182k」は会話の文脈の量(Claude Code の記録の最後の応答のトークン数。窓の大きさは記録から確かには分からないので割合は出さない。30 万以上は `attention`。応答がまだ無ければ出さない)で、
   押すと「今すぐ要約する」を出す(canvas `OneMate` / `MateContext`、2026-12-24 オーナー依頼)。要約は `/compact` を `agent.send` でそのターミナルに打つ(返信の経路は使わないので、Esc を送らず、完了も取り消さない)。Mate が待機中のときだけ押せ、作業中・

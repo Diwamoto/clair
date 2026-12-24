@@ -837,6 +837,7 @@ extension LocalizedStrings {
     "縮小": "Zoom Out",
     "拡大": "Zoom In",
     "元のサイズに戻す": "Actual Size",
+    "ズーム": "Zoom",
 
     // Debugger
     "未対応の起動モードです": "Unsupported launch mode",

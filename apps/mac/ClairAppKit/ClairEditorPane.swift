@@ -581,13 +581,7 @@
         case .image(let image)?:
           VStack(spacing: 0) {
             breadcrumb(path)
-            // Fit down to the pane, never up past the image's own size.
-            Image(nsImage: image).resizable().scaledToFit()
-              .frame(maxWidth: image.size.width, maxHeight: image.size.height)
-              .accessibilityLabel(path.split(separator: "/").last.map(String.init) ?? path)
-              .padding(16)
-              .frame(maxWidth: .infinity, maxHeight: .infinity).background(C.canvas)
-              .contentShape(Rectangle()).onTapGesture { onFocus?() }
+            ImagePreview(image: image, label: path.split(separator: "/").last.map(String.init) ?? path, onFocus: onFocus).id(path)
           }
         case .failed(let message)?: note(message)
         }

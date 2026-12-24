@@ -2156,10 +2156,7 @@
           HTMLWebView(html: "<body style=\"margin:0;display:grid;place-items:center;min-height:100vh\"><img src=\"\(encoded)\" style=\"max-width:100%\"></body>",
                       directory: URL(fileURLWithPath: folder, isDirectory: true))
         } else if let image = NSImage(contentsOfFile: path) {
-          ScrollView {
-            Image(nsImage: image).resizable().aspectRatio(contentMode: .fit)
-              .frame(maxWidth: image.size.width).padding(16).frame(maxWidth: .infinity)
-          }.clairScroller()
+          ImagePreview(image: image, label: name).id(path)
         } else if let text = try? String(contentsOfFile: path, encoding: .utf8) {
           // Any other text the Mate left (a query, a diff, a log), coloured as the editor colours it.
           // ponytail: the first `CodeReviewView.maxLines` lines in one Text; open it in the editor (top right) for more.
