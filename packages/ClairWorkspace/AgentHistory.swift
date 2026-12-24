@@ -112,7 +112,7 @@ public struct AgentHistory: Sendable, Identifiable {
   /// Only text is ever a reply: tool calls after it (the run still going) fold into a progress row after it, and a
   /// skill Claude Code loaded into a user turn is progress, not something the person said (owner, 2026-12-15).
   public static func chatItems(_ messages: [Message]) -> [ChatItem] {
-    var items: [ChatItem] = [], run: [Message] = []
+    var items: [ChatItem] = [], run: [Message] = [], stopped: String?
     func flush() {
       if let last = run.lastIndex(where: { $0.role == "assistant" }) {
         if last > 0 { items.append(.progress(Array(run[..<last]))) }
@@ -124,12 +124,16 @@ public struct AgentHistory: Sendable, Identifiable {
     for var message in messages {
       if message.role == "user", !message.text.hasPrefix("[Skill loaded") {
         // Esc before the first reply puts the prompt back in Claude Code's box, and the next words go out appended to it:
-        // show only what was added, not the stopped prompt twice (owner, 2026-12-18).
-        if run.isEmpty, case .message(let previous)? = items.last, previous.role == "user", message.text.hasPrefix(previous.text) {
-          let added = String(message.text.dropFirst(previous.text.count))
+        // show only what was added, not the stopped prompt twice (owner, 2026-12-18). Compared with the prompt as recorded,
+        // not as shown: stopped again, the box holds all of them (owner, 2026-12-24).
+        let recorded = message.text
+        if run.isEmpty, let stopped, recorded.hasPrefix(stopped) {
+          let added = String(recorded.dropFirst(stopped.count))
           if added.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { continue }
           message = Message(id: message.id, role: message.role, text: added, date: message.date)
         }
+        // Some sessions record the stop itself; the prompt before it is still the one in the box, unless the agent had worked.
+        if !recorded.hasPrefix("[Request interrupted") { stopped = recorded } else if !run.isEmpty { stopped = nil }
         flush(); items.append(.message(message))
       } else { run.append(message) }
     }

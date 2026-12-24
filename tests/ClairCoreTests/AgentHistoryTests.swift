@@ -144,6 +144,23 @@ final class AgentHistoryTests: XCTestCase {
     XCTAssertEqual(rows, ["commit it", "no, stop", "Stopped", "again"])
   }
 
+  func testChatShowsOnlyTheNewWordsAfterEveryStopInARow() {
+    // Each stop puts the whole box back, so the third prompt starts with the first two, not with the words shown last.
+    func shown(_ messages: [String]) -> [String] {
+      AgentHistory.chatItems(messages.enumerated().map { i, s in
+        let parts = s.split(separator: ":", maxSplits: 1).map(String.init)
+        return AgentHistory.Message(id: "\(i)", role: parts[0], text: parts[1], date: .distantPast)
+      }).compactMap { if case .message(let m) = $0 { m.text } else { nil } }
+    }
+    XCTAssertEqual(shown(["user:one", "user:onetwo", "user:onetwothree", "user:onetwothreefour", "assistant:ok"]), ["one", "two", "three", "four", "ok"])
+    // Some Claude Code sessions record the stop itself between the two.
+    let stop = "[Request interrupted by user]"
+    XCTAssertEqual(shown(["user:one", "user:\(stop)", "user:onetwo", "assistant:ok"]), ["one", stop, "two", "ok"])
+    // Once the agent worked, the words are the owner's own, even when they start alike.
+    XCTAssertEqual(shown(["user:one", "assistant:ok", "user:\(stop)", "user:one more"]), ["one", "ok", stop, "one more"])
+    XCTAssertEqual(shown(["user:one", "thinking:t", "user:one more"]), ["one", "one more"])
+  }
+
   func testBenchRealHome() throws {
     try XCTSkipUnless(ProcessInfo.processInfo.environment["CLAIR_HISTORY_BENCH"] != nil)
     let period = AgentHistoryStore.period(.recent)
