@@ -126,10 +126,12 @@ fi
 
 # Smoke: the shipped bundle must reach a first frame (a missing resource bundle is a launch-time crash).
 # Throwaway HOME so it never touches the host's Stable workspace, daemon or update state.
+# macOS keys window restoration by bundle id, not HOME: on a Mac that uses Clair it can restore "no windows",
+# so nothing ever draws. Ignore that state.
 smoke_home="$(mktemp -d)"
 trap 'rm -rf "$smoke_home"' EXIT
 first_frame="$(CLAIR_STARTUP_TRACE=exit CLAIR_STARTUP_TIMEOUT=60 CLAIR_CHANNEL="$channel" HOME="$smoke_home" \
-  "$app/Contents/MacOS/ClairMacApp" 2>/dev/null | sed -n 's/^clair\.startup\.first_frame_ms=//p' | tail -n 1)" || true
+  "$app/Contents/MacOS/ClairMacApp" -ApplePersistenceIgnoreState YES 2>/dev/null | sed -n 's/^clair\.startup\.first_frame_ms=//p' | tail -n 1)" || true
 [[ -n "$first_frame" ]] || die "the packaged app did not reach a first frame"
 printf 'release: smoke launch reached first frame in %s ms\n' "$first_frame"
 
