@@ -6,6 +6,21 @@ All notable changes to Clair are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.99.0] - 2026-12-24
+
+### Changed
+- Conversations with a Mate and agent chats are set at the size of other AI chat apps, with looser lines, wider padding and larger buttons.
+- Text in the sidebar, title bar, settings and the rest of the app is one step larger.
+- A Mate's face is a rounded square, and faces and icons in the Mate list are larger and fill their rows.
+- In a narrow pane, a conversation's header moves the branch and times into its tooltip instead of cutting them short.
+
+### Removed
+- The count beside 「過去」 in the Mate list.
+
+### Fixed
+- The folding headings in the Mate list line up with its rows.
+- The search shortcut no longer wraps when the tab column is narrow.
+
 ## [0.98.0] - 2026-12-23
 
 ### Added
@@ -1647,7 +1662,8 @@ First public release of Clair, a native macOS workbench for coding with AI agent
 - **Mobile companion (preview)**: iOS app that pairs with the Mac to follow agent conversations, review diffs and attach to terminal sessions.
 - **Updates**: installed apps check for signed updates and install them on restart.
 
-[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.98.0...HEAD
+[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.99.0...HEAD
+[0.99.0]: https://github.com/Diwamoto/clair/compare/v0.98.0...v0.99.0
 [0.98.0]: https://github.com/Diwamoto/clair/compare/v0.97.0...v0.98.0
 [0.97.0]: https://github.com/Diwamoto/clair/compare/v0.96.0...v0.97.0
 [0.96.0]: https://github.com/Diwamoto/clair/compare/v0.95.0...v0.96.0
