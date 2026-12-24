@@ -633,6 +633,7 @@ extension LocalizedStrings {
     "Clair Agent を開く": "Open Clair Agent",
     "チャットで開く": "Open as Chat",
     "ターミナルで開く": "Open in Terminal",
+    "ターミナルの入力欄を出す": "Show the terminal’s input", "入力欄に戻る": "Back to the message box", "%@ のターミナル · Return で送ると戻る": "%@’s terminal · Return sends and goes back",
     "チャットを再開": "Resume Chat",
     "何をしますか？": "What should we do?",
     "Esc で止める": "Esc to stop",

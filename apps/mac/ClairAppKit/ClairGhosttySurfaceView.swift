@@ -1270,17 +1270,20 @@ import Foundation
     }
   }
 
-  /// The concierge's quick look: a pane's live terminal lent from its Project (typing and approvals work here),
-  /// handed back to the pane when the quick look closes.
+  /// A pane's live terminal lent for a moment (typing and approvals work here), handed back when this view goes:
+  /// the Mate's input in its conversation.
   struct BorrowedGhosttySurface: NSViewRepresentable {
     let key: String
     let cwd: String
+    /// A plain Return went to the terminal.
+    var onSubmit: (() -> Void)? = nil
     final class Coordinator {
       var home: NSView?
-      /// The quick look's own host, so a surface the pane already took back is left alone.
+      /// The borrower's own host, so a surface the pane already took back is left alone.
       weak var host: NSView?
       var wantedFocus = false
       var onFocus: (() -> Void)?
+      var onSubmit: (() -> Void)?
     }
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -1290,17 +1293,25 @@ import Foundation
       context.coordinator.wantedFocus = v.wantsFocus
       // Its pane's focus callback would focus that pane id in whatever Project is active.
       context.coordinator.onFocus = v.onFocus; v.onFocus = nil
+      context.coordinator.onSubmit = v.onSubmit
       v.wantsFocus = false; v.wantsFocus = true  // an edge, so it takes the keyboard even if its pane had it
       return v
     }
 
-    func updateNSView(_ nsView: ClairGhosttySurfaceView, context: Context) { context.coordinator.host = nsView.superview }
+    func updateNSView(_ nsView: ClairGhosttySurfaceView, context: Context) {
+      context.coordinator.host = nsView.superview
+      let home = context.coordinator.onSubmit
+      nsView.onSubmit = {
+        home?()
+        if NSApp.currentEvent?.modifierFlags.isDisjoint(with: [.shift, .option, .control, .command]) != false { onSubmit?() }
+      }
+    }
 
     static func dismantleNSView(_ nsView: ClairGhosttySurfaceView, coordinator: Coordinator) {
       // "Open the terminal" switches Project in the same update: the pane may have re-taken it already.
       guard nsView.superview == nil || nsView.superview === coordinator.host else { return }
       nsView.wantsFocus = coordinator.wantedFocus
-      nsView.onFocus = coordinator.onFocus
+      nsView.onFocus = coordinator.onFocus; nsView.onSubmit = coordinator.onSubmit
       nsView.giveBack(to: coordinator.home)
     }
   }

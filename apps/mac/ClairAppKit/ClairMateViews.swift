@@ -1911,7 +1911,7 @@
         [.idle, .done].contains(a.session.status) ? nil : { _ = interrupt(a.key) }
       }
       return MateReply(card: c.todo.path, placeholder: hint, focused: $replying, autofocus: pane?.focused ?? true, root: c.project.flatMap { roots[$0] }, deliver: deliver, stop: stop,
-                       clear: { clear(c) })
+                       clear: { clear(c) }, mate: Mate.name(c.project), terminal: a.map { ($0.key, $0.session.cwd) })
     }
 
     /// `/clear` in a thread (Mate only, owner 2026-12-17): the thread goes to the Trash and a new request to the same Mate opens.
@@ -2531,6 +2531,10 @@
     let stop: (() -> Void)?
     /// `/clear`: delete this thread and open a new request.
     let clear: () -> Void
+    let mate: String
+    /// The Mate's running terminal, whose own input can stand in for the box (owner, 2026-12-24).
+    let terminal: (key: String, cwd: String)?
+    @State private var inTerminal = false
     @State private var text = ""
     @State private var images: [ClaudeChat.Image] = []
     @State private var pick = 0
@@ -2553,15 +2557,25 @@
             .overlay(RoundedRectangle(cornerRadius: Radius.overlay, style: .continuous).strokeBorder(L.strong))
             .padding(.horizontal, 20).padding(.bottom, 6)
         }
-        MateBox(placeholder: placeholder, text: $text, images: $images, focus: focused, canSend: !empty, send: send, stop: stop) { EmptyView() }
-          .onKeyPress(.downArrow) { guard !skills.isEmpty else { return .ignored }; pick = min(pick + 1, skills.count - 1); return .handled }
-          .onKeyPress(.upArrow) { guard !skills.isEmpty else { return .ignored }; pick = max(pick - 1, 0); return .handled }
+        if inTerminal, let terminal {
+          MateTerminalInput(mate: mate, key: terminal.key, cwd: terminal.cwd, shortcut: shortcut) { inTerminal = false }
+        } else {
+          MateBox(placeholder: placeholder, text: $text, images: $images, focus: focused, canSend: !empty, send: send, stop: stop,
+                  terminal: terminal.map { t in { if ClairGhosttySurfaceView.canBorrow(key: t.key) { inTerminal = true } else { NSSound.beep() } } },
+                  terminalShortcut: shortcut) { EmptyView() }
+            .onKeyPress(.downArrow) { guard !skills.isEmpty else { return .ignored }; pick = min(pick + 1, skills.count - 1); return .handled }
+            .onKeyPress(.upArrow) { guard !skills.isEmpty else { return .ignored }; pick = max(pick - 1, 0); return .handled }
+        }
       }
         .onChange(of: Mate.skillQuery(text)) { pick = 0 }
+        .onChange(of: terminal?.key) { inTerminal = false }
         .onAppear { if let d = Self.drafts[card] { text = d.text; images = d.images } }
         .onDisappear { Self.drafts[card] = empty ? nil : (text, images) }
-        .task { if autofocus { focused.wrappedValue = true } }
+        .task(id: inTerminal) { if autofocus, !inTerminal { focused.wrappedValue = true } }
     }
+
+    /// Only while the conversation has the keyboard, so it stays free elsewhere.
+    private var shortcut: KeyboardShortcut? { autofocus ? KeyboardShortcut("j", modifiers: [.command, .shift]) : nil }
 
     private func send() {
       if text.trimmingCharacters(in: .whitespacesAndNewlines) == "/clear" { text = ""; images = []; return clear() }
@@ -2573,6 +2587,34 @@
       let words = [text.trimmingCharacters(in: .whitespacesAndNewlines), pics].filter { !$0.isEmpty }.joined(separator: "\n")
       guard !words.isEmpty, deliver(words) else { return }
       text = ""; images = []
+    }
+  }
+
+  /// The Mate's own terminal input in place of the reply box (canvas MateTerminal): the last rows of its live terminal,
+  /// with the keyboard in it, for what the box cannot do (menus, pickers, history).
+  private struct MateTerminalInput: View {
+    let mate: String
+    let key: String
+    let cwd: String
+    let shortcut: KeyboardShortcut?
+    let close: () -> Void
+
+    var body: some View {
+      let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+      VStack(spacing: 0) {
+        // ponytail: 8 rows at the default font; a larger terminal font shows fewer. Take the surface's cell height if that matters.
+        BorrowedGhosttySurface(key: key, cwd: cwd, onSubmit: close).frame(height: 152)
+        HStack(spacing: 12) {
+          Text(tr("%@ のターミナル · Return で送ると戻る", mate)).font(Typography.font(Typography.chatNote)).foregroundStyle(C.textMuted)
+            .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+          Button(action: close) {
+            Label(tr("戻る"), systemImage: "terminal").font(Typography.font(Typography.chatDetailStrong)).foregroundStyle(C.textPrimary)
+              .padding(.horizontal, 12).frame(height: 32).background(W.strongest, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+          }.buttonStyle(Press()).keyboardShortcut(shortcut).help(tr("入力欄に戻る") + " ⌘⇧J")
+        }.padding(EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 10))
+      }
+      .background(C.canvas).clipShape(shape).overlay(shape.strokeBorder(L.ring, lineWidth: 1.5))
+      .padding(.horizontal, 20).padding(.bottom, 20).padding(.top, 6)
     }
   }
 
@@ -2643,6 +2685,9 @@
     let send: () -> Void
     /// Set while the Mate is mid-turn: a stop button beside send.
     var stop: (() -> Void)? = nil
+    /// Set while the Mate's terminal runs: swaps the box for the terminal's own input.
+    var terminal: (() -> Void)? = nil
+    var terminalShortcut: KeyboardShortcut? = nil
     /// How many lines of words the box shows at least, and at most before it scrolls (owner, 2026-12-23: taller).
     var lines: ClosedRange<Int> = 3...12
     /// Beside + in the foot row.
@@ -2672,6 +2717,11 @@
           ModelButton(
             settings: ClaudeChat.Settings(model: model, effort: effort.flatMap(ClaudeChat.Effort.init)), fontSize: Typography.chat.size, narrow: false,
             note: tr("次の依頼から効く"), setModel: { model = $0 }, setEffort: { effort = $0?.rawValue })
+          if let terminal {
+            Button(action: terminal) { Image(systemName: "terminal").font(.system(size: 15)).frame(width: 32, height: 32) }
+              .buttonStyle(HoverWashStyle(radius: Radius.control)).foregroundStyle(C.textTertiary).keyboardShortcut(terminalShortcut)
+              .help(tr("ターミナルの入力欄を出す") + " ⌘⇧J").accessibilityLabel(tr("ターミナルの入力欄を出す"))
+          }
           if let stop {
             Button(action: stop) {
               Image(systemName: "stop.fill").font(.system(size: 12, weight: .bold)).frame(width: 32, height: 32)
