@@ -222,6 +222,22 @@
     }
   }
 
+  /// The request the owner just wrote in goes to the back of the line (owner, 2026-12-24): the list's foot is the near end
+  /// and its top the far one, so on its way up the row sinks behind the others, and comes up again there. Already at the
+  /// top, it only sinks and comes up: the Mate has it.
+  private struct ToTheBack: ViewModifier {
+    let said: Date?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    func body(content: Content) -> some View {
+      content.keyframeAnimator(initialValue: 0.0, trigger: reduceMotion ? nil : said) { row, depth in
+        row.scaleEffect(1 - 0.1 * depth).opacity(1 - 0.5 * depth)
+      } keyframes: { _ in
+        CubicKeyframe(1, duration: 0.18)
+        CubicKeyframe(0, duration: 0.32)
+      }
+    }
+  }
+
   /// A request dragged between the list, 「後で見る」 and 過去 (canvas OneDrag; owner 2026-12-23). A class, so that a move of
   /// the pointer redraws only what follows it, not the list.
   /// ponytail: the row's own gesture, not `.onDrag`: that one and a row picked on the press each want the mouse. Move to
@@ -785,7 +801,10 @@
           VStack(spacing: 0) {
             ScrollView {
               LazyVStack(alignment: .leading, spacing: 4) {
-                ForEach(now) { entry($0, clock: nil).id($0.id) }
+                ForEach(now) { e in
+                  let said = sent[e.id]?.last?.at
+                  entry(e, clock: nil).id(e.id).modifier(ToTheBack(said: said)).zIndex(said == nil ? 0 : -1)
+                }
                 laterSection(later)
                 agentSection(others)
                 if now.isEmpty, later.isEmpty, others.isEmpty, poll > 0 {
@@ -794,6 +813,8 @@
                 }
                 if searching { olderRow(tr("1 か月以上前のチャットも探す")) }
               }.padding(.horizontal, 8).padding(.bottom, 8)
+              // Only what the owner sends moves rows: a search, the poll and a drop reorder at once.
+              .animation(reduceMotion ? nil : .snappy, value: sent.compactMapValues { $0.last?.at })
             }.clairScroller().dropRing(drag.over == .list).placed { drag.frames[.list] = $0 }
             laterBar
             VStack(spacing: 0) {

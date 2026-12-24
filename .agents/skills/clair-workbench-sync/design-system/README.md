@@ -53,6 +53,7 @@ Clair is a native macOS workbench for running coding agents beside an editor and
 - Focus: a `line-ring` outline.
 - An empty section or panel: one `Clair.SidebarState` (a tile, what is empty, how to fill it), never a bare muted sentence. `Clair.SidebarNote` is for loading and passing states.
 - Budgets: a screen change takes `duration-screen` (160 ms); an overlay, panel or menu takes `duration-overlay` (90 ms). Overlays open from 0.97 scale near the pointer, and closing is not animated. With reduced motion, everything stops.
+- Back of the line: the Mate list's foot is the near end and its top the far one. When the owner sends words into a request, its row sinks (scale 0.9, opacity 50%), passes behind the other rows to the top and comes up again there, in 0.5 s with no bounce, while the others close up. Only sending moves rows this way: a search, a poll or a drop reorders at once.
 
 ## Iconography
 

@@ -11,7 +11,7 @@
   @available(macOS 15.0, *)
   @MainActor
   final class MateMotionTests: XCTestCase {
-    @Observable final class Model { var selected: String? = "none"; var ran: [String] = []; var inputs: [CommandInput] = [] }
+    @Observable final class Model { var selected: String? = "none"; var ran: [String] = []; var inputs: [CommandInput] = []; var sent: [String: [Mate.Sent]] = [:] }
 
     /// Clicks reach a window that is not on screen only if it counts as key and takes a first click.
     final class KeyWindow: NSWindow {
@@ -26,7 +26,7 @@
         MateScreen(
           cards: cards, archived: [], agent: { _ in nil }, projects: ["p"], colors: [:], roots: [:],
           run: { id, input in model.ran.append(id); model.inputs.append(input); return .failure(CommandError(.denied, "test")) }, confirm: { _ in }, reload: {},
-          interrupt: { _ in false }, sent: [:], send: { _, _, _ in }, openAgent: { _ in }, openFile: { _ in }, openPreview: { _ in },
+          interrupt: { _ in false }, sent: model.sent, send: { _, _, _ in }, openAgent: { _ in }, openFile: { _ in }, openPreview: { _ in },
           previewing: nil, selected: $model.selected,
           side: .init(agents: [], doing: [:], current: nil, keys: false, focus: { _ in }, beside: { _ in }, close: { _ in }, terminal: { _ in },
                       openChat: { _ in }, ask: {}))
@@ -164,6 +164,44 @@
       // Dated tomorrow, above this Mac's own past chats.
       let put = TodoBoardCard(todo: a.todo.with { $0.archived = true }, project: "p", pane: nil, state: .done, doneAt: .now + 86_400)
       XCTAssertEqual(try drag([put], from: 400, to: 100, shot: "back", open: true), ["path": path, "archived": .bool(false)])
+    }
+
+    /// The request the owner writes in goes up to the top, the back of the line, over a moment (owner, 2026-12-24).
+    func testARequestWrittenInMovesToTheBackOfTheLine() throws {
+      let model = Model()
+      let cards = (1...4).map { i in
+        let c = card("q\(i)", .done)
+        return TodoBoardCard(todo: c.todo, project: "p", pane: nil, state: .done, doneAt: .now - Double(i) * 60)
+      }
+      let win = window(cards, model)
+      defer { win.close() }
+      func shot(_ name: String) throws -> Data {
+        let host = try XCTUnwrap(win.contentView), rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: rep)
+        let png = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
+        if ProcessInfo.processInfo.environment["CLAIR_SNAPSHOT"] != nil {
+          try FileManager.default.createDirectory(atPath: "/tmp/cmp", withIntermediateDirectories: true)
+          try png.write(to: URL(fileURLWithPath: "/tmp/cmp/mate-back-\(name).png"))
+        }
+        return png
+      }
+      /// The row under the pointer near the top.
+      func top() throws -> String? {
+        try mouse(.leftMouseDown, 200, 70, win); spin(0.05); try mouse(.leftMouseUp, 200, 70, win); spin(0.05)
+        return model.selected
+      }
+      XCTAssertEqual(try top(), cards[0].todo.path)
+      model.selected = cards[3].todo.path; spin(0.6)
+      let before = try shot("0")
+      model.sent = [cards[3].todo.path: [.init(text: "続けて", at: .now)]]
+      var frames: [Data] = []
+      for i in 1...6 { spin(0.07); frames.append(try shot("\(i)")) }
+      spin(0.8)
+      let after = try shot("9")
+      XCTAssertNotEqual(before, after)
+      XCTAssertTrue(frames.contains { $0 != before && $0 != after }, "it is seen on its way")
+      model.selected = nil
+      XCTAssertEqual(try top(), cards[3].todo.path)
     }
 
     func testAConversationIsReadAgainOnlyWhenItsFileChanged() {
