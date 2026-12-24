@@ -113,6 +113,7 @@ extension WorkbenchState {
       assert(id == pane, "agent.launch takes the tree's next id")
       l.launches[id]?.card = path
     }
+    if t.agent == nil { t.later = nil }  // a TODO begun is no longer put aside, and ages into 過去 once done like any request
     t.agent = Self.terminalKey(launchProject.path, pane)
     t.done = false  // the owner's 完了 ends with their next words
     // A done request called back (its agent had exited) keeps its report: its `working` reads 作業中 meanwhile.

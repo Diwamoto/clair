@@ -99,6 +99,24 @@ import Testing
     do { try s.runTodo(path: bad, effort: "huge", home: home); Issue.record("an unknown effort ran") } catch {}
   }
 
+  /// 2026-12-24: the owner's first words start a TODO that waited in 「後で見る」, and it moves to the list for good.
+  @Test func aTodoLeavesLaterOnceItsMateStarts() throws {
+    let home = try Self.home()
+    var s = try Self.state(home)
+    let path = try Self.card(home, "later", project: "p")
+    try ClairTodo.forLater(path: path, title: "later", project: "p").save(appendBody: "領収書も")
+    func aside() throws -> Date? { Mate.aside(TodoBoardCard(todo: try Self.read(path), project: "p", pane: nil, state: .idle), moved: nil) }
+    #expect(try aside() != nil)
+    try s.runTodo(path: path, message: "領収書も", home: home)
+    let t = try Self.read(path)
+    let key = try #require(t.agent)
+    let pane = try #require(s.terminal(key))
+    let opening = try #require(s.withLayoutCopy("p").launches[pane.pane]?.opening)
+    #expect(opening.contains("領収書も"))
+    #expect(t.mate && t.later == nil)
+    #expect(try aside() == nil)
+  }
+
   @Test func archivingEndsTheCardsAgent() throws {
     let home = try Self.home()
     var s = try Self.state(home)
