@@ -202,6 +202,13 @@
       XCTAssertTrue(frames.contains { $0 != before && $0 != after }, "it is seen on its way")
       model.selected = nil
       XCTAssertEqual(try top(), cards[3].todo.path)
+      // Written in again there: it sinks and comes up in its place.
+      spin(0.6)
+      let still = try shot("top0")
+      model.sent[cards[3].todo.path]?.append(.init(text: "もう一つ", at: .now)); spin(0.15)
+      XCTAssertNotEqual(try shot("top1"), still)
+      spin(0.8)
+      XCTAssertEqual(try shot("top2"), still)
     }
 
     func testAConversationIsReadAgainOnlyWhenItsFileChanged() {

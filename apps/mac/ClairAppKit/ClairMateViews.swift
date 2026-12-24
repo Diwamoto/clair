@@ -814,7 +814,7 @@
                 if searching { olderRow(tr("1 か月以上前のチャットも探す")) }
               }.padding(.horizontal, 8).padding(.bottom, 8)
               // Only what the owner sends moves rows: a search, the poll and a drop reorder at once.
-              .animation(reduceMotion ? nil : .snappy, value: sent.compactMapValues { $0.last?.at })
+              .animation(reduceMotion ? nil : .smooth, value: sent.compactMapValues { $0.last?.at })
             }.clairScroller().dropRing(drag.over == .list).placed { drag.frames[.list] = $0 }
             laterBar
             VStack(spacing: 0) {
