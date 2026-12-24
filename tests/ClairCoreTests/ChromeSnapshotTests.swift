@@ -231,7 +231,7 @@
         host.cacheDisplay(in: host.bounds, to: rep)
         try XCTUnwrap(rep.representation(using: .png, properties: [:])).write(to: URL(fileURLWithPath: "/tmp/cmp/mate-\(name).png"))
       }
-      // ADR-0045: the same conversation as a pane beside an editor, in the shell: /tmp/cmp/mate-pane.png.
+      // ADR-0045: the same conversation in its column beside an editor, in the shell: /tmp/cmp/mate-pane.png.
       let root = "/tmp/fx/" + UUID().uuidString + "/clair"
       try fixture(root, ["Sources/StatusBar.swift": "import SwiftUI\n\nstruct StatusBar: View {\n  var body: some View { Text(1) }\n}\n"])
       let store = ClairWorkbenchStore(persistAt: nil)
@@ -239,10 +239,15 @@
       store.run("project.open", ["path": .string(root)])
       try store.run("file.open", ["path": .string(root + "/Sources/StatusBar.swift")]).get()
       try store.run("mate.open", ["path": .string(card + ".md")]).get()
-      for (name, prep) in [("pane", {}), ("pane-file", { store.run("mate.preview", ["path": .string(card + "/whole-plan7.png")]) })] as [(String, () -> Void)] {
+      let layout = store.state.layout
+      for (name, width, prep) in [
+        ("pane", 1440, {}), ("pane-narrow", 1000, {}),
+        ("pane-alone", 1440, { store.run("pane.focus", ["id": .int(store.state.tree.focused)]); store.run("pane.close") }),
+        ("pane-file", 1440, { store.state.layout = layout; store.run("mate.preview", ["path": .string(card + "/whole-plan7.png")]) }),
+      ] as [(String, CGFloat, () -> Void)] {
         prep()
-        let host = NSHostingView(rootView: ClairAppShell(store: store, sidebarMode: "folder").frame(width: 1440, height: 900))
-        let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1440, height: 900), styleMask: [.titled], backing: .buffered, defer: false)
+        let host = NSHostingView(rootView: ClairAppShell(store: store, sidebarMode: "folder").frame(width: width, height: 900))
+        let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: 900), styleMask: [.titled], backing: .buffered, defer: false)
         win.contentView = host; win.orderBack(nil)
         RunLoop.current.run(until: Date().addingTimeInterval(5))
         host.layoutSubtreeIfNeeded()
@@ -324,10 +329,10 @@
       drag(.leftMouseDown, 427); drag(.leftMouseDragged, 480); drag(.leftMouseDragged, 530)
       try shot("mate-side-drag")
       drag(.leftMouseDragged, 427); drag(.leftMouseUp, 427)
-      // A request's row turns the conversation pane to it; the panes, the file in front and the Project stay.
+      // A request's row turns the conversation to it; the panes, the file in front and the Project stay.
       let panes = store.state.tree.leaves.map(\.id)
       click(420, 427)
-      XCTAssertEqual(store.state.mates.values.map { ($0 as NSString).lastPathComponent }, ["nippou.md"])
+      XCTAssertEqual((store.state.mate as NSString?)?.lastPathComponent, "nippou.md")
       XCTAssertEqual(store.state.tree.leaves.map(\.id), panes); XCTAssertEqual(store.state.project, here)
       try shot("mate-side-row")
       // The activity bar's folder turns only the sidebar, and its first icon brings the list back.

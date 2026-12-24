@@ -137,12 +137,27 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
     guard let active else { return }
     for e in tree.leaves where e.kind == .editor && editorFiles[e.id] == nil { editorFiles[e.id] = active }
   }
+  /// ADR-0045: `card`'s conversation takes the Mate column and the keyboard; the panes and the Project shown stay.
+  mutating func openMate(_ card: String) {
+    settingsOpen = false; palette = nil
+    if tree.maximized != nil { tree.toggleMaximize() }
+    mate = card; mateKeyboard = true
+  }
+  /// The next / previous pane takes the keyboard; the conversation stands before the first one.
+  mutating func focusNeighbor(_ step: Int) {
+    let shown = tree.shown
+    if mateFocused {
+      mateKeyboard = false
+      if let pane = step > 0 ? shown.first : shown.last { tree.focus(pane) }
+    } else if showsMate, tree.focused == (step > 0 ? shown.last : shown.first) {
+      mateKeyboard = true
+    } else if step > 0 { tree.focusNext() } else { tree.focusPrevious() }
+  }
   /// Closes file tab `p` with every editor pane showing it (its pane, like a terminal's); the last editor stays and
   /// shows the next tab, or the home screen.
   mutating func closeFileTab(_ p: String) {
     let idx = tabs.firstIndex(of: p)!
     tabs.remove(at: idx); dirty.remove(p); recordClosed(.file(p))
-    tabOrder.removeAll { $0 == .file(p) }
     let editors = tree.leaves.filter { $0.kind == .editor }.map(\.id)
     let showing = editors.filter { (editorFiles[$0] ?? active) == p }
     for pane in showing.count == editors.count ? Array(showing.dropFirst()) : showing { tree.close(pane) }
@@ -161,17 +176,18 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
   /// ⌘D / ⌘⇧D: a split editor starts on the same file and becomes current; the original keeps that file.
   /// ⌃⌘D (`stacked`): the new pane joins the focused pane's frame as a tab instead.
   mutating func splitFocused(_ axis: PaneTree.Axis, stacked: Bool = false) {
+    // From the conversation: a shell right of it.
+    if mateFocused { tree.openAtLeft(.terminal); return autoEqualize() }
     if tree.leaves.first(where: { $0.id == tree.focused })?.kind == .editor { pinEditors() }
     let from = tree.focused
-    // A conversation is not doubled: the split starts a shell beside it.
-    tree.splitFocused(axis, kind: active == nil || mates[from] != nil ? .terminal : nil)
+    tree.splitFocused(axis, kind: active == nil ? .terminal : nil)
     if stacked { tree.stackLeaf(tree.focused, onto: from) }
     autoEqualize()
   }
   /// ⌘F belongs to the focused pane: a terminal, an HTML / Markdown / CSV preview, or an editor showing a file (not a
   /// chat, browser or proposal tab, or the home screen).
   public var findTargetsFocusedPane: Bool {
-    guard !panesClosed else { return false }
+    guard !panesClosed, !mateFocused else { return false }
     switch tree.leaves.first(where: { $0.id == tree.focused })?.kind {
     case .terminal: return true
     case .preview:
@@ -247,7 +263,6 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
   public var untitled: Set<String> = []
   public var diffTabs: [WorkbenchDiffTab] = []
   public var activeDiff: WorkbenchDiffTab?
-  public var tabOrder: [WorkbenchTab] = []
   public var dirty: Set<String> = []
   /// Explorer folders the user opened; every other folder starts closed, including ones that appear later.
   public var expanded: Set<String> = []
@@ -256,9 +271,9 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
   public var launches: [Int: AgentLaunch] = [:]
   /// ⌘⇧T history, newest last, capped at `closedLimit`. Transient. A pane reopens as what it showed: `file` is the file of a
   /// preview or split editor (a `.file` entry with `file` was a split editor, not a tab) or a chat's session id; a terminal
-  /// comes back as a fresh shell, or resumes the `agent` it ran.
+  /// comes back as a fresh shell, or resumes the `agent` it ran. Without a `tab` it was the Mate column, on the card `file`.
   public struct ClosedTab: Sendable, Codable, Equatable {
-    public let project: String, tab: WorkbenchTab
+    public let project: String, tab: WorkbenchTab?
     public var file: String? = nil
     public var agent: AgentLaunch? = nil
   }
@@ -267,7 +282,7 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
   // ponytail: one small launch per run until its parent closes it or Clair quits; cap it if a session runs thousands.
   var endedRuns: [String: AgentLaunch] = [:]
   static let closedLimit = 10
-  mutating func recordClosed(_ tab: WorkbenchTab, file: String? = nil, agent: AgentLaunch? = nil) {
+  mutating func recordClosed(_ tab: WorkbenchTab?, file: String? = nil, agent: AgentLaunch? = nil) {
     closedTabs.append(ClosedTab(project: project, tab: tab, file: file, agent: agent))
     if closedTabs.count > Self.closedLimit { closedTabs.removeFirst() }
   }
@@ -293,11 +308,19 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
   mutating func showSource(_ path: String?) { if let path, MarkdownPreview.isMarkdown(path) { markdownSource.insert(path) } }
   /// ADR-0036: chat pane id → Claude Code session id (`ProjectLayout.chats`).
   public var chats: [Int: String] = [:]
-  /// ADR-0045: Mate pane id → the card of the request whose conversation it shows (`ProjectLayout.mates`). The card may
-  /// belong to any Project: opening it never switches the Project shown.
-  public var mates: [Int: String] = [:]
-  /// Whether some Project's layout has a request's conversation open, so the cards must be kept read.
-  public var showsMates: Bool { !mates.isEmpty || layouts.values.contains { !$0.mates.isEmpty } }
+  /// ADR-0045: the card of the request whose conversation the Mate column shows: one per window, left of the panes and not
+  /// among them (owner, 2026-12-24), so switching the Project shown leaves it. The card may belong to any Project.
+  public var mate: String?
+  /// The keyboard was last put in the conversation, not in `tree.focused`. Transient; read `mateFocused`.
+  public internal(set) var mateKeyboard = false
+  /// The column is on screen: a maximized pane covers it.
+  public var showsMate: Bool { mate != nil && (tree.maximized == nil || showsHome) }
+  /// The conversation has the keyboard. With nothing but the home screen beside it, it takes the whole area.
+  public var mateFocused: Bool { showsMate && (mateKeyboard || showsHome) }
+  /// The pane with the keyboard; nil while the conversation has it.
+  public var focusedPane: Int? { mateFocused ? nil : tree.focused }
+  /// Nothing is open in the Project shown but the home screen.
+  public var showsHome: Bool { panesClosed || (active == nil && activeDiff == nil && tree.leaves.map(\.kind) == [.editor]) }
   /// Split editor pane id → the file it keeps showing. The editor without an entry is the current one and shows `active`;
   /// focusing a pinned editor makes it current (`syncEditorFiles`), so the focused editor always shows the active tab.
   public var editorFiles: [Int: String] = [:]
@@ -404,6 +427,7 @@ extension WorkbenchState {
 
   /// ⌘= / ⌘-: the focused pane alone one point up or down, within `fontSizeRange`; nil `delta` (⌘0) returns it to the base.
   mutating func stepFontSize(_ delta: Int?) {
+    guard !mateFocused else { return }
     fontZoom = fontZoom.filter { id, _ in tree.leaves.contains { $0.id == id } }  // closed panes
     let pane = tree.focused
     guard let delta, let kind = tree.leaves.first(where: { $0.id == pane })?.kind else { fontZoom[pane] = nil; return }
@@ -415,7 +439,7 @@ extension WorkbenchState {
   /// The focused pane when it is an HTML preview (`preview.reload`), else nil.
   var focusedHTMLPreview: Int? {
     let pane = tree.focused
-    guard !panesClosed, tree.leaves.first(where: { $0.id == pane })?.kind == .preview,
+    guard !panesClosed, !mateFocused, tree.leaves.first(where: { $0.id == pane })?.kind == .preview,
       let path = previews[pane] ?? active, HTMLTools.isHTML(path) else { return nil }
     return pane
   }
@@ -593,6 +617,14 @@ public struct CommandRegistry: Sendable {
     } catch { return .failure(error) }
   }
 
+  /// Commands that put the keyboard in a pane, so they take it from the conversation. One an agent runs from its own
+  /// terminal (`parent`) does not, nor does opening a file, which leaves the keyboard where it is.
+  private static let focusesPane: Set<String> = [
+    "pane.focus", "pane.splitRight", "pane.splitDown", "pane.splitStacked", "pane.move", "pane.stack", "pane.stackNext", "pane.stackPrevious",
+    "pane.open", "tab.split", "tab.activate", "tab.next", "tab.previous", "diff.open", "diff.activate", "terminal.show", "terminal.new",
+    "git.graph", "agent.launch", "agent.chat", "file.preview", "tool.add", "tool.open",
+  ]
+
   /// Runs a command. `destructive`/`external` effective risk requires `confirmed` (native UI approval).
   @discardableResult
   public func execute(_ id: String, _ input: CommandInput = [:], confirmed: Bool = false, state: inout WorkbenchState) -> Result<CommandResult, CommandError> {
@@ -601,11 +633,14 @@ public struct CommandRegistry: Sendable {
     case .success(let risk) where risk >= .destructive && !confirmed:
       return .failure(CommandError(.confirmationRequired, "\(id) is \(risk.label)"))
     case .success:
-      let focused = state.tree.focused
+      let focused = state.tree.focused, home = state.mate != nil && state.showsHome ? state.project : nil
+      if state.mateFocused { state.mateKeyboard = true }  // a file opened by an agent does not take it
       let result: CommandResult
       do { result = try table[id]!.run(&state, input) } catch { return .failure(error) }
       state.syncEditorFiles()
-      state.dropEmptyEditors()  // e.g. a split or a new terminal beside the home screen replaces it
+      if Self.focusesPane.contains(id), input["parent"] == nil { state.mateKeyboard = false }
+      // e.g. a split or a new terminal beside the home screen replaces it; with a conversation open it was not even on screen
+      state.dropEmptyEditors(lastFileClosed: home == state.project)
       if state.tree.focused != focused, state.toggles["focusExpand"] == true {
         state.tree.expandFocused((Double(state.choices["focusExpandRatio"] ?? "") ?? 60) / 100)
       }
@@ -802,7 +837,7 @@ extension CommandRegistry {
       return .pane(pane.id)
     }
     if s.panesClosed {
-      s.tree = PaneTree(single: .preview); s.editorFiles = [:]; s.previews = [:]; s.chats = [:]; s.mates = [:]; s.fontZoom = [:]; s.panesClosed = false
+      s.tree = PaneTree(single: .preview); s.editorFiles = [:]; s.previews = [:]; s.chats = [:]; s.fontZoom = [:]; s.panesClosed = false
     } else {
       if s.tree.maximized != nil { s.tree.toggleMaximize() }
       s.tree.focus(s.addHTMLPreviewPane(beside: s.tree.focused))
@@ -811,38 +846,22 @@ extension CommandRegistry {
     return .pane(s.tree.focused)
   }
 
-  /// ADR-0045: `card`'s conversation in the active Project's panes. A pane already on it takes focus; else the Project's
-  /// conversation pane turns to it, as a list and its detail do; else it opens on the left edge, the leftmost pane (owner,
-  /// 2026-12-23). `beside` opens another one right of the conversations.
-  static func openMatePane(_ s: inout WorkbenchState, _ card: String, beside: Bool) {
-    s.settingsOpen = false; s.palette = nil
-    if s.panesClosed {
-      s.tree = PaneTree(single: .mate); s.editorFiles = [:]; s.previews = [:]; s.chats = [:]; s.mates = [:]; s.fontZoom = [:]; s.panesClosed = false
-    } else {
-      let panes = s.tree.leaves.filter { $0.kind == .mate }.map(\.id)
-      if let open = panes.first(where: { s.mates[$0] == card }) { return s.tree.focus(open) }
-      if !beside, let pane = panes.contains(s.tree.focused) ? s.tree.focused : panes.first { s.tree.focus(pane) } else {
-        if s.tree.maximized != nil { s.tree.toggleMaximize() }
-        if let last = panes.contains(s.tree.focused) ? s.tree.focused : panes.last { s.tree.focus(s.tree.split(last, .horizontal, kind: .mate)) }
-        else { s.tree.openAtLeft(.mate) }
-        s.autoEqualize()
-      }
-    }
-    s.mates[s.tree.focused] = card
-  }
-
   /// ADR-0045: a Mate's file beside its conversation, as it reads or in the editor; the Project shown never changes. A file
   /// already in an editor stays there when the owner opens it again. Without `focus` the panes gain it, and all the owner
   /// is on stays: the pane, the file in it, what is maximized.
   static func openMateFile(_ s: inout WorkbenchState, _ path: String, edit: Bool = false, focus: Bool = true) -> CommandResult {
     let file = WorkbenchFiles.relative(path, from: s.projects.first { $0.name == s.project }?.path ?? "")
-    if focus, !edit, !s.panesClosed, let pane = s.editorPane(showing: file) { s.tree.focus(pane); return .pane(pane) }
     let was = s
+    s.mateKeyboard = !focus && was.mateFocused
+    if focus, !edit, !s.panesClosed, let pane = s.editorPane(showing: file) { s.tree.focus(pane); return .pane(pane) }
     let result = edit ? editMateFile(&s, path, as: file) : openMatePreview(&s, path)
     guard !focus, !was.panesClosed else { return result }
-    if s.tree.leaves.first(where: { $0.id == was.tree.focused })?.kind == .editor, let shown = was.active, s.active != shown { s.openTab(shown) }
-    s.tree.focus(was.tree.focused)
-    if was.tree.maximized != nil, s.tree.maximized == nil { s.tree.toggleMaximize() }
+    // With the keyboard in the conversation the file may come to the front of the panes.
+    if !was.mateFocused {
+      if s.tree.leaves.first(where: { $0.id == was.tree.focused })?.kind == .editor, let shown = was.active, s.active != shown { s.openTab(shown) }
+      s.tree.focus(was.tree.focused)
+      if was.tree.maximized != nil, s.tree.maximized == nil { s.tree.toggleMaximize() }
+    }
     s.activeDiff = was.activeDiff; s.settingsOpen = was.settingsOpen; s.palette = was.palette
     return .ok
   }
@@ -865,16 +884,15 @@ extension CommandRegistry {
     return .pane(s.tree.focused)
   }
 
-  /// A file from a conversation opens on the reading side, stacked onto the preview, editor or other pane there,
-  /// so it never narrows the conversation; with only conversations open it opens right of them.
+  /// A file from a conversation opens stacked onto the first preview, editor or other pane.
   static func openMatePreview(_ s: inout WorkbenchState, _ path: String) -> CommandResult {
     guard !s.panesClosed, !s.tree.leaves.contains(where: { $0.kind == .preview && s.previews[$0.id] == path }) else { return openToolPane(&s, path) }
     if s.tree.maximized != nil { s.tree.toggleMaximize() }
-    let others = s.tree.leaves.filter { $0.kind != .mate }
-    let beside = others.first { $0.kind == .preview } ?? others.first { $0.kind == .editor } ?? others.first
-    if beside?.kind == .editor { s.pinEditors() }
-    let id = beside.map { s.tree.split($0.id, .horizontal, kind: .preview) } ?? s.tree.openAtLeft(.preview)
-    if let beside { s.tree.stackLeaf(id, onto: beside.id) } else { s.autoEqualize() }
+    let panes = s.tree.leaves
+    let beside = panes.first { $0.kind == .preview } ?? panes.first { $0.kind == .editor } ?? panes[0]
+    if beside.kind == .editor { s.pinEditors() }
+    let id = s.tree.split(beside.id, .horizontal, kind: .preview)
+    s.tree.stackLeaf(id, onto: beside.id)
     s.previews[id] = path
     s.tree.focus(id)
     return .pane(id)
@@ -952,8 +970,8 @@ extension CommandRegistry {
       }
       return .pane(s.tree.focused)
     },
-    cmd("pane.focusNext", "ペインのフォーカスを右へ", .read) { s, _ in s.tree.focusNext(); return .ok },
-    cmd("pane.focusPrevious", "ペインのフォーカスを左へ", .read) { s, _ in s.tree.focusPrevious(); return .ok },
+    cmd("pane.focusNext", "ペインのフォーカスを右へ", .read) { s, _ in s.focusNeighbor(1); return .ok },
+    cmd("pane.focusPrevious", "ペインのフォーカスを左へ", .read) { s, _ in s.focusNeighbor(-1); return .ok },
     cmd("pane.focus", "ペインにフォーカス", .read, params: [CommandParam("id", .int)],
         preflight: { s, i throws(CommandError) in
           try require(i["id"]?.int.map(s.tree.holds) == true, "no pane \(i["id"]!)"); return .read
@@ -962,7 +980,10 @@ extension CommandRegistry {
       s.agentReports[NotificationLog.paneKey(s.project, i["id"]!.int!)]?.seen = true
       return .ok
     },
-    cmd("pane.maximize", "ペインを最大化", .read, shortcut: "⌃⌘M") { s, _ in s.tree.toggleMaximize(); return .ok },
+    cmd("pane.maximize", "ペインを最大化", .read, shortcut: "⌃⌘M",
+        preflight: { s, _ throws(CommandError) in try require(!s.mateFocused, "the conversation is not a pane"); return .read }) { s, _ in
+      s.tree.toggleMaximize(); return .ok
+    },
     cmd("pane.equalize", "分割を均等化", .read, shortcut: "⌃⌘=") { s, _ in s.tree.equalize(); return .ok },
     cmd("pane.setRatio", "分割比を変更", .read, params: [CommandParam("id", .int), CommandParam("ratio", .double)]) { s, i in
       s.tree.setRatio(splitContaining: i["id"]!.int!, i["ratio"]!.double!); return .ok
@@ -1024,7 +1045,6 @@ extension CommandRegistry {
       (s.editorFiles[a], s.editorFiles[b]) = (s.editorFiles[b], s.editorFiles[a])
       (s.previews[a], s.previews[b]) = (s.previews[b], s.previews[a])
       (s.chats[a], s.chats[b]) = (s.chats[b], s.chats[a])
-      (s.mates[a], s.mates[b]) = (s.mates[b], s.mates[a])
       (s.fontZoom[a], s.fontZoom[b]) = (s.fontZoom[b], s.fontZoom[a])
       return .ok
     },
@@ -1032,7 +1052,7 @@ extension CommandRegistry {
     // With no file open, an editor never sits beside other panes (`dropEmptyEditors`); closing the last pane leaves the home screen.
     cmd("pane.close", "ペインを閉じる", .write, shortcut: "⌘W",
         preflight: { s, _ throws(CommandError) in
-          try require(!s.panesClosed, "no pane to close")
+          try require(!s.panesClosed && !s.mateFocused, "no pane to close")  // the conversation: mate.close
           return s.fileClosing(withPane: s.tree.focused).map(s.dirty.contains) == true ? .destructive : .write
         }) { s, _ in
       // The editor showing a diff closes that diff tab, like a file tab; closing any other pane leaves the diff open.
@@ -1054,7 +1074,6 @@ extension CommandRegistry {
       case .editor where s.tree.leaves.count > 1:
         if let file = s.editorFiles[focused] ?? s.active { s.recordClosed(.file(file), file: file) }
       case .chat: if let chat = s.chats[focused] { s.recordClosed(.chat(focused), file: chat) }
-      case .mate: if let card = s.mates[focused] { s.recordClosed(.mate(focused), file: card) }
       default: break
       }
       if s.tree.mainEditor == s.tree.focused, s.tree.leaves.count == 1 {
@@ -1162,7 +1181,7 @@ extension CommandRegistry {
       // ADR-0036: a chat is its own pane beside the focused one (an open chat on the same session just takes focus).
       if !s.panesClosed, let open = s.chats.first(where: { $0.value == id })?.key { s.tree.focus(open); return .text(id) }
       if s.panesClosed {
-        s.tree = PaneTree(single: .chat); s.editorFiles = [:]; s.previews = [:]; s.chats = [:]; s.mates = [:]; s.fontZoom = [:]; s.panesClosed = false
+        s.tree = PaneTree(single: .chat); s.editorFiles = [:]; s.previews = [:]; s.chats = [:]; s.fontZoom = [:]; s.panesClosed = false
       } else {
         s.tree.focus(s.tree.split(s.tree.focused, .horizontal, kind: .chat))
       }
@@ -1297,14 +1316,19 @@ extension CommandRegistry {
     cmd("todo.list", "TODO 一覧", .read, params: [CommandParam("done", .bool, required: false)], palette: false) { _, i in
       .text(todoJSON(ClairTodo.list().filter { t in i["done"]?.bool.map { $0 == t.done } ?? true }.map(\.json)))
     },
-    // ADR-0045: a request's conversation as a pane, in the Project shown. User-only: what is on screen is the person's.
-    cmd("mate.open", "Mate の依頼をペインで開く", .read, ai: false,
-        params: [CommandParam("path", .string), CommandParam("beside", .bool, required: false)], palette: false,
+    // ADR-0045: a request's conversation in the Mate column, with the keyboard. User-only: what is on screen is the person's.
+    cmd("mate.open", "Mate の会話を開く", .read, ai: false, params: [CommandParam("path", .string)], palette: false,
         preflight: { _, i throws(CommandError) in
           try require(ClairTodo.isTodoFile(i["path"]!.string!), "path is not a card under ~/.clair/todo"); return .read
         }) { s, i in
-      openMatePane(&s, URL(fileURLWithPath: i["path"]!.string!).standardizedFileURL.path, beside: i["beside"]?.bool == true)
-      return .pane(s.tree.focused)
+      s.openMate(URL(fileURLWithPath: i["path"]!.string!).standardizedFileURL.path)
+      return .ok
+    },
+    // Its own command, never `pane.close`: that one ends the shell of the pane the tree has focused.
+    cmd("mate.close", "会話を閉じる", .read, ai: false, palette: false,
+        preflight: { s, _ throws(CommandError) in try require(s.mate != nil, "no conversation"); return .read }) { s, _ in
+      s.recordClosed(nil, file: s.mate); s.mate = nil; s.mateKeyboard = false
+      return .ok
     },
     // A file a Mate made, as it reads, in a preview pane, or in the editor (`edit`; by its type when left out,
     // `readsAsPreview`). `focus=false`: a Mate opened it, and the keyboard stays where the owner has it. User-only like `file.preview`: a page runs its JavaScript.
@@ -1511,15 +1535,15 @@ extension CommandRegistry {
     // Pops this Project's newest closed tab; entries whose file is gone are dropped on the way.
     cmd("tab.reopenClosed", "閉じたタブを再度開く", .additive, shortcut: "⌘⇧T",
         preflight: { s, _ throws(CommandError) in
-          try require(s.closedTabs.contains { $0.project == s.project }, "no closed tab"); return .additive
+          try require(s.closedTabs.contains { $0.project == s.project || $0.tab == nil }, "no closed tab"); return .additive
         }) { s, _ in
-      while let i = s.closedTabs.lastIndex(where: { $0.project == s.project }) {
+      while let i = s.closedTabs.lastIndex(where: { $0.project == s.project || $0.tab == nil }) {
         let entry = s.closedTabs.remove(at: i)
         func exists(_ path: String) -> Bool {
           s.keepsVirtualTab(path) || s.files.contains { $0.path == path && $0.status != "D" }
             || (path.hasPrefix("/") && FileManager.default.fileExists(atPath: path))  // an HTML tool's absolute path
         }
-        s.panesClosed = false
+        s.panesClosed = false; s.mateKeyboard = false
         switch entry.tab {
         case .file(let path):
           guard exists(path) else { continue }
@@ -1543,9 +1567,9 @@ extension CommandRegistry {
           if let open = s.chats.first(where: { $0.value == chat })?.key { s.tree.focus(open); return .ok }
           s.tree.splitFocused(.horizontal, kind: .chat); s.autoEqualize()
           s.chats[s.tree.focused] = chat
-        case .mate:
-          guard let card = entry.file, ClairTodo.isTodoFile(card) else { continue }
-          openMatePane(&s, card, beside: false)
+        case nil:
+          guard let card = entry.file, FileManager.default.fileExists(atPath: card) else { continue }  // was a card when opened
+          s.openMate(card)
         }
         return .ok
       }
@@ -1567,8 +1591,7 @@ extension CommandRegistry {
         preflight: { s, i throws(CommandError) in
           try require(s.tabs.contains(i["path"]!.string!) && s.tabs.contains(i["target"]!.string!), "no tab"); return .read
         }) { s, i in
-      let from = s.tabs.firstIndex(of: i["path"]!.string!)!, to = s.tabs.firstIndex(of: i["target"]!.string!)!
-      s.tabs.insert(s.tabs.remove(at: from), at: to); return .ok
+      s.moveTab(.file(i["path"]!.string!), to: .file(i["target"]!.string!)); return .ok
     },
     // Omitted `path` means the active tab. A dirty tab discards its buffer → destructive.
     cmd("tab.close", "タブを閉じる", .write, params: [CommandParam("path", .string, required: false)],
@@ -1664,7 +1687,6 @@ extension CommandRegistry {
       s.filesCache[p.name] = nil
       if p.name == s.project {
         s.files.removeAll { $0.path.hasPrefix(prefix) }
-        for tab in s.tabs where tab.hasPrefix(prefix) { s.tabOrder.removeAll { $0 == .file(tab) } }
         s.tabs.removeAll { $0.hasPrefix(prefix) }
         if s.active.map({ $0.hasPrefix(prefix) }) == true { s.active = s.tabs.last }
       }

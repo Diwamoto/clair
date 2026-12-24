@@ -18,8 +18,8 @@ extension ClairWorkbenchStore {
     field(\.files), field(\.projects), field(\.project), field(\.layouts), field(\.tree), field(\.panesClosed),
     field(\.tabs), field(\.active), field(\.recent), field(\.editorContext), field(\.browserContext),
     field(\.browserReveal), field(\.browserNavigationGeneration), field(\.favorites), field(\.fileProposals),
-    field(\.untitled), field(\.diffTabs), field(\.activeDiff), field(\.tabOrder), field(\.dirty), field(\.expanded),
-    field(\.collapsedGroups), field(\.launches), field(\.closedTabs), field(\.previews), field(\.mates), field(\.editorFiles), field(\.fontZoom),
+    field(\.untitled), field(\.diffTabs), field(\.activeDiff), field(\.dirty), field(\.expanded),
+    field(\.collapsedGroups), field(\.launches), field(\.closedTabs), field(\.previews), field(\.mate), field(\.mateKeyboard), field(\.editorFiles), field(\.fontZoom),
     field(\.detectedLaunches), field(\.paneTitles), field(\.agentReports), field(\.notices), field(\.settingsOpen),
     field(\.noticesOpen), field(\.decisionSheetVersion), field(\.debugNavigationGeneration), field(\.shellRequests), field(\.previewReloads), field(\.sidebarHidden),
     field(\.debugPhase), field(\.section), field(\.palette), field(\.navigation), field(\.toggles), field(\.choices),
@@ -32,10 +32,11 @@ extension ClairWorkbenchStore {
 
   /// Computed properties views read, by the stored fields they are computed from. Anything else unlisted is `all`.
   private static let derived: [PartialKeyPath<WorkbenchState>: [PartialKeyPath<WorkbenchState>]] = {
-    let layout: [PartialKeyPath<WorkbenchState>] = [\.tree, \.tabs, \.active, \.diffTabs, \.activeDiff, \.tabOrder, \.editorFiles]
+    let layout: [PartialKeyPath<WorkbenchState>] = [\.tree, \.tabs, \.active, \.diffTabs, \.activeDiff, \.editorFiles]
+    let home: [PartialKeyPath<WorkbenchState>] = [\.tree, \.active, \.activeDiff, \.panesClosed]
     return [
       \.titlebarTabs: layout, \.selectedTitlebarTab: layout, \.diffPane: layout,
-      \.showsMates: [\.mates, \.layouts],
+      \.showsHome: home, \.showsMate: home + [\.mate], \.mateFocused: home + [\.mate, \.mateKeyboard], \.focusedPane: home + [\.mate, \.mateKeyboard],
       \.isRepo: [\.projects, \.project],
       \.usedAgents: [\.toggles],
       \.agentSessions: [\.layouts, \.launches, \.project, \.detectedLaunches, \.notices, \.agentReports, \.paneTitles],
@@ -57,7 +58,7 @@ extension ClairWorkbenchStore {
   /// What `WorkbenchState.board` is computed from: the cards' agent panes and their states, not titles or files.
   static let boardFields: [PartialKeyPath<WorkbenchState>] = [
     \.projects, \.project, \.layouts, \.tree, \.tabs, \.active, \.dirty, \.expanded, \.launches, \.panesClosed,
-    \.diffTabs, \.activeDiff, \.tabOrder, \.previews, \.editorFiles, \.recent, \.detectedLaunches, \.notices,
+    \.diffTabs, \.activeDiff, \.previews, \.editorFiles, \.recent, \.detectedLaunches, \.notices,
     \.agentReports, \.choices, \.decisionSheetVersion,
   ]
 

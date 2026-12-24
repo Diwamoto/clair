@@ -50,7 +50,7 @@
       card.agent = "/r#3"
       let before = store.state.layout
       // As `mate.open`, which takes only a card in the real ~/.clair/todo; the next command finds the conversation shown.
-      func open() { CommandRegistry.openMatePane(&store.state, card.path, beside: false); store.run("palette.close") }
+      func open() { store.state.openMate(card.path); store.run("palette.close") }
       let page = a + "/page.html", q = a + "/q.sql"
       // Its conversation is not on screen: nothing moves, in the editor (`file.open`) or as it reads.
       XCTAssertTrue(store.openFromMate("file.preview", ["path": .string(page)], caller: "/r#3", todos: [card]))
@@ -58,7 +58,7 @@
       XCTAssertEqual(store.state.layout, before)
       // Opened: both come, the conversation keeps the keyboard, and the Project shown stays though another owns the files.
       open()
-      XCTAssertEqual(store.state.mates[store.state.tree.focused], card.path)
+      XCTAssertEqual(store.state.mate, card.path); XCTAssertTrue(store.state.mateFocused)
       XCTAssertTrue(store.state.previews.values.contains(page))
       XCTAssertTrue(store.state.tabs.contains { $0.hasSuffix("/q.sql") })
       XCTAssertEqual(store.state.project, elsewhere)

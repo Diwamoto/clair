@@ -21,7 +21,6 @@ public enum WorkbenchTab: Sendable, Codable, Hashable {
   case graph(Int)
   case preview(Int)
   case chat(Int)
-  case mate(Int)
   case diff(WorkbenchDiffTab)
 
   public var dragID: String {
@@ -31,7 +30,6 @@ public enum WorkbenchTab: Sendable, Codable, Hashable {
     case .graph(let id): return "graph:\(id)"
     case .preview(let id): return "preview:\(id)"
     case .chat(let id): return "chat:\(id)"
-    case .mate(let id): return "mate:\(id)"
     case .diff(let target): return "diff:\(target.staged):\(target.untracked):\(target.path)" + (target.against.map { "<\($0)" } ?? "")
     }
   }
@@ -116,7 +114,6 @@ public struct ProjectLayout: Sendable, Codable, Equatable {
   public var active: String?
   public var diffTabs: [WorkbenchDiffTab] = []
   public var activeDiff: WorkbenchDiffTab?
-  public var tabOrder: [WorkbenchTab] = []
   public var dirty: Set<String> = []
   public var expanded: Set<String> = []
   /// Recently opened files, newest first (Compare With… lists them first).
@@ -128,37 +125,44 @@ public struct ProjectLayout: Sendable, Codable, Equatable {
   public var previews: [Int: String] = [:]
   /// ADR-0036: chat pane id → its Claude Code session id, persisted so a restored chat pane can resume its conversation.
   public var chats: [Int: String] = [:]
-  /// Mate pane id → its request's card path, persisted like `chats`.
-  public var mates: [Int: String] = [:]
+  /// The conversation this layout had among its panes when saved before 2026-12-24; `restore` moves it to its column.
+  var oldMate: String?
   /// Split editor pane id → its own file (`WorkbenchState.editorFiles`), persisted like `previews`.
   public var editorFiles: [Int: String] = [:]
   /// Pane id → its own font size steps (`WorkbenchState.fontZoom`).
   public var fontZoom: [Int: Int] = [:]
   /// Every pane closed in this Project only; not persisted (restore reopens the layout).
   public var panesClosed = false
-  private enum CodingKeys: String, CodingKey { case tree, tabs, active, dirty, expanded, launches, diffTabs, activeDiff, tabOrder, recent, previews, chats, mates, editorFiles, fontZoom }
+  private enum CodingKeys: String, CodingKey { case tree, tabs, active, dirty, expanded, launches, diffTabs, activeDiff, recent, previews, chats, editorFiles, fontZoom }
+  private enum OldKeys: String, CodingKey { case mates }
 
   public init() {}
 
+  /// The tabs in the order their panes stand on screen, left to right and top to bottom (owner, 2026-12-24). What has no
+  /// pane of its own — a file no editor shows, a diff — stands with the file of the editor it opens in.
   public var titlebarTabs: [WorkbenchTab] {
-    let available = tabs.map(WorkbenchTab.file) + diffTabs.map(WorkbenchTab.diff)
-      + tree.leaves.compactMap { leaf -> WorkbenchTab? in
-        switch leaf.kind {
-        case .terminal: return .terminal(leaf.id)
-        case .graph: return .graph(leaf.id)
-        case .preview: return .preview(leaf.id)
-        case .chat: return .chat(leaf.id)
-        case .mate: return .mate(leaf.id)
-        default: return nil
-        }
+    let editors = tree.leaves.filter { $0.kind == .editor }.map(\.id)
+    let current = editors.first { editorFiles[$0] == nil } ?? editors.first
+    let others = Set(editors.filter { $0 != current }.compactMap { editorFiles[$0] ?? active })
+    let here = tabs.filter { !others.contains($0) }.map(WorkbenchTab.file) + diffTabs.map(WorkbenchTab.diff)
+    var seen = Set<String>()  // a ⌘D copy of a file is not a second tab
+    return (current == nil ? here : []) + tree.leaves.flatMap { leaf -> [WorkbenchTab] in
+      switch leaf.kind {
+      case .terminal: return [.terminal(leaf.id)]
+      case .graph: return [.graph(leaf.id)]
+      case .preview: return [.preview(leaf.id)]
+      case .chat: return [.chat(leaf.id)]
+      case .editor:
+        guard leaf.id != current else { return here }
+        guard let file = editorFiles[leaf.id] ?? active, tabs.contains(file), seen.insert(file).inserted else { return [] }
+        return [.file(file)]
       }
-    return tabOrder.filter(available.contains) + available.filter { !tabOrder.contains($0) }
+    }
   }
 
-
-  public init(tree: PaneTree, tabs: [String], active: String?, dirty: Set<String>, expanded: Set<String>, launches: [Int: AgentLaunch], panesClosed: Bool, diffTabs: [WorkbenchDiffTab], activeDiff: WorkbenchDiffTab?, tabOrder: [WorkbenchTab]) {
+  public init(tree: PaneTree, tabs: [String], active: String?, dirty: Set<String>, expanded: Set<String>, launches: [Int: AgentLaunch], panesClosed: Bool, diffTabs: [WorkbenchDiffTab], activeDiff: WorkbenchDiffTab?) {
     self.tree = tree; self.tabs = tabs; self.active = active; self.dirty = dirty; self.expanded = expanded
-    self.launches = launches; self.panesClosed = panesClosed; self.diffTabs = diffTabs; self.activeDiff = activeDiff; self.tabOrder = tabOrder
+    self.launches = launches; self.panesClosed = panesClosed; self.diffTabs = diffTabs; self.activeDiff = activeDiff
   }
 
   public init(from decoder: Decoder) throws {
@@ -171,27 +175,30 @@ public struct ProjectLayout: Sendable, Codable, Equatable {
     expanded = try c.decodeIfPresent(Set<String>.self, forKey: .expanded) ?? []
     diffTabs = try c.decodeIfPresent([WorkbenchDiffTab].self, forKey: .diffTabs) ?? []
     activeDiff = try c.decodeIfPresent(WorkbenchDiffTab.self, forKey: .activeDiff)
-    tabOrder = try c.decodeIfPresent([WorkbenchTab].self, forKey: .tabOrder) ?? []
     recent = try c.decodeIfPresent([String].self, forKey: .recent) ?? []
     previews = try c.decodeIfPresent([Int: String].self, forKey: .previews) ?? [:]
     chats = try c.decodeIfPresent([Int: String].self, forKey: .chats) ?? [:]
-    mates = try c.decodeIfPresent([Int: String].self, forKey: .mates) ?? [:]
     editorFiles = try c.decodeIfPresent([Int: String].self, forKey: .editorFiles) ?? [:]
     fontZoom = try c.decodeIfPresent([Int: Int].self, forKey: .fontZoom) ?? [:]
     launches = (try c.decodeIfPresent([Int: AgentLaunch].self, forKey: .launches) ?? [:]).filter(\.value.persists)
     // Saved while a Mate's agent was a tab among the panes (before 2026-12-23).
     if tree.isValid { for (id, l) in launches where l.card != nil { tree.sendToBackground(id) } }
+    // Saved while conversations were panes (before 2026-12-24): a sole one is left as the home screen.
+    if tree.isValid, let mates = try decoder.container(keyedBy: OldKeys.self).decodeIfPresent([Int: String].self, forKey: .mates) {
+      oldMate = mates[tree.focused] ?? mates.min { $0.key < $1.key }?.value
+      for id in mates.keys { tree.close(id) }
+    }
   }
 }
 
 extension WorkbenchState {
   var layout: ProjectLayout {
     get {
-      var l = ProjectLayout(tree: tree, tabs: tabs, active: active, dirty: dirty, expanded: expanded, launches: launches, panesClosed: panesClosed, diffTabs: diffTabs, activeDiff: activeDiff, tabOrder: tabOrder)
-      l.previews = previews; l.chats = chats; l.mates = mates; l.editorFiles = editorFiles; l.fontZoom = fontZoom; l.recent = recent
+      var l = ProjectLayout(tree: tree, tabs: tabs, active: active, dirty: dirty, expanded: expanded, launches: launches, panesClosed: panesClosed, diffTabs: diffTabs, activeDiff: activeDiff)
+      l.previews = previews; l.chats = chats; l.editorFiles = editorFiles; l.fontZoom = fontZoom; l.recent = recent
       return l
     }
-    set { tree = newValue.tree; tabs = newValue.tabs; activeDiff = newValue.activeDiff; active = newValue.active; dirty = newValue.dirty; expanded = newValue.expanded; launches = newValue.launches; previews = newValue.previews; chats = newValue.chats; mates = newValue.mates; editorFiles = newValue.editorFiles; fontZoom = newValue.fontZoom; panesClosed = newValue.panesClosed; diffTabs = newValue.diffTabs; tabOrder = newValue.tabOrder; recent = newValue.recent }
+    set { tree = newValue.tree; tabs = newValue.tabs; activeDiff = newValue.activeDiff; active = newValue.active; dirty = newValue.dirty; expanded = newValue.expanded; launches = newValue.launches; previews = newValue.previews; chats = newValue.chats; editorFiles = newValue.editorFiles; fontZoom = newValue.fontZoom; panesClosed = newValue.panesClosed; diffTabs = newValue.diffTabs; recent = newValue.recent }
   }
 
   /// The open Project with the deepest root containing `file` (a nested Project wins over its parent).
@@ -257,7 +264,7 @@ extension WorkbenchState {
 
   /// One open file is one editor pane, like a terminal or preview (2026-12-07 owner request). An editor already showing
   /// the file brings it forward; else, when the current editor shows another file, the file gets its own editor stacked
-  /// onto that one; with no editor it opens on the left edge, right of a Mate's conversation. Focus stays where it was unless it was on an editor.
+  /// onto that one; with no editor it opens on the left edge. Focus stays where it was unless it was on an editor.
   mutating func openTab(_ path: String) {
     let editors = tree.leaves.filter { $0.kind == .editor }.map(\.id)
     guard let current = editors.first(where: { editorFiles[$0] == nil }), let shown = active, shown != path, tabs.contains(shown),
@@ -315,7 +322,6 @@ extension WorkbenchState {
       return active.flatMap { tabs.contains($0) ? .file($0) : nil }
     case .preview: return .preview(pane.id)
     case .chat: return .chat(pane.id)
-    case .mate: return .mate(pane.id)
     case .terminal: return .terminal(pane.id)
     case .graph: return .graph(pane.id)
     }
@@ -332,8 +338,8 @@ extension WorkbenchState {
     case .terminal(let id):
       guard tree.leaves.contains(where: { $0.id == id && $0.kind == .terminal }) else { return }
       tree.focus(id)
-    case .graph(let id), .preview(let id), .chat(let id), .mate(let id):
-      let kind: PaneKind = tab == .graph(id) ? .graph : tab == .chat(id) ? .chat : tab == .mate(id) ? .mate : .preview
+    case .graph(let id), .preview(let id), .chat(let id):
+      let kind: PaneKind = tab == .graph(id) ? .graph : tab == .chat(id) ? .chat : .preview
       guard tree.leaves.contains(where: { $0.id == id && $0.kind == kind }) else { return }
       tree.focus(id)
     case .diff(let target):
@@ -360,7 +366,6 @@ extension WorkbenchState {
     let selected = activeDiff == target
     let position = titlebarTabs.firstIndex(of: .diff(target)) ?? 0
     diffTabs.remove(at: index)
-    tabOrder.removeAll { $0 == .diff(target) }
     if selected {
       activeDiff = nil
       let remaining = titlebarTabs
@@ -369,11 +374,23 @@ extension WorkbenchState {
     }
   }
 
+  /// A tab dragged onto another takes its place, and its pane moves with it: the tabs stand in the panes' order. A diff has
+  /// no pane of its own, so it moves only among diffs, as a file no editor shows does among files.
   mutating func moveTab(_ source: WorkbenchTab, to target: WorkbenchTab) {
-    var order = titlebarTabs
-    guard let from = order.firstIndex(of: source), let destination = order.firstIndex(of: target), from != destination else { return }
-    order.insert(order.remove(at: from), at: destination)
-    tabOrder = order
+    func move<T: Equatable>(_ list: inout [T], _ a: T, _ b: T) {
+      guard let from = list.firstIndex(of: a), let to = list.firstIndex(of: b) else { return }
+      list.insert(list.remove(at: from), at: to)
+    }
+    func pane(_ tab: WorkbenchTab) -> Int? {
+      switch tab {
+      case .file(let path): editorPane(showing: path)
+      case .terminal(let id), .graph(let id), .preview(let id), .chat(let id): id
+      case .diff: nil
+      }
+    }
+    if case .file(let a) = source, case .file(let b) = target { move(&tabs, a, b) }
+    if case .diff(let a) = source, case .diff(let b) = target { move(&diffTabs, a, b) }
+    if let from = pane(source), let to = pane(target) { tree.reorder(from, to: to) }
   }
 
   mutating func cycleTab(_ direction: Int) {
@@ -438,7 +455,6 @@ extension WorkbenchState {
     l.launches = l.launches.filter { id, _ in l.tree.holds(id) }
     l.previews = l.previews.filter { id, _ in l.tree.leaves.contains { $0.id == id } }
     l.chats = l.chats.filter { id, _ in l.tree.leaves.contains { $0.id == id && $0.kind == .chat } }
-    l.mates = l.mates.filter { id, _ in l.tree.leaves.contains { $0.id == id && $0.kind == .mate } }
     l.editorFiles = l.editorFiles.filter { id, file in l.tabs.contains(file) && l.tree.leaves.contains { $0.id == id && $0.kind == .editor } }
     l.fontZoom = l.fontZoom.filter { id, _ in l.tree.leaves.contains { $0.id == id } }
     layout = l
@@ -676,6 +692,8 @@ private struct WorkspaceSnapshot: Codable {
   /// ADR-0042: `todo.attach`'s terminal key → card, so an agent keeps its card across a GUI restart (the daemon keeps its shell).
   var attachedCards: [String: String]?
   var handSessions: [String: String]?
+  /// The card of the conversation in the Mate column (`WorkbenchState.mate`).
+  var mate: String?
 }
 
 extension WorkbenchState {
@@ -683,13 +701,13 @@ extension WorkbenchState {
     var s = self
     if !s.project.isEmpty { s.layouts[s.project] = s.layout }
     s.layouts = s.layouts.mapValues { var l = $0; l.launches = l.launches.filter(\.value.persists); return l }
-    let data = try JSONEncoder().encode(WorkspaceSnapshot(projects: s.projects, project: s.project, layouts: s.layouts, toggles: s.toggles, choices: s.choices, shortcuts: s.shortcuts, fileAssociations: s.fileAssociations, languageOverrides: s.languageOverrides, languageServers: s.languageServers, fonts: s.fonts, favorites: s.favorites, attachedCards: s.attachedCards, handSessions: s.handSessions))
+    let data = try JSONEncoder().encode(WorkspaceSnapshot(projects: s.projects, project: s.project, layouts: s.layouts, toggles: s.toggles, choices: s.choices, shortcuts: s.shortcuts, fileAssociations: s.fileAssociations, languageOverrides: s.languageOverrides, languageServers: s.languageServers, fonts: s.fonts, favorites: s.favorites, attachedCards: s.attachedCards, handSessions: s.handSessions, mate: s.mate))
     try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
     try data.write(to: url, options: .atomic)
   }
 
   /// nil if nothing usable is stored. Missing roots are dropped; unsaved-edit markers are never restored (principle 8).
-  public static func restore(from url: URL, scanFiles: Bool = true) -> WorkbenchState? {
+  public static func restore(from url: URL, scanFiles: Bool = true, home: URL = .homeDirectory) -> WorkbenchState? {
     guard let data = try? Data(contentsOf: url), let snap = try? JSONDecoder().decode(WorkspaceSnapshot.self, from: data)
     else { return nil }
     var s = WorkbenchState()
@@ -711,6 +729,7 @@ extension WorkbenchState {
     if s.toggles["restoreLayout"] == true {
       // A dropped Project's layout goes with it: its agents would stay listed as running, with no pane to open.
       s.layouts = snap.layouts.filter { name, _ in s.projects.contains { $0.name == name } }.mapValues { var l = $0; l.dirty = []; return l }
+      s.mate = (snap.mate ?? s.layouts[current.name]?.oldMate).flatMap { ClairTodo.isTodoFile($0, home: home) ? $0 : nil }
     }
     s.switchProject(to: current, scanFiles: scanFiles)
     return s

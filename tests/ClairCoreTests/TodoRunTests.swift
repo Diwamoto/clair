@@ -203,7 +203,7 @@ import Testing
   @Test func aCardAgentRunsInTheBackground() throws {
     let home = try Self.home()
     var s = try Self.state(home)
-    s.tree.splitFocused(.horizontal, kind: .mate)
+    s.tree.splitFocused(.horizontal, kind: .graph)
     s.tree.toggleMaximize()
     let before = s.tree, tabs = s.titlebarTabs
     let path = try Self.card(home, "first", project: "p")
@@ -222,12 +222,12 @@ import Testing
     #expect(s.terminal(key) == nil && s.launches[pane] == nil && s.terminal(WorkbenchState.terminalKey(s.projects[0].path, child.pane)) != nil)
   }
 
-  /// 「ターミナルで開く」 shows it among the panes without narrowing the conversation; ⌘W puts it back, its agent still running.
+  /// 「ターミナルで開く」 shows it among the panes without adding a column; ⌘W puts it back, its agent still running.
   @Test func theOwnerOpensAMatesTerminalAndPutsItBack() throws {
     let home = try Self.home(), r = CommandRegistry.workbench
     var s = try Self.state(home)
     let editor = s.tree.focused
-    s.tree.splitFocused(.horizontal, kind: .mate)
+    s.tree.splitFocused(.horizontal, kind: .graph)
     let before = s.tree
     let path = try Self.card(home, "first", project: "p")
     try s.runTodo(path: path, home: home)
@@ -240,10 +240,10 @@ import Testing
     try r.execute("pane.close", state: &s).get()
     #expect(s.isHidden("p", pane) && s.tree.root == before.root && s.launches[pane]?.card == path && s.closedTabs.isEmpty)
     #expect(s.cardAgent(key, path: path), "the card keeps its agent")
-    // With only conversations open it opens beside one; once its agent ended, closing it closes it.
+    // With only another pane open it opens on that one; once its agent ended, closing it closes it.
     s.tree.close(editor)
     try r.execute("pane.focus", ["id": .int(pane)], state: &s).get()
-    #expect(s.tree.leaves.map(\.kind) == [.mate, .terminal])
+    #expect(s.tree.leaves.map(\.kind) == [.graph, .terminal])
     _ = s.notices.record(project: "p", pane: pane, kind: .exited, exitCode: 0)
     try r.execute("pane.close", state: &s).get()
     #expect(s.terminal(key) == nil && s.launches[pane] == nil)

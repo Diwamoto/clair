@@ -53,7 +53,7 @@ public enum MCPGate {
       // The human approved `risk` on `seen`. Implicit targets (active tab, focused pane, project) and the
       // risk itself may have moved while the card was up; never run something broader than what was shown.
       return run({ now in
-        guard now.project == seen.project, now.active == seen.active, now.tree.focused == seen.tree.focused else {
+        guard now.project == seen.project, now.active == seen.active, now.tree.focused == seen.tree.focused, now.mateFocused == seen.mateFocused else {
           return CommandError(.denied, tr("%@: Clair の状態が承認中に変わったため実行しませんでした", req.command))
         }
         switch registry.preflight(req.command, req.input, now) {

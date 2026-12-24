@@ -449,7 +449,6 @@ extension WorkbenchState {
       launches[id] = nil
     }
     chats = chats.filter { id, _ in tree.leaves.contains { $0.id == id && $0.kind == .chat } }
-    mates = mates.filter { id, _ in tree.leaves.contains { $0.id == id && $0.kind == .mate } }
     attachedCards = attachedCards.filter { key, _ in terminal(key) != nil || chat(key) != nil }  // a later pane must not inherit a closed one's card
   }
 

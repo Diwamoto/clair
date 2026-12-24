@@ -302,6 +302,8 @@ final class WorkbenchCommandTests: XCTestCase {
     var b = ProjectLayout()
     b.tabs = ["b1.swift", "b2.swift"]
     b.active = "b2.swift"
+    b.tree.split(1, .horizontal, kind: .editor)
+    b.editorFiles = [1: "b1.swift"]
     state.layouts["B"] = b
     _ = try r.execute("tab.next", state: &state).get()
     XCTAssertEqual(state.project, "B")
@@ -338,15 +340,22 @@ final class WorkbenchCommandTests: XCTestCase {
     _ = try r.execute("diff.open", input, state: &state).get()
     XCTAssertEqual(state.selectedTitlebarTab, .diff(diff))
     XCTAssertEqual(state.titlebarTabs.filter { $0 == .diff(diff) }.count, 1)
+    // It has no pane of its own: it follows its editor's file, and is dragged only among diffs.
+    XCTAssertEqual(state.titlebarTabs, [.file("first.swift"), .file("second.swift"), .diff(diff)])
+    let other = WorkbenchDiffTab(path: "second.swift", staged: false, untracked: false)
+    state.diffTabs.append(other)
     _ = try r.execute("tab.reorder", ["source": .string(WorkbenchTab.diff(diff).dragID), "target": .string(WorkbenchTab.file("first.swift").dragID)], state: &state).get()
-    XCTAssertEqual(state.titlebarTabs.first, .diff(diff))
+    XCTAssertEqual(state.diffTabs, [diff, other])
+    _ = try r.execute("tab.reorder", ["source": .string(WorkbenchTab.diff(diff).dragID), "target": .string(WorkbenchTab.diff(other).dragID)], state: &state).get()
+    XCTAssertEqual(state.titlebarTabs, [.file("first.swift"), .file("second.swift"), .diff(other), .diff(diff)])
+    state.diffTabs = [diff]
     _ = try r.execute("tab.next", state: &state).get()
     XCTAssertEqual(state.selectedTitlebarTab, .file("first.swift"))
     _ = try r.execute("diff.activate", input, state: &state).get()
     _ = try r.execute("diff.close", input, state: &state).get()
     XCTAssertNil(state.activeDiff)
     XCTAssertFalse(state.titlebarTabs.contains(.diff(diff)))
-    XCTAssertEqual(state.selectedTitlebarTab, .file("first.swift"))
+    XCTAssertEqual(state.selectedTitlebarTab, .file("second.swift"), "the tab before it")
   }
 
   func testDiffTabsRestoreWithProjectAndOldLayoutStillDecodes() throws {
@@ -358,7 +367,6 @@ final class WorkbenchCommandTests: XCTestCase {
     state.openProject(WorkbenchProject(name: "Sample", path: folder.path), scanFiles: false)
     let diff = WorkbenchDiffTab(path: "changed.swift", staged: false, untracked: false)
     state.openDiff(diff)
-    state.moveTab(.diff(diff), to: .terminal(2))
     let preview = state.tree.split(state.tree.focused, .horizontal, kind: .preview)
     state.previews = [preview: "README.md"]
     try state.save(to: snapshot)
@@ -371,7 +379,6 @@ final class WorkbenchCommandTests: XCTestCase {
     var oldLayout = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(state.layout)) as? [String: Any])
     oldLayout.removeValue(forKey: "diffTabs")
     oldLayout.removeValue(forKey: "activeDiff")
-    oldLayout.removeValue(forKey: "tabOrder")
     oldLayout.removeValue(forKey: "previews")
     let decoded = try JSONDecoder().decode(ProjectLayout.self, from: JSONSerialization.data(withJSONObject: oldLayout))
     XCTAssertTrue(decoded.diffTabs.isEmpty)
@@ -798,46 +805,76 @@ final class WorkbenchCommandTests: XCTestCase {
     XCTAssertEqual(s.tree.leaves.first { $0.id == s.tree.focused }?.kind, .chat)
   }
 
-  /// ADR-0045: a request's conversation is a pane of the Project shown; the list turns one pane, `beside` adds another.
-  func testMateConversationPanes() throws {
+  /// Owner, 2026-12-24: the tabs stand in the panes' order, and dragging one moves its pane.
+  func testTabsFollowThePanesOnScreen() throws {
     var s = WorkbenchState()
-    let r = CommandRegistry.workbench, editor = s.tree.focused, project = s.project
-    func panes() -> [Int] { s.tree.leaves.filter { $0.kind == .mate }.map(\.id) }
+    s.tree = PaneTree()  // editor 1 | terminal 2 / terminal 3
+    s.tabs = ["a", "b"]; s.active = "a"
+    try r.execute("pane.move", ["id": .int(3), "target": .int(1), "edge": .string("left")], state: &s).get()
+    XCTAssertEqual(s.titlebarTabs, [.terminal(3), .file("a"), .file("b"), .terminal(2)])
+    try r.execute("tab.reorder", ["source": .string("terminal:2"), "target": .string(WorkbenchTab.file("a").dragID)], state: &s).get()
+    XCTAssertEqual(s.tree.leaves.map(\.id), [3, 2, 1])
+    XCTAssertEqual(s.titlebarTabs, [.terminal(3), .terminal(2), .file("a"), .file("b")])
+    // No editor open: the files still have their tabs.
+    s.tree.close(1)
+    XCTAssertEqual(s.titlebarTabs, [.file("a"), .file("b"), .terminal(3), .terminal(2)])
+  }
+
+  /// ADR-0045 (owner, 2026-12-24): one conversation per window, beside the panes and not one of them.
+  func testTheConversationIsNotAPane() throws {
+    var s = WorkbenchState()
+    s.tree = PaneTree(); s.tabs = ["a.swift"]; s.active = "a.swift"
     XCTAssertEqual(r.execute("mate.open", ["path": .string("/etc/hosts")], state: &s).failure?.code, .preconditionFailed)
-    CommandRegistry.openMatePane(&s, "/t/a.md", beside: false)
-    let a = s.tree.focused
-    XCTAssertEqual(s.mates, [a: "/t/a.md"]); XCTAssertEqual(s.project, project); XCTAssertEqual(s.selectedTitlebarTab, .mate(a))
-    XCTAssertEqual(s.tree.leaves.first?.id, a, "a conversation is the leftmost pane")
-    // Another request turns the same pane, from an editor too; `beside` opens its own, and an open one only takes focus.
-    s.tree.focus(editor)
-    CommandRegistry.openMatePane(&s, "/t/b.md", beside: false)
-    XCTAssertEqual(panes(), [a]); XCTAssertEqual(s.mates[a], "/t/b.md")
-    CommandRegistry.openMatePane(&s, "/t/c.md", beside: true)
-    let c = s.tree.focused
-    XCTAssertEqual(panes(), [a, c])
-    CommandRegistry.openMatePane(&s, "/t/b.md", beside: false)
-    XCTAssertEqual(s.tree.focused, a); XCTAssertEqual(panes(), [a, c])
-    // What a pane shows goes with it when two are swapped.
-    try r.execute("pane.swap", ["idA": .int(a), "idB": .int(editor)], state: &s).get()
-    XCTAssertEqual(s.mates, [editor: "/t/b.md", c: "/t/c.md"]); XCTAssertEqual(panes(), [c, editor])
-    // A Mate's file stacks on the reading side; with only a conversation open it opens right of it.
-    var one = WorkbenchState(); one.tree = PaneTree(single: .mate); one.mates = [1: "/t/a.md"]
-    _ = CommandRegistry.openMatePreview(&one, "/t/a/plan.png")
-    XCTAssertEqual(one.tree.leaves.map(\.kind), [.mate, .preview]); XCTAssertEqual(one.previews[one.tree.focused], "/t/a/plan.png")
-    _ = CommandRegistry.openMatePreview(&one, "/t/a/plan.md")
-    XCTAssertEqual(PaneTree.columns(one.tree.root), 2); XCTAssertEqual(one.tree.leaves.count, 3)
-    _ = CommandRegistry.openMatePreview(&one, "/t/a/plan.png")
-    XCTAssertEqual(one.tree.leaves.count, 3); XCTAssertEqual(one.previews[one.tree.focused], "/t/a/plan.png")
-    // ⌘D beside a conversation is a shell, not an empty copy.
-    s.tree.focus(c)
+    let tree = s.tree, tabs = s.titlebarTabs
+    s.openMate("/t/a.md"); s.openMate("/t/b.md")
+    XCTAssertEqual(s.mate, "/t/b.md"); XCTAssertEqual(s.tree, tree); XCTAssertEqual(s.titlebarTabs, tabs)
+    XCTAssertTrue(s.mateFocused); XCTAssertNil(s.focusedPane)
+    // ⌘W's command never reaches the shell behind it, and there is no pane to maximize.
+    s.tree.focus(2)
+    XCTAssertEqual(r.execute("pane.close", state: &s).failure?.code, .preconditionFailed)
+    XCTAssertEqual(r.execute("pane.maximize", state: &s).failure?.code, .preconditionFailed)
+    XCTAssertEqual(s.tree.leaves.count, 3)
+    // It stands before the first pane; opening a file leaves it the keyboard, going to a pane takes it.
+    try r.execute("pane.focusNext", state: &s).get(); XCTAssertEqual(s.focusedPane, 1)
+    try r.execute("pane.focusPrevious", state: &s).get(); XCTAssertTrue(s.mateFocused)
+    try r.execute("pane.focusPrevious", state: &s).get(); XCTAssertEqual(s.focusedPane, 3)
+    try r.execute("pane.focusNext", state: &s).get(); XCTAssertTrue(s.mateFocused)
+    s.openTab("b.swift"); XCTAssertTrue(s.mateFocused)
+    try r.execute("pane.focus", ["id": .int(3)], state: &s).get(); XCTAssertEqual(s.focusedPane, 3)
+    // ⌘D in it: a shell right of it.
+    s.openMate("/t/b.md")
     try r.execute("pane.splitRight", state: &s).get()
-    XCTAssertEqual(s.tree.leaves.first { $0.id == s.tree.focused }?.kind, .terminal)
-    // Saved with the layout; closed, its card is forgotten.
-    let kept = try JSONDecoder().decode(ProjectLayout.self, from: JSONEncoder().encode(s.layout))
-    XCTAssertEqual(kept.mates, s.mates)
-    s.tree.focus(c)
-    try r.execute("pane.close", state: &s).get()
-    XCTAssertEqual(s.mates, [editor: "/t/b.md"])
+    XCTAssertEqual(s.tree.leaves.first?.id, s.focusedPane); XCTAssertEqual(s.tree.leaves.first?.kind, .terminal)
+    // A maximized pane covers it.
+    try r.execute("pane.maximize", state: &s).get(); XCTAssertFalse(s.showsMate)
+    s.openMate("/t/b.md"); XCTAssertNil(s.tree.maximized); XCTAssertTrue(s.showsMate)
+    let panes = s.tree
+    try r.execute("mate.close", state: &s).get()
+    XCTAssertNil(s.mate); XCTAssertEqual(s.tree, panes); XCTAssertEqual(s.focusedPane, panes.focused)
+    XCTAssertEqual(r.execute("mate.close", state: &s).failure?.code, .preconditionFailed)
+  }
+
+  /// Beside nothing but the home screen it has the whole area; what opens there takes the empty editor's place.
+  func testAConversationAloneTakesTheHomeScreensPlace() throws {
+    let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString).resolvingSymlinksInPath()
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let png = dir.appending(path: "i.png").path
+    try Data([0x89, 0, 1]).write(to: URL(fileURLWithPath: png))
+    var home = WorkbenchState()
+    home.tree = PaneTree(single: .editor); home.tabs = []; home.active = nil
+    home.tree.sendToBackground(home.tree.split(1, .horizontal, kind: .terminal))
+    let background = home.tree.background
+    XCTAssertEqual(background.count, 1)
+    home.mate = "/t/a.md"
+    XCTAssertTrue(home.showsHome && home.mateFocused, "restored: nothing else could have the keyboard")
+    var s = home
+    try r.execute("mate.preview", ["path": .string(png), "focus": .bool(false)], state: &s).get()
+    XCTAssertEqual(s.tree.leaves.map(\.kind), [.preview]); XCTAssertTrue(s.mateFocused)
+    XCTAssertEqual(s.tree.background, background, "a Mate's own terminal lives on")
+    s = home
+    try r.execute("terminal.new", state: &s).get()
+    XCTAssertEqual(s.tree.leaves.map(\.kind), [.terminal]); XCTAssertEqual(s.focusedPane, s.tree.focused)
   }
 
   /// A Mate's own open leaves the owner where they are; the owner's switches its preview to the editor and back in place.
@@ -845,32 +882,76 @@ final class WorkbenchCommandTests: XCTestCase {
     var s = WorkbenchState()
     let editor = s.tree.focused
     s.openTab("mine.md")
-    CommandRegistry.openMatePane(&s, "/t/a.md", beside: false)
-    let talk = s.tree.focused, project = s.project
+    s.openMate("/t/a.md")
+    let project = s.project
     func shows(_ kind: PaneKind) -> Int { s.tree.leaves.filter { $0.kind == kind }.count }
     _ = CommandRegistry.openMateFile(&s, "/t/a/plan.md", focus: false)
-    XCTAssertEqual(s.tree.focused, talk); XCTAssertEqual(shows(.preview), 1)
-    XCTAssertEqual(PaneTree.columns(s.tree.root), 2, "stacked on the reading side")
+    s.syncEditorFiles()
+    XCTAssertTrue(s.mateFocused); XCTAssertEqual(shows(.preview), 1)
+    XCTAssertEqual(PaneTree.columns(s.tree.root), 1, "stacked onto the editor")
+    XCTAssertEqual(s.previews[s.tree.shown[0]], "/t/a/plan.md", "in front")
     // To write in: an editor tab of the Project shown, whichever Project owns the file. From an editor the file there stays.
-    for (from, file) in [(talk, "/t/a/q.sql"), (editor, "/t/a/r.sql")] {
-      s.tree.focus(from); s.syncEditorFiles()
-      let active = s.active
-      s.settingsOpen = true; s.tree.toggleMaximize()
-      _ = CommandRegistry.openMateFile(&s, file, edit: true, focus: false)
-      s.syncEditorFiles()
-      XCTAssertEqual(s.tree.focused, from); XCTAssertEqual(s.tree.maximized, from); XCTAssertTrue(s.settingsOpen)
-      if from == editor { XCTAssertEqual(s.active, active) }
-      XCTAssertTrue(s.tabs.contains { $0.hasSuffix(String(file.dropFirst())) }, file)
-      s.tree.toggleMaximize(); s.settingsOpen = false
-    }
+    _ = CommandRegistry.openMateFile(&s, "/t/a/q.sql", edit: true, focus: false)
+    s.syncEditorFiles()
+    XCTAssertTrue(s.mateFocused); XCTAssertEqual(s.active?.hasSuffix("t/a/q.sql"), true)
+    s.mateKeyboard = false; s.tree.focus(editor); s.syncEditorFiles()
+    let active = s.active
+    s.settingsOpen = true; s.tree.toggleMaximize()
+    _ = CommandRegistry.openMateFile(&s, "/t/a/r.sql", edit: true, focus: false)
+    s.syncEditorFiles()
+    XCTAssertEqual(s.focusedPane, editor); XCTAssertEqual(s.tree.maximized, editor); XCTAssertTrue(s.settingsOpen)
+    XCTAssertEqual(s.active, active); XCTAssertTrue(s.tabs.contains { $0.hasSuffix("t/a/r.sql") })
+    s.tree.toggleMaximize(); s.settingsOpen = false
     // The owner's button on a preview: the editor takes its place; the attachment clicked again goes to that editor.
     _ = CommandRegistry.openMateFile(&s, "/t/a/plan.md", edit: true)
     XCTAssertEqual(shows(.preview), 0); XCTAssertEqual(s.active?.hasSuffix("t/a/plan.md"), true)
     let there = s.tree.focused
-    s.tree.focus(talk)
+    s.openMate("/t/a.md")
     _ = CommandRegistry.openMateFile(&s, "/t/a/plan.md")
-    XCTAssertEqual(s.tree.focused, there); XCTAssertEqual(shows(.preview), 0)
-    XCTAssertEqual(s.project, project); XCTAssertEqual(s.mates, [talk: "/t/a.md"])
+    XCTAssertEqual(s.focusedPane, there); XCTAssertEqual(shows(.preview), 0)
+    XCTAssertEqual(s.project, project); XCTAssertEqual(s.mate, "/t/a.md")
+  }
+
+  /// ⌘⇧T brings the conversation back from any Project, and switching the Project leaves it.
+  func testTheConversationStaysAcrossProjectsAndReopens() throws {
+    let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString).resolvingSymlinksInPath()
+    try FileManager.default.createDirectory(at: ClairTodo.dir(home: dir), withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let card = ClairTodo.dir(home: dir).appending(path: "a.md").standardizedFileURL.path
+    try Data("x".utf8).write(to: URL(fileURLWithPath: card))
+    var s = WorkbenchState()
+    for name in ["one", "two"] {
+      try FileManager.default.createDirectory(at: dir.appending(path: name), withIntermediateDirectories: true)
+      s.openProject(WorkbenchProject(name: name, path: dir.appending(path: name).path), scanFiles: false)
+    }
+    s.openMate(card)
+    try r.execute("project.switch", ["name": .string("one")], state: &s).get()
+    XCTAssertEqual(s.mate, card)
+    try r.execute("mate.close", state: &s).get()
+    try r.execute("project.switch", ["name": .string("two")], state: &s).get()
+    try r.execute("tab.reopenClosed", state: &s).get()
+    XCTAssertEqual(s.mate, card); XCTAssertTrue(s.mateFocused)
+
+    let file = dir.appending(path: "workspace.json")
+    try s.save(to: file)
+    XCTAssertEqual(WorkbenchState.restore(from: file, scanFiles: false, home: dir)?.mate, card)
+    XCTAssertEqual(WorkbenchState.restore(from: file, scanFiles: false)?.mate, nil, "only a card")
+
+    // Saved by a Clair whose conversations were panes: every Project and setting survives, the one shown moves to the column.
+    var saved = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
+    saved["mate"] = nil
+    var layouts = try XCTUnwrap(saved["layouts"] as? [String: Any]), two = try XCTUnwrap(layouts["two"] as? [String: Any])
+    var tree = PaneTree(single: .terminal)
+    let talk = tree.openAtLeft(.graph)
+    let old = String(decoding: try JSONEncoder().encode(tree), as: UTF8.self).replacingOccurrences(of: "\"graph\"", with: "\"mate\"")
+    two["tree"] = try JSONSerialization.jsonObject(with: Data(old.utf8))
+    two["mates"] = try JSONSerialization.jsonObject(with: JSONEncoder().encode([talk: card]))
+    two["tabOrder"] = [["mate": ["_0": talk]], ["terminal": ["_0": 1]]]
+    layouts["two"] = two; saved["layouts"] = layouts
+    try JSONSerialization.data(withJSONObject: saved).write(to: file)
+    let back = try XCTUnwrap(WorkbenchState.restore(from: file, scanFiles: false, home: dir))
+    XCTAssertEqual(back.projects.map(\.name), s.projects.map(\.name)); XCTAssertEqual(back.project, "two")
+    XCTAssertEqual(back.tree.leaves.map(\.kind), [.terminal]); XCTAssertEqual(back.mate, card)
   }
 
   /// Owner, 2026-12-23: pages and pictures open to read, every other text (Markdown too) to write in; `mode` decides otherwise.
@@ -885,7 +966,7 @@ final class WorkbenchCommandTests: XCTestCase {
     for (path, reads) in [(md, false), (sql, false), (html, true), (svg, true), (png, true)] {
       XCTAssertEqual(CommandRegistry.readsAsPreview(path), reads, path)
       var s = WorkbenchState()
-      CommandRegistry.openMatePane(&s, "/t/a.md", beside: false)
+      s.openMate("/t/a.md")
       try r.execute("mate.preview", ["path": .string(path)], state: &s).get()
       XCTAssertEqual(s.previews.values.contains(path), reads, path)
       if path == md { XCTAssertFalse(s.showsRendered(s.active)) }

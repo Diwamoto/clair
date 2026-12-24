@@ -182,7 +182,7 @@ import Observation
         let panes = p.name == state.project ? state.chats : state.layouts[p.name]?.chats ?? [:]
         return panes.sorted { $0.key < $1.key }.map { pane, id in
           let s = chats.sessions[id]
-          let (status, detail) = Self.chatRow(s, read: p.name == state.project && pane == state.tree.focused)
+          let (status, detail) = Self.chatRow(s, read: p.name == state.project && pane == state.focusedPane)
           var title: String?
           for item in s?.transcript.items ?? [] { if case .user(let t, _) = item.kind, !t.isEmpty { title = String(t.prefix(60)); break } }
           var row = AgentSession(chat: p.name, pane: pane, title: AgentHistory.Provider.claude.rawValue, cwd: s?.cwd ?? p.path,
@@ -222,9 +222,9 @@ import Observation
     func focusNextWaiting() {
       let all = waitingPanes
       guard !all.isEmpty else { return }
-      let shown = state.mates[state.tree.focused]
+      let shown = state.mateFocused ? state.mate : nil
       let here = all.firstIndex {
-        ($0.project == state.project && $0.pane == state.tree.focused)
+        ($0.project == state.project && $0.pane == state.focusedPane)
           || (shown != nil && state.isHidden($0.project, $0.pane) && state.agentLaunch(in: $0.project, pane: $0.pane)?.card == shown)
       }
       let next = all[here.map { ($0 + 1) % all.count } ?? 0]
@@ -680,11 +680,11 @@ import Observation
     /// (`showMateFiles`). ponytail: kept for the session only.
     @ObservationIgnored private var mateFiles: [(card: String, path: String, edit: Bool)] = []
 
-    /// Opens what waited for a conversation now in the Project's panes, leaving the keyboard where it is.
+    /// Opens what waited for the conversation now shown, leaving the keyboard where it is.
     private func showMateFiles() {
-      let shown = Set(state.mates.values), ready = mateFiles.filter { shown.contains($0.card) }
+      let ready = mateFiles.filter { $0.card == state.mate }
       guard !ready.isEmpty else { return }
-      mateFiles.removeAll { shown.contains($0.card) }
+      mateFiles.removeAll { $0.card == state.mate }
       for f in ready { run("mate.preview", ["path": .string(f.path), "edit": .bool(f.edit), "focus": .bool(false)]) }
     }
 
@@ -838,7 +838,7 @@ import Observation
           }
         }
         if (id == "palette.find" && state.findTargetsFocusedPane) || id == "editor.replace" {
-          let pane = state.tree.focused
+          let pane = state.focusedPane ?? -1
           if state.tree.leaves.first(where: { $0.id == pane })?.kind == .terminal {
             PaneFind.shared.show(pane: pane, seed: ClairGhosttySurfaceView.selectedText(inPane: pane))
           } else if state.tree.leaves.first(where: { $0.id == pane })?.kind == .preview || (id == "palette.find" && state.showsRendered(state.active)) {
@@ -862,7 +862,7 @@ import Observation
           if let cwd = resume.map({ resumeDir($0, root: root) }) ?? root { chats.open(chat, cwd: cwd, resume: resume != nil, fork: fork) }
         }
         // ADR-0036: a chat is read once the person has had its pane focused.
-        let nowChat = state.chats[state.tree.focused]
+        let nowChat = state.focusedPane.flatMap { state.chats[$0] }
         for c in [focusedChat, nowChat].compactMap({ $0 }) { chats.sessions[c]?.unread = false }
         focusedChat = nowChat
         // ADR-0036: a chat lives as long as some Project's pane shows it; closing the pane (or the Project) ends its process.
@@ -1097,6 +1097,8 @@ import Observation
     /// Menu/palette entry point. Saving may materialise and write a 10 MiB snapshot, so the native
     /// UI acknowledges the shortcut immediately and completes the durable write off-main.
     public func performFromUI(_ id: String, _ input: CommandInput = [:]) {
+      // ⌘W in the conversation closes that, never the pane beside it (whose shell would end).
+      if id == "pane.close", state.mateFocused { _ = run("mate.close"); return }
       // Nothing but the empty editor (or the home screen) left: ⌘W quits like ⌘Q, confirmation included.
       // The editor showing a diff: ⌘W closes that diff tab (the command does it), never the file tab behind it.
       if id == "pane.close", state.tree.focused == state.diffPane { _ = run("pane.close"); return }
@@ -1107,7 +1109,7 @@ import Observation
       // Not in `run`: an agent's `tab.reopenClosed` must not start a `claude` process without the agent.chat approval.
       if id == "tab.reopenClosed" {
         _ = run(id)
-        if let chat = state.chats[state.tree.focused], chats.sessions[chat] == nil, let root = activeRoot,
+        if let chat = state.focusedPane.flatMap({ state.chats[$0] }), chats.sessions[chat] == nil, let root = activeRoot,
           let dir = resumeDir(chat, root: root) { chats.open(chat, cwd: dir, resume: true) }
         return
       }
@@ -1334,8 +1336,7 @@ import Observation
 
     /// `terminal.askAgent`: the focused terminal's selected output, pasted (bracketed) into another agent.
     private func askAgentAboutTerminalSelection() {
-      let pane = state.tree.focused
-      guard let text = ClairGhosttySurfaceView.selectedText(inPane: pane) else {
+      guard let pane = state.focusedPane, let text = ClairGhosttySurfaceView.selectedText(inPane: pane) else {
         languageNotice = tr("ターミナルで範囲を選択してください")
         return
       }
@@ -2125,11 +2126,13 @@ import Observation
     // U05: sidebar mode + source-control view. GUI-local (no command); the stage buttons go through git.stage/unstage.
     /// The sidebar's Mate panel (ADR-0045).
     static let mateMode = "mate"
-    /// The Mate panel or a conversation pane (ADR-0045) is up: the cards are kept read.
-    private var readsMates: Bool { st.showsMates || ui.sidebarMode == Self.mateMode && !st.sidebarHidden }
+    /// The Mate panel or a conversation (ADR-0045) is up: the cards are kept read.
+    private var readsMates: Bool { st.mate != nil || ui.sidebarMode == Self.mateMode && !st.sidebarHidden }
     /// An agent somewhere waits on the owner: the amber dot on the way to it.
     private var agentWaits: Bool { st.agentSessions.contains { $0.status == .blocked } || store.chats.waiting }
     @AppStorage("clair.sidebarWidth") private var sidebarWidth = 280.0
+    /// The conversation's column (`mateColumn`): half of what the canvas' 1440pt window leaves beside the sidebar.
+    @AppStorage("clair.mateColumnWidth") private var mateColumnWidth = 530.0
     /// タブの配置 = 縦: the tab column's width when open, whether it is folded to its icon rail, and the hover peek.
     @AppStorage("clair.tabColumnWidth") private var tabColumnWidth = 240.0
     @AppStorage("clair.tabColumnCollapsed") private var tabColumnCollapsed = false
@@ -2165,13 +2168,13 @@ import Observation
     /// body read changes (`st` fields, `ui`, `store`); otherwise the shell's re-render skips it.
     private struct RegionKey: Hashable {
       var reduceMotion: Bool, reduceTransparency: Bool, language: String?
-      var sidebarWidth: Double, tabColumnWidth: Double, tabColumnCollapsed: Bool
+      var sidebarWidth: Double, mateColumnWidth: Double, tabColumnWidth: Double, tabColumnCollapsed: Bool
       var paletteFocused: Bool, explorerFocused: Bool
     }
     private var regionKey: RegionKey {
       RegionKey(
         reduceMotion: reduceMotion, reduceTransparency: reduceTransparency, language: st.choices["language"],
-        sidebarWidth: sidebarWidth, tabColumnWidth: tabColumnWidth, tabColumnCollapsed: tabColumnCollapsed,
+        sidebarWidth: sidebarWidth, mateColumnWidth: mateColumnWidth, tabColumnWidth: tabColumnWidth, tabColumnCollapsed: tabColumnCollapsed,
         paletteFocused: paletteFocused, explorerFocused: explorerFocused)
     }
     private func region<Content: View>(@ViewBuilder _ content: @escaping () -> Content) -> some View {
@@ -2190,8 +2193,21 @@ import Observation
               region { tabColumnSlot }.zIndex(1)
               region { activityBar }
               if !st.sidebarHidden { region { sidebar } }
-              region { main }.readingPanel(tiled: ui.review == nil && !st.panesClosed)
-                .padding(.leading, st.sidebarHidden ? DesignTokens.Glass.inset : 0)
+              // The conversation gives way to one pane's width, down to its own least (the panes then scroll), and with nothing
+              // else open has the whole area (canvas OneMate).
+              let talks = st.showsMate && ui.review == nil, alone = talks && st.showsHome
+              GeometryReader { g in
+                let room = g.size.width
+                HStack(spacing: 0) {
+                  if talks { region { mateColumn }.frame(width: alone ? room : min(mateColumnWidth, max(room - Self.minPaneWidth, Self.minMateWidth))) }
+                  if !alone { region { main }.readingPanel(tiled: ui.review == nil && !st.panesClosed) }
+                }
+              }
+              .padding(.leading, st.sidebarHidden ? DesignTokens.Glass.inset : 0)
+            }
+            // However the review goes away (close, send, Project switch), its chat goes with it.
+            .onChange(of: ui.review?.chatKey) { old, new in
+              if let old, old != new { store.closeTerminal(old) }
             }
             // The glass gaps above and between the panels are titlebar too, not only the tab column's and activity bar's tops.
             .background(alignment: .top) { TitlebarArea().frame(height: ChromeBudget.titlebar) }
@@ -2354,7 +2370,7 @@ import Observation
         WarmScreens(agents: waiting.compactMap(boardAgent).filter { st.panes(of: $0.session.project)?.isHidden($0.session.pane) == true })
         BoardApprovalKeys(
           blocked: blocked,
-          selected: Binding(get: { st.settingsOpen ? nil : st.mates[st.tree.focused] },
+          selected: Binding(get: { st.mateFocused && !st.settingsOpen ? st.mate : nil },
                             set: { if let path = $0 { store.run("mate.open", ["path": .string(path)]) } }), answer: answerApproval)
           .onChange(of: blocked) { _, blocked in
             // The agent moved on (answered in its own terminal, or exited): the preview no longer describes a question.
@@ -2582,9 +2598,8 @@ import Observation
               case .file(let path):
                 fileTab(path, projectActive: active, project: p.name,
                   selected: selectedTab == tab, dirty: dirty.contains(path))
-              case .terminal(let id), .graph(let id), .preview(let id), .mate(let id):
-                let title = tab == .graph(id) ? tr("コミットグラフ") : tab == .mate(id) ? mateTitle(mateCard(p.name, id))
-                  : tab == .preview(id) ? previewTabTitle(p.name, id) : terminalTabTitle(p.name, id)
+              case .terminal(let id), .graph(let id), .preview(let id):
+                let title = tab == .graph(id) ? tr("コミットグラフ") : tab == .preview(id) ? previewTabTitle(p.name, id) : terminalTabTitle(p.name, id)
                 let agent = st.agentSessions.first { $0.project == p.name && $0.pane == id && !$0.status.isExited }
                 let focus = {
                   if !active { store.run("project.switch", ["name": .string(p.name)]) }
@@ -2596,7 +2611,7 @@ import Observation
                   onClose: {
                     if !active { store.run("project.switch", ["name": .string(p.name)]) }
                     store.run("pane.focus", ["id": .int(id)]); store.run("pane.close")
-                  }, icon: tab == .graph(id) ? "point.3.connected.trianglepath.dotted" : tab == .mate(id) ? "bubble.left.and.bubble.right" : tab == .preview(id) ? previewIcon(p.name, id) : "terminal",
+                  }, icon: tab == .graph(id) ? "point.3.connected.trianglepath.dotted" : tab == .preview(id) ? previewIcon(p.name, id) : "terminal",
                   providerIcon: tab == .terminal(id) ? agent?.title : nil,
                   onMove: active ? { from in store.run("tab.reorder", ["source": .string(from), "target": .string(tab.dragID)]) } : nil)
                 .help(title)
@@ -2885,7 +2900,7 @@ import Observation
           mateSidebar
         } else if ui.sidebarMode == HTMLToolsSidebar.mode {
           HTMLToolsSidebar(
-            current: st.tree.leaves.first { $0.id == st.tree.focused && $0.kind == .preview }.flatMap { st.previews[$0.id] },
+            current: st.tree.leaves.first { $0.id == st.focusedPane && $0.kind == .preview }.flatMap { st.previews[$0.id] },
             open: { store.run("tool.open", ["name": .string($0)]) },
             gallery: { store.run("tool.gallery") },
             add: addTools,
@@ -3163,20 +3178,36 @@ import Observation
 
     private func closeMateAsk() { withAnimation(reduceMotion ? nil : .easeOut(duration: Motion.overlayDuration)) { ui.mateAsk = nil } }
 
-    /// A request's conversation, in a pane of the Project shown (ADR-0045).
+    /// A request's conversation in the Mate column (ADR-0045).
     private func showMateThread(_ path: String) { store.run("mate.open", ["path": .string(path)]) }
 
-    /// The card a Mate pane shows, in the active Project or a saved layout.
-    private func mateCard(_ project: String, _ pane: Int) -> String? {
-      project == st.project ? st.mates[pane] : st.layouts[project]?.mates[pane]
+    /// ADR-0045: a request's conversation, whichever Project its Mate belongs to: one column of the window, left of the panes
+    /// and not one of them (owner, 2026-12-24), so nothing moves it, stacks onto it or comes between.
+    @ViewBuilder private var mateColumn: some View {
+      if let path = st.mate {
+        let focused = st.mateFocused && !st.settingsOpen
+        mateThread(path, focused: focused)
+          .simultaneousGesture(TapGesture().onEnded { if !st.mateFocused { showMateThread(path) } })
+          .paneCard(focused: focused)
+          .overlay(alignment: .top) {
+            if st.showsHome, debugControlsVisible { debugToolbar.padding(.top, 12) }  // `main`, which shows it, is not up
+          }
+          .overlay {
+            // The width on screen, not the kept one: a narrow window gives the column less.
+            if !st.showsHome {
+              GeometryReader { g in
+                SplitHandle(horizontal: true, ratio: g.size.width + DesignTokens.Glass.inset, total: 1, limits: Self.minMateWidth...2000, onRatio: { mateColumnWidth = $0 })
+                  .frame(width: 7).position(x: g.size.width + DesignTokens.Glass.inset / 2, y: g.size.height / 2)
+              }
+            }
+          }
+          .padding([.vertical, .trailing], DesignTokens.Glass.inset)
+      }
     }
 
-    private func mateTitle(_ path: String?) -> String { ui.todos.first { $0.path == path }?.title ?? "Mate" }
-
-    /// ADR-0045: a request's conversation as a pane, whichever Project its Mate belongs to.
-    private func matePane(_ id: Int, _ path: String) -> AnyView {
+    private func mateThread(_ path: String, focused: Bool) -> some View {
       let board = store.board(ui.todos), mine = { (c: TodoBoardCard) in c.todo.path == path }
-      return AnyView(MateScreen(
+      return MateScreen(
         cards: board.cards.filter(mine), archived: board.archived.filter(mine), agent: boardAgent,
         projects: mateProjects, colors: mateColors, roots: mateRoots,
         run: { store.run($0, $1) }, confirm: { menus.ask($0) }, reload: { reloadTodos() }, interrupt: { store.interruptAgent($0) },
@@ -3189,16 +3220,11 @@ import Observation
           ?? st.active.flatMap { file in
             store.activeRoot.map { URL(fileURLWithPath: file, relativeTo: URL(fileURLWithPath: $0, isDirectory: true)).standardizedFileURL.path }
           },
-        selected: Binding(get: { path }, set: { now in
-          guard now == nil else { return }
-          store.run("pane.focus", ["id": .int(id)]); store.run("pane.close")
-        }),
+        selected: Binding(get: { path }, set: { if $0 == nil { store.run("mate.close") } }),
         poll: ui.todosPolled,
-        pane: .init(focused: id == st.tree.focused && !st.settingsOpen,
-                    onFocus: { store.run("pane.focus", ["id": .int(id)]) },
-                    drag: { ui.draggingPane = id; return NSItemProvider(object: NSString(string: "\(id)")) }),
+        pane: .init(focused: focused, onFocus: { showMateThread(path) }),
         subagents: store.subagents, openSubagent: openSubagent)
-        .equatable().id(path))
+        .equatable().id(path)
     }
 
     /// 設定 › 使用状況 floats in the middle of the window (canvas: Usage). It is still the settings state, so
@@ -3340,19 +3366,19 @@ import Observation
       })
     }
 
-    /// ADR-0045: the sidebar's Mate panel. A request opens in the panes without leaving the Project; an agent started by
+    /// ADR-0045: the sidebar's Mate panel. A request opens in its column without leaving the Project; an agent started by
     /// hand lives in its own Project's pane, so going to it does.
     private var mateSidebar: some View {
       let board = store.board(ui.todos), cards = board.cards.filter(\.todo.mate), archived = board.archived.filter(\.todo.mate)
       let terminals = st.agentSessions.map(store.glanced)
       // Before the cards are read, a request's own agent would show as one started by hand.
       let agents = ui.todosPolled == 0 ? [] : Mate.byHand(terminals + store.chatRows, cards: cards + archived)
-      let here = st.tree.focused, key = NotificationLog.paneKey(st.project, here)
+      let here = st.focusedPane, key = here.map { NotificationLog.paneKey(st.project, $0) }
       let editing = st.tree.leaves.first { $0.id == here }?.kind == .editor
       let current = agents.contains { $0.id == key } ? key : editing ? st.active.flatMap(AgentHistory.id(tab:)) : nil
       let side = MateScreen.Side(
         agents: agents, doing: Dictionary(terminals.compactMap { s in s.sessionID.flatMap { id in s.doing.map { (id, $0) } } }, uniquingKeysWith: { $1 }),
-        current: current, keys: st.mates[here] != nil && !st.settingsOpen,
+        current: current, keys: st.mateFocused && !st.settingsOpen,
         focus: focusAgent,
         beside: { s in
           // Another Project's pane cannot sit beside this one: it is just focused there. Focused first, as one in the
@@ -3378,10 +3404,8 @@ import Observation
         openAgent: focusAgent,
         openFile: { store.run("file.open", ["path": .string($0)]) },
         openPreview: { store.run("mate.preview", ["path": .string($0)]) }, previewing: nil,
-        selected: Binding(get: { st.mates[here] ?? st.mates.min { $0.key < $1.key }?.value },
-                          set: { if let path = $0 { store.run("mate.open", ["path": .string(path)]) } }),
+        selected: Binding(get: { st.mate }, set: { if let path = $0 { showMateThread(path) } }),
         poll: ui.todosPolled,
-        openPane: { store.run("mate.open", ["path": .string($0), "beside": .bool(true)]) },
         side: side, subagents: store.subagents, openSubagent: openSubagent)
         .equatable()
     }
@@ -3564,7 +3588,6 @@ import Observation
 
     /// ADR-0036: a chat pane's view. A restored pane has no process; resuming it is the user's own button press.
     private func chatPane(_ pane: Int) -> AnyView {
-      if let card = st.mates[pane] { return matePane(pane, card) }
       guard let chat = st.chats[pane] else { return AnyView(C.canvas) }
       return AnyView(ClaudeChatView(
         tabID: chat, session: store.chats.sessions[chat], fontSize: editorStyle(pane: pane).size + Self.chatStep,  // ⌘= / ⌘- per pane
@@ -4572,7 +4595,7 @@ import Observation
             DiffView(
               target: d, model: loaded.model, threads: [:], suggestions: [], onComment: { _, _, _ in }, onSuggest: { _, _ in },
               onResolve: { _ in }, onApply: { _ in nil }, onReject: { _ in }, onSend: nil, onClose: { closeDiff() }, editor: nil,
-              onSave: nil, isDirty: false, label: tr("Claude の提案"), commentable: false, keys: st.tree.focused == st.diffPane)
+              onSave: nil, isDirty: false, label: tr("Claude の提案"), commentable: false, keys: st.focusedPane == st.diffPane)
             .id(d)
           } else {
           DiffView(
@@ -4602,14 +4625,14 @@ import Observation
             },
             onClose: { closeDiff() },
             editor: d.staged ? nil : EditorPane(
-              buffers: store.buffers, root: root, path: d.path, focused: !st.settingsOpen && st.tree.focused == st.diffPane,
+              buffers: store.buffers, root: root, path: d.path, focused: !st.settingsOpen && st.focusedPane == st.diffPane,
               softWrap: st.toggles["softWrap"] == true, style: editorStyle(pane: st.diffPane),
               onEdit: { store.edited($0) },
               onCaret: { store.editorSelectionChanged($0, $1, in: $2) }),
             onSave: d.staged ? nil : {
               Task { if await store.saveFile(d.path) { loadDiff(clear: false) } }
             },
-            isDirty: st.dirty.contains(d.path), keys: st.tree.focused == st.diffPane,
+            isDirty: st.dirty.contains(d.path), keys: st.focusedPane == st.diffPane,
             onStageBlock: d.untracked || d.against != nil ? nil : { patch, reverse in
               if case .success(.text(let message)) = store.run("git.stagePatch", ["patch": .string(patch), "reverse": .bool(reverse)]) {
                 store.languageNotice = message
@@ -4644,15 +4667,15 @@ import Observation
           ScrollView(.horizontal) {
             PaneView(
             node: shown,
-            // No pane is focused under settings, so a rebuilt editor/terminal cannot take the keyboard back; closing refocuses it.
-            focused: st.settingsOpen ? -1 : st.tree.focused, launches: st.launches, project: store.activeRoot ?? st.project, onFocus: { store.run("pane.focus", ["id": .int($0)]) },
+            // No pane is focused under settings (or while the conversation has the keyboard), so a rebuilt editor/terminal cannot take the keyboard back; closing refocuses it.
+            focused: st.settingsOpen ? -1 : st.focusedPane ?? -1, launches: st.launches, project: store.activeRoot ?? st.project, onFocus: { store.run("pane.focus", ["id": .int($0)]) },
             onFacts: { [project = st.project] in store.facts(project: project, pane: $0, bells: $1, exit: $2, notification: $3) },
             onTitle: { [project = st.project] in store.title(project: project, pane: $0, $1) },
-            title: { st.mates[$0] != nil ? mateTitle(st.mates[$0]) : st.chats[$0] != nil ? chatTitle(chatSession(st.project, $0)) : terminalTabTitle(st.project, $0) },
+            title: { st.chats[$0] != nil ? chatTitle(chatSession(st.project, $0)) : terminalTabTitle(st.project, $0) },
             provider: { id in st.agentSessions.first { $0.project == st.project && $0.pane == id && !$0.status.isExited }?.title },
             mate: { id in
               // ponytail: the title comes from the last Mate list / ⌘⇧I read of the cards; until then the terminal's title shows.
-              (st.mates[id] ?? st.launches[id]?.card).map { path in
+              st.launches[id]?.card.map { path in
                 let card = ui.todos.first { $0.path == path }
                 let p = card?.project ?? st.project
                 return PaneMate(project: p == ClairTodo.noProject ? "" : p, color: mateColors[p], title: card?.title)
@@ -4683,14 +4706,12 @@ import Observation
       .overlay(alignment: .top) {
         if debugControlsVisible { debugToolbar.padding(.top, 12) }
       }
-      // However the review goes away (close, send, Project switch), its chat goes with it.
-      .onChange(of: ui.review?.chatKey) { old, new in
-        if let old, old != new { store.closeTerminal(old) }
-      }
     }
 
     /// The narrowest a pane gets before the pane area scrolls sideways instead (ponytail: not on the canvas yet).
     private static let minPaneWidth: CGFloat = 280
+    /// `mateColumn`'s least width: a pane's, with the gap after it.
+    private static let minMateWidth = minPaneWidth + DesignTokens.Glass.inset
 
     /// A history chat tab in the editor; a restored tab finds its chat before showing it.
     @ViewBuilder private func historyTab(_ id: String) -> some View {
@@ -6578,7 +6599,6 @@ import Observation
         if let path, AgentHistory.id(tab: path) != nil { return .init(id: id, label: tr("チャット履歴"), symbol: "bubble.left.and.bubble.right") }
         return .init(id: id, label: path.map { ($0 as NSString).lastPathComponent } ?? tr("エディタ"), symbol: path == nil ? "doc" : nil, path: path)
       case .graph: return .init(id: id, label: tr("コミットグラフ"), symbol: "arrow.triangle.branch")
-      case .mate: return .init(id: id, label: title(id), mate: mate(id))
       }
     }
 
@@ -6601,7 +6621,7 @@ import Observation
       // An editor showing a file gets the pane header (file name; its breadcrumb sits below). The home screen, a diff
       // (DiffView has its own header) and virtual tabs (browser, history, proposal) keep their own chrome.
       let file = (editor.editorFiles[id] ?? editor.path).flatMap { FileBrowser.isVirtualTab($0) ? nil : $0 }
-      let header = kind == .editor ? file != nil && diff?.pane != id : kind != .graph && kind != .mate  // a conversation's own header names it, drags it and closes it
+      let header = kind == .editor ? file != nil && diff?.pane != id : kind != .graph
         VStack(spacing: 0) {
           if let stack {
             PaneStackHeader(
@@ -6630,7 +6650,7 @@ import Observation
               run("file.open", input)
             }).id(ClairWorkbenchStore.terminalKey(root: project, pane: id)) }  // one surface per terminal leaf, attached to the daemon shell keyed by project#pane; .id rebuilds it on a project switch (updateNSView never re-attaches)
             else if kind == .graph { CommitGraphPane(root: project) }
-            else if kind == .chat || kind == .mate { chat(id) }
+            else if kind == .chat { chat(id) }
             // A Mate's file (`mate.preview`): drawn as it reads. An HTML tool is also an absolute path.
             else if kind == .preview, let path = editor.previews[id], path.hasPrefix("/"), !HTMLTools.isTool(path) {
               MateArtifactView(path: path, openInEditor: { run("mate.preview", ["path": .string(path), "edit": .bool(true)]) }).id(path)
@@ -6665,7 +6685,7 @@ import Observation
           }
           // Dim an unfocused terminal's body only; its header keeps full strength (owner trial 2026-12-07, may revert).
           // Editor, preview and chat panes stay fully legible even when another pane is focused.
-          .opacity(kind == .editor || kind == .preview || kind == .chat || kind == .mate || id == focused ? 1 : 0.75)
+          .opacity(kind == .editor || kind == .preview || kind == .chat || id == focused ? 1 : 0.75)
         }
         .paneCard(focused: id == focused)
         .overlay { if kind == .editor || kind == .terminal { SettingsInspectOutline(kind: kind == .editor ? .editor : .terminal) } }

@@ -443,18 +443,15 @@
     @Binding var selected: String?
     /// The TODO poll's count: the body also reads the cards' sheets and times itself, so each poll still redraws it.
     var poll = 0
-    /// ADR-0045: set, this is one of the Project's panes and shows only `selected`'s conversation (`cards` holds just that
-    /// request); its header is the pane's drag handle, and × closes the pane by clearing `selected`.
+    /// ADR-0045: set, this is the window's Mate column and shows only `selected`'s conversation (`cards` holds just that
+    /// request); × closes it by clearing `selected`.
     struct Pane {
       let focused: Bool
       let onFocus: () -> Void
-      let drag: () -> NSItemProvider
     }
     var pane: Pane? = nil
-    /// ⌘-click and the row's menu: that request's conversation as a pane of the Project shown.
-    var openPane: ((String) -> Void)? = nil
     /// ADR-0045 stage 2: set, this is the sidebar's Mate panel — the one list of requests, agents started by hand and past
-    /// chats. `selected` is then the request whose conversation the panes show, and setting it opens that conversation.
+    /// chats. `selected` is then the request whose conversation the column shows, and setting it opens that conversation.
     struct Side {
       /// The agents started by hand (`Mate.byHand`).
       let agents: [AgentSession]
@@ -555,7 +552,7 @@
       if let side { sideList(side) } else { paneThread }
     }
 
-    /// The conversation alone, as a pane (`pane`). The keyboard follows the pane's focus, and a click in its box focuses it.
+    /// The conversation alone, as the Mate column (`pane`). The keyboard follows its focus, and a click in its box focuses it.
     @ViewBuilder private var paneThread: some View {
       let session = current?.todo.session
       Group {
@@ -564,7 +561,7 @@
           Text(poll == 0 ? "" : tr("この依頼は見つかりません")).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textTertiary)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-          // Held to the pane's width: a picture shrinks with it instead of spilling over the next pane.
+          // Held to the column's width: a picture shrinks with it instead of spilling over the panes.
           GeometryReader { g in
             thread.frame(width: g.size.width, alignment: .leading).environment(\.matePictureWidth, min(360, max(g.size.width - 96, 120)))
           }
@@ -990,7 +987,7 @@
       .background(on ? DesignTokens.Glass.cardSelected : tint.opacity(0.07), in: box)
       .overlay(box.strokeBorder(tint.opacity(on ? 0.8 : 0.45)))
       .contentShape(Rectangle())
-      .modifier(PickOnPress(pick: { choose(c) }, held: { hold(c, $0, $1) }))
+      .modifier(PickOnPress(pick: { selected = c.todo.path }, held: { hold(c, $0, $1) }))
       .contextMenu { menu(c) }
       .accessibilityElement(children: .contain).accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
@@ -1024,7 +1021,7 @@
       .padding(.leading, 5).padding(.trailing, 10).padding(.vertical, 5)
       .sidebarSelection(on).modifier(HoverWash(radius: Radius.card))
       .contentShape(Rectangle())
-      .modifier(PickOnPress(pick: { choose(c) }, held: { hold(c, $0, $1) }))
+      .modifier(PickOnPress(pick: { selected = c.todo.path }, held: { hold(c, $0, $1) }))
       .contextMenu { menu(c) }
       .accessibilityElement(children: .contain).accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
     }
@@ -1081,13 +1078,7 @@
       }
     }
 
-    /// A click on a row opens it here; ⌘-click as a pane of the Project shown.
-    private func choose(_ c: TodoBoardCard) {
-      if let openPane, NSEvent.modifierFlags.contains(.command) { openPane(c.todo.path) } else { selected = c.todo.path }
-    }
-
     @ViewBuilder private func menu(_ c: TodoBoardCard) -> some View {
-      if let openPane { Button(tr("新しいペインで開く")) { openPane(c.todo.path) } }
       subagentMenu(c.todo.session)
       Button(tr("TODO を開く")) { openFile(c.todo.path) }
       // ~/.clair is hidden in Finder: open the card folder (Mate's HTML/CSV live there), or reveal the TODO without one.
@@ -1150,9 +1141,7 @@
         // ponytail: one stat per file of the open card per render (every 2 s); cache with the card's poll if folders grow to hundreds.
         let files = Files(all: Mate.made(c.artifacts.compactMap { p in modified(p).map { (path: p, at: $0) } }), replies: Mate.replies(log))
         VStack(alignment: .leading, spacing: 0) {
-          if let pane {
-            header(c, a, files).contentShape(Rectangle()).onDrag(pane.drag)
-          } else { header(c, a, files) }
+          header(c, a, files)
           Rectangle().fill(L.hairline).frame(height: 1)
           // The frame and the box show at once, the messages once they are read: they come in whole and at their end
           // instead of growing under the eye (owner, 2026-12-22).

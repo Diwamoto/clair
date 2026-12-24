@@ -163,7 +163,7 @@ final class WorkbenchProjectTests: XCTestCase {
           s.tree = PaneTree(single: .editor)
           let editor = s.tree.focused
           if let before { s.openTab(before) }
-          let other = s.tree.split(editor, .horizontal, kind: .mate)
+          let other = s.tree.split(editor, .horizontal, kind: .terminal)
           if stacked { s.tree.stackLeaf(other, onto: editor) }
           s.tree.focus(other)
           if maximized { s.tree.toggleMaximize() }

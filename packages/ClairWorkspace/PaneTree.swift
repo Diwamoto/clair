@@ -6,14 +6,14 @@ import Foundation
 public enum PaneKind: String, Sendable, Equatable, Codable {
   /// E15: `preview` renders the active Markdown file beside the editor. V17: `graph` is the commit graph.
   /// ADR-0036: `chat` is a Claude Code chat (its session id is `WorkbenchState.chats[pane]`).
-  /// ADR-0045: `mate` is a request's conversation (its card is `WorkbenchState.mates[pane]`).
-  case editor, terminal, preview, graph, chat, mate
+  case editor, terminal, preview, graph, chat
 
   /// U06: the Agent panel is gone — an agent is a raw terminal session (ADR-0002), so a saved
   /// `agent` leaf restores as a terminal instead of failing the whole workspace restore.
   public init(from decoder: Decoder) throws {
     let raw = try decoder.singleValueContainer().decode(String.self)
-    guard let kind = raw == "agent" ? .terminal : Self(rawValue: raw) else {
+    // `mate`: a request's conversation, until it left the panes (2026-12-24); `ProjectLayout` closes the leaf.
+    guard let kind = raw == "agent" ? .terminal : raw == "mate" ? .editor : Self(rawValue: raw) else {
       throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "unknown pane kind \(raw)"))
     }
     self = kind
@@ -112,13 +112,12 @@ public struct PaneTree: Sendable, Equatable, Codable {
   }
 
   /// Puts a background terminal among the panes, stacked where a conversation's files open so the conversation keeps its
-  /// width: onto a terminal, else a preview, an editor or another pane; with only conversations open, right of them.
+  /// width: onto a terminal, else a preview, an editor or another pane.
   private mutating func reveal(_ id: Int) {
-    let hosts = leaves.filter { $0.kind != .mate }
-    let host = [PaneKind.terminal, .preview, .editor].lazy.compactMap { k in hosts.first { $0.kind == k } }.first ?? hosts.first
+    let hosts = leaves
+    let target = ([PaneKind.terminal, .preview, .editor].lazy.compactMap { k in hosts.first { $0.kind == k } }.first ?? hosts[0]).id
     let leaf = Node.leaf(id: id, kind: .terminal)
     maximized = nil
-    guard let target = host?.id else { root = Self.lead(root, leaf); return }
     root = Self.map(root) { n in
       guard Self.isFrame(n, of: target) else { return nil }
       if case .stack(_, let panes) = n { return .stack(selected: id, panes: panes + [leaf]) }
@@ -231,44 +230,18 @@ public struct PaneTree: Sendable, Equatable, Codable {
     if maximized == old { maximized = replacement }
   }
 
-  /// A new pane on the left edge, one column wide. Mates' conversations stay leftmost (owner, 2026-12-23): any other
-  /// kind goes right of the ones there. Takes focus; returns its id.
+  /// A new pane on the left edge, one column wide. Takes focus; returns its id.
   @discardableResult
   public mutating func openAtLeft(_ kind: PaneKind) -> Int {
     let new = nextID
     nextID += 1
-    root = Self.lead(root, .leaf(id: new, kind: kind))
+    root = .split(axis: .horizontal, ratio: 1 / Double(Self.columns(root) + 1), first: .leaf(id: new, kind: kind), second: root)
     focused = new
     maximized = nil
     return new
   }
 
-  private static func lead(_ n: Node, _ leaf: Node) -> Node {
-    guard !startsWithMate(leaf), startsWithMate(n) else { return .split(axis: .horizontal, ratio: 1 / Double(columns(n) + 1), first: leaf, second: n) }
-    guard case .split(.horizontal, let ratio, let a, let b) = n, !(onlyMates(a) && onlyMates(b)) else {
-      let c = Double(columns(n))
-      return .split(axis: .horizontal, ratio: c / (c + 1), first: n, second: leaf)
-    }
-    return onlyMates(a) ? .split(axis: .horizontal, ratio: ratio, first: a, second: lead(b, leaf))
-      : .split(axis: .horizontal, ratio: ratio, first: lead(a, leaf), second: b)
-  }
-
-  /// A conversation is on `n`'s left edge.
-  private static func startsWithMate(_ n: Node) -> Bool {
-    switch n {
-    case .leaf(_, let kind): kind == .mate
-    case .stack(_, let panes): panes.contains(where: startsWithMate)
-    case .split(.horizontal, _, let a, _): startsWithMate(a)
-    case .split(.vertical, _, let a, let b): startsWithMate(a) || startsWithMate(b)
-    }
-  }
-
-  /// Every column of `n` holds a conversation.
-  private static func onlyMates(_ n: Node) -> Bool {
-    if case .split(.horizontal, _, let a, let b) = n { onlyMates(a) && onlyMates(b) } else { startsWithMate(n) }
-  }
-
-  /// An editor opens on the left edge, right of Mates' conversations; once open it moves and stacks like any pane (2026-12-07 owner request).
+  /// An editor opens on the left edge; once open it moves and stacks like any pane (2026-12-07 owner request).
   /// It takes one column's share, as wide as each column beside it, not 62% (2026-12-15 owner: too large).
   public mutating func ensureEditorAtLeft() {
     if mainEditor == nil { openAtLeft(.editor) }
@@ -346,6 +319,8 @@ public struct PaneTree: Sendable, Equatable, Codable {
   }
 
   /// The panes on screen in appearance order: every leaf, and one selected tab per stack.
+  public var shown: [Int] { Self.shown(root) }
+
   private static func shown(_ n: Node) -> [Int] {
     switch n {
     case .leaf(let id, _): [id]
@@ -371,6 +346,16 @@ public struct PaneTree: Sendable, Equatable, Codable {
     else { return }
     root = Self.mapLeaves(root) { id, _ in id == idA ? (idA, kindB) : id == idB ? (idB, kindA) : nil }
     backgroundIDs = backgroundIDs?.map { $0 == idA ? idB : $0 == idB ? idA : $0 }
+  }
+
+  /// Moves `id` into `target`'s place in appearance order and shifts the panes between them by one, whatever frames they
+  /// are in: a tab dragged along the tab column. Shape, ratios and focus stay; every pane keeps its id (so its session).
+  public mutating func reorder(_ id: Int, to target: Int) {
+    var order = leaves
+    guard let from = order.firstIndex(where: { $0.id == id }), let to = order.firstIndex(where: { $0.id == target }), from != to else { return }
+    order.insert(order.remove(at: from), at: to)
+    var next = order.makeIterator()
+    root = Self.select(Self.mapLeaves(root) { _, _ in next.next().map { ($0.id, $0.kind) } }, focused)
   }
 
   public enum Edge: String, Sendable, CaseIterable {
@@ -516,8 +501,8 @@ public struct PaneTree: Sendable, Equatable, Codable {
     case .split(let ax, let r, let a, let b): return .split(axis: ax, ratio: r, first: mapLeaves(a, f), second: mapLeaves(b, f))
     case .stack(let selected, let panes):
       let mapped = panes.map { mapLeaves($0, f) }
-      // A replaced selected pane stays selected under its new id.
-      let index = panes.firstIndex { contains($0, selected) } ?? 0
+      // The selected pane stays selected; one replaced or moved out leaves its slot selected.
+      let index = mapped.firstIndex { contains($0, selected) } ?? panes.firstIndex { contains($0, selected) } ?? 0
       return .stack(selected: leaves(mapped[index])[0].id, panes: mapped)
     }
   }

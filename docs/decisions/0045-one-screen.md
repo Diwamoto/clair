@@ -97,6 +97,16 @@ Mate の一覧とアーカイブに分かれている。オーナーは 2026-12-
 - 完了にすると「後で見る」から外れる。agent が一度も付いていないものは読む会話が無いので、そのまま「過去」に移す。
 - `mate` の無い以前の TODO と `todo.attach` のカードは出さない。
 
+### 追記: 会話をペインの外に出す(2026-12-24)
+
+- 会話はペインではなく、サイドバーとペインの間の固定の列にする。ウインドウに 1 つだけで、Project を切り替えても同じ会話を出したままにする。上の「会話はペイン」「並べたいときだけ
+  ⌘クリックで増やす」と、2026-12-23 の「開いたあとはどのペインも動かせる」を置き換える。
+- 理由: オーナーは会話を複数開くことがなく、ペインの分割・重ねる・移動は要らなかった。一番左なのは開く場所だけの決まりだったので、動かしたり入れ替えたりすると会話がほかのペインの間に混ざった。
+- 無くなるもの: 会話を並べて開くこと(⌘クリック・「新しいペインで開く」・`beside=`)、会話のペインの移動・重ねる・最大化、タブ列の会話のタブ。
+- タブ列は画面のペインの並びから直接作り、独自の並び順(`tabOrder`)はやめる。タブのドラッグは画面のペインも動かす。並びが 2 つあると、また食い違うため。
+- 会話にキーボードがある間の `pane.close` は失敗する。後ろにあるペインの shell を終わらせないためで、⌘W は `mate.close` に渡す。
+- 会話のペインを含む保存済みのレイアウトは、ペインを閉じ、表示中の Project にあった会話を列に移して開く。Project と設定は失わない。
+
 ## Consequences
 
 ### Positive
@@ -108,13 +118,14 @@ Mate の一覧とアーカイブに分かれている。オーナーは 2026-12-
 
 - タブ列・activity bar・サイドバーの 3 列が左に並び、幅 1440 ではエディタと会話がそれぞれ 400pt ほどになる。
 - 段階 3 までは、同じ会話を Mate 画面とペインの両方で開ける。
-- `mate` のペインを含む保存済みのレイアウトは、これより前の版の Clair では読めない(その版に戻すとレイアウトが既定に戻る)。
+- `mate` のペインを含む保存済みのレイアウトは、これより前の版の Clair では読めない(その版に戻すとレイアウトが既定に戻る)。2026-12-24 からは保存しない。
 
 ## Validation
 
-- unit test: `testMateConversationPanes`(ペインの使い回し・⌘クリックで増やす・入れ替え・保存・閉じる・ファイルの場所)。
+- unit test: `testTheConversationIsNotAPane`・`testAConversationAloneTakesTheHomeScreensPlace`・`testTheConversationStaysAcrossProjectsAndReopens`(列の状態・キーボード・⌘W・Project の切り替え・⌘⇧T・以前の保存の移行)。
+- unit test: `testTabsFollowThePanesOnScreen`・`testReorderMovesAPaneAlongTheScreenOrder`(タブ列の順)。
 - unit test: `testOneListHoldsEachConversationOnce`(依頼の agent・session と過去のチャットが二重に出ない)。
-- 描画: `CLAIR_SNAPSHOT=1` の `testMateThreadSnapshot` が、エディタと会話を並べたシェルを `/tmp/cmp/mate-pane*.png` に、サイドバーの一覧・過去・検索を `mate-side*.png` に出す。一覧の行と activity bar のアイコンは実際のクリックで確かめる。
+- 描画: `CLAIR_SNAPSHOT=1` の `testMateThreadSnapshot` が、エディタと会話を並べたシェル(狭い窓と会話だけのものも)を `/tmp/cmp/mate-pane*.png` に、サイドバーの一覧・過去・検索を `mate-side*.png` に出す。一覧の行と activity bar のアイコンは実際のクリックで確かめる。
 - unit test: `testAMatesOpenShowsBesideItsConversation`・`testAMatesFileOpensBesideWithoutTakingTheKeyboard`(段階 3)。
 - unit test: `aCardAgentRunsInTheBackground`・`theOwnerOpensAMatesTerminalAndPutsItBack`・`anOldLayoutsMateTabsGoToTheBackground`(裏のターミナル)。
 

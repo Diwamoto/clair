@@ -272,31 +272,22 @@ final class PaneTreeTests: XCTestCase {
     XCTAssertEqual(third, 1.0 / 3, accuracy: 1e-9)
   }
 
-  /// A Mate's conversation is leftmost: it opens there, and an editor opens right of the ones there (owner, 2026-12-23).
-  func testConversationsStayLeftOfTheEditor() {
-    var t = PaneTree(single: .terminal)
-    let a = t.openAtLeft(.mate)
-    XCTAssertEqual(t.focused, a)
-    let b = t.split(a, .horizontal)
-    t.ensureEditorAtLeft()
-    XCTAssertEqual(t.leaves.map(\.kind), [.mate, .mate, .editor, .terminal])
-    XCTAssertEqual(PaneTree.frames(t.root).map(\.frame.width), [0.25, 0.25, 0.25, 0.25], "the conversations keep their width")
+  /// A tab dragged along the tab column: its pane takes the other's place and the ones between shift; the shape stays.
+  func testReorderMovesAPaneAlongTheScreenOrder() {
+    var t = PaneTree()  // editor 1 | terminal 2 / terminal 3
+    let frames = PaneTree.frames(t.root).map(\.frame)
+    t.reorder(3, to: 1)
+    XCTAssertEqual(t.leaves.map(\.id), [3, 1, 2])
+    XCTAssertEqual(PaneTree.frames(t.root).map(\.frame), frames)
+    t.reorder(3, to: 2)
+    XCTAssertEqual(t.leaves.map(\.id), [1, 2, 3])
+    // A stack shows the tab it showed while that is still in it, and the focused pane is always on screen.
+    t.stackLeaf(3, onto: 2); t.focus(2); t.focus(1)
+    t.reorder(3, to: 2)
+    XCTAssertEqual(t.leaves.map(\.id), [1, 3, 2]); XCTAssertEqual(t.shown, [1, 2])
+    t.reorder(1, to: 2)
+    XCTAssertEqual(t.leaves.map(\.id), [3, 2, 1]); XCTAssertEqual(t.shown, [3, 1]); XCTAssertEqual(t.focused, 1)
     XCTAssertTrue(t.isValid)
-    // Only conversations, a stack and one over a terminal too: right of all of them.
-    t.close(1); t.close(t.mainEditor!)
-    t.stackLeaf(b, onto: a)
-    t.ensureEditorAtLeft()
-    XCTAssertEqual(t.leaves.map(\.kind), [.mate, .mate, .editor])
-    var over = PaneTree(single: .mate)
-    over.split(1, .vertical, kind: .terminal)
-    over.split(1, .horizontal, kind: .terminal)
-    over.ensureEditorAtLeft()
-    XCTAssertEqual(over.leaves.first?.kind, .mate)
-    // A conversation the owner moved elsewhere does not hold the editor back from the left edge.
-    var moved = PaneTree(single: .terminal)
-    moved.split(1, .horizontal, kind: .mate)
-    moved.ensureEditorAtLeft()
-    XCTAssertEqual(moved.leaves.map(\.kind), [.editor, .terminal, .mate])
   }
 
   /// Closing or moving focus across other panes never switches a stack's tab (2026-12-07 owner report: it jumped to the last).
