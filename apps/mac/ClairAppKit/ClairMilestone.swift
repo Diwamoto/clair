@@ -24,8 +24,8 @@
       if ClairMilestone.matches(version) {
         Text("v" + version).foregroundStyle(ClairMilestone.gold)
           .padding(.horizontal, 8).frame(height: RowHeight.compact)
-          .background(ClairMilestone.gold.opacity(0.16), in: Capsule())
-          .overlay(Capsule().strokeBorder(ClairMilestone.gold.opacity(0.5)))
+          .background(ClairMilestone.gold.opacity(0.16), in: Capsule(style: .circular))
+          .overlay(Capsule(style: .circular).strokeBorder(ClairMilestone.gold.opacity(0.5)))
           .modifier(MilestoneShine(delay: 1))
       } else {
         Text("v" + version)
@@ -70,6 +70,8 @@
       }
       .animation(reduceMotion ? nil : .easeOut(duration: 0.4), value: visible)
       .task {
+        // A benchmark or the release smoke (even under a throwaway HOME) writes the owner's real defaults: not their first launch.
+        guard ProcessInfo.processInfo.environment["CLAIR_STARTUP_TRACE"] == nil else { return }
         guard ClairMilestone.matches(version), !defaults.bool(forKey: Self.shownKey) else { return }
         defaults.set(true, forKey: Self.shownKey)  // first, so a second window or a quit midway does not show it again
         visible = true
