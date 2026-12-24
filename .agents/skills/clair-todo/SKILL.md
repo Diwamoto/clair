@@ -1,11 +1,11 @@
 ---
 name: clair-todo
-description: Clair's TODO list — one Markdown file per TODO in ~/.clair/todo, shown as cards on Clair's board. Use whenever the user asks to remember, defer, or add something as a TODO ("あとで", "todoに追加", "やること"), asks what is left to do, or asks to work on / finish a TODO.
+description: Clair's TODO list — one Markdown file per TODO in ~/.clair/todo, shown under 「後で見る」 in Clair's Mate panel. Use whenever the user asks to remember, defer, or add something as a TODO ("あとで", "todoに追加", "やること"), asks what is left to do, or asks to work on / finish a TODO.
 ---
 
 # Clair TODO
 
-Each TODO is one file `~/.clair/todo/<slug>.md` (slug: short, lowercase, `-`-joined). Clair's board shows them as cards.
+Each TODO is one file `~/.clair/todo/<slug>.md` (slug: short, lowercase, `-`-joined). It is a request to a Mate that has not started: Clair shows it under 「後で見る」 in the Mate panel.
 
 ```markdown
 ---
@@ -22,13 +22,13 @@ Use the commands (`clair todo list` … or Clair's MCP tools `todo_*`) rather th
 
 ```sh
 clair todo list done=false                     # JSON: path, title, priority, due, done, extra keys; priority → due order
-clair todo add title="Fix login" priority=1 due=2026-10-30 body="context"
+clair todo add title="Fix login" priority=1 due=2026-10-30 body="context"   # project=<Project name | none>; your own Project when left out
 clair todo update path=<path> done=true appendBody="result: shipped"   # also title / priority / due ("" clears)
 clair todo update path=<path> project=<Project name | none>      # the Project a card belongs to ("none" = no Project, "" clears)
 clair todo update path=<path> result=ok note="<one line>"       # the card's agent reports when it finishes (result ok|failed)
 ```
 
-A TODO is a card on Clair's board, and one card is one agent (#82). The owner runs a card from the board; Clair starts one interactive agent in the card's Project that takes it from investigation to a verified result and reports `result` and `note`. The board's columns are states, not stages: Inbox (no agent), running, waiting on the owner (a decision sheet or a permission prompt), done (`result=ok`) and not done (`result=failed`, or the agent stopped without reporting). Agents do not start other agents through cards. Other keys: `branch`, `pr`, `agent` (the card's terminal key), `session` (its conversation, resumed when the card is run again).
+One card is one agent (#82). The owner opens a TODO in the Mate panel and says what to do; Clair starts one interactive agent in the card's Project that takes it from investigation to a verified result and reports `result` and `note`, and the card moves up into the list of requests. A card's states: not started (no agent), running, waiting on the owner (a decision sheet or a permission prompt), done (`result=ok`) and not done (`result=failed`, or the agent stopped without reporting). A TODO marked `done=true` before any agent ran goes to 「過去」. Agents do not start other agents through cards. Other keys: `branch`, `pr`, `agent` (the card's terminal key), `session` (its conversation, resumed when the card is run again).
 
 
 ## Add

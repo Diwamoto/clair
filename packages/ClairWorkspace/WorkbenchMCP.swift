@@ -81,10 +81,10 @@ extension WorkbenchIPCRequest {
     return r
   }
 
-  /// V16: an agent.* command's (and todo.update's, an HTML preview's / tool's) `parent` is whoever called, never what the client claims. Only commands that take a
+  /// V16: an agent.* command's (and todo.add's, todo.update's, an HTML preview's / tool's) `parent` is whoever called, never what the client claims. Only commands that take a
   /// `parent` get one: the rest (agent.status / output / list) would refuse it as an unknown argument.
   public func callerAsParent(_ registry: CommandRegistry = .workbench) -> Self {
-    guard command.hasPrefix("agent.") || command == "notice.post" || command == "todo.update" || command == "ask.post" || command == "ask.reply" || command == "todo.attach"
+    guard command.hasPrefix("agent.") || command == "notice.post" || command == "todo.update" || command == "ask.post" || command == "ask.reply" || command == "todo.attach" || command == "todo.add"
       || command == "file.preview" || command == "tool.add" || command == "tool.open" else { return self }
     var r = self
     let takesParent = registry.commands.first { $0.id == command }?.params.contains { $0.name == "parent" } == true

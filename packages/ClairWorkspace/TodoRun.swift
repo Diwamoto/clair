@@ -44,6 +44,12 @@ extension WorkbenchState {
     return l.opening?.split(separator: "\n", omittingEmptySubsequences: false).dropFirst(2).first == "カード: \(path)"
   }
 
+  /// The open Project the terminal or chat `key` is in: whose card a caller makes when it names none.
+  func callerProject(_ key: String?) -> String? {
+    guard let pane = key.flatMap({ terminal($0) ?? chat($0) }) else { return nil }
+    return projects.first { $0.name == pane.project && $0.origin == nil }?.name
+  }
+
   /// #82: starts the card's one agent: interactive `claude` in the card's Project (no worktree), resuming the card's
   /// conversation when it has one. A card whose agent still runs keeps it (`agentOpen`); one that exited is replaced.
   mutating func runTodo(

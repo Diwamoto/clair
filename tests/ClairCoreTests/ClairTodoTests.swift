@@ -103,6 +103,41 @@ final class ClairTodoCommandTests: XCTestCase {
     XCTAssertFalse(ClairTodo.isTodoFile("/etc/hosts", home: home))
   }
 
+  /// 2026-12-24: a TODO is a request not started yet. It waits in 「後で見る」, and finishing it takes it out of there.
+  func testAnAddedTodoWaitsInLaterUntilItIsDone() {
+    func card(_ t: ClairTodo) -> TodoBoardCard { TodoBoardCard(todo: t, project: t.project, pane: nil, state: t.done ? .done : .idle) }
+    let new = ClairTodo.forLater(path: "/t/a.md", title: "a", project: nil)
+    let t = ClairTodo.parse(path: new.path, text: new.render(onto: ""))
+    XCTAssertEqual(t.project, ClairTodo.noProject, "or the first words could not start it")
+    XCTAssertEqual(Mate.visible([card(t)], query: "").count, 1)
+    XCTAssertNotNil(Mate.aside(card(t), moved: nil))
+
+    let done = t.with { $0.finish(true) }
+    XCTAssertTrue(done.done && done.archived && done.later == nil)
+    let open = done.with { $0.finish(false) }
+    XCTAssertTrue(!open.done && !open.archived, "opened again, it is in the list")
+    // One a Mate worked on is done in the list, where its thread is read, and leaves with the other done ones.
+    let worked = t.with { $0.agent = "/p#1"; $0.finish(true) }
+    XCTAssertFalse(worked.archived)
+    XCTAssertNil(Mate.aside(card(worked), moved: nil))
+  }
+
+  func testAnAddedTodoTakesItsCallersProject() throws {
+    let dir = URL.temporaryDirectory.appending(path: "clair-add-\(UUID().uuidString)").resolvingSymlinksInPath()
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    var s = WorkbenchState()
+    try CommandRegistry.workbench.execute("project.open", ["path": .string(dir.path)], state: &s).get()
+    s.tree = PaneTree()
+    s.chats[1] = "abc"
+    let key = WorkbenchState.chatKey("abc")
+    let sent = WorkbenchIPCRequest(command: "todo.add", input: ["title": .string("x"), "parent": .string("forged")], caller: key).callerAsParent()
+    XCTAssertEqual(sent.input["parent"], .string(key))
+    XCTAssertEqual(s.callerProject(key), dir.lastPathComponent)
+    XCTAssertNil(s.callerProject(nil))
+    XCTAssertNil(s.callerProject("chat:gone"))
+  }
+
   func testCommandsRejectInvalidInputWithoutWriting() {
     let r = CommandRegistry.workbench
     var s = WorkbenchState()

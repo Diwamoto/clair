@@ -1333,18 +1333,19 @@ extension CommandRegistry {
     cmd("todo.add", "TODO を追加", .additive,
         params: [CommandParam("title", .string), CommandParam("priority", .int, required: false),
                  CommandParam("due", .string, required: false), CommandParam("body", .string, required: false),
-                 CommandParam("project", .string, required: false)],
+                 CommandParam("project", .string, required: false), CommandParam("parent", .string, required: false)],
         palette: false,
         preflight: { s, i throws(CommandError) in
           try require(!i["title"]!.string!.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, "title is empty")
           if let why = ClairTodo.invalid(priority: i["priority"]?.int, due: i["due"]?.string) { throw CommandError(.invalidInput, why) }
           try requireProject(s, i)
           return .additive
-        }) { _, i throws(CommandError) in
+        }) { s, i throws(CommandError) in
       let title = i["title"]!.string!
-      let due = i["due"]?.string.flatMap { $0.isEmpty ? nil : $0 }
-      var t = ClairTodo(path: ClairTodo.newPath(title: title), title: title, priority: i["priority"]?.int ?? 2, due: due)
-      t.project = i["project"]?.string.flatMap { $0.isEmpty ? nil : $0 }
+      let project = i["project"]?.string.flatMap { $0.isEmpty ? nil : $0 } ?? s.callerProject(i["parent"]?.string)
+      var t = ClairTodo.forLater(path: ClairTodo.newPath(title: title), title: title, project: project)
+      t.priority = i["priority"]?.int ?? 2
+      t.due = i["due"]?.string.flatMap { $0.isEmpty ? nil : $0 }
       return try todoSave(t, appendBody: i["body"]?.string)
     },
     // ADR-0042: an agent without a card (a child, a hand-started `claude`) gets one, so it can ask and report like a card's agent.
@@ -1362,7 +1363,7 @@ extension CommandRegistry {
       }
       let title = i["title"]!.string!
       var t = ClairTodo(path: ClairTodo.newPath(title: title), title: title, priority: 2, due: nil)
-      t.project = s.projects.first { $0.name == pane.project && $0.origin == nil }?.name
+      t.project = s.callerProject(key)
       t.agent = key
       let result = try todoSave(t, appendBody: nil)
       s.attachedCards[key] = t.path
@@ -1395,7 +1396,7 @@ extension CommandRegistry {
         if let v = i["title"]?.string { t.title = v }
         if let v = i["priority"]?.int { t.priority = v }
         if let v = i["due"]?.string { t.due = v.isEmpty ? nil : v }  // due="" clears it
-        if let v = i["done"]?.bool { t.done = v }
+        if let v = i["done"]?.bool { t.finish(v) }
         t.put(archived: i["archived"]?.bool, later: i["later"]?.bool)
         // "" clears a card key.
         func text(_ k: String) -> String?? { i[k]?.string.map { $0.isEmpty ? nil : $0 } }
