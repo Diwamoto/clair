@@ -258,8 +258,8 @@
       if #available(macOS 15.0, *) { try sidebarShots(store, home: home, root: root) }
     }
 
-    /// A Mate's question above the reply box (canvas MateQuestion): open, folded by a click on its head, and in a short,
-    /// narrow column: /tmp/cmp/mate-question*.png. Run it as `testMateThreadSnapshot`.
+    /// A Mate's question above the reply box (canvas MateQuestion): open, folded by a click on its head, in a short, narrow
+    /// column, and a written one asked about: /tmp/cmp/mate-question*.png. Run it as `testMateThreadSnapshot`.
     @available(macOS 15.0, *)
     func testMateQuestionSnapshot() throws {
       try XCTSkipUnless(ProcessInfo.processInfo.environment["CLAIR_SNAPSHOT"] != nil, "opt-in: set CLAIR_SNAPSHOT=1")
@@ -290,6 +290,11 @@
         {"id":"a","kind":"single","prompt":"検索欄が広がるときに、隣の列を押しのけずに重ねて広げてよいですか？","context":"押しのけると、隣の列の見出しが毎回動くためです。","impact":"決めると、列の幅の計算は今のままで済みます。","recommended":"x","reason":"見出しが動かず、変更も小さい","options":[
         {"id":"x","label":"重ねて広げる","detail":"隣の列の上に影を付けて重ねる"},{"id":"y","label":"押しのけて広げる","detail":"隣の列が右にずれる"},{"id":"z","label":"広げない","detail":"省略記号のまま、ヘルプで全文を出す"}]}]}
         """#,
+        ".clair/todo/words/ask.json": #"""
+        {"background":"列の検索欄は今 120pt 固定で、長い語が切れます。","questions":[
+        {"id":"t","kind":"text","status":"replied","prompt":"検索欄に何も入っていないときの文言は何にしますか？","context":"今は「検索」だけで、何を探せるか分からないためです。","thread":[
+        {"owner":true,"text":"ほかの欄はどう書いている？"},{"owner":false,"text":"サイドバーは「依頼・過去を検索」、設定は「設定を検索」です。どちらも探す対象を先に書いています。"}]}]}
+        """#,
       ])
       var todo = ClairTodo(path: card + ".md", title: "列の検索の広がり方")
       todo.mate = true; todo.project = "clair"; todo.session = "q"; todo.agent = "clair#1"
@@ -297,7 +302,9 @@
       try todo.render(onto: body).write(toFile: todo.path, atomically: true, encoding: .utf8)
       let c = TodoBoardCard(todo: todo, project: "clair", pane: nil, state: .blocked, doneAt: nil, body: body, artifacts: [], asking: 1)
       // Side by side in one run loop, so the shots share one wait.
-      let shots = try [("", 530.0, 860.0), ("-folded", 530, 860), ("-short", 300, 520)].map { (name, w, h) in
+      var words = ClairTodo(path: home + "/.clair/todo/words.md", title: "検索欄の文言"); words.mate = true; words.project = "clair"; words.session = "q"
+      let text = TodoBoardCard(todo: words, project: "clair", pane: nil, state: .blocked, doneAt: nil, body: body, artifacts: [], asking: 1)
+      let shots = [("", c, 530.0, 860.0), ("-folded", c, 530, 860), ("-short", c, 300, 520), ("-text", text, 530, 640)].map { (name, c, w, h) in
         let view = MateScreen(
           cards: [c], archived: [], agent: { _ in nil }, projects: ["clair"], colors: [:], roots: [:],
           run: { _, _ in .failure(CommandError(.denied, "snapshot")) }, confirm: { _ in }, reload: {}, interrupt: { _ in false },
@@ -318,10 +325,10 @@
         try XCTUnwrap(rep.representation(using: .png, properties: [:])).write(to: URL(fileURLWithPath: "/tmp/cmp/mate-question\(name).png"))
       }
       spin(3)
-      try shot(shots[0].host, ""); try shot(shots[2].host, "-short")
+      try shot(shots[0].host, ""); try shot(shots[2].host, "-short"); try shot(shots[3].host, "-text")
       for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
         shots[1].win.sendEvent(try XCTUnwrap(NSEvent.mouseEvent(
-          with: type, location: NSPoint(x: 200, y: 860 - 306), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+          with: type, location: NSPoint(x: 200, y: 860 - 260), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
           windowNumber: shots[1].win.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
         spin(0.1)
       }

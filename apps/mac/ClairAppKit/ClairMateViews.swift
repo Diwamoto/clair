@@ -1543,15 +1543,18 @@
       let typed = notes[key]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
       let ready = q.kind == .text || mine ? !typed.isEmpty : !picked.isEmpty
       let fold = key + "\n" + q.prompt, open = !folded.contains(fold)
-      return UpTo(share: 0.65) {
+      return UpTo(share: 0.75) {
         VStack(alignment: .leading, spacing: 12) {
           decisionHead(sheet, q, open: open) { if folded.remove(fold) == nil { folded.insert(fold) } }
           // Out of the view while folded, so ⌘↩ cannot decide a question that is not on screen.
           if open {
-            ScrollView { decisionBody(c, sheet, q, key: key, mine: mine, picked: picked).frame(maxWidth: .infinity, alignment: .leading) }
-              .scrollBounceBehavior(.basedOnSize).clairScroller()
+            // What goes on below fades out at the buttons; the room under the last line keeps it clear at the end.
+            ScrollView { decisionBody(c, sheet, q, key: key, mine: mine, picked: picked).frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 20).clairScroller() }
+              .scrollBounceBehavior(.basedOnSize).scrollIndicatorsFlash(onAppear: true)
+              .mask { VStack(spacing: 0) { Color.black; LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 24) } }
+              .padding(.bottom, -12)
             Rectangle().fill(L.hairline).frame(height: 1)
-            decisionFoot(c, q, key: key, ready: ready) { answer(c, q, q.kind == .text ? [typed] : picked) }
+            decisionFoot(c, q, key: key, mine: mine, ready: ready) { answer(c, q, q.kind == .text ? [typed] : picked) }
           }
         }
         .padding(.horizontal, 16).padding(.vertical, open ? 16 : 10).background(W.soft, in: RoundedRectangle(cornerRadius: Radius.overlay, style: .continuous))
@@ -1574,6 +1577,13 @@
           chevron(open).foregroundStyle(C.textTertiary)
         }.contentShape(Rectangle())
       }.buttonStyle(Press()).help(open ? tr("折りたたむ") : tr("展開する"))
+    }
+
+    /// A text question's answer, the owner's own answer, or a choice's 補足 (`ask.answer`'s `notes`, ADR-0030).
+    private func answerField(_ key: String, _ prompt: String) -> some View {
+      TextField(prompt, text: Binding(get: { notes[key] ?? "" }, set: { notes[key] = $0 }), axis: .vertical)
+        .lineLimit(1...6).textFieldStyle(.plain).font(Typography.font(Typography.chatDetail)).foregroundStyle(C.textPrimary)
+        .modifier(ShiftReturnNewline()).modifier(SheetField())
     }
 
     private func decisionBody(_ c: TodoBoardCard, _ sheet: DecisionSheet, _ q: DecisionSheet.Question, key: String, mine: Bool, picked: [String]) -> some View {
@@ -1635,10 +1645,7 @@
             .contentShape(Rectangle())
           }.buttonStyle(Press()).accessibilityAddTraits(mine ? .isSelected : [])
         }
-        // A text question's answer, the owner's own answer, or a choice's 補足 (`ask.answer`'s `notes`, ADR-0030).
-        TextField(q.kind == .text || mine ? tr("答えを書く") : tr("補足(任意)"), text: Binding(get: { notes[key] ?? "" }, set: { notes[key] = $0 }), axis: .vertical)
-          .lineLimit(1...6).textFieldStyle(.plain).font(Typography.font(Typography.chatDetail)).foregroundStyle(C.textPrimary)
-          .modifier(ShiftReturnNewline()).modifier(SheetField())
+        if q.kind != .text, !mine { answerField(key, tr("補足(任意)")) }
         // ADR-0041's exchange on this question: the owner's asks and the Mate's replies.
         ForEach(q.thread.indices, id: \.self) { i in
           let m = q.thread[i]
@@ -1651,9 +1658,10 @@
       }
     }
 
-    /// The question's field and buttons, always on screen under what scrolls.
-    private func decisionFoot(_ c: TodoBoardCard, _ q: DecisionSheet.Question, key: String, ready: Bool, decide: @escaping () -> Void) -> some View {
+    /// The field a decision needs and the buttons, always on screen under what scrolls.
+    private func decisionFoot(_ c: TodoBoardCard, _ q: DecisionSheet.Question, key: String, mine: Bool, ready: Bool, decide: @escaping () -> Void) -> some View {
       VStack(alignment: .leading, spacing: 12) {
+        if q.kind == .text || mine { answerField(key, tr("答えを書く")) }
         if consulting == key {
           HStack(alignment: .bottom, spacing: 6) {
             TextField(sendingBack ? tr("突き返す理由(agent が問を書き直して出し直します)") : tr("この問について聞く"), text: $consultText, axis: .vertical)
