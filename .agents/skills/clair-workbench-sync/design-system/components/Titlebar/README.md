@@ -10,4 +10,6 @@ Since 2026-12-15 (`fa364cc2`) Clair has no titlebar strip: the Project tab group
 - Mounted anywhere in a `Wallpaper.is-screen`, it takes the left 240 pt and moves the rest of the screen right of it;
   the panels rise to the window's top (10 pt inset), since there is no strip above them.
 - Folded (an icon rail as wide as the activity bar) and the hover peek are not drawn here.
-- Props: `groups` (TabGroup props; `vertical` is forced), `board`, `waiting`, `palette`, `settings` (the on state of those buttons).
+- With `tabs` (ADR-0046, not shipped yet): no Project groups, no `+`, no screen switch. One flat list of FileTabs in on-screen
+  order, 4 pt apart, each with its `repo`. Changing the repository in the status bar never changes this list.
+- Props: `tabs` (FileTab props) or `groups` (TabGroup props; `vertical` is forced), `board`, `waiting`, `palette`, `settings` (the on state of those buttons).

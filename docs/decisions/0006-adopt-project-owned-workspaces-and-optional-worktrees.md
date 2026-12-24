@@ -63,6 +63,10 @@ Option Cを採用し、ADR-0005をsupersedeする。
 - Adoption前にcleanなcommit状態を要求し、merge commitで統合する。
 - Conflictはnative merge editorまたは対象worktreeのagentで解決する。
 
+### 追記: 一部を ADR-0046 で置き換え(2026-12-25)
+
+- [ADR-0046](0046-project-is-a-folder.md) が、右のペインを Project から外す。置き換える範囲はそちらの「置き換えるもの」。
+
 ## Rationale
 
 Projectは利用者が「いま何を開発しているか」を表す単位であり、worktreeはそのProject内の一つのexecution choiceにすぎない。所有関係をこの順にすると、editor中心の通常開発、同じrootでの小さなagent task、worktreeを使うisolated taskを一つのworkspaceに統合できる。

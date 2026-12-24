@@ -32,10 +32,12 @@ terminal をそのまま使えることを保証し、その周囲に Project ow
 
 ## 2. 製品原則
 
-1. **Project が workspace の所有単位**。一つの process が複数 Project を Chrome
-   の tab group のように保持する。Project は Git repository でなくてよい。各
-   Project は独立した editor / terminal / agent / notification / pane layout を
-   持ち、非表示中も明示的に終了されるまで session を継続する。
+1. **Project はフォルダ、作業場所はウインドウに 1 つ**([ADR-0046](decisions/0046-project-is-a-folder.md)、
+   2026-12-25 オーナー決定)。editor / terminal / diff のペインとタブはウインドウに 1 組だけで、
+   それぞれが自分のフォルダを持つ。Project は担当の Mate・色・agent を動かす場所を決めるだけで、
+   Git repository でなくてよい。どの Project を選んでも右のペインは替わらず、session は明示的に
+   終了されるまで続く。**実装は段階で入れる**: それまでは各 Project が自分の pane layout を持ち、
+   下の各節の Project ごとの記述が今の動き。各節は動きを変えるコミットで直す。
 2. **Editor と terminal を同格に扱う**。Clair は agent dashboard ではない。各
    pane は editor / terminal / diff を混在できる tab group であり、任意に split、
    移動、最大化、均等化できる。file tree / search / Git は sidebar を標準とし、
@@ -82,7 +84,7 @@ terminal をそのまま使えることを保証し、その周囲に Project ow
 ## 3. 用語
 
 - **Project**: Clair が開く local folder(root)。Git repository でなくてよい。root の外の folder を追加でき、explorer には root の横に並ぶ([ADR-0017](decisions/0017-project-extra-folders.md))。
-- **Workspace**: Project に保存された pane/tab/sidebar の layout と表示 state。
+- **Workspace**: pane/tab/sidebar の layout と表示 state。今は Project ごとに保存し、[ADR-0046](decisions/0046-project-is-a-folder.md) の段階 2 からウインドウに 1 つ。
 - **Pane**: editor / terminal / diff を混在できる tab group。任意に split できる。
 - **Agent terminal**: launch profile から起動した raw-terminal session。起動できる
   agent は `AgentProfile` registry（`packages/ClairWorkspace/WorkbenchAgents.swift`）

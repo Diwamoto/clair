@@ -180,6 +180,7 @@ C.FileTab = function FileTab(p) {
     icon,
     width === "icon" ? null : h(window.React.Fragment, null,
       h("span", { className: cx("cl-tab-name", p.selected ? "chrome-strong" : "chrome") }, p.name),
+      p.repo ? h("span", { className: "cl-tab-repo micro", style: { color: p.repo.color === "gray" ? "var(--text-muted)" : groupColor(p.repo.color, p.selected ? 1 : 0.75) } }, p.repo.name) : null,
       p.dirty ? h("span", { className: "cl-dot", style: { background: p.selected ? "var(--text-tertiary)" : "var(--text-muted)" } }) : null,
       h("button", { type: "button", className: "cl-tab-close", "aria-label": "閉じる", style: { opacity: p.selected || hovered ? 1 : 0 } },
         h(C.Icon, { name: "xmark", size: 11, weight: 2 }))));
@@ -231,15 +232,18 @@ function TrafficLights() {
 // tabColumn (the only layout since 2026-12-15, fa364cc2): Chrome's vertical tabs at the window's left edge, 240 pt wide,
 // left of the activity bar. The traffic lights sit in its 48 pt top; then search, the Project groups (vertical TabGroup)
 // and +, and at the bottom the screen switch, fold, palette and settings. No titlebar strip: the panels rise to the top.
+// With `tabs` (ADR-0046) there are no groups: one flat list in on-screen order, each tab naming its repository.
 C.TabColumn = function TabColumn(p) {
   return h("nav", { className: "cl-tabcolumn", "aria-label": "タブ", style: p.style },
     h("div", { className: "cl-tabcolumn-top" }, h(TrafficLights)),
     h(C.SearchField, { style: { width: "100%" } }),
+    p.tabs ? h("div", { className: "cl-tabcolumn-flat", role: "tablist", "aria-label": "タブ" },
+      p.tabs.map(function (t, i) { return h(C.FileTab, Object.assign({ key: i, width: "fill" }, t)); })) :
     h("div", { className: "cl-tabcolumn-groups" },
       (p.groups || []).map(function (g, i) { return h(C.TabGroup, Object.assign({ key: i }, g, { vertical: true })); }),
       h(C.IconButton, { icon: "plus", label: "フォルダを開く", className: "is-bare" })),
     h("div", { className: "cl-tabcolumn-tail" },
-      h(C.ScreenSwitch, { board: p.board, waiting: p.waiting }),
+      p.tabs ? null : h(C.ScreenSwitch, { board: p.board, waiting: p.waiting }),
       h(C.IconButton, { icon: "sidebar.left", label: "タブ列をたたむ" }),
       h(C.IconButton, { icon: "command", label: "コマンドパレット", on: p.palette }),
       h(C.IconButton, { icon: "gearshape", label: "設定", on: p.settings })));

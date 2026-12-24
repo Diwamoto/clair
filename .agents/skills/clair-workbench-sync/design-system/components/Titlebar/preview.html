@@ -6,7 +6,7 @@
 <div id="root" class="cl-stage is-column"></div>
 <script>
   var X = window.Clair, h = React.createElement;
-  ReactDOM.createRoot(document.getElementById('root')).render(h('div',{style:{position:'relative',width:240,height:540}},h(X.Titlebar,{board:true,waiting:true,groups:[{name:'clair',color:'blue',active:true,waiting:2,tabs:[{name:'ProjectWorkspace.swift',selected:true},{name:'README.md'}]},{name:'api',color:'green',tabs:[{name:'main.go'}]},{name:'docs-site',color:'amber',folded:true}]})));
+  ReactDOM.createRoot(document.getElementById('root')).render(h('div',{style:{display:'flex',gap:24}},h('div',{style:{position:'relative',width:240,height:540}},h(X.Titlebar,{board:true,waiting:true,groups:[{name:'clair',color:'blue',active:true,waiting:2,tabs:[{name:'ProjectWorkspace.swift',selected:true},{name:'README.md'}]},{name:'api',color:'green',tabs:[{name:'main.go'}]},{name:'docs-site',color:'amber',folded:true}]})),h('div',{style:{position:'relative',width:240,height:540}},h(X.Titlebar,{tabs:[{name:'StatusBar.swift',selected:true,repo:{name:'clair',color:'blue'}},{name:'kakeibo.md',repo:{name:'life',color:'green'}},{name:'npm run dev',icon:'terminal',repo:{name:'clair',color:'blue'}}]}))));
 </script>
 </body>
 </html>
