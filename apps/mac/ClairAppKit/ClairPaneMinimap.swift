@@ -30,6 +30,12 @@
       clip.scroll(to: NSPoint(x: min(max(0, newX), max(0, content - viewport)), y: clip.bounds.minY))
       sv.reflectScrolledClipView(clip)
     }
+
+    /// Scrolls just far enough to have the pane at `frame` (shares of the content, `PaneTree.frames`) in sight.
+    func reveal(_ frame: CGRect) {
+      let left = frame.minX * content, right = frame.maxX * content
+      if left < x { scroll(to: left) } else if right > x + viewport { scroll(to: min(left, right - viewport)) }
+    }
   }
 
   /// Sits in the scrolled content's background, finds the enclosing NSScrollView and mirrors it into `scroll`.

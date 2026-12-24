@@ -108,6 +108,12 @@ Mate の一覧とアーカイブに分かれている。オーナーは 2026-12-
 - 会話にキーボードがある間の `pane.close` は失敗する。後ろにあるペインの shell を終わらせないためで、⌘W は `mate.close` に渡す。
 - 会話のペインを含む保存済みのレイアウトは、ペインを閉じ、表示中の Project にあった会話を列に移して開く。Project と設定は失わない。
 
+### 追記: 会話ごとに右の見え方を覚える(2026-12-24)
+
+- 複数の Mate に並行して頼むと、依頼ごとに見ている資料やファイルが違い、会話を替えるたびに右のタブを探し直していた。会話を離れたときに前に出ていたタブを覚え、戻ったときに前に出す。
+- ペインの並びそのものを会話ごとに持つことはしない。ターミナルや開いているファイルは Project のもので、会話を替えて消えたり増えたりすると困るため。前に出すだけで、閉じたものは開き直さない。
+- 覚えるのは Project ごと(`ProjectLayout.mateViews`)で、会話を替えても Project は切り替えない決まりは変えない。
+
 ## Consequences
 
 ### Positive
@@ -124,6 +130,7 @@ Mate の一覧とアーカイブに分かれている。オーナーは 2026-12-
 ## Validation
 
 - unit test: `testTheConversationIsNotAPane`・`testAConversationAloneTakesTheHomeScreensPlace`・`testTheConversationStaysAcrossProjectsAndReopens`(列の状態・キーボード・⌘W・Project の切り替え・⌘⇧T・以前の保存の移行)。
+- unit test: `testEachConversationBringsItsOwnViewBack`(会話ごとの右の見え方)。
 - unit test: `testTabsFollowThePanesOnScreen`・`testReorderMovesAPaneAlongTheScreenOrder`(タブ列の順)。
 - unit test: `testOneListHoldsEachConversationOnce`(依頼の agent・session と過去のチャットが二重に出ない)。
 - 描画: `CLAIR_SNAPSHOT=1` の `testMateThreadSnapshot` が、エディタと会話を並べたシェル(狭い窓と会話だけのものも)を `/tmp/cmp/mate-pane*.png` に、サイドバーの一覧・過去・検索を `mate-side*.png` に出す。一覧の行と activity bar のアイコンは実際のクリックで確かめる。

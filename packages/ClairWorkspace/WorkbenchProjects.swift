@@ -131,9 +131,11 @@ public struct ProjectLayout: Sendable, Codable, Equatable {
   public var editorFiles: [Int: String] = [:]
   /// Pane id → its own font size steps (`WorkbenchState.fontZoom`).
   public var fontZoom: [Int: Int] = [:]
+  /// Card → the tabs its conversation was last left with (`WorkbenchState.mateViews`).
+  public var mateViews: [String: [WorkbenchTab]] = [:]
   /// Every pane closed in this Project only; not persisted (restore reopens the layout).
   public var panesClosed = false
-  private enum CodingKeys: String, CodingKey { case tree, tabs, active, dirty, expanded, launches, diffTabs, activeDiff, recent, previews, chats, editorFiles, fontZoom }
+  private enum CodingKeys: String, CodingKey { case tree, tabs, active, dirty, expanded, launches, diffTabs, activeDiff, recent, previews, chats, editorFiles, fontZoom, mateViews }
   private enum OldKeys: String, CodingKey { case mates }
 
   public init() {}
@@ -180,6 +182,7 @@ public struct ProjectLayout: Sendable, Codable, Equatable {
     chats = try c.decodeIfPresent([Int: String].self, forKey: .chats) ?? [:]
     editorFiles = try c.decodeIfPresent([Int: String].self, forKey: .editorFiles) ?? [:]
     fontZoom = try c.decodeIfPresent([Int: Int].self, forKey: .fontZoom) ?? [:]
+    mateViews = try c.decodeIfPresent([String: [WorkbenchTab]].self, forKey: .mateViews) ?? [:]
     launches = (try c.decodeIfPresent([Int: AgentLaunch].self, forKey: .launches) ?? [:]).filter(\.value.persists)
     // Saved while a Mate's agent was a tab among the panes (before 2026-12-23).
     if tree.isValid { for (id, l) in launches where l.card != nil { tree.sendToBackground(id) } }
@@ -195,10 +198,10 @@ extension WorkbenchState {
   var layout: ProjectLayout {
     get {
       var l = ProjectLayout(tree: tree, tabs: tabs, active: active, dirty: dirty, expanded: expanded, launches: launches, panesClosed: panesClosed, diffTabs: diffTabs, activeDiff: activeDiff)
-      l.previews = previews; l.chats = chats; l.editorFiles = editorFiles; l.fontZoom = fontZoom; l.recent = recent
+      l.previews = previews; l.chats = chats; l.editorFiles = editorFiles; l.fontZoom = fontZoom; l.mateViews = mateViews; l.recent = recent
       return l
     }
-    set { tree = newValue.tree; tabs = newValue.tabs; activeDiff = newValue.activeDiff; active = newValue.active; dirty = newValue.dirty; expanded = newValue.expanded; launches = newValue.launches; previews = newValue.previews; chats = newValue.chats; editorFiles = newValue.editorFiles; fontZoom = newValue.fontZoom; panesClosed = newValue.panesClosed; diffTabs = newValue.diffTabs; recent = newValue.recent }
+    set { tree = newValue.tree; tabs = newValue.tabs; activeDiff = newValue.activeDiff; active = newValue.active; dirty = newValue.dirty; expanded = newValue.expanded; launches = newValue.launches; previews = newValue.previews; chats = newValue.chats; editorFiles = newValue.editorFiles; fontZoom = newValue.fontZoom; mateViews = newValue.mateViews; panesClosed = newValue.panesClosed; diffTabs = newValue.diffTabs; recent = newValue.recent }
   }
 
   /// The open Project with the deepest root containing `file` (a nested Project wins over its parent).
@@ -314,12 +317,15 @@ extension WorkbenchState {
     return (editors.first { editorFiles[$0.id] == nil } ?? editors.first)?.id
   }
 
-  public var selectedTitlebarTab: WorkbenchTab? {
-    guard let pane = tree.leaves.first(where: { $0.id == tree.focused }) else { return nil }
+  public var selectedTitlebarTab: WorkbenchTab? { tab(in: tree.focused) }
+
+  /// What pane `id` shows, as its tab; nil for the home screen.
+  func tab(in id: Int) -> WorkbenchTab? {
+    guard let pane = tree.leaves.first(where: { $0.id == id }) else { return nil }
     switch pane.kind {
     case .editor:
       if let activeDiff, pane.id == diffPane { return .diff(activeDiff) }
-      return active.flatMap { tabs.contains($0) ? .file($0) : nil }
+      return (editorFiles[id] ?? active).flatMap { tabs.contains($0) ? .file($0) : nil }
     case .preview: return .preview(pane.id)
     case .chat: return .chat(pane.id)
     case .terminal: return .terminal(pane.id)
@@ -419,6 +425,7 @@ extension WorkbenchState {
     if project != p.name { editorContext = nil }
     // A tree that was never scanned (switched away before the deferred scan landed) is not a cache: reconciling the
     // tabs against it on return would close every tab.
+    rememberMateView()
     if !project.isEmpty { layouts[project] = layout; if !files.isEmpty { filesCache[project] = files } }
     // A managed worktree Project left with nothing in it (no tab, diff, unsaved change, launch or non-editor pane) closes
     // itself, so board cards do not pile worktrees up in the tab bar (2026-11-17 owner request). One never shown has no
@@ -457,7 +464,10 @@ extension WorkbenchState {
     l.chats = l.chats.filter { id, _ in l.tree.leaves.contains { $0.id == id && $0.kind == .chat } }
     l.editorFiles = l.editorFiles.filter { id, file in l.tabs.contains(file) && l.tree.leaves.contains { $0.id == id && $0.kind == .editor } }
     l.fontZoom = l.fontZoom.filter { id, _ in l.tree.leaves.contains { $0.id == id } }
+    let open = Set(l.titlebarTabs)
+    l.mateViews = l.mateViews.mapValues { $0.filter(open.contains) }.filter { !$0.value.isEmpty }
     layout = l
+    mateArrival = paneView
     notices.markRead(project: p.name)  // looking at a Project clears its badge
   }
 }
@@ -699,6 +709,7 @@ private struct WorkspaceSnapshot: Codable {
 extension WorkbenchState {
   public func save(to url: URL) throws {
     var s = self
+    s.rememberMateView()
     if !s.project.isEmpty { s.layouts[s.project] = s.layout }
     s.layouts = s.layouts.mapValues { var l = $0; l.launches = l.launches.filter(\.value.persists); return l }
     let data = try JSONEncoder().encode(WorkspaceSnapshot(projects: s.projects, project: s.project, layouts: s.layouts, toggles: s.toggles, choices: s.choices, shortcuts: s.shortcuts, fileAssociations: s.fileAssociations, languageOverrides: s.languageOverrides, languageServers: s.languageServers, fonts: s.fonts, favorites: s.favorites, attachedCards: s.attachedCards, handSessions: s.handSessions, mate: s.mate))

@@ -19,7 +19,7 @@ extension ClairWorkbenchStore {
     field(\.tabs), field(\.active), field(\.recent), field(\.editorContext), field(\.browserContext),
     field(\.browserReveal), field(\.browserNavigationGeneration), field(\.favorites), field(\.fileProposals),
     field(\.untitled), field(\.diffTabs), field(\.activeDiff), field(\.dirty), field(\.expanded),
-    field(\.collapsedGroups), field(\.launches), field(\.closedTabs), field(\.previews), field(\.mate), field(\.mateKeyboard), field(\.editorFiles), field(\.fontZoom),
+    field(\.collapsedGroups), field(\.launches), field(\.closedTabs), field(\.previews), field(\.mate), field(\.mateViews), field(\.mateKeyboard), field(\.editorFiles), field(\.fontZoom),
     field(\.detectedLaunches), field(\.paneTitles), field(\.agentReports), field(\.notices), field(\.settingsOpen),
     field(\.noticesOpen), field(\.decisionSheetVersion), field(\.debugNavigationGeneration), field(\.shellRequests), field(\.previewReloads), field(\.sidebarHidden),
     field(\.debugPhase), field(\.section), field(\.palette), field(\.navigation), field(\.toggles), field(\.choices),

@@ -4702,6 +4702,11 @@ import Observation
           }
           .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
           .scrollIndicators(.never)
+          // The view a conversation brings back is no use past the edge; once the panes are laid out for it.
+          .onChange(of: st.mate) { _, card in
+            guard let card, st.mateViews[card] != nil, let pane = PaneTree.frames(shown).first(where: { $0.id == st.tree.focused }) else { return }
+            DispatchQueue.main.async { paneScroll.reveal(pane.frame) }
+          }
           .overlay(alignment: .topTrailing) { PaneMinimap(scroll: paneScroll, node: shown, focused: st.tree.focused) }
         }
         }

@@ -141,7 +141,25 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
   mutating func openMate(_ card: String) {
     settingsOpen = false; palette = nil
     if tree.maximized != nil { tree.toggleMaximize() }
+    // Not for the card already shown: a click in its conversation opens it again, and the panes must not move then.
+    if mate != card {
+      rememberMateView()
+      if !panesClosed { for tab in mateViews[card] ?? [] { selectTab(tab) } }  // one closed since stays closed
+      mateArrival = paneView
+    }
     mate = card; mateKeyboard = true
+  }
+  /// The tab each frame shows, the focused one last: selecting them in this order brings the same view back. A diff comes
+  /// after the other editors, whose selection would put it away.
+  var paneView: [WorkbenchTab] {
+    let shown = tree.shown, diff = diffPane
+    return panesClosed ? [] : (shown.filter { $0 != diff } + shown.filter { $0 == diff } + [tree.focused]).compactMap(tab(in:))
+  }
+  /// Keeps what the panes show for the conversation about to go, unless they are as it found them: passing through a
+  /// conversation ties nothing to it.
+  mutating func rememberMateView() {
+    let view = paneView
+    if let mate, view != mateArrival { mateViews[mate] = view }
   }
   /// The next / previous pane takes the keyboard; the conversation stands before the first one.
   mutating func focusNeighbor(_ step: Int) {
@@ -311,6 +329,11 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
   /// ADR-0045: the card of the request whose conversation the Mate column shows: one per window, left of the panes and not
   /// among them (owner, 2026-12-24), so switching the Project shown leaves it. The card may belong to any Project.
   public var mate: String?
+  /// Card → `paneView` when its conversation was last left in this Project (owner, 2026-12-24); opening it again brings
+  /// those tabs to the front (`openMate`). Persisted like `editorFiles`.
+  public var mateViews: [String: [WorkbenchTab]] = [:]
+  /// `paneView` when the conversation shown, or the Project, came on screen. Transient.
+  var mateArrival: [WorkbenchTab] = []
   /// The keyboard was last put in the conversation, not in `tree.focused`. Transient; read `mateFocused`.
   public internal(set) var mateKeyboard = false
   /// The column is on screen: a maximized pane covers it.
@@ -837,7 +860,7 @@ extension CommandRegistry {
       return .pane(pane.id)
     }
     if s.panesClosed {
-      s.tree = PaneTree(single: .preview); s.editorFiles = [:]; s.previews = [:]; s.chats = [:]; s.fontZoom = [:]; s.panesClosed = false
+      s.tree = PaneTree(single: .preview); s.editorFiles = [:]; s.previews = [:]; s.chats = [:]; s.fontZoom = [:]; s.mateViews = [:]; s.panesClosed = false
     } else {
       if s.tree.maximized != nil { s.tree.toggleMaximize() }
       s.tree.focus(s.addHTMLPreviewPane(beside: s.tree.focused))
@@ -1095,7 +1118,7 @@ extension CommandRegistry {
     },
     cmd("pane.open", "ペインを開く", .additive, params: [CommandParam("kind", .string, allowed: ["editor", "terminal"])]) { s, i in
       s.tree = PaneTree(single: .editor)
-      s.editorFiles = [:]; s.fontZoom = [:]  // ids restart with the new tree
+      s.editorFiles = [:]; s.fontZoom = [:]; s.mateViews = [:]  // ids restart with the new tree
       if i["kind"]!.string! == "terminal" { s.tree.splitFocused(.horizontal, kind: .terminal); s.autoEqualize() }
       s.panesClosed = false
       return .pane(s.tree.focused)
@@ -1181,7 +1204,7 @@ extension CommandRegistry {
       // ADR-0036: a chat is its own pane beside the focused one (an open chat on the same session just takes focus).
       if !s.panesClosed, let open = s.chats.first(where: { $0.value == id })?.key { s.tree.focus(open); return .text(id) }
       if s.panesClosed {
-        s.tree = PaneTree(single: .chat); s.editorFiles = [:]; s.previews = [:]; s.chats = [:]; s.fontZoom = [:]; s.panesClosed = false
+        s.tree = PaneTree(single: .chat); s.editorFiles = [:]; s.previews = [:]; s.chats = [:]; s.fontZoom = [:]; s.mateViews = [:]; s.panesClosed = false
       } else {
         s.tree.focus(s.tree.split(s.tree.focused, .horizontal, kind: .chat))
       }
@@ -1327,7 +1350,7 @@ extension CommandRegistry {
     // Its own command, never `pane.close`: that one ends the shell of the pane the tree has focused.
     cmd("mate.close", "会話を閉じる", .read, ai: false, palette: false,
         preflight: { s, _ throws(CommandError) in try require(s.mate != nil, "no conversation"); return .read }) { s, _ in
-      s.recordClosed(nil, file: s.mate); s.mate = nil; s.mateKeyboard = false
+      s.recordClosed(nil, file: s.mate); s.rememberMateView(); s.mate = nil; s.mateKeyboard = false
       return .ok
     },
     // A file a Mate made, as it reads, in a preview pane, or in the editor (`edit`; by its type when left out,

@@ -912,6 +912,60 @@ final class WorkbenchCommandTests: XCTestCase {
     XCTAssertEqual(s.project, project); XCTAssertEqual(s.mate, "/t/a.md")
   }
 
+  /// Owner, 2026-12-24: each conversation brings back what the panes showed when it was left, if that is still open.
+  func testEachConversationBringsItsOwnViewBack() throws {
+    let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString).resolvingSymlinksInPath()
+    defer { try? FileManager.default.removeItem(at: dir) }
+    var s = WorkbenchState()
+    for name in ["one", "two"] {
+      try FileManager.default.createDirectory(at: dir.appending(path: name), withIntermediateDirectories: true)
+      try Data("x".utf8).write(to: dir.appending(path: "\(name)/b.swift"))
+      s.openProject(WorkbenchProject(name: name, path: dir.appending(path: name).path), scanFiles: false)
+    }
+    func open(_ card: String) { s.openMate(card); s.syncEditorFiles() }
+    var front: [WorkbenchTab?] { s.tree.shown.map(s.tab(in:)) }
+    s.tree = PaneTree(single: .editor)
+    open("/t/a.md")
+    _ = CommandRegistry.openMateFile(&s, "/t/a/plan.html"); s.syncEditorFiles()
+    let plan = try XCTUnwrap(s.selectedTitlebarTab)
+    open("/t/c.md")  // passed through: nothing of its own
+    open("/t/b.md")
+    XCTAssertEqual(front, [plan], "nothing of its own yet: the panes stay")
+    s.openTab("b.swift"); s.tree.focus(try XCTUnwrap(s.editorPane(showing: "b.swift"))); s.syncEditorFiles()
+    XCTAssertEqual(front, [.file("b.swift")])
+    open("/t/a.md"); XCTAssertEqual(front, [plan]); XCTAssertTrue(s.mateFocused)
+    open("/t/b.md"); XCTAssertEqual(front, [.file("b.swift")]); XCTAssertEqual(s.active, "b.swift")
+    // A click in the conversation opens the card already shown: what the owner went to stays.
+    s.selectTab(plan); open("/t/b.md"); XCTAssertEqual(front, [plan])
+    s.selectTab(.file("b.swift")); open("/t/c.md"); XCTAssertEqual(front, [.file("b.swift")])
+
+    // A diff beside another editor and a terminal comes back as the diff.
+    let before = s, diff = WorkbenchDiffTab(path: "b.swift", staged: false, untracked: false)
+    s.tabs = ["b.swift", "c.swift"]; s.active = "c.swift"
+    s.tree = PaneTree(); s.editorFiles = [s.tree.split(1, .horizontal, kind: .editor): "b.swift"]
+    s.openDiff(diff); s.tree.focus(2)
+    let mixed = front
+    XCTAssertEqual(mixed, [.diff(diff), .file("b.swift"), .terminal(2), .terminal(3)])
+    open("/t/d.md"); s.selectTab(.file("c.swift")); XCTAssertEqual(front.first, .file("c.swift"))
+    open("/t/c.md"); XCTAssertEqual(front, mixed); XCTAssertEqual(s.tree.focused, 2)
+    s = before
+
+    // Kept per Project and across a restart; a Project switch moves no panes by itself.
+    s.switchProject(to: s.projects[0], scanFiles: false)
+    let one = s.tree
+    open("/t/a.md"); XCTAssertEqual(s.tree, one)
+    s.switchProject(to: s.projects[1], scanFiles: false)
+    XCTAssertEqual(front, [.file("b.swift")])
+    let file = dir.appending(path: "workspace.json")
+    try s.save(to: file)
+    s = try XCTUnwrap(WorkbenchState.restore(from: file, scanFiles: false))
+    open("/t/a.md"); XCTAssertEqual(front, [plan])
+    // Closed since: it stays closed.
+    guard case .preview(let pane) = plan else { return XCTFail("a preview") }
+    open("/t/b.md"); s.tree.close(pane)
+    open("/t/a.md"); XCTAssertEqual(front, [.file("b.swift")])
+  }
+
   /// ⌘⇧T brings the conversation back from any Project, and switching the Project leaves it.
   func testTheConversationStaysAcrossProjectsAndReopens() throws {
     let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString).resolvingSymlinksInPath()
