@@ -272,6 +272,29 @@ import Testing
     #expect(s.cardState(t, session: session, sheet: false) == .done)
   }
 
+  /// Clair keeps quiet about a finished Mate request only: a failure, a stop without a report, a turn still going and a
+  /// card that is not in the Mate list are announced.
+  @Test func onlyAFinishedMateRequestIsQuiet() throws {
+    let home = try Self.home()
+    var s = try Self.state(home)
+    let path = try Self.card(home, "quiet", project: "p")
+    try Self.read(path).with { $0.mate = true }.save()
+    try s.runTodo(path: path, home: home)
+    let key = try #require(try Self.read(path).agent), t = try #require(s.terminal(key))
+    func finished(_ report: AgentReport.State = .done, _ change: (inout ClairTodo) -> Void) throws -> Bool {
+      try Self.read(path).with(change).save()
+      s.agentReports[NotificationLog.paneKey(t.project, t.pane)] = AgentReport(state: report)
+      return s.mateFinished(in: t.project, pane: t.pane)
+    }
+    #expect(try !finished { $0.result = nil })
+    #expect(try !finished { $0.result = "failed" })
+    #expect(try finished { $0.result = "ok" })
+    #expect(try !finished(.working) { _ in })
+    #expect(try !finished(.blocked) { _ in }, "a permission prompt in a thread asked for more")
+    #expect(try !finished { $0.mate = false })
+    #expect(!s.mateFinished(in: t.project, pane: 99))
+  }
+
   /// 2026-12-22: 「完了にする」 did nothing while the agent was still at it after its report, or a sheet was open.
   @Test func theOwnersDoneWinsOverWorkingAndASheet() {
     var t = ClairTodo(path: "/x.md", title: "x", done: true); t.result = "ok"

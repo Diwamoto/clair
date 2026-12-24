@@ -119,6 +119,15 @@ extension WorkbenchState {
     }
   }
 
+  /// The Mate request in this pane is 完了 and its turn over: the Mate list already says so, and Clair itself does not
+  /// announce it (owner, 2026-12-24). A question, a failure or a stop without a report is not finished.
+  public func mateFinished(in project: String, pane: Int) -> Bool {
+    guard agentReports[NotificationLog.paneKey(project, pane)]?.state == .done, let card = agentLaunch(in: project, pane: pane)?.card,
+          let text = try? String(contentsOfFile: card, encoding: .utf8) else { return false }
+    let t = ClairTodo.parse(path: card, text: text)
+    return t.mate && cardState(t, session: nil, sheet: TodoCardFiles.read(t).asking > 0) == .done
+  }
+
   /// Every TODO as a card. Done cards older than `board.doneDays` go to `archived`, unless they were put aside
   /// (「後で見る」): waiting on someone can take longer. Inbox is priority, then due.
   /// `files` reads what the card keeps on disk; the app passes a cache, as the board is rebuilt on every render.

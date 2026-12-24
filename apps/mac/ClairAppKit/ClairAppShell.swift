@@ -1595,7 +1595,7 @@ import Observation
       // Only this GUI writes notices (from terminal facts, or an `agent.report` the registry tied to its terminal),
       // so an agent cannot fabricate one for another pane. History and badges always record; the toggles only gate the alert.
       // An unread "done" already says the agent waits; its idle bell a minute later would only repeat it.
-      if bells > 0, !state.notices.hasUnreadDone(project: project, pane: pane),
+      if bells > 0, !state.notices.hasUnreadDone(project: project, pane: pane), !state.mateFinished(in: project, pane: pane),
         let n = state.notices.record(project: project, pane: pane, kind: .bell, sourceTitle: notification?.title, sourceBody: notification?.body, sessionTitle: sessionTitle)
       { announce(n, state.toggles["notifyOnBell"] != false) }
       if let exit { recordExit(project, pane, exit) }
@@ -1768,8 +1768,11 @@ import Observation
     public var noticeStack: [Int] = []
 
     private func announce(_ n: WorkbenchNotice, _ kindEnabled: Bool) {
+      // A finished Mate request shows in the Mate list: no card and no badge, only history and, from another app, macOS.
+      let inMateList = n.kind == .done && state.mateFinished(in: n.project, pane: n.pane)
+      if inMateList { state.notices.markRead(project: n.project, pane: n.pane) }
       guard kindEnabled, state.toggles["notifyEnabled"] != false else { return }
-      if NSApp.isActive, !state.noticesOpen {
+      if NSApp.isActive, !state.noticesOpen, !inMateList {
         let unread = Set(state.notices.items.lazy.filter { !$0.read }.map(\.id))
         noticeStack = noticeStack.filter(unread.contains) + [n.id]
         Task { [weak self] in
