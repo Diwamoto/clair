@@ -531,10 +531,10 @@ import Observation
         // ADR-0042: a chat asked through the decision sheet; its answers arrive as chat messages. Commands run on main.
         if key.hasPrefix("chat:") { return MainActor.assumeIsolated { store.chats.sessions[String(key.dropFirst(5))]?.deliver(text) ?? false } }
         // `!cmd`: Claude Code's bash mode starts only from a typed `!`, a pasted one stays text. Type it, then the rest.
-        if text.count > 1, text.hasPrefix("!") {
+        if let command = Mate.bash(text) {
           guard ClairGhosttySurfaceView.typeBang(key: key) || ClairDaemonLauncher.type("!", key: key) else { return false }
           DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-            _ = ClairGhosttySurfaceView.submit(String(text.dropFirst()), key: key) || ClairDaemonLauncher.submit(String(text.dropFirst()), key: key)
+            _ = ClairGhosttySurfaceView.submit(command, key: key) || ClairDaemonLauncher.submit(command, key: key)
           }
           return true
         }
@@ -1680,17 +1680,24 @@ import Observation
       func mark(_ words: [Mate.Sent], _ change: (inout Mate.Sent) -> Void) {
         for i in mateSent[card, default: []].indices where words.contains(where: { $0.at == mateSent[card]![i].at }) { change(&mateSent[card]![i]) }
       }
+      func keep(_ words: [Mate.Sent]) {
+        guard !words.isEmpty else { return }
+        _ = run("todo.update", ["path": .string(card), "appendBody": .string("\n\(words.map(\.text).joined(separator: "\n\n"))\n")])
+      }
       guard let file = try? String(contentsOfFile: card, encoding: .utf8), case let todo = ClairTodo.parse(path: card, text: file), !todo.archived else {
         mateSent[card] = nil  // put away or deleted with its thread
         return false
       }
       let key = state.archivedAgent(path: card, text: file), starting = key.map(launching) ?? false
       let typed = unread().filter(\.typed), session = todo.session
+      let command = unread().contains { !$0.typed && Mate.bash($0.text) != nil }
       // The shell first, then the transcript: what a Claude Code read just before it ended counts as read.
-      let (gone, read) = await Task.detached {
+      let (gone, idle, read) = await Task.detached {
         let gone = key.map { !starting && ClairDaemonLauncher.shellIsGone(key: $0) } ?? true
-        guard !typed.isEmpty, let log = session.flatMap({ AgentHistoryReader.claudeTranscript(session: $0) }) else { return (gone, [Mate.Sent]()) }
-        return (gone, typed.filter { w in AgentHistoryReader.prompts(file: log, since: w.at).contains(where: w.isIn) })
+        // Claude Code's own word, also for one just called back, which has reported nothing yet.
+        let idle = command && key.flatMap { ClairCLIProcessScanner.claudeSessions(keys: [$0])[$0]?.status } == "idle"
+        guard !typed.isEmpty, let log = session.flatMap({ AgentHistoryReader.claudeTranscript(session: $0) }) else { return (gone, idle, [Mate.Sent]()) }
+        return (gone, idle, typed.filter { w in AgentHistoryReader.prompts(file: log, since: w.at).contains(where: w.isIn) })
       }.value
       guard !Task.isCancelled else { return false }
       mark(read) { $0.read = true }
@@ -1699,6 +1706,16 @@ import Observation
       case .wait: return !words.isEmpty
       case .type:
         guard let key, let t = state.terminal(key) else { return true }
+        let new = Mate.next(words, idle: idle)
+        guard let first = new.first else { return true }  // a `!command` waits for the turn to end
+        if Mate.bash(first.text) != nil {
+          mark(new) { $0.typed = true }  // first: words sent meanwhile start this over, and must not run it twice
+          // Claude Code keeps a prompt stopped before its first reply in its input: put it aside (⌃S) until the command ran.
+          _ = ClairGhosttySurfaceView.pressStash(key: key) || ClairDaemonLauncher.type("\u{13}", key: key)
+          await Task { try? await Task.sleep(for: .milliseconds(150)) }.value  // whole even when this is cancelled
+          if case .failure = run("agent.send", ["key": .string(key), "text": .string(first.text)]) { mark(new) { $0.typed = false } }
+          return true
+        }
         // The owner's word comes first, like typing into the terminal: a Mate mid-turn (writing, running a tool, or asking
         // to run one) stops there (Esc) and reads this at once instead of after the turn (owner, 2026-12-16).
         let status = state.agentSessions.first { $0.project == t.project && $0.pane == t.pane }?.status
@@ -1708,24 +1725,26 @@ import Observation
           try? await Task.sleep(for: .milliseconds(400))
           guard !Task.isCancelled else { return false }
         }
-        let new = words.filter { !$0.typed }
         if case .success = run("agent.send", ["key": .string(key), "text": .string(new.map(\.text).joined(separator: "\n\n"))]) {
           mark(new) { $0.typed = true }
           if todo.done { _ = run("todo.update", ["path": .string(card), "done": .bool(false)]) }  // asked for more: not 完了 any longer
         }
         return true
       case .callBack:
-        // The card keeps the owner's words; the resumed conversation gets them as its next message.
-        let kept = words.filter { !$0.recalled }.map(\.text).joined(separator: "\n\n")
-        _ = run("todo.update", ["path": .string(card), "appendBody": .string("\n\(kept)\n")])
-        mark(words) { $0.typed = true; $0.recalled = true }
-        let message = words.map(\.text).joined(separator: "\n\n")
+        // The card keeps the owner's words; the resumed conversation gets them as its next message. A `!command` handed over
+        // that way would only be words: it is typed once the conversation is back.
+        let plain = words.filter { Mate.bash($0.text) == nil }
+        keep(plain.filter { !$0.recalled })
+        mark(words) { $0.typed = Mate.bash($0.text) == nil; $0.recalled = true }
+        let message = plain.map(\.text).joined(separator: "\n\n")
         let r = run("todo.run", MateModel.input.merging(["path": .string(card), "message": .string(message)]) { $1 })
         guard case .failure(let e) = r else { settled(nil); return true }
+        keep(words.filter { Mate.bash($0.text) != nil })
         mateSent[card] = nil
         settled(e.message)
         return false
       case .giveUp:
+        keep(words.filter { Mate.bash($0.text) != nil })
         mateSent[card] = nil
         settled(tr("Mate が読む前にターミナルが終了しました。"))
         return false

@@ -371,11 +371,30 @@ public enum Mate {
     public init(text: String, at: Date) { self.text = text; self.at = at }
 
     /// A prompt the transcript recorded after `at` carries these words. By their start, whitespace aside: Claude Code may join
-    /// them to others or set them differently. It records a `/skill` or `!command` in another form, so there any prompt counts.
+    /// them to others or set them differently. It records a `/skill` in another form, so there any prompt counts; a `!command`
+    /// counts only as one bash mode ran (`AgentHistoryReader.formatUserText`), not as words that reached the model.
     public func isIn(_ prompt: String) -> Bool {
-      if text.hasPrefix("/") || text.hasPrefix("!") { return true }
-      return prompt.filter { !$0.isWhitespace }.contains(text.filter { !$0.isWhitespace }.prefix(40))
+      if text.hasPrefix("/") { return true }
+      let words = Mate.bash(text).map { "```bash\n$ " + $0 } ?? text
+      return prompt.filter { !$0.isWhitespace }.contains(words.filter { !$0.isWhitespace }.prefix(48))
     }
+  }
+
+  /// The command of words meant for Claude Code's bash mode (`!git status`), nil for any other words. A Japanese IME types
+  /// the `!` full-width. `![` opens a Markdown picture.
+  public static func bash(_ text: String) -> String? {
+    guard let first = text.first, "!！".contains(first), !text.hasPrefix("![") else { return nil }
+    let command = text.dropFirst().trimmingCharacters(in: .whitespacesAndNewlines)
+    return command.isEmpty ? nil : command
+  }
+
+  /// Which of a thread's unread words to type now. Plain ones go together and at once. A `!command` goes alone, and only when
+  /// Claude Code is `idle`: pasted with other words they would run too, stopping the turn for it (Esc) can put the stopped
+  /// prompt back in front of it, and its Return could answer a permission dialog that opened meanwhile.
+  public static func next(_ unread: [Sent], idle: Bool) -> [Sent] {
+    let new = unread.filter { !$0.typed }, plain = new.filter { bash($0.text) == nil }
+    if !plain.isEmpty { return plain }
+    return idle && !unread.contains(where: \.typed) ? Array(new.prefix(1)) : []
   }
 
   /// What to do next with a thread's unread words. `gone`: no shell of the thread's agent runs.

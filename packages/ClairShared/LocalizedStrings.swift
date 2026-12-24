@@ -220,6 +220,7 @@ extension LocalizedStrings {
     "専任": "Specialist",
     "完了の報告": "Report", "残り": "Left", "ファイル": "File",
     "完了 %@ 件をアーカイブ": "Archive %@ done", "アーカイブできません": "Cannot archive",
+    "%@ の手が空いたらコマンドを実行します": "Runs the command once %@ is free",
     "%@ に届けました。今の作業を止めて読みます": "Sent to %@. It stops and reads it now", "%@ を呼び戻して渡しています": "Waking %@ to hand it over",
     "完了にできません": "Cannot mark as done",
     "Project を設定できません": "Cannot set the Project", "Project を選ぶ": "Choose a Project",

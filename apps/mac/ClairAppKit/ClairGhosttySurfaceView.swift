@@ -937,6 +937,14 @@ import Foundation
       return true
     }
     @discardableResult static func pressEscape(key: String) -> Bool { press(53, on: liveSurface(key)) }
+    /// ⌃S on the kept surface of `key`: Claude Code puts what its input holds aside, and back after the next send.
+    static func pressStash(key: String) -> Bool {
+      guard let surface = liveSurface(key) else { return false }
+      for action in [GhosttyKeyAction.press, .release] {
+        _ = try? surface.sendKey(GhosttyKeyEvent(action: action, mods: .control, keyCode: 1, unshiftedCodepoint: 0x73))
+      }
+      return true
+    }
     /// Types `!` as a key (Shift-1) on the kept surface of `key`: a pasted `!` does not open Claude Code's bash mode.
     static func typeBang(key: String) -> Bool {
       guard let surface = liveSurface(key) else { return false }

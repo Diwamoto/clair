@@ -1388,7 +1388,7 @@
           words(waiting[i].text).opacity(0.7)
           HStack(spacing: 6) {
             ProgressView().controlSize(.mini)
-            Text(live && !waiting[i].recalled ? tr("%@ に届けました。今の作業を止めて読みます", Mate.name(c.project)) : tr("%@ を呼び戻して渡しています", Mate.name(c.project)))
+            Text(live && Mate.bash(waiting[i].text) != nil ? tr("%@ の手が空いたらコマンドを実行します", Mate.name(c.project)) : live && !waiting[i].recalled ? tr("%@ に届けました。今の作業を止めて読みます", Mate.name(c.project)) : tr("%@ を呼び戻して渡しています", Mate.name(c.project)))
           }.font(Typography.font(Typography.chatNote)).foregroundStyle(C.textTertiary)
         }.modifier(Arrive(y: 12))
       }
@@ -2560,6 +2560,8 @@
       if text.trimmingCharacters(in: .whitespacesAndNewlines) == "/clear" { text = ""; images = []; return clear() }
       let skills = skills
       if skills.indices.contains(pick) { text = Mate.insertSkill(skills[pick].name, into: text); return }
+      // Bash mode takes the command alone; pictures stay in the box for the next words.
+      if Mate.bash(text) != nil { if deliver(text.trimmingCharacters(in: .whitespacesAndNewlines)) { text = "" }; return }
       let pics = MateImages.save(images, card: card)
       let words = [text.trimmingCharacters(in: .whitespacesAndNewlines), pics].filter { !$0.isEmpty }.joined(separator: "\n")
       guard !words.isEmpty, deliver(words) else { return }

@@ -422,6 +422,22 @@ final class MateTests: XCTestCase {
     XCTAssertEqual(Mate.relay(words + [Mate.Sent(text: "b", at: at)], gone: true), .callBack)
   }
 
+  func testBashWords() {
+    XCTAssertEqual(Mate.bash("!git status"), "git status")
+    XCTAssertEqual(Mate.bash("！ ls\npwd"), "ls\npwd", "typed with a Japanese IME")
+    for words in ["!", "！ ", "![図](a.png)", "直して!", ""] { XCTAssertNil(Mate.bash(words), words) }
+
+    func sent(_ text: String, typed: Bool = false) -> Mate.Sent { var s = Mate.Sent(text: text, at: .now); s.typed = typed; return s }
+    XCTAssertTrue(sent("！ls").isIn(AgentHistoryReader.formatUserText("<bash-input>ls</bash-input>")!))
+    XCTAssertFalse(sent("!ls").isIn("数えて。!ls"), "reached the model as words")
+
+    let a = sent("a"), b = sent("b"), ls = sent("!ls"), pwd = sent("!pwd")
+    XCTAssertEqual(Mate.next([a, ls, b], idle: true), [a, b], "a command is never pasted with other words")
+    XCTAssertEqual(Mate.next([ls, pwd], idle: true), [ls])
+    XCTAssertEqual(Mate.next([ls], idle: false), [])
+    XCTAssertEqual(Mate.next([sent("!ls", typed: true), pwd], idle: true), [], "one at a time")
+  }
+
   func testSummaryTitle() {
     XCTAssertEqual(Mate.summaryTitle("\n「Mate 依頼の題を要約に」\n"), "Mate 依頼の題を要約に")
     XCTAssertNil(Mate.summaryTitle("  \n"))
