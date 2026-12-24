@@ -1062,6 +1062,7 @@ extension LocalizedStrings {
     "実行中のセッションはありません": "No running sessions",
     "クリックでセッション一覧": "Click for the session list",
     "チェンジログを開く": "Open Changelog",
+    "v0.1.0 から %@ 回のリリース": "%@ releases since v0.1.0", "2026-09-26 に v0.1.0 を公開": "v0.1.0 came out on 2026-09-26",
     // ADR-0044: the Mate list, the conversations and the ⌘⇧I bar.
     "%@ が受けました": "%@ took it", "%@ に依頼": "asked %@", "%@ に完了": "done %@", "%@ に返信": "Reply to %@", "%@ に頼む": "Ask %@",
     "%@ 件未読": "%@ unread", "%@ 分": "%@ min", "%@ 時間": "%@ h", "いま": "now",

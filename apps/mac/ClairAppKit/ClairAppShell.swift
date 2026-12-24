@@ -2007,6 +2007,7 @@ import Observation
       ClairAppShell(store: store).id(store.windowGeneration)
         .onAppear { if Self.parked === store { Self.parked = nil } }  // `window.restart` disappears and reappears
         .onDisappear { Self.parked = store }
+        .overlay { MilestoneSplash(version: store.updateConfig.currentVersion) }
     }
   }
 
@@ -5537,6 +5538,7 @@ import Observation
       let c = store.updateConfig
       let available: Bool = { if case .available = store.update { return true } else { return false } }()
       FooterCard(icon: "arrow.down.circle", tint: available ? C.attention : C.textPrimary, title: "\(c.channel.displayName) \(c.currentVersion)") {
+        if ClairMilestone.matches(c.currentVersion) { MilestoneFigure().padding(.vertical, 12) }
         if c.channel.hasUpdateFeed {
           switch store.update {
           case .available(let u): FooterState(icon: "arrow.down.circle", tint: C.attention, title: tr("%@ が利用できます", u.version), detail: "\(c.currentVersion) → \(u.version)")
@@ -5662,7 +5664,7 @@ import Observation
         }.buttonStyle(.hoverWash)
         .footerPopover("sessions", bind.footerHover, trailing: true) { sessionsHover(agents) }
         noticeButton
-        Text("v" + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev")).footerItem()
+        FooterVersion(version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev").footerItem()
           .footerPopover("version", bind.footerHover, trailing: true) { versionHover }
       }
       .font(Typography.font(Typography.chrome)).monospacedDigit().foregroundStyle(C.textTertiary)
