@@ -500,6 +500,8 @@
     @State private var notes: [String: String] = [:]
     /// Questions answered in the owner's own words instead of an option (「自分の答え」, owner 2026-12-21): the field is the answer.
     @State private var own: Set<String> = []
+    /// The questions folded to one line above the reply box, by `choice`'s key and the prompt: a new or rewritten one comes unfolded.
+    @State private var folded: Set<String> = []
     /// The question whose 「この問について聞く」 field is open, and what is typed in it.
     @State private var consulting: String?
     @State private var consultText = ""
@@ -1140,6 +1142,7 @@
         let a = agent(c)
         // ponytail: one stat per file of the open card per render (every 2 s); cache with the card's poll if folders grow to hundreds.
         let files = Files(all: Mate.made(c.artifacts.compactMap { p in modified(p).map { (path: p, at: $0) } }), replies: Mate.replies(log))
+        let sheet = c.state == .blocked && c.asking > 0 ? DecisionSheet.load(card: c.todo.path) : nil, q = sheet?.current
         VStack(alignment: .leading, spacing: 0) {
           header(c, a, files)
           Rectangle().fill(L.hairline).frame(height: 1)
@@ -1149,12 +1152,13 @@
             ScrollViewReader { proxy in
               ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                  // The report and the question sit where they happened, so what was said after them reads below them.
-                  let status = statusAt(c).map { d in log.firstIndex { $0.anchor.date > d } ?? log.count }
-                  let rows = Mate.rows(log, status: status, reported: [.done, .failed, .unreported].contains(c.state), running: c.state == .running)
+                  // The report sits where it happened, so what was said after it reads below it.
+                  let status = (q == nil ? statusAt(c) : nil).map { d in log.firstIndex { $0.anchor.date > d } ?? log.count }
+                  let rows = Mate.rows(log, status: status, reported: [.done, .failed, .unreported].contains(c.state), running: c.state == .running, asking: q != nil)
                   ownerMessage(c)
-                  conversation(c, rows.above, files)
-                  mateMessages(c, a, rows, files)
+                  // What the question points at (a query to run, a draft) is a file the Mate left: its words show it.
+                  conversation(c, rows.above, files, asking: [sheet?.background, q?.prompt, q?.context, q?.impact].compactMap { $0 }.joined(separator: " "))
+                  mateMessages(c, a, rows, files, asked: q != nil)
                   conversation(c, rows.below, files)
                   pending(c, live: a.map { !$0.session.status.isExited } ?? false, after: (rows.below.last ?? rows.above.last)?.owner ?? true && (status == nil || !rows.below.isEmpty))
                   if c.state == .running { working(c, rows, files) }
@@ -1168,6 +1172,7 @@
             // Only a long conversation, read for the first time, takes long enough to show this.
             LateSpinner().frame(maxWidth: .infinity, maxHeight: .infinity)
           }
+          if let sheet, let q { decision(c, sheet, q).layoutPriority(1) }
           composer(c, a)
         }.id(c.todo.path)
         // A click anywhere on the thread puts the cursor in its box, as opening it does (owner, 2026-12-17).
@@ -1374,7 +1379,8 @@
     /// What the Mate said and what the owner typed since the request, from the transcript. Only words are messages (owner,
     /// 2026-12-15); a round's files stand under its last words, and only the latest face says the state: an old message
     /// does not start working again (owner, 2026-12-22).
-    @ViewBuilder private func conversation(_ c: TodoBoardCard, _ rows: [Mate.Row], _ files: Files) -> some View {
+    @ViewBuilder private func conversation(_ c: TodoBoardCard, _ rows: [Mate.Row], _ files: Files, asking: String = "") -> some View {
+      let last = rows.last { $0.files != nil }?.id
       ForEach(rows) { r in
         if let m = r.message, r.owner {
           message(mate: nil, face: .idle, time: m.date, head: r.head) { markdown(m.text) }
@@ -1383,7 +1389,7 @@
             if let m = r.message {
               if let reply = Mate.reply(m.text) { replyLines(reply, files) } else { markdown(m.text) }
             }
-            if let n = r.files { made(c, files, round: n, words: r.message?.text ?? "") }
+            if let n = r.files { made(c, files, round: n, words: (r.message?.text ?? "") + (r.id == last ? " " + asking : "")) }
           }
         }
       }
@@ -1462,11 +1468,12 @@
       message(mate: nil, face: .idle, time: created(c.todo.path)) { markdown(c.body.isEmpty ? c.todo.title : c.body) }
     }
 
-    /// When the Mate's report or question was made: where it sits among the messages. nil while it works or before it starts.
+    /// When the Mate's report was made or it stopped to ask in its terminal: where it sits among the messages. nil while it
+    /// works or before it starts.
     private func statusAt(_ c: TodoBoardCard) -> Date? {
       switch c.state {
       case .idle, .running: nil
-      case .blocked: (c.asking > 0 ? modified(DecisionSheet.folder(card: c.todo.path) + "/ask.json") : nil) ?? .distantFuture
+      case .blocked: .distantFuture
       case .done, .failed, .unreported: c.doneAt ?? modified(c.todo.path) ?? .distantFuture
       }
     }
@@ -1500,13 +1507,13 @@
       }.padding(.horizontal, 24).padding(.top, 16).padding(.bottom, 8)
     }
 
-    @ViewBuilder private func mateMessages(_ c: TodoBoardCard, _ a: BoardAgent?, _ rows: Mate.Rows, _ files: Files) -> some View {
+    @ViewBuilder private func mateMessages(_ c: TodoBoardCard, _ a: BoardAgent?, _ rows: Mate.Rows, _ files: Files, asked: Bool) -> some View {
       let p = c.project ?? ""
       let head = rows.above.last?.owner ?? true
       switch c.state {
-      case .idle, .running:
+      case .idle, .running, .blocked where asked:  // the question itself is the sheet above the reply box
         // Its files stand in the conversation, round by round, and on the live row; with neither to stand on, here.
-        let loose = c.state == .idle && log.isEmpty && !files.all.isEmpty
+        let loose = (c.state == .idle || asked) && log.isEmpty && !files.all.isEmpty
         if c.todo.pr != nil || loose {
           message(mate: p, face: .idle, time: nil, head: head) {
             pullRequest(c)
@@ -1514,20 +1521,10 @@
           }
         }
       case .blocked:
-        let sheet = c.asking > 0 ? DecisionSheet.load(card: c.todo.path) : nil
-        let q = sheet?.current
-        message(mate: p, face: .ask, time: c.asking > 0 ? modified(DecisionSheet.folder(card: c.todo.path) + "/ask.json") : nil, head: head, work: rows.work) {
-          if let sheet, let q {
-            if let b = sheet.background, !b.isEmpty { words(b) }
-            decision(c, sheet, q)
-          } else if let a {
-            approval(a)
-          } else {
-            words(tr("ターミナルで確認を待っています。"))
-          }
-          // What the question points at (a query to run, a draft) is a file the Mate left: show it while it asks too.
+        message(mate: p, face: .ask, time: nil, head: head, work: rows.work) {
+          if let a { approval(a) } else { words(tr("ターミナルで確認を待っています。")) }
           pullRequest(c)
-          made(c, files, round: rows.round, words: [sheet?.background, q?.prompt, q?.context, q?.impact].compactMap { $0 }.joined(separator: " "))
+          made(c, files, round: rows.round, words: "")
         }
       case .done, .failed, .unreported:
         message(mate: p, face: Mate.face(c.state), time: c.doneAt ?? modified(c.todo.path), head: head, work: rows.work) {
@@ -1536,7 +1533,8 @@
       }
     }
 
-    /// ADR-0041's one question, in the thread itself: a Mate's questions do not go to the floating decision sheet (owner,
+    /// ADR-0041's one question, kept above the reply box while the thread scrolls, and folded to its first line by its head
+    /// (owner, 2026-12-24; canvas MateQuestion). A Mate's questions do not go to the floating decision sheet (owner,
     /// 2026-12-16). Pick (one or several) or write, decide, ask about it right here, or leave it to the Mate.
     private func decision(_ c: TodoBoardCard, _ sheet: DecisionSheet, _ q: DecisionSheet.Question) -> some View {
       let key = c.todo.path + "#" + q.id
@@ -1544,18 +1542,48 @@
       let picked = mine ? [] : choice[key] ?? q.recommended ?? []
       let typed = notes[key]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
       let ready = q.kind == .text || mine ? !typed.isEmpty : !picked.isEmpty
-      let card = RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
-      return VStack(alignment: .leading, spacing: 12) {
+      let fold = key + "\n" + q.prompt, open = !folded.contains(fold)
+      return UpTo(share: 0.65) {
+        VStack(alignment: .leading, spacing: 12) {
+          decisionHead(sheet, q, open: open) { if folded.remove(fold) == nil { folded.insert(fold) } }
+          // Out of the view while folded, so ⌘↩ cannot decide a question that is not on screen.
+          if open {
+            ScrollView { decisionBody(c, sheet, q, key: key, mine: mine, picked: picked).frame(maxWidth: .infinity, alignment: .leading) }
+              .scrollBounceBehavior(.basedOnSize).clairScroller()
+            Rectangle().fill(L.hairline).frame(height: 1)
+            decisionFoot(c, q, key: key, ready: ready) { answer(c, q, q.kind == .text ? [typed] : picked) }
+          }
+        }
+        .padding(.horizontal, 16).padding(.vertical, open ? 16 : 10).background(W.soft, in: RoundedRectangle(cornerRadius: Radius.overlay, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Radius.overlay, style: .continuous).strokeBorder(L.strong))
+        .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 4)
+      }.id(fold)
+    }
+
+    /// The question and where it is in the sheet; a click folds the rest away and back.
+    private func decisionHead(_ sheet: DecisionSheet, _ q: DecisionSheet.Question, open: Bool, toggle: @escaping () -> Void) -> some View {
+      Button { withAnimation(reduceMotion ? nil : .easeOut(duration: Motion.overlayDuration), toggle) } label: {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
           Circle().fill(C.attention).frame(width: 6, height: 6)
-          Text(q.prompt).font(Typography.font(Typography.chatStrong)).lineSpacing(Typography.chatLeading(16)).foregroundStyle(C.textPrimary).fixedSize(horizontal: false, vertical: true)
+          Text(q.prompt).font(Typography.font(Typography.chatStrong)).lineSpacing(Typography.chatLeading(16)).foregroundStyle(C.textPrimary)
+            .lineLimit(open ? nil : 1).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
           Spacer(minLength: 6)
           if sheet.questions.count > 1, let i = sheet.questions.firstIndex(where: { $0.id == q.id }) {
             Text(verbatim: "\(i + 1) / \(sheet.questions.count)").font(Typography.font(Typography.chatNote)).foregroundStyle(C.textMuted).fixedSize()
           }
-        }
+          chevron(open).foregroundStyle(C.textTertiary)
+        }.contentShape(Rectangle())
+      }.buttonStyle(Press()).help(open ? tr("折りたたむ") : tr("展開する"))
+    }
+
+    private func decisionBody(_ c: TodoBoardCard, _ sheet: DecisionSheet, _ q: DecisionSheet.Question, key: String, mine: Bool, picked: [String]) -> some View {
+      let card = RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+      return VStack(alignment: .leading, spacing: 12) {
         let why = [q.context, q.impact].compactMap { $0 }.joined(separator: " ")
         if !why.isEmpty { Text(why).font(Typography.font(Typography.chatDetail)).lineSpacing(4).foregroundStyle(C.textTertiary).fixedSize(horizontal: false, vertical: true) }
+        if let b = sheet.background, !b.isEmpty {
+          Text(inline(tr("経緯: %@", b))).font(Typography.font(Typography.chatDetail)).lineSpacing(4).foregroundStyle(C.textMuted).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+        }
         if let html = q.html {
           Button { openPreview(html) } label: { Label(tr("資料を開く"), systemImage: MateArtifactView.icon(html)).modifier(Pill(on: previewing == html)) }.buttonStyle(Press())
         }
@@ -1620,6 +1648,12 @@
         if q.status == .waiting {
           Text(tr("%@ の返事を待っています", Mate.name(c.project))).font(Typography.font(Typography.chatNote)).foregroundStyle(C.textMuted)
         }
+      }
+    }
+
+    /// The question's field and buttons, always on screen under what scrolls.
+    private func decisionFoot(_ c: TodoBoardCard, _ q: DecisionSheet.Question, key: String, ready: Bool, decide: @escaping () -> Void) -> some View {
+      VStack(alignment: .leading, spacing: 12) {
         if consulting == key {
           HStack(alignment: .bottom, spacing: 6) {
             TextField(sendingBack ? tr("突き返す理由(agent が問を書き直して出し直します)") : tr("この問について聞く"), text: $consultText, axis: .vertical)
@@ -1632,25 +1666,28 @@
               .scaleEffect(ready || reduceMotion ? 1 : 0.86).animation(reduceMotion ? nil : .spring(duration: 0.28, bounce: 0.45), value: ready)
           }
         }
-        HStack(spacing: 6) {
-          let asking = consulting == key && !sendingBack, returning = consulting == key && sendingBack
+        // The column is too narrow for one row at its usual width: 「これで決める」 then has a row of its own instead of being cut.
+        let asking = consulting == key && !sendingBack, returning = consulting == key && sendingBack
+        let others = Group {
           Button { consulting = asking ? nil : key; sendingBack = false } label: { Text(tr("この問について聞く")).modifier(Pill(on: asking)) }.buttonStyle(Press())
           Button { consulting = returning ? nil : key; sendingBack = true } label: { Text(tr("突き返す")).modifier(Pill(on: returning)) }.buttonStyle(Press())
             .help(tr("前提が違う・選択肢が足りない・何を決めたいか分からない問を Mate に書き直させる"))
           Button { delegate(c, q) } label: { Text(tr("任せる")).modifier(Pill()) }.buttonStyle(Press())
           Button { setAside(c) } label: { Text(tr("見送る")).modifier(Pill()) }.buttonStyle(Press())
             .help(tr("答えずにシートを片付ける(agent には何も送らない)"))
-          Spacer(minLength: 0)
-          Button { answer(c, q, q.kind == .text ? [typed] : picked) } label: {
+        }.fixedSize()
+        let decideButton =
+          Button(action: decide) {
             HStack(spacing: 6) { Text(tr("これで決める")); Text(verbatim: "⌘↩").foregroundStyle(Color.black.opacity(0.45)) }
               .font(Typography.font(Typography.chatDetailStrong)).foregroundStyle(.black)
               .padding(.horizontal, 16).frame(height: RowHeight.control).background(Color.white.opacity(ready ? 0.92 : 0.4), in: Capsule())
           }.buttonStyle(Press()).keyboardShortcut(.return, modifiers: .command).disabled(!ready)
-            .scaleEffect(ready || reduceMotion ? 1 : 0.92).animation(reduceMotion ? nil : .spring(duration: 0.28, bounce: 0.45), value: ready)
+            .scaleEffect(ready || reduceMotion ? 1 : 0.92).animation(reduceMotion ? nil : .spring(duration: 0.28, bounce: 0.45), value: ready).fixedSize()
+        ViewThatFits(in: .horizontal) {
+          HStack(spacing: 6) { others; Spacer(minLength: 6); decideButton }
+          VStack(alignment: .trailing, spacing: 8) { MateFlow { others }.frame(maxWidth: .infinity, alignment: .leading); decideButton }
         }
       }
-      .padding(16).background(W.soft, in: RoundedRectangle(cornerRadius: Radius.overlay, style: .continuous))
-      .overlay(RoundedRectangle(cornerRadius: Radius.overlay, style: .continuous).strokeBorder(L.strong))
     }
 
     /// Claude Code asks in its terminal: the screen's last lines (what it wants to do) and the ⌥⌘Y / ⌥⌘N answers.
@@ -2402,6 +2439,22 @@
           .accessibilityHidden(true)
       }
       .font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary).padding(.horizontal, 14).frame(height: 36)
+    }
+  }
+
+  /// Its one child at the height it wants, up to `share` of what the column offers (a short column gives it 300 or all it
+  /// has); past that the child scrolls inside.
+  private struct UpTo: Layout {
+    let share: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+      let want = subviews[0].sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+      let room = proposal.height ?? .infinity
+      return CGSize(width: proposal.width ?? want.width, height: min(want.height, room, max(room * share, 300)))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+      subviews[0].place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
     }
   }
 

@@ -86,6 +86,29 @@ extension Mate {
     if case .message(let m) = item { m.role == "user" } else { false }
   }
 
+  /// The owner's words without the lines Clair typed for an answered, consulted or returned question; empty when that is
+  /// all there is. The question sheet tells those, so the thread does not (owner, 2026-12-24).
+  static func said(_ text: String) -> String {
+    let tags = [DecisionSheet.answerTag, DecisionSheet.consultTag, DecisionSheet.returnTag]
+    guard tags.contains(where: text.contains) else { return text }
+    return text.split(separator: "\n", omittingEmptySubsequences: false).filter { line in !tags.contains { line.hasPrefix($0) } }
+      .joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+  }
+
+  /// The steps end by putting a question on the sheet or replying there, so the words after them only say so.
+  /// ponytail: reads the step's one recorded line; an `ask post` on a later line of a script is missed and its words show.
+  static func asked(_ item: AgentHistory.ChatItem) -> Bool {
+    if case .progress(let steps) = item { steps.last { $0.role == "tool" }.map(asks) ?? false } else { false }
+  }
+
+  private static func onlyAsks(_ steps: [AgentHistory.Message]) -> Bool {
+    let tools = steps.filter { $0.role == "tool" }
+    return !tools.isEmpty && tools.allSatisfy(asks)
+  }
+  private static func asks(_ tool: AgentHistory.Message) -> Bool {
+    ["clair ask post", "clair ask reply", "clair ask_post", "clair ask_reply"].contains(where: tool.text.contains)
+  }
+
   /// One message of the thread: the words (nil: only the work or the files), the steps that led to them, and the round
   /// whose files close it.
   public struct Row: Identifiable, Sendable {
@@ -108,11 +131,17 @@ extension Mate {
   }
 
   /// `status` is where the report or question sits in the log (nil: none), `reported` that it is a report, `running` that
-  /// the Mate works now. Steps go beside the words they led to instead of a row of their own (owner, 2026-12-22).
-  public static func rows(_ log: [AgentHistory.ChatItem], status: Int?, reported: Bool, running: Bool) -> Rows {
+  /// the Mate works now, `asking` that its question sheet waits on the owner. Steps go beside the words they led to instead of a row
+  /// of their own (owner, 2026-12-22).
+  public static func rows(_ log: [AgentHistory.ChatItem], status: Int?, reported: Bool, running: Bool, asking: Bool = false) -> Rows {
     var out = Rows(), round = 0, work: [AgentHistory.Message] = []
     let hidden = reported ? status.flatMap { twin(log, at: $0) } : nil
     out.round = status.map { log[..<$0].count(where: fromOwner) } ?? log.count(where: fromOwner)
+    // The owner's line that was only about the sheet.
+    func sheet(_ i: Int) -> Bool {
+      guard log.indices.contains(i), fromOwner(log[i]), case .message(let m) = log[i] else { return false }
+      return said(m.text).isEmpty
+    }
     func mates(_ i: Int) -> Bool { log.indices.contains(i) && !fromOwner(log[i]) }
     for i in log.indices {
       let below = status.map { i >= $0 } ?? false
@@ -121,17 +150,31 @@ extension Mate {
       func add(_ r: Row) { if below { out.below.append(r) } else { out.above.append(r) } }
       if case .message(let m) = log[i], fromOwner(log[i]) {
         round += 1
-        add(Row(id: m.id, message: m, owner: true, head: !previous))
+        // Still a round of its own, so the files made after an answer stay under what the Mate said after it.
+        if !sheet(i) { add(Row(id: m.id, message: .init(id: m.id, role: m.role, text: said(m.text), date: m.date), owner: true, head: !previous)) }
         continue
       }
+      // Between two answers, or an answer and the next question, with nothing done: 「残りを待ちます」. Kept with the next steps.
+      if case .message(let m) = log[i], sheet(i - 1), sheet(i + 1) || (asking && i == log.count - 1) { work.append(m); continue }
       let mine = status != nil && round == out.round
       switch log[i] {
       case .message(let m):
-        if i != hidden { add(Row(id: m.id, message: m, owner: false, head: previous, work: work)); work = [] }
+        if i > 0, i != hidden, asked(log[i - 1]) {
+          work.append(m)
+          // Nothing but asking: no row at all, kept with the next steps.
+          if onlyAsks(work) { continue }
+          if mine || (running && i == log.count - 1) { out.work += work }
+          else { add(Row(id: m.id, message: nil, owner: false, head: previous, work: work)) }
+          work = []
+        } else if i != hidden { add(Row(id: m.id, message: m, owner: false, head: previous, work: work)); work = [] }
       case .progress(let steps):
-        if mates(i + 1), i + 1 != hidden { work = steps }
-        else if mine || (running && i == log.count - 1) { out.work += steps }
-        else { add(Row(id: log[i].id, message: nil, owner: false, head: previous, work: steps)) }
+        if mates(i + 1), i + 1 != hidden { work += steps }
+        else if mine || (running && i == log.count - 1) { out.work += work + steps; work = [] }
+        else if onlyAsks(steps) {
+          work += steps
+          if !mates(i - 1) { continue }  // else the words before it are this round's last, and its files go under them
+        }
+        else { add(Row(id: log[i].id, message: nil, owner: false, head: previous, work: work + steps)); work = [] }
       }
       if !mates(i + 1), !mine, !(running && round == out.round) {
         if let last = below ? out.below.last : out.above.last, !last.owner {

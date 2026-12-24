@@ -258,6 +258,77 @@
       if #available(macOS 15.0, *) { try sidebarShots(store, home: home, root: root) }
     }
 
+    /// A Mate's question above the reply box (canvas MateQuestion): open, folded by a click on its head, and in a short,
+    /// narrow column: /tmp/cmp/mate-question*.png. Run it as `testMateThreadSnapshot`.
+    @available(macOS 15.0, *)
+    func testMateQuestionSnapshot() throws {
+      try XCTSkipUnless(ProcessInfo.processInfo.environment["CLAIR_SNAPSHOT"] != nil, "opt-in: set CLAIR_SNAPSHOT=1")
+      let home = URL.homeDirectory.path
+      try XCTSkipUnless(home.hasPrefix("/tmp/") || home.hasPrefix("/private/tmp/") || home.hasPrefix("/private/var/folders/"),
+                        "run with CFFIXED_USER_HOME=$(mktemp -d)")
+      try FileManager.default.createDirectory(atPath: "/tmp/cmp", withIntermediateDirectories: true)
+      ClairLanguage.current = .japanese
+      defer { ClairLanguage.current = .english }
+      let iso = ISO8601DateFormatter(), start = Date.now.addingTimeInterval(-3600), card = home + "/.clair/todo/columns"
+      let say = { (t: String) -> Any in [["type": "text", "text": t]] }
+      let ask: Any = [["type": "tool_use", "id": "t1", "name": "Bash", "input": ["command": "clair ask post card=\(card).md questions='{}'"]]]
+      let rows: [(String, Any)] = [
+        ("user", "列の検索を広げたい"), ("assistant", say("今の列の幅の決め方を調べました。広げ方は 2 通りあります。\n\n- 重ねて広げる\n- 隣を押しのける")),
+        ("user", "動きの案も見たい"), ("assistant", ask), ("assistant", say("判断シートで 2 問聞きました。回答を待ちます。")),
+        ("user", "[判断シートの回答] 1. アニメーションを付けますか？ → 付ける (記録: \(card)/decisions.md)"), ("assistant", say("残りの 1 問を待ちます。")),
+      ]
+      let log = try rows.enumerated().map { i, r in
+        String(decoding: try JSONSerialization.data(withJSONObject: [
+          "type": r.0, "sessionId": "q", "uuid": "q\(i)", "timestamp": iso.string(from: start + Double(i) * 60), "message": ["role": r.0, "id": "m\(i)", "content": r.1] as [String: Any],
+        ] as [String: Any]), as: UTF8.self)
+      }
+      try fixture(home, [
+        ".claude/projects/q/q.jsonl": log.joined(separator: "\n") + "\n",
+        ".clair/todo/columns/ask.json": #"""
+        {"title":"列の検索","background":"列の検索欄は今 120pt 固定で、長い語が切れます。","questions":[
+        {"id":"m","kind":"single","status":"answered","prompt":"アニメーションを付けますか？","options":[{"id":"y","label":"付ける"}]},
+        {"id":"a","kind":"single","prompt":"検索欄が広がるときに、隣の列を押しのけずに重ねて広げてよいですか？","context":"押しのけると、隣の列の見出しが毎回動くためです。","impact":"決めると、列の幅の計算は今のままで済みます。","recommended":"x","reason":"見出しが動かず、変更も小さい","options":[
+        {"id":"x","label":"重ねて広げる","detail":"隣の列の上に影を付けて重ねる"},{"id":"y","label":"押しのけて広げる","detail":"隣の列が右にずれる"},{"id":"z","label":"広げない","detail":"省略記号のまま、ヘルプで全文を出す"}]}]}
+        """#,
+      ])
+      var todo = ClairTodo(path: card + ".md", title: "列の検索の広がり方")
+      todo.mate = true; todo.project = "clair"; todo.session = "q"; todo.agent = "clair#1"
+      let body = "列の検索を広げたい"
+      try todo.render(onto: body).write(toFile: todo.path, atomically: true, encoding: .utf8)
+      let c = TodoBoardCard(todo: todo, project: "clair", pane: nil, state: .blocked, doneAt: nil, body: body, artifacts: [], asking: 1)
+      // Side by side in one run loop, so the shots share one wait.
+      let shots = try [("", 530.0, 860.0), ("-folded", 530, 860), ("-short", 300, 520)].map { (name, w, h) in
+        let view = MateScreen(
+          cards: [c], archived: [], agent: { _ in nil }, projects: ["clair"], colors: [:], roots: [:],
+          run: { _, _ in .failure(CommandError(.denied, "snapshot")) }, confirm: { _ in }, reload: {}, interrupt: { _ in false },
+          sent: [:], send: { _, _, _ in }, openAgent: { _ in }, openFile: { _ in }, openPreview: { _ in }, previewing: nil, selected: .constant(c.todo.path)
+        ).allowsWindowActivationEvents(true).frame(width: w, height: h).background(Color.black).environment(\.colorScheme, .dark)
+        let host = NSHostingView(rootView: view)
+        let win = MateMotionTests.KeyWindow(contentRect: NSRect(x: 0, y: 0, width: w, height: h), styleMask: [.titled], backing: .buffered, defer: false)
+        win.isReleasedWhenClosed = false
+        win.appearance = NSAppearance(named: .darkAqua); win.contentView = host; win.orderBack(nil)
+        return (name: name, host: host, win: win)
+      }
+      defer { shots.forEach { $0.win.close() } }
+      func spin(_ s: TimeInterval) { RunLoop.current.run(until: Date().addingTimeInterval(s)) }
+      func shot(_ host: NSView, _ name: String) throws {
+        host.layoutSubtreeIfNeeded()
+        let rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: rep)
+        try XCTUnwrap(rep.representation(using: .png, properties: [:])).write(to: URL(fileURLWithPath: "/tmp/cmp/mate-question\(name).png"))
+      }
+      spin(3)
+      try shot(shots[0].host, ""); try shot(shots[2].host, "-short")
+      for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+        shots[1].win.sendEvent(try XCTUnwrap(NSEvent.mouseEvent(
+          with: type, location: NSPoint(x: 200, y: 860 - 306), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+          windowNumber: shots[1].win.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
+        spin(0.1)
+      }
+      spin(0.6)
+      try shot(shots[1].host, "-folded")
+    }
+
     /// ADR-0045 stage 2 (canvas OneMate / OnePast): the one list in the sidebar, then with 過去 pulled up and a past chat
     /// open, then a search: /tmp/cmp/mate-side*.png.
     @available(macOS 15.0, *)

@@ -330,6 +330,39 @@ final class MateTests: XCTestCase {
     XCTAssertEqual(r.above.map { $0.work.count }, [1, 0])
   }
 
+  /// What is said around the question sheet stays on the sheet (owner, 2026-12-24).
+  func testThreadHidesTheQuestionSheet() {
+    func msg(_ role: String, _ text: String) -> AgentHistory.Message { .init(id: text, role: role, text: text, date: .now) }
+    func say(_ text: String) -> AgentHistory.ChatItem { .message(msg("assistant", text)) }
+    func you(_ text: String) -> AgentHistory.ChatItem { .message(msg("user", text)) }
+    func work(_ text: String) -> AgentHistory.ChatItem { .progress([msg("tool", text)]) }
+    let answer = "[判断シートの回答] 1. 進めますか？ → 進める (記録: /c/decisions.md)"
+    let log = [say("調べた"), you("図も"),
+               .progress([msg("tool", "Read\tb.swift"), msg("tool", "Bash\tclair ask post card=/c.md questions='{}'")]), say("2 問聞きました"),
+               you(answer), say("残りを待ちます"), you("[判断シートの相談] b「色」: 青は？ — 返事は clair ask reply"),
+               work("Bash\tclair ask reply card=/c.md question=b text=x"), say("答えました")]
+
+    // Waiting on the sheet: only the owner's own words and the Mate's others; the rest is folded into the work.
+    var r = Mate.rows(log, status: nil, reported: false, running: false, asking: true)
+    XCTAssertEqual(r.above.compactMap(\.message?.text), ["調べた", "図も"])
+    XCTAssertEqual(r.above.map { $0.work.last?.text }, [nil, nil, "2 問聞きました"])
+
+    // Answered: what it does next shows, in the round after the answer, and nothing said in between is lost.
+    r = Mate.rows(log + [you(answer), work("Edit\ta.swift"), say("直した")], status: nil, reported: false, running: false)
+    XCTAssertEqual(r.above.compactMap(\.message?.text), ["調べた", "図も", "直した"])
+    XCTAssertEqual(r.above.last?.files, 4)
+    XCTAssertEqual(r.above.last?.work.filter { $0.role != "tool" }.map(\.text), ["残りを待ちます", "答えました"])
+
+    // Asked right after its own words, with none after: the words keep the round's files, and the asking has no row.
+    r = Mate.rows([say("案です"), work("Bash\tclair ask post card=/c.md")], status: nil, reported: false, running: false, asking: true)
+    XCTAssertEqual(r.above.map(\.id), ["案です"])
+    XCTAssertEqual(r.above.map(\.files), [0])
+
+    // An answer that went out with the owner's own words leaves those.
+    XCTAssertEqual(Mate.said(answer + "\nあと README も"), "あと README も")
+    XCTAssertEqual(Mate.said("判断シートを見直して"), "判断シートを見直して")
+  }
+
   func testSkills() throws {
     let root = FileManager.default.temporaryDirectory.appending(path: "mate-skills-\(UUID().uuidString)")
     defer { try? FileManager.default.removeItem(at: root) }

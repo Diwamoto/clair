@@ -221,9 +221,12 @@ public struct DecisionSheet: Codable, Equatable, Sendable {
     return lines.joined(separator: "\n")
   }
 
+  /// How each line Clair types into the asking agent's pane for the owner begins; a Mate's thread hides those lines (`Mate.said`).
+  static let answerTag = "[判断シートの回答]", consultTag = "[判断シートの相談]", returnTag = "[判断シートの差し戻し]"
+
   /// One line for the asking agent's prompt (a newline would submit early).
   public func reply(card: String, of ids: Set<String>? = nil) -> String {
-    "[判断シートの回答] \(summary(of: ids).replacingOccurrences(of: "\n", with: " / ")) (記録: \(Self.folder(card: card))/decisions.md)"
+    "\(Self.answerTag) \(summary(of: ids).replacingOccurrences(of: "\n", with: " / ")) (記録: \(Self.folder(card: card))/decisions.md)"
   }
 
   /// One line for the agent; newlines in the owner's text would submit early.
@@ -243,7 +246,7 @@ public struct DecisionSheet: Codable, Equatable, Sendable {
     questions[i].thread.append(Question.Message(owner: true, text: t)); questions[i].status = .waiting
     let q = questions[i]; toBack(id)
     try store(card: card)
-    return Self.line("[判断シートの相談] \(id)「\(q.prompt)」: \(t) — 返事は clair ask reply card=\(card) question=\(id) text=\"<返事>\" --compact")
+    return Self.line("\(Self.consultTag) \(id)「\(q.prompt)」: \(t) — 返事は clair ask reply card=\(card) question=\(id) text=\"<返事>\" --compact")
   }
 
   /// ADR-0041: the owner sends a question back with a reason; the agent rewrites it (`ask.reply … revised=`). 「任せる」
@@ -260,7 +263,7 @@ public struct DecisionSheet: Codable, Equatable, Sendable {
     }
     questions[i].status = .returned
     try store(card: card)
-    return Self.line("[判断シートの差し戻し] \(id)「\(questions[i].prompt)」: \(r) — 書き直した問を clair ask reply card=\(card) question=\(id) text=\"<何を変えたか>\" revised='<この問の JSON>' --compact で出し直す")
+    return Self.line("\(Self.returnTag) \(id)「\(questions[i].prompt)」: \(r) — 書き直した問を clair ask reply card=\(card) question=\(id) text=\"<何を変えたか>\" revised='<この問の JSON>' --compact で出し直す")
   }
 
   /// ADR-0041: the agent answers a consult or a send-back. `revised` (one question's JSON) replaces the question, which
