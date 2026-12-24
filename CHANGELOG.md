@@ -6,6 +6,32 @@ All notable changes to Clair are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.100.0] - 2026-12-24
+
+### Added
+- Version 0.100 is marked in gold: the number shows over the window once, on the first launch, and the status bar's version stays gold through 0.100.x.
+- The `>_` button in a conversation's reply box, or ⌘⇧J, swaps the box for the Mate's own terminal input, for menus, pickers and history. The same button or key brings the box back with your unsent words.
+- A conversation's header shows how much context the Mate holds, in yellow from 300k tokens. Press it to compact the conversation.
+- Click a picture in the preview to zoom in on that point, drag to move it, or set its size up to 800% with the slider. Pictures from a Mate do the same.
+- A TODO added with `clair todo add` waits under 「後で見る」 as a request not started yet. Open it and add words to start its Mate.
+- `clair mate close` closes the conversation.
+
+### Changed
+- A Mate's conversation has its own column, left of the panes. It stays when you switch Projects, keeps its own width, closes with ⌘W and comes back with ⌘⇧T. A saved layout with a conversation pane opens with it in the column.
+- A Mate's question sheet stays above the reply box instead of scrolling away, folds to one line, and keeps the field for your answer in view. The conversation no longer repeats what goes back and forth about it.
+- Sending words to a Mate moves its request to the back of the line in the Mate list.
+- A finished Mate request no longer shows a card or an unread count in Clair, since the Mate list already shows it. macOS still notifies you while another app is in front, and questions and failures are announced as before.
+- The ⌘⇧I bar picks a Mate by its name alone, without `@`.
+- Dragging a tab in the tab column moves its pane too.
+
+### Removed
+- Opening a second conversation beside the first, with ⌘-click, 「新しいペインで開く」 or `beside=` in `clair mate open`.
+
+### Fixed
+- A command starting with `!` runs as a shell command whatever the Mate is doing, also when typed with a full-width ！.
+- Stopping a Mate twice in a row no longer shows your earlier messages again.
+- Delete in the empty ⌘⇧I bar lets go of the chosen Mate.
+
 ## [0.99.0] - 2026-12-24
 
 ### Changed
@@ -1662,7 +1688,8 @@ First public release of Clair, a native macOS workbench for coding with AI agent
 - **Mobile companion (preview)**: iOS app that pairs with the Mac to follow agent conversations, review diffs and attach to terminal sessions.
 - **Updates**: installed apps check for signed updates and install them on restart.
 
-[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.99.0...HEAD
+[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.100.0...HEAD
+[0.100.0]: https://github.com/Diwamoto/clair/compare/v0.99.0...v0.100.0
 [0.99.0]: https://github.com/Diwamoto/clair/compare/v0.98.0...v0.99.0
 [0.98.0]: https://github.com/Diwamoto/clair/compare/v0.97.0...v0.98.0
 [0.97.0]: https://github.com/Diwamoto/clair/compare/v0.96.0...v0.97.0
