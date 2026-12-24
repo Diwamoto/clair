@@ -180,7 +180,7 @@ C.FileTab = function FileTab(p) {
     icon,
     width === "icon" ? null : h(window.React.Fragment, null,
       h("span", { className: cx("cl-tab-name", p.selected ? "chrome-strong" : "chrome") }, p.name),
-      p.repo ? h("span", { className: "cl-tab-repo micro", style: { color: p.repo.color === "gray" ? "var(--text-muted)" : groupColor(p.repo.color, p.selected ? 1 : 0.75) } }, p.repo.name) : null,
+      p.repo ? h("span", { className: "cl-tab-repo micro", style: { color: p.repo.color === "gray" ? "var(--text-tertiary)" : "color-mix(in srgb, " + groupColor(p.repo.color, 1) + " 60%, white)" } }, p.repo.name) : null,
       p.dirty ? h("span", { className: "cl-dot", style: { background: p.selected ? "var(--text-tertiary)" : "var(--text-muted)" } }) : null,
       h("button", { type: "button", className: "cl-tab-close", "aria-label": "閉じる", style: { opacity: p.selected || hovered ? 1 : 0 } },
         h(C.Icon, { name: "xmark", size: 11, weight: 2 }))));
