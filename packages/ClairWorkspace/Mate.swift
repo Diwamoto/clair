@@ -220,6 +220,21 @@ public enum Mate {
     return q.isEmpty ? ordered : ordered.filter { $0.lowercased().contains(q) || name($0).lowercased().contains(q) }
   }
 
+  /// The Mate being picked at the start of a ⌘⇧I request: its first word (with any `@`) and the Mates it matches; nil when
+  /// the words are only a request. `@` is not needed (owner, 2026-12-24): a bare word picks by the start of a Mate's or
+  /// Project's name, and once a space follows only by the whole name, so "I need…" does not offer Ivy.
+  public static func picking(_ text: String, projects: [String], open: String?) -> (word: String, picks: [String])? {
+    let word = String(text.prefix { !$0.isWhitespace })
+    if word.hasPrefix("@") { return (word, picks(projects: projects, open: open, query: String(word.dropFirst()))) }
+    guard !word.isEmpty else { return nil }
+    let w = word.lowercased(), whole = word.count < text.count
+    let found = picks(projects: projects, open: open, query: word).filter { p in
+      let project = p.hasPrefix(Specialist.prefix) ? String(p.dropFirst()) : p
+      return [project, name(p)].map { $0.lowercased() }.contains { whole ? $0 == w : $0.hasPrefix(w) }
+    }
+    return found.isEmpty ? nil : (word, found)
+  }
+
   /// A skill in the Project's repository, suggested after `/` in a request (owner, 2026-12-16).
   public struct Skill: Hashable, Sendable {
     public let name: String

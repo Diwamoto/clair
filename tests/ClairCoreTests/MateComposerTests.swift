@@ -158,6 +158,19 @@
       works = true
       key("\r", 36, in: win)
       XCTAssertEqual(sent.count, 2); XCTAssertEqual(UserDefaults.standard.string(forKey: "clair.mateDraft"), "")
+      // A Mate's name without `@` picks it too (owner, 2026-12-24); any other first word stays in the request.
+      // Here, not in its own test: parallel test processes share the draft in UserDefaults.
+      key("\u{7f}", 51, in: win)  // lets the Mate go
+      type("予定を見る")
+      key("\r", 36, in: win)
+      XCTAssertEqual(tv.string, "予定を見る"); XCTAssertEqual(sent.count, 2)
+      tv.selectAll(nil); type("li")
+      try shot(win, "mate-ask-pick")
+      type("fe 予定を見る")
+      key("\r", 36, in: win)
+      XCTAssertEqual(tv.string, "予定を見る", "only the name goes")
+      key("\r", 36, in: win)
+      XCTAssertEqual(sent.last, "life: 予定を見る"); XCTAssertEqual(sent.count, 3)
       key("\u{1b}", 53, in: win)
       XCTAssertEqual(closed, 1)
     }

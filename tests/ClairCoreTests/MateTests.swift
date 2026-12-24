@@ -204,6 +204,19 @@ final class MateTests: XCTestCase {
     XCTAssertEqual(Mate.picks(projects: ["life"], open: "gone", query: ""), ["life"])
   }
 
+  func testPickingWithoutAt() {
+    let all = ["life", "clair", "sage60", "@work"]
+    func pick(_ t: String) -> [String]? { Mate.picking(t, projects: all, open: "clair")?.picks }
+    XCTAssertEqual(pick("cl"), ["clair"])
+    XCTAssertEqual(pick("Work"), ["@work"])  // a specialist, without its `@`
+    XCTAssertEqual(pick("sage"), ["clair", "sage60"])  // Sage is clair's Mate
+    XCTAssertEqual(pick("sage 直して"), ["clair"])
+    XCTAssertEqual(Mate.picking("clair 直して", projects: all, open: nil)?.word, "clair")
+    XCTAssertNil(pick("")); XCTAssertNil(pick("air")); XCTAssertNil(pick("cl 直して")); XCTAssertNil(pick("予定を見る"))
+    XCTAssertEqual(pick("@air"), ["clair"])
+    XCTAssertEqual(pick("@nobody"), [])
+  }
+
   func testFilter() {
     let cards = [card("タブを並べ替え", .done), card("日報", .done, project: "life"), card("タブ列の幅", .running, project: "life")]
     func titles(_ p: String?, _ q: String) -> [String] { Mate.filter(cards, project: p, query: q).map(\.todo.title) }

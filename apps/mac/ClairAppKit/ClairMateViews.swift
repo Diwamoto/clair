@@ -2143,11 +2143,9 @@
     @State private var editor = MateEditor()
     @FocusState private var focused: Bool
 
-    private var query: String? {
-      guard mate == nil, text.hasPrefix("@") else { return nil }
-      return String(text.dropFirst().prefix { !$0.isWhitespace })
-    }
-    private var picks: [String] { Mate.picks(projects: projects, open: open, query: query ?? "") }
+    /// The Mate's name being typed at the start, with or without `@`.
+    private var picking: (word: String, picks: [String])? { mate == nil ? Mate.picking(text, projects: projects, open: open) : nil }
+    private var picks: [String] { picking?.picks ?? Mate.picks(projects: projects, open: open, query: "") }
     /// The chosen Mate's repository skills matching the `/` word being typed (owner, 2026-12-16).
     private var skills: [Mate.Skill] {
       guard let mate, let root = roots[mate], let q = Mate.skillQuery(text) else { return [] }
@@ -2158,7 +2156,7 @@
     var body: some View {
       VStack(alignment: .leading, spacing: 0) {
         field.padding(10)
-        if query != nil { pickList } else if !skills.isEmpty {
+        if picking != nil { pickList } else if !skills.isEmpty {
           MateSkillList(skills: skills, highlight: highlight) { text = Mate.insertSkill($0.name, into: text); focused = true }
             .padding(.horizontal, 6).padding(.bottom, 8)
         } else if mate == nil { start } else { along }
@@ -2186,7 +2184,8 @@
             .modifier(ShiftReturnNewline(sends: { submit(openThread: false) }))
             .onKeyPress(.downArrow) { move(1) }
             .onKeyPress(.upArrow) { move(-1) }
-            .onKeyPress(.delete) {
+            // The Mac's Delete key sends U+007F; `.delete` is U+0008. Not on repeat: clearing the words must not let the Mate go.
+            .onKeyPress(keys: ["\u{7f}"], phases: .down) { _ in
               guard text.isEmpty, mate != nil else { return .ignored }
               mate = nil; return .handled
             }
@@ -2199,21 +2198,21 @@
     }
 
     private func move(_ d: Int) -> KeyPress.Result {
-      let n = query != nil ? picks.count : skills.count
+      let n = picking != nil ? picks.count : skills.count
       guard n > 0 else { return .ignored }
       highlight = (highlight + d + n) % n
       return .handled
     }
 
     private func choose(_ p: String) {
-      // Before `mate` is set: with one chosen there is no `query`, and the `@` word would stay in the request.
-      if let q = query { text = String(text.dropFirst(q.count + 1)).trimmingCharacters(in: .whitespaces) }
+      // Before `mate` is set: with one chosen nothing is being picked, and the name would stay in the request.
+      if let p = picking { text = String(text.dropFirst(p.word.count)).trimmingCharacters(in: .whitespaces) }
       mate = p
       focused = true
     }
 
     private func submit(openThread: Bool) {
-      if query != nil { if picks.indices.contains(highlight) { choose(picks[highlight]) }; return }
+      if picking != nil { if picks.indices.contains(highlight) { choose(picks[highlight]) }; return }
       if skills.indices.contains(highlight) { text = Mate.insertSkill(skills[highlight].name, into: text); return }
       let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
       guard let mate, !t.isEmpty else { return }
@@ -2319,7 +2318,7 @@
 
     private var footer: some View {
       HStack(spacing: 6) {
-        if query != nil || !skills.isEmpty {
+        if picking != nil || !skills.isEmpty {
           Kbd(keys: "↑↓"); Text(tr("選ぶ")); Kbd(keys: "↩"); Text(tr("決める")); Kbd(keys: "esc"); Text(tr("戻る"))
         } else if mate == nil {
           Kbd(keys: "@"); Text(tr("相手を選ぶ")); Kbd(keys: "↩"); Text(tr("頼む")); Kbd(keys: "esc"); Text(tr("閉じる"))
