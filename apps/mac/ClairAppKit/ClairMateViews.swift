@@ -340,7 +340,7 @@
   /// What stands beside a Mate's name: its Project, or 専任 for a specialist (owner, 2026-12-17).
   func matePlace(_ project: String) -> String { project.hasPrefix(Mate.Specialist.prefix) ? tr("専任") : project }
 
-  /// Every Mate session's reply count, kept for the app's life and shared by the list and the conversation panes:
+  /// Every Mate session's reply count, kept for the app's life and shared by the list and the conversation:
   /// kept in a view, each opening of it read every transcript again before a single row had its count.
   @MainActor @Observable final class MateTallies {
     struct Count: Equatable { let at: Date, count: Int, said: Date?, word: Date? }
