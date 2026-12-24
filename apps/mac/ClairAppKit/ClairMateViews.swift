@@ -287,16 +287,25 @@
     static let shared = MateLogs()
     /// Each request's conversation, by card. A resumed one (a new session) stays until the new file is read.
     // ponytail: all but the open thread are dropped past 30; drop the least recent instead if reopening old ones feels slow.
-    var logs: [String: (session: String, at: Date?, items: [AgentHistory.ChatItem])] = [:]
+    var logs: [String: (session: String, at: Date?, items: [AgentHistory.ChatItem], context: Int?)] = [:]
+    /// The conversations being compacted, by card: when `/compact` was sent.
+    var compacting: [String: Date] = [:]
+
+    /// `read`: what the session has read since then. Claude Code writes the `/compact` down only once it is over, done or not.
+    /// Five minutes at most, for a Mate that ended meanwhile (the longest on record took 98 s).
+    func settle(_ card: String, read: [String], now: Date = .now) {
+      guard let at = compacting[card] else { return }
+      if now.timeIntervalSince(at) > 300 || read.contains(where: { $0.hasPrefix("/compact") }) { compacting[card] = nil }
+    }
 
     /// Whether `card`'s conversation has to be read: another session than the one kept, or a file written since.
     func stale(_ card: String, session: String, at: Date?) -> Bool {
       guard let kept = logs[card] else { return true }
       return kept.session != session || kept.at != at
     }
-    func keep(_ card: String, session: String, at: Date?, _ items: [AgentHistory.ChatItem]) {
+    func keep(_ card: String, session: String, at: Date?, _ items: [AgentHistory.ChatItem], context: Int? = nil) {
       if logs.count >= 30, logs[card] == nil { logs = [:] }
-      logs[card] = (session, at, items)
+      logs[card] = (session, at, items, context)
     }
   }
 
@@ -492,6 +501,8 @@
     @State private var unfolded: Set<String> = []
     /// The header's 「ファイル N」 list is open.
     @State private var filesOpen = false
+    /// The open thread's context sheet (canvas MateContext).
+    @State private var contextOpen = false
     /// Each session's 「N 件の返信」 and its transcript's time when counted (owner, 2026-12-16).
     private var replyCounts: [String: MateTallies.Count] { MateTallies.shared.counts }
 
@@ -1213,6 +1224,7 @@
             .font(Typography.font(Typography.chatNote)).foregroundStyle(C.textSecondary)
             .help(tr("サブエージェント %@", n)).accessibilityLabel(tr("サブエージェント %@", n))
         }
+        contextButton(c, a)
         if a != nil || c.todo.session != nil {
           Button { openTerminal(c, a) } label: {
             HStack(spacing: 6) { Image(systemName: "terminal"); if !narrow { Text(tr("ターミナルで開く")).fixedSize() } }
@@ -1223,6 +1235,54 @@
         Button { selected = nil } label: { Image(systemName: "xmark").font(Typography.font(Typography.chatNote)).frame(width: 32, height: 32) }
           .buttonStyle(HoverWashStyle(radius: Radius.control)).foregroundStyle(C.textTertiary).help(tr("閉じる")).accessibilityLabel(tr("閉じる"))
       }.padding(.leading, 24).padding(.trailing, narrow ? 12 : 16).frame(height: 72)
+    }
+
+    /// How much context the conversation holds (owner, 2026-12-24; canvas MateContext), and 「今すぐ要約する」 under it. In tokens:
+    /// the transcript does not say how large the window is. Hidden until a reply has told it.
+    @ViewBuilder private func contextButton(_ c: TodoBoardCard, _ a: BoardAgent?) -> some View {
+      let compacting = MateLogs.shared.compacting[c.todo.path] != nil
+      if let n = MateLogs.shared.logs[c.todo.path]?.context {
+        // Claude Code compacted by itself at about 367k (every Opus session on record, 2026-12).
+        let count = "\(n / 1000)k", tint = n >= 300_000 ? C.attention : C.textSecondary
+        // Only while it is free: words typed at a permission dialog would answer it.
+        let free = a.map { [.idle, .done].contains($0.session.status) } ?? false
+        Button { contextOpen.toggle() } label: {
+          HStack(spacing: 6) {
+            if compacting { ProgressView().controlSize(.mini); Text(tr("要約中")) } else {
+              Image(systemName: "gauge.with.dots.needle.33percent"); Text(verbatim: count).monospacedDigit()
+            }
+          }.fixedSize().padding(.horizontal, 8).frame(height: RowHeight.control)
+        }.buttonStyle(HoverWashStyle(radius: Radius.control)).font(Typography.font(Typography.chatNote)).foregroundStyle(tint)
+          .help(tr("文脈")).accessibilityLabel(compacting ? tr("要約中") : tr("文脈 %@", count))
+          .popover(isPresented: $contextOpen, arrowEdge: .bottom) {
+            VStack(alignment: .leading, spacing: 10) {
+              HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(verbatim: count).font(.system(size: 20, weight: .semibold).monospacedDigit()).foregroundStyle(n >= 300_000 ? C.attention : C.textPrimary)
+                Text(tr("トークンの文脈")).foregroundStyle(C.textTertiary)
+              }
+              Text(tr("ここまでの会話を短い要約に置き換えます。続きはそのまま頼めます。")).foregroundStyle(C.textSecondary)
+              Button { if let a { compact(c, a) } } label: {
+                Text(tr("今すぐ要約する")).font(Typography.font(Typography.chatDetailStrong)).foregroundStyle(C.textPrimary)
+                  .frame(maxWidth: .infinity).frame(height: RowHeight.control)
+                  .background(W.strongest, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous)).contentShape(Rectangle())
+              }.buttonStyle(Press()).disabled(!free || compacting).opacity(!free || compacting ? 0.5 : 1)
+              Text(compacting ? tr("要約しています。1 分ほどかかります。") : free ? tr("一杯に近づくと Claude Code が自動で要約する。")
+                   : a?.session.status.isExited ?? true ? tr("Mate が動いていないので要約できません。") : tr("作業が終わると要約できます。"))
+                .foregroundStyle(C.textTertiary)
+            }.font(Typography.font(Typography.chatNote)).fixedSize(horizontal: false, vertical: true).padding(16).frame(width: 300)
+          }
+      }
+    }
+
+    /// `/compact`, typed straight into the Mate's terminal: as a reply (`sendToMate`) it would stop a turn that began
+    /// meanwhile and take back a 完了.
+    private func compact(_ c: TodoBoardCard, _ a: BoardAgent) {
+      contextOpen = false
+      let at = Date.now
+      if case .failure(let e) = run("agent.send", ["key": .string(a.key), "text": .string("/compact")]) {
+        return confirm(ClairDialog(title: tr("要約できません"), message: e.message) { _ in })
+      }
+      MateLogs.shared.compacting[c.todo.path] = at
     }
 
     /// Slack's message: a 36pt avatar column, then the name and time; `head: false` continues the sender's run under it.
@@ -1284,11 +1344,15 @@
         if let file = AgentHistoryReader.claudeTranscript(session: session) {
           let changed = modified(file.path)
           if logs.stale(card, session: session, at: changed) {
-            let items = await Task.detached(priority: logs.logs[card] == nil ? .userInitiated : .utility) {
+            let (items, context) = await Task.detached(priority: logs.logs[card] == nil ? .userInitiated : .utility) {
               // `chat` keeps the tool calls (for 途中経過); the first item is the card's opening.
-              Array(AgentHistory.chatItems(AgentHistoryReader.chat(file: file)?.messages ?? []).dropFirst())
+              (Array(AgentHistory.chatItems(AgentHistoryReader.chat(file: file)?.messages ?? []).dropFirst()),
+               AgentContext.claude(session: session, cwd: "").tokens)  // the folder only tells the window, not used here
             }.value
-            logs.keep(card, session: session, at: changed, items)
+            logs.keep(card, session: session, at: changed, items, context: context)
+          }
+          if let since = logs.compacting[card] {
+            logs.settle(card, read: await Task.detached { AgentHistoryReader.prompts(file: file, since: since) }.value)
           }
         } else if logs.logs[card] == nil {
           logs.keep(card, session: session, at: nil, [])  // no file yet: the request itself still shows

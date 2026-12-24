@@ -734,7 +734,8 @@ public enum AgentHistoryReader {
       if name == "/clear" { return nil }
       parts.append([name, tag("command-args") ?? ""].filter { !$0.isEmpty }.joined(separator: " "))
     }
-    if let output = tag("local-command-stdout"), !output.isEmpty { parts.append(output) }
+    // What `/compact` prints ("Compacted (ctrl+o to see full summary) …") only repeats the `/compact` before it.
+    if let output = tag("local-command-stdout"), !output.isEmpty, !output.hasPrefix("Compacted") { parts.append(output) }
     let rest = trimmed.replacing(/<(local-command-caveat|local-command-stdout|command-name|command-message|command-args|system-reminder)>[\s\S]*?<\/\1>/, with: "")
       .trimmingCharacters(in: .whitespacesAndNewlines)
     if !rest.isEmpty { parts.append(rest) }

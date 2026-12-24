@@ -177,5 +177,17 @@
       XCTAssertLessThanOrEqual(logs.logs.count, 30)
       XCTAssertNotNil(logs.logs["39"])
     }
+
+    func testCompactingEndsWithItsLineInTheTranscript() {
+      let logs = MateLogs(), at = Date(timeIntervalSince1970: 1)
+      logs.compacting["c"] = at
+      logs.settle("c", read: ["続けて"], now: at + 60)
+      XCTAssertNotNil(logs.compacting["c"], "another prompt does not end it")
+      logs.settle("c", read: ["/compact"], now: at + 60)
+      XCTAssertNil(logs.compacting["c"])
+      logs.compacting["c"] = at
+      logs.settle("c", read: [], now: at + 301)
+      XCTAssertNil(logs.compacting["c"], "a Mate that ended does not compact forever")
+    }
   }
 #endif

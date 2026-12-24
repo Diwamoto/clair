@@ -164,7 +164,8 @@
       func at(_ minute: Double) -> Date { start.addingTimeInterval(minute * 60) }
       func line(_ role: String, _ minute: Double, _ content: Any) throws -> String {
         let row: [String: Any] = ["type": role, "sessionId": "snap", "uuid": UUID().uuidString, "timestamp": iso.string(from: at(minute)),
-                                  "message": ["role": role, "id": UUID().uuidString, "content": content]]
+                                  "message": ["role": role, "id": UUID().uuidString, "content": content,
+                                              "usage": ["input_tokens": 3, "cache_read_input_tokens": 312_000]] as [String: Any]]
         return String(decoding: try JSONSerialization.data(withJSONObject: row), as: UTF8.self)
       }
       func tool(_ name: String, _ input: [String: String]) -> [[String: Any]] { [["type": "tool_use", "id": UUID().uuidString, "name": name, "input": input]] }

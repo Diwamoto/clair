@@ -33,6 +33,8 @@ final class AgentHistoryTests: XCTestCase {
     XCTAssertNil(AgentHistoryReader.formatUserText("<local-command-caveat>Caveat: ignore</local-command-caveat>"))
     XCTAssertNil(AgentHistoryReader.formatUserText("<command-name>/clear</command-name><command-args></command-args>"))
     XCTAssertEqual(AgentHistoryReader.formatUserText("Base directory for this skill: /u/.claude/skills/clair-task\n# Clair"), "[Skill loaded: clair-task]")
+    XCTAssertEqual(AgentHistoryReader.formatUserText("<command-name>/compact</command-name>\n<command-args></command-args>"), "/compact")
+    XCTAssertNil(AgentHistoryReader.formatUserText("<local-command-stdout>\u{1b}[2mCompacted (ctrl+o to see full summary)\u{1b}[22m\n\u{1b}[2mPostCompact [command hook] completed successfully\u{1b}[22m</local-command-stdout>"))
     XCTAssertEqual(AgentHistoryReader.formatUserText("<bash-input>ls</bash-input>"), "```bash\n$ ls\n```")
     XCTAssertEqual(AgentHistoryReader.formatUserText("<local-command-caveat>x</local-command-caveat>本題"), "本題")
   }
