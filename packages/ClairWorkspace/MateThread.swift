@@ -130,6 +130,23 @@ extension Mate {
     public var round = 0
   }
 
+  /// About how tall words stand in a thread, on the low side: enough to say which of the last messages fill a column.
+  public static func height(_ text: String) -> Double {
+    30 + text.split(whereSeparator: \.isNewline).reduce(0) { $0 + Double(1 + $1.utf16.count / 60) * 22 }
+  }
+  public static func height(_ rows: [Row]) -> Double { rows.reduce(0) { $0 + height($1.message?.text ?? "") } }
+  public static func height(_ log: [AgentHistory.ChatItem]) -> Double {
+    log.reduce(0) { sum, item in if case .message(let m) = item { sum + height(m.text) } else { sum + height("") } }
+  }
+
+  /// The last rows that stand at least `height` tall together, all of them if they do not.
+  public static func tail(_ rows: [Row], height: Double) -> [Row] {
+    guard height < .infinity else { return rows }
+    var i = rows.count, left = height
+    while i > 0, left > 0 { i -= 1; left -= Self.height(rows[i].message?.text ?? "") }
+    return Array(rows[i...])
+  }
+
   /// `status` is where the report or question sits in the log (nil: none), `reported` that it is a report, `running` that
   /// the Mate works now, `asking` that its question sheet waits on the owner. Steps go beside the words they led to instead of a row
   /// of their own (owner, 2026-12-22).

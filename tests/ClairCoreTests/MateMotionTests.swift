@@ -258,6 +258,7 @@
         spin(0.05); still = height() == last ? still + 1 : 0; last = height()
       }
       XCTAssertLessThan(first, last / 2, "only the last messages come at once")
+      XCTAssertGreaterThanOrEqual(first, scroll().contentView.bounds.height, "and they fill the column")
       let clip = scroll().contentView
       for i in 1...40 {
         clip.scroll(to: NSPoint(x: 0, y: clip.bounds.minY - 100)); scroll().reflectScrolledClipView(clip)

@@ -534,10 +534,10 @@
     private var log: [AgentHistory.ChatItem] { selected.flatMap { MateLogs.shared.logs[$0]?.items } ?? [] }
     /// The steps and the folded files the owner opened.
     @State private var unfolded: Set<String> = []
-    /// How many of the thread's rows are drawn, from its foot: laying out all of a long one at once held the window for up to
-    /// half a second on every opening, so the last ones come first and the rest a few a frame (`drawOlder`). Not a LazyVStack:
-    /// it guesses the heights out of sight, and the thread jumped as it was read or written in.
-    @State private var drawn = 3
+    /// How far up from its foot the thread is drawn, by `Mate.height`: laying out all of a long one at once held the window
+    /// for up to half a second on every opening, so what fills the column comes first and the rest after it (`drawOlder`).
+    /// Not a LazyVStack: it guesses the heights out of sight, and the thread jumped as it was read.
+    @State private var drawn = 1600.0
     /// The header's 「ファイル N」 list is open.
     @State private var filesOpen = false
     /// The open thread's context sheet (canvas MateContext).
@@ -1215,19 +1215,20 @@
                   // The report sits where it happened, so what was said after it reads below it.
                   let status = (q == nil ? statusAt(c) : nil).map { d in log.firstIndex { $0.anchor.date > d } ?? log.count }
                   let rows = Mate.rows(log, status: status, reported: [.done, .failed, .unreported].contains(c.state), running: c.state == .running, asking: q != nil)
-                  let above = rows.above.suffix(max(0, drawn - rows.below.count))
-                  if drawn > rows.above.count + rows.below.count { ownerMessage(c) }
+                  let below = Mate.tail(rows.below, height: drawn)
+                  let above = Mate.tail(rows.above, height: below.count < rows.below.count ? 0 : drawn - Mate.height(below))
+                  if above.count + below.count == rows.above.count + rows.below.count { ownerMessage(c) }
                   // What the question points at (a query to run, a draft) is a file the Mate left: its words show it.
-                  conversation(c, Array(above), files, asking: [sheet?.background, q?.prompt, q?.context, q?.impact].compactMap { $0 }.joined(separator: " "))
+                  conversation(c, above, files, asking: [sheet?.background, q?.prompt, q?.context, q?.impact].compactMap { $0 }.joined(separator: " "))
                   mateMessages(c, a, rows, files, asked: q != nil)
-                  conversation(c, Array(rows.below.suffix(drawn)), files)
+                  conversation(c, below, files)
                   pending(c, live: a.map { !$0.session.status.isExited } ?? false, after: (rows.below.last ?? rows.above.last)?.owner ?? true && (status == nil || !rows.below.isEmpty))
                   if c.state == .running { working(c, rows, files) }
                   Color.clear.frame(height: 1).id("end")
                 }.padding(.vertical, 14).frame(maxWidth: .infinity, alignment: .leading).clairScroller()
               }.defaultScrollAnchor(.bottom)
               .task { await drawOlder() }
-              .background { if drawn != .max { BeforeScroll { drawn = .max } } }
+              .background { if drawn < .infinity { BeforeScroll { drawn = .infinity } } }
               .onChange(of: log.count) { toEnd(proxy) }
               .onChange(of: sent[c.todo.path]?.count) { toEnd(proxy) }
             }.modifier(Arrive(y: 10)).modifier(NextFrame())
@@ -1410,12 +1411,13 @@
     }
 
     private func drawOlder() async {
-      while drawn <= log.count {
-        do { try await Task.sleep(for: .milliseconds(16)) } catch { return }
-        if drawn == .max { return }  // a scroll drew the rest meanwhile
-        drawn += 3
+      // Once what came first has faded in; then a pause between two, for what is typed meanwhile.
+      try? await Task.sleep(for: .seconds(Motion.screenDuration))
+      while drawn < Mate.height(log) {
+        do { try await Task.sleep(for: .milliseconds(30)) } catch { return }
+        drawn += 2400
       }
-      drawn = .max
+      drawn = .infinity
     }
 
     /// Re-reads the thread's transcript every 2 seconds while it changes. Claude Code writes it; Clair only reads. A
@@ -2777,8 +2779,9 @@
     }
   }
 
-  /// Does `finish` and lays it out before the first scroll in this window goes on: rows added above a thread already being
-  /// read would push it away.
+  /// Does `finish` and lays it out before the first scroll in this window goes on, by the wheel or a scroller's knob: rows
+  /// added above a thread already being read would push it away.
+  /// ponytail: a scroll in another pane counts too, one layout early; check the event is over this view if that is felt.
   private struct BeforeScroll: NSViewRepresentable {
     let finish: () -> Void
     final class Probe: NSView {
@@ -2787,8 +2790,9 @@
       override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         if let monitor { NSEvent.removeMonitor(monitor) }
-        monitor = window == nil ? nil : NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] e in
-          if let self, let window, e.window === window {
+        monitor = window == nil ? nil : NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel, .leftMouseDown]) { [weak self] e in
+          if let self, let window, e.window === window,
+             e.type == .scrollWheel || window.contentView?.superview?.hitTest(e.locationInWindow) is NSScroller {
             finish()
             window.contentView?.layoutSubtreeIfNeeded()
           }

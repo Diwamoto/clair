@@ -476,6 +476,15 @@ final class MateTests: XCTestCase {
     XCTAssertEqual(Mate.next([sent("!ls", typed: true), pwd], idle: true), [], "one at a time")
   }
 
+  func testTailFillsAColumnFromTheFoot() {
+    let rows = (0..<20).map { Mate.Row(id: "\($0)", message: .init(id: "\($0)", role: "assistant", text: $0 == 18 ? String(repeating: "長い行\n", count: 40) : "短い", date: .now), owner: false, head: true) }
+    XCTAssertEqual(Mate.tail(rows, height: 100).map(\.id), ["18", "19"], "a long message fills it alone")
+    XCTAssertEqual(Mate.tail(Array(rows[..<18]), height: 100).map(\.id), ["16", "17"])
+    XCTAssertEqual(Mate.tail(rows, height: 0).count, 0)
+    XCTAssertEqual(Mate.tail(rows, height: .infinity).count, 20)
+    XCTAssertEqual(Mate.tail(rows, height: 1e6).count, 20)
+  }
+
   func testSummaryTitle() {
     XCTAssertEqual(Mate.summaryTitle("\n「Mate 依頼の題を要約に」\n"), "Mate 依頼の題を要約に")
     XCTAssertNil(Mate.summaryTitle("  \n"))
