@@ -8,12 +8,13 @@ Stable の `Clair.app` をこのリポジトリ(`Diwamoto/clair`、public)の Gi
 
 ## 仕組み
 
-- **トリガー**: `v<version>` tag の push で `.github/workflows/release.yml` が走る。tag と `VERSION` が
-  食い違うと失敗する。main への通常の push では配布しない。再実行は同じ tag を選んで `workflow_dispatch`。
-- **Runner**: GitHub hosted の `macos-26`(public repo なので無料)。libghostty(zig + Metal toolchain)は
+- **実行場所**: オーナーの Mac で `scripts/release.sh` を実行する(2026-12-25 オーナー決定。GitHub hosted の macOS runner が
+  確保できず、15 分待って失敗することが続いたため。AppKit・Metal・codesign が要るので Linux では build できない)。
+  main や tag の push では配布しない。
+- **予備**: `.github/workflows/release.yml` は、配布する tag を選んで `workflow_dispatch` で動かす。libghostty(zig + Metal toolchain)は
   `actions/cache` に載せ、`config/ghostty-pin.json` か `scripts/ghostty.sh` が変わったときだけ再ビルドする。
   タグの実行が保存したキャッシュは他のタグから読めないため、`ghostty-cache.yml` が main で温める。
-- **本体**: `scripts/release.sh`。CI には依存しないので、他の CI や手元の Mac からも同じ入力で実行できる。
+- **本体**: `scripts/release.sh`。CI には依存しない。
   1. `swift build -c release` で `ClairMacApp`・`ClairDaemon`・`clair` をビルドし、`Clair.app` を組み立てる
      (3 つとも `Contents/MacOS`、SwiftPM の resource bundle は `.app` 直下)。
   2. 使い捨ての `HOME` で起動し、最初の frame まで到達することを確認する(bundle の欠落は起動時に crash するため)。
@@ -43,15 +44,15 @@ ad-hoc 署名だと macOS のプライバシー許可(TCC)が更新のたびに�
 scripts/setup-codesign-cert.sh
 ```
 
-fork からの pull request には secret が渡らないので、release は tag の push でしか動かない。
+Mac からの配布は、この 2 つの Keychain の項目を使う。Actions secret は予備の workflow と RC が使う。
 
 ## リリース手順
 
 通常は `clair-release` skill(`.agents/skills/clair-release/SKILL.md`)が 1〜3 をまとめて行う。
 
 1. `CHANGELOG.md` の `## [Unreleased]` を `## [<version>] - <date>` にし、`VERSION` を同じ値へ上げる(SemVer)。
-2. その commit を main に push し、`git tag v<version> && git push origin v<version>` で tag を push する。
-   Release workflow が test → build → smoke → publish を行う。
+2. `make test` を通し、その commit を main に push する。その commit だけの worktree で、Keychain の鍵を渡して
+   `scripts/release.sh` を実行する(コマンドは skill の手順 8)。build → smoke → tag の push → publish を行う。
 3. <https://github.com/Diwamoto/clair/releases> に zip と `latest.json` が出ていることを確認する。
 
 手元で配布物だけ作るには `CLAIR_UPDATE_PRIVATE_KEY="$(security find-generic-password -s clair-update-signing -w)" scripts/release.sh --dry-run`
@@ -86,7 +87,7 @@ curl -fsSL https://raw.githubusercontent.com/Diwamoto/clair/main/scripts/install
 - 起動スモークが最初の frame に届かない
 - Release に asset か `latest.json` が欠けている
 
-いずれの場合も `VERSION` を上げ直さずに原因を直し、同じ tag を選んで `workflow_dispatch` で再実行する。途中で止まった Release は、
+いずれの場合も `VERSION` を上げ直さずに原因を直し、同じ version で `scripts/release.sh` を再実行する(push 済みの tag はそのまま使う)。途中で止まった Release は、
 Release と tag を消してから再実行する。
 
 ## 対象外と今後

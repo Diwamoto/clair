@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Builds the Stable Clair.app, signs its update manifest and publishes both to the Diwamoto/clair
 # GitHub Release that installed apps poll (ADR-0009, docs/runbooks/release.md).
-# CI-agnostic: .github/workflows/release.yml runs it on a v* tag push, but any
-# macOS arm64 host with the inputs below can run it too.
+# Run on the owner's Mac by the clair-release skill; any macOS arm64 host with the inputs below can
+# run it too (.github/workflows/release.yml is the spare).
 #
 #   CLAIR_UPDATE_PRIVATE_KEY  Ed25519 signing key (base64); must match config/update-public-key
 #   GH_TOKEN                  token that can push tags and create releases on Diwamoto/clair

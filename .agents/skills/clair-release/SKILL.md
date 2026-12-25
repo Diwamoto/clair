@@ -1,17 +1,18 @@
 ---
 name: clair-release
-description: Cut a Clair release — collect every change since the previous release tag, write them into CHANGELOG.md (Keep a Changelog), bump VERSION (SemVer), commit, and on the owner's confirmation push it and the v<version> tag so the Release workflow publishes the signed update. Use when the user asks to release Clair, cut/ship a version, bump the version, or write the changelog for a release. Not for ad hoc Clair work or task-queue work (use clair-task).
+description: Cut a Clair release — collect every change since the previous release tag, write them into CHANGELOG.md (Keep a Changelog), bump VERSION (SemVer), commit, and publish the signed update from this Mac with scripts/release.sh. Use when the user asks to release Clair, cut/ship a version, bump the version, or write the changelog for a release. Not for ad hoc Clair work or task-queue work (use clair-task).
 ---
 
 # Clair release
 
 Clair ships the usual OSS way: `CHANGELOG.md` in
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format, SemVer in
-`VERSION`, a `v<version>` tag and a GitHub Release. Publishing is automatic
-once the `v<version>` tag is pushed (a plain push to `main` publishes
-nothing): `.github/workflows/release.yml` → `scripts/release.sh` checks the
-tag matches `VERSION`, runs `make test`, builds `Clair.app`, smoke-launches
-it, signs `latest.json` and creates the Release with the CHANGELOG section as its notes.
+`VERSION`, a `v<version>` tag and a GitHub Release. It is published from the
+owner's Mac, not from CI (owner, 2026-12-25: GitHub's macOS runners were too
+often unavailable). Pushing `main` or a tag publishes nothing:
+`scripts/release.sh` builds `Clair.app`, smoke-launches it, signs
+`latest.json`, pushes the tag and creates the Release with the CHANGELOG
+section as its notes.
 Installed apps pick it up within an hour. Details:
 [`docs/runbooks/release.md`](../../../docs/runbooks/release.md).
 
@@ -88,8 +89,9 @@ in English.
    awk -v h="## [$v]" 'index($0, "## [") == 1 { f = (index($0, h) == 1); next } f' CHANGELOG.md
    ```
 
-   Do not run `make test` locally: the release workflow runs it before it
-   publishes, and a failure there publishes nothing. Optionally, if you want
+   Then run `make test` (several minutes, so in the background) with nothing
+   else heavy running: some tests time animations. Nothing else tests the
+   release, so a failure stops it. Optionally, if you want
    to check the packaging too (it needs libghostty vendored, a few minutes), run
    `CLAIR_UPDATE_PRIVATE_KEY="$(security find-generic-password -s clair-update-signing -w)" scripts/release.sh --dry-run`.
 
@@ -103,16 +105,29 @@ in English.
    cleanly). Then:
    - `git push origin main` (fast-forward). If it is rejected because
      `origin/main` moved, stop and ask. Do not rebase or force-push.
-   - tag that exact commit and push the tag, which is what publishes:
-     `git tag v<version> <commit> && git push origin v<version>`.
-   - watch the run: `gh run watch "$(gh run list --workflow release.yml -L 1 --json databaseId -q '.[0].databaseId')"`.
+   - publish from a clean checkout of that commit, since other sessions edit the
+     main worktree (in the background; it takes several minutes and opens the
+     app's window once). `release.sh` pushes the tag itself, after the build and
+     the smoke launch pass. Never print the keys:
+
+     ```bash
+     w="<scratchpad>/release-<version>"
+     git worktree add --detach "$w" <commit>
+     mkdir -p "$w/packages/Vendor" && cp -Rc packages/Vendor/ghostty "$w/packages/Vendor/ghostty"
+     (cd "$w" &&
+       CLAIR_UPDATE_PRIVATE_KEY="$(security find-generic-password -s clair-update-signing -w)" \
+       CLAIR_CODESIGN_P12="$(security find-generic-password -s clair-codesign-p12 -w)" \
+       ./scripts/release.sh)
+     git worktree remove --force "$w"
+     ```
    - confirm `gh release view v<version>` lists
      `Clair-<version>-macos-arm64.zip` and `latest.json`.
 
 ## When it fails
 
-If the workflow fails, fix the cause and re-run it through `workflow_dispatch`
-on the same tag. Do not bump `VERSION` again, since that would leave a
-gap in the changelog. If a Release was half-created, it must be deleted
+Fix the cause and publish the same version again. Do not bump `VERSION` again,
+since that would leave a gap in the changelog. If the tag is already pushed,
+`release.sh` reuses it, so moving it is only needed when the app's own code
+changed, and that is a user gate. If a Release was half-created, it must be deleted
 (`gh release delete v<version> --cleanup-tag`) before the re-run. Deleting a
 Release is a user gate as well. Stop conditions are listed in the runbook.
