@@ -1,5 +1,6 @@
 import ClairShared
 import Foundation
+import os
 import SQLite3
 
 /// Read-only projections of provider-owned chat history. Clair never stores message bodies.
@@ -64,12 +65,23 @@ public struct AgentHistory: Sendable, Identifiable {
   /// Whether the title, project, or a listed message contains every space-separated word (case/width-insensitive).
   /// ponytail: list rows only keep the prompts and the last reply, so mid-chat replies are not searched;
   /// read files in full (`transcript(of:)`) if that turns out to matter.
-  public func matches(_ query: String) -> Bool {
-    let words = query.split(whereSeparator: \.isWhitespace)
+  public func matches(_ query: String) -> Bool { matches(SearchText.words(query)) }
+
+  func matches(_ words: [SearchText]) -> Bool {
     guard !words.isEmpty else { return true }
-    let haystack = ([title, project ?? ""] + messages.map(\.text)).joined(separator: "\n")
-    return words.allSatisfy { haystack.range(of: $0, options: [.caseInsensitive, .widthInsensitive, .diacriticInsensitive]) != nil }
+    let text = folded.withLock { kept in
+      if let kept { return kept }
+      let made = SearchText(([title] + messages.map(\.text)).joined(separator: "\n"))
+      kept = made
+      return made
+    }
+    let folder = SearchText(project ?? "")
+    return words.allSatisfy { text.contains($0) || folder.contains($0) }
   }
+
+  /// The title and the messages, folded at the first search and shared by every copy of this chat.
+  // ponytail: a second copy of the text in memory for each chat once searched; an index on disk if that grows too big.
+  private let folded = OSAllocatedUnfairLock<SearchText?>(initialState: nil)
 
   /// `history.list` (#68): chats active during `period` (first-to-last message overlaps it) under `project` (that folder or below) from `provider`
   /// matching `query`, newest first.

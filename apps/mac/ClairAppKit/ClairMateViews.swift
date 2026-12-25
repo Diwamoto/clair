@@ -891,8 +891,7 @@
       .task(id: [showArchived, older]) { await readChats(fresh: showArchived) }
       .task(id: SearchKey(query: query, chats: chats.count, cards: cards, archived: archived)) {
         guard asked else { found = nil; return }
-        try? await Task.sleep(for: .milliseconds(150))
-        guard !Task.isCancelled, let hits = await Mate.search(cards + archived, chats: chats, query: query), !Task.isCancelled else { return }
+        guard let hits = await Mate.search(cards + archived, chats: chats, query: query), !Task.isCancelled else { return }
         found = hits
       }
       .onChange(of: replyCounts) { markOpenSeen() }

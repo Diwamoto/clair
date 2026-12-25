@@ -49,27 +49,27 @@ public struct TodoBoardCard: Equatable, Sendable {
 
   /// Cards containing every word of `query` in the title, body, the card folder's notes, note, branch or PR URL.
   public static func search(_ cards: [TodoBoardCard], _ query: String) -> [TodoBoardCard] {
-    let words = query.lowercased().split(whereSeparator: \.isWhitespace)
+    let words = SearchText.words(query)
     guard !words.isEmpty else { return cards }
     return cards.filter { c in
-      let text = [c.todo.title, c.body, c.todo.note ?? "", c.todo.branch ?? "", c.todo.pr ?? ""].joined(separator: "\n").lowercased()
+      let text = SearchText([c.todo.title, c.body, c.todo.note ?? "", c.todo.branch ?? "", c.todo.pr ?? ""].joined(separator: "\n"))
       return words.allSatisfy { w in text.contains(w) || c.artifacts.contains { artifactText($0).contains(w) } }
     }
   }
 
-  /// An artifact's lowercased text, read once per modification (a picture or other non-UTF-8 file reads as "").
+  /// An artifact's text, read once per modification (a picture or other non-UTF-8 file reads as "").
   // ponytail: one stat per artifact per search and every artifact's text kept for the app's life; index on disk if
   // card folders grow to many megabytes.
-  static func artifactText(_ path: String) -> String {
+  static func artifactText(_ path: String) -> SearchText {
     let at = (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date
     artifactLock.lock(); defer { artifactLock.unlock() }
     if let hit = artifactCache[path], hit.at == at { return hit.text }
-    let text = ((try? String(contentsOfFile: path, encoding: .utf8)) ?? "").lowercased()
+    let text = SearchText((try? String(contentsOfFile: path, encoding: .utf8)) ?? "")
     artifactCache[path] = (at, text)
     return text
   }
   private static let artifactLock = NSLock()
-  nonisolated(unsafe) private static var artifactCache: [String: (at: Date?, text: String)] = [:]
+  nonisolated(unsafe) private static var artifactCache: [String: (at: Date?, text: SearchText)] = [:]
 }
 
 /// What a board card reads from disk for its TODO: the open decision sheet, the card folder, the body, when it finished.

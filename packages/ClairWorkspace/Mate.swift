@@ -195,9 +195,10 @@ public enum Mate {
       if Task.isCancelled { return nil }
       if !filter([c], project: nil, query: query).isEmpty { paths.insert(c.todo.path) }
     }
+    let words = SearchText.words(query)
     for h in chats {
       if Task.isCancelled { return nil }
-      if h.matches(query) { hits.append(h) }
+      if h.matches(words) { hits.append(h) }
     }
     return Found(query: query, cards: paths, chats: hits)
   }

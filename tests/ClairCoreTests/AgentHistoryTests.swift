@@ -26,6 +26,9 @@ final class AgentHistoryTests: XCTestCase {
     XCTAssertTrue(item.matches("finder"))
     XCTAssertTrue(item.matches("ｃｌａｉｒ 検索"))
     XCTAssertFalse(item.matches("finder 削除"))
+    item.project = "/w/life"  // the folded text is kept, the folder is not part of it
+    XCTAssertTrue(item.matches("life 検索"))
+    XCTAssertFalse(item.matches("clair"))
   }
 
   func testFormatsClaudeCommandTagsLikeCcedit() {
