@@ -661,8 +661,8 @@
             if let status { statusLine(status) }
             Color.clear.frame(height: 1).id("end")
           }
-          .padding(.horizontal, inset).padding(.top, 8).padding(.bottom, 24)
-        }.clairScroller()
+          .padding(.horizontal, inset).padding(.top, 8).padding(.bottom, 24).clairScroller()
+        }
           .onChange(of: transcript) { proxy.scrollTo("end", anchor: .bottom) }
           .onAppear { proxy.scrollTo("end", anchor: .bottom) }
       }

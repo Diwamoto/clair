@@ -780,11 +780,16 @@
   /// Swaps the enclosing SwiftUI `ScrollView`'s AppKit scrollers for `ClairScroller`.
   private struct ClairScrollerInstaller: NSViewRepresentable {
     final class Probe: NSView {
+      private var style: NSKeyValueObservation?
       override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         guard let scroll = enclosingScrollView, !(scroll.verticalScroller is ClairScroller) else { return }
         scroll.scrollerStyle = .overlay; scroll.autohidesScrollers = true
         scroll.verticalScroller = ClairScroller(); scroll.horizontalScroller = ClairScroller()
+        // AppKit puts the system's style back when that changes; with a mouse it is the one that never hides.
+        style = scroll.observe(\.scrollerStyle) { scroll, _ in
+          MainActor.assumeIsolated { if scroll.scrollerStyle != .overlay { scroll.scrollerStyle = .overlay } }
+        }
       }
     }
     func makeNSView(context: Context) -> Probe { Probe() }
@@ -792,7 +797,7 @@
   }
 
   extension View {
-    /// Apply to the content inside a `ScrollView`.
+    /// Apply to the content inside a `ScrollView`; on the `ScrollView` itself it finds nothing and the system's bars stay.
     func clairScroller() -> some View { background(ClairScrollerInstaller()) }
   }
 

@@ -833,7 +833,8 @@
               }.padding(.horizontal, 5).padding(.bottom, 8)
               // Only what the owner sends moves rows: a search, the poll and a drop reorder at once.
               .animation(reduceMotion ? nil : .smooth, value: sent.compactMapValues { $0.last?.at })
-            }.clairScroller().dropRing(drag.over == .list).placed { drag.frames[.list] = $0 }
+              .clairScroller()
+            }.dropRing(drag.over == .list).placed { drag.frames[.list] = $0 }
             laterBar
             VStack(spacing: 0) {
               if !searching { pastBar(reqs) }
@@ -845,8 +846,8 @@
                       ForEach(group) { e in entry(e, clock: pastGroup == .day ? date(e)?.formatted(date: .omitted, time: .shortened) : date(e).map { listTime($0) }).id(e.id) }
                     }
                     if !narrow { olderRow(tr("1 か月以上前のチャットも表示")) }
-                  }.padding(.horizontal, 5).padding(.bottom, 8)
-                }.clairScroller().transition(.move(edge: .bottom))
+                  }.padding(.horizontal, 5).padding(.bottom, 8).clairScroller()
+                }.transition(.move(edge: .bottom))
               }
             }.dropRing(drag.over == .past).placed { drag.frames[.past] = $0 }
           }.clipped()
@@ -1200,8 +1201,8 @@
                   pending(c, live: a.map { !$0.session.status.isExited } ?? false, after: (rows.below.last ?? rows.above.last)?.owner ?? true && (status == nil || !rows.below.isEmpty))
                   if c.state == .running { working(c, rows, files) }
                   Color.clear.frame(height: 1).id("end")
-                }.padding(.vertical, 14).frame(maxWidth: .infinity, alignment: .leading)
-              }.defaultScrollAnchor(.bottom).clairScroller()
+                }.padding(.vertical, 14).frame(maxWidth: .infinity, alignment: .leading).clairScroller()
+              }.defaultScrollAnchor(.bottom)
               .onChange(of: log.count) { toEnd(proxy) }
               .onChange(of: sent[c.todo.path]?.count) { toEnd(proxy) }
             }.modifier(Arrive(y: 10)).modifier(NextFrame())
@@ -1933,8 +1934,8 @@
               }.padding(.horizontal, 8).padding(.top, 10).padding(.bottom, 4)
               ForEach(files.round(n)) { fileRow($0, c) }
             }
-          }
-        }.frame(height: min(CGFloat(files.all.count * 32 + rounds.count * 32), 440)).clairScroller()
+          }.clairScroller()
+        }.frame(height: min(CGFloat(files.all.count * 32 + rounds.count * 32), 440))
         Rectangle().fill(L.hairlineFaint).frame(height: 1).padding(.vertical, 6)
         Button { filesOpen = false; reveal(c) } label: {
           Text(tr("Finder で表示")).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10).frame(height: RowHeight.control)
@@ -2216,8 +2217,8 @@
               ForEach(Array(MarkdownPreview.parse(text).enumerated()), id: \.offset) { _, b in
                 MarkdownBlockView(block: b.block, root: folder, path: path, scale: Typography.chat.size / 13)
               }
-            }.padding(24).frame(maxWidth: .infinity, alignment: .leading)
-          }.textSelection(.enabled).clairScroller()
+            }.padding(24).frame(maxWidth: .infinity, alignment: .leading).clairScroller()
+          }.textSelection(.enabled)
         } else if ext == "html" || ext == "htm", let text = try? String(contentsOfFile: path, encoding: .utf8) {
           HTMLWebView(html: text, directory: URL(fileURLWithPath: folder, isDirectory: true))
         } else if ext == "svg" {
@@ -2242,7 +2243,8 @@
               }
               .font(.system(size: 12, design: .monospaced)).padding(16)
               .frame(minWidth: viewport.size.width, minHeight: viewport.size.height, alignment: .topLeading)
-            }.clairScroller()
+              .clairScroller()
+            }
           }
           .task(id: path) {
             let lines = Array(rows), file = path
