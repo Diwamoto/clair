@@ -246,7 +246,7 @@
         let kids = e.children ?? []
         func mark(_ m: String, _ it: inout HTML) throws -> String {
           // Google Docs puts a whole copy in `<b style="font-weight:normal">`.
-          if on.contains(m) || Self.style(e).contains(/font-weight:\s*(?:normal|400)/) { return try it.inline(kids, on, depth + 1) }
+          if on.contains(m) || m == "**" && Self.style(e).contains(/font-weight:\s*(?:normal|400)/) { return try it.inline(kids, on, depth + 1) }
           let inside = try it.inline(kids, on.union([m]), depth + 1), text = MarkdownPaste.wrap(m, inside)
           if text != inside { it.marked = true }
           return text

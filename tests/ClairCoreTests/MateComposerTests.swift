@@ -180,6 +180,8 @@
       XCTAssertEqual(r.undone, "次を直して")
       r = try paste(html: "<b style='font-weight:normal'><p>あ<a href='https://a.b'>い</a></p><p>う</p></b>", "あい\nう")
       XCTAssertEqual(r.text, "あ[い](https://a.b)\n\nう", "Google Docs' wrapper is not bold")
+      r = try paste(html: "<em style='font-weight: 400'>斜体</em><del style='font-weight: 400'>消す</del>", "斜体消す")
+      XCTAssertEqual(r.text, "*斜体*~~消す~~", "the browser writes the weight on any tag")
 
       // A Mate's reply, copied from Clair: RTF without HTML.
       func rich(_ parts: [(String, NSFont, String?)]) throws -> Data {
