@@ -1601,9 +1601,8 @@
         }
       case .done, .failed, .unreported:
         let t = c.todo
-        let lines = [(tr("確認"), t.checked), (tr("成果物"), t.output), (tr("残り"), t.pending == "なし" ? nil : t.pending)].compactMap { l in l.1.map { l.0 + ": " + $0 } }
         message(mate: p, face: Mate.face(c.state), time: c.doneAt ?? modified(t.path), head: head, work: rows.work,
-                copy: ([c.note].compactMap { $0 } + lines).joined(separator: "\n")) {
+                copy: Mate.reportText(note: c.note, rows: [(tr("確認"), t.checked), (tr("成果物"), t.output), (tr("残り"), t.pending)])) {
           report(c, files, round: rows.round)
         }
       }

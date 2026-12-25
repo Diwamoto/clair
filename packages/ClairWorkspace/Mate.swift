@@ -330,6 +330,11 @@ public enum Mate {
     return found ? r : nil
   }
 
+  /// The report card as text, for copying: what came of it, then a line for each row the card has (「なし」 is left out, as there).
+  public static func reportText(note: String?, rows: [(label: String, value: String?)]) -> String {
+    ([note] + rows.map { r in r.value.flatMap { $0 == "なし" ? nil : r.label + ": " + $0 } }).compactMap { $0 }.joined(separator: "\n")
+  }
+
   /// Where a link in a Mate's words goes: a web page (http / https / mailto, in the default browser) or a file it points
   /// at (opened in Clair at its line). A relative path is the Mate's working `folder`'s; `#L12` or a trailing `:12` is
   /// the line. nil for anything else (other schemes, a file that is not there): the click does nothing.

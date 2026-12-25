@@ -403,6 +403,11 @@ final class MateTests: XCTestCase {
     XCTAssertNil(Mate.reply("ふつうの返事"))
   }
 
+  func testReportText() {
+    XCTAssertEqual(Mate.reportText(note: "できた", rows: [("確認", "テスト"), ("成果物", nil), ("残り", "なし")]), "できた\n確認: テスト")
+    XCTAssertEqual(Mate.reportText(note: nil, rows: [("残り", "iPad")]), "残り: iPad")
+  }
+
   func testLink() throws {
     let dir = FileManager.default.temporaryDirectory.appending(path: "mate-link-\(UUID().uuidString)").resolvingSymlinksInPath()
     try FileManager.default.createDirectory(at: dir.appending(path: "docs"), withIntermediateDirectories: true)
