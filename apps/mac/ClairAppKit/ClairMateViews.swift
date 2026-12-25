@@ -409,7 +409,7 @@
       return l.cards == r.cards && l.archived == r.archived && l.projects == r.projects && l.colors == r.colors && l.roots == r.roots
         && l.previewing == r.previewing && l.selected == r.selected && l.poll == r.poll && l.sent == r.sent
         && l.pane?.focused == r.pane?.focused && l.side?.agents == r.side?.agents && l.side?.current == r.side?.current
-        && l.side?.keys == r.side?.keys && l.side?.doing == r.side?.doing && l.subagents == r.subagents
+        && l.side?.keys == r.side?.keys && l.side?.folded == r.side?.folded && l.side?.doing == r.side?.doing && l.subagents == r.subagents
     }
     var body: some View { screen }
   }
@@ -461,6 +461,8 @@
       let current: String?
       /// ⌥↑↓ walk the list: only while a conversation has the keyboard, as an editor moves its lines with them.
       let keys: Bool
+      /// The sidebar is folded (ADR-0046): the faces stay where they are, with only the time beside them.
+      var folded = false
       let focus: (AgentSession) -> Void
       let beside: (AgentSession) -> Void
       let close: (AgentSession) -> Void
@@ -619,7 +621,7 @@
     @ViewBuilder private func laterSection(_ later: [Later]) -> some View {
       if !later.isEmpty {
         VStack(alignment: .leading, spacing: 4) {
-          SidebarHeading(tr("後で見る"), count: later.count, open: $showLater).padding(.horizontal, -8)
+          heading(tr("後で見る"), later.count, $showLater)
           if showLater { ForEach(later, id: \.card.todo.path) { row($0.card, clock: mateAgo($0.since)).id($0.card.todo.path) } }
         }.dropRing(drag.over == .later && !drag.laterBar).placed { drag.frames[.later] = $0 }
       }
@@ -640,7 +642,7 @@
         if dropped, let to { move(c, to) }
         return
       }
-      guard !searching else { return }  // one list then, with no 「後で見る」 or 過去 to drop on
+      guard !searching, !narrow else { return }  // one list then, with no 「後で見る」 or 過去 to drop on
       if drag.card == nil {
         let list = drag.frames[.list] ?? .zero
         // The heading and a row's worth of it, or it is no target to aim at.
@@ -674,10 +676,21 @@
       }
     }
 
+    private var narrow: Bool { side?.folded == true }
+    /// What folding takes away goes in its first half; what it puts there comes in the second, so they are never over each other.
+    private static let secondHalf = AnyTransition.opacity.animation(.easeOut(duration: Motion.screenDuration / 2).delay(Motion.screenDuration / 2))
+    private static let words = AnyTransition.asymmetric(insertion: secondHalf, removal: .opacity.animation(.easeOut(duration: Motion.screenDuration / 2)))
+
+    /// A section's heading; folded, a line stands for it.
+    @ViewBuilder private func heading(_ title: String, _ count: Int, _ open: Binding<Bool>) -> some View {
+      if narrow { Rectangle().fill(L.hairline).frame(height: 1).padding(.horizontal, 10).padding(.vertical, 6).accessibilityLabel(title) }
+      else { SidebarHeading(title, count: count, open: open).padding(.horizontal, -5).transition(Self.words) }
+    }
+
     /// 「ほかの agent N」 under the requests (canvas OneMate; owner 2026-12-23): the agents started by hand, not mixed with them.
     @ViewBuilder private func agentSection(_ agents: [Mate.Entry]) -> some View {
       if !agents.isEmpty {
-        SidebarHeading(tr("ほかの agent"), count: agents.count, open: $showAgents).padding(.horizontal, -8)
+        heading(tr("ほかの agent"), agents.count, $showAgents)
         if showAgents { ForEach(agents) { entry($0, clock: nil).id($0.id) } }
       }
     }
@@ -711,12 +724,19 @@
       }.padding(.horizontal, 10).frame(height: 28).fieldWell()
     }
 
-    private func askButton(_ action: @escaping () -> Void) -> some View {
+    /// 「新しい依頼」 on top of the list; folded, its ＋ alone, over the faces.
+    private func askRow(_ action: @escaping () -> Void) -> some View {
       Button(action: action) {
-        Image(systemName: "plus").font(.system(size: 13, weight: .semibold)).frame(width: 28, height: 28)
-          .background(Color.white.opacity(0.92), in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
-          .foregroundStyle(Color.black)
-      }.buttonStyle(Press()).help(tr("新しい依頼")).accessibilityLabel(tr("新しい依頼"))
+        HStack(spacing: 8) {
+          Image(systemName: "plus").font(.system(size: 14, weight: .medium)).foregroundStyle(C.textSecondary).frame(width: 16)
+          if !narrow {
+            Text(tr("新しい依頼")).font(Typography.font(Typography.sidebarStrong)).foregroundStyle(C.textPrimary).transition(Self.words)
+            Spacer(minLength: 4)
+            Text(verbatim: "⌘⇧I").font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted).transition(Self.words)
+          }
+        }.lineLimit(1).padding(.leading, narrow ? 32 : 12).padding(.trailing, narrow ? 0 : 12)
+        .frame(maxWidth: .infinity, alignment: .leading).frame(height: RowHeight.control).contentShape(Rectangle())
+      }.buttonStyle(HoverWashStyle(radius: Radius.card)).help(tr("新しい依頼")).accessibilityLabel(tr("新しい依頼"))
     }
 
     private func groupMenu(_ group: Binding<Mate.ArchiveGrouping>) -> some View {
@@ -737,7 +757,9 @@
     /// A group's heading in the open archive: the Mate's face, name and Project, or the day (今日, 昨日, 12月20日(日)).
     @ViewBuilder private func groupHead(_ by: Mate.ArchiveGrouping, _ project: String?, _ day: Date?) -> some View {
       Group {
-        if by == .mate {
+        if narrow {
+          Rectangle().fill(L.hairline).frame(height: 1)
+        } else if by == .mate {
           HStack(spacing: 6) {
             MateFace(project: project ?? "", color: color(project), face: .idle, size: 16)
             Text(verbatim: Mate.name(project)).font(Typography.font(Typography.sidebarStrong)).foregroundStyle(C.textSecondary)
@@ -791,27 +813,24 @@
       // Those under a folded 「後で見る」 too: what is said in one brings it back.
       let sessions = (requestsIn(now) + later.map(\.card) + put).compactMap(\.todo.session) + side.agents.compactMap(\.sessionID)
       return VStack(alignment: .leading, spacing: 0) {
-        HStack(spacing: 8) {
-          Text(verbatim: "Mate").font(Typography.font(Typography.title)).foregroundStyle(C.textPrimary).fixedSize()
-          searchBox(tr("依頼・過去を検索"))
-          askButton(side.ask)
-        }.padding(.leading, 14).padding(.trailing, 10).frame(height: 48)
+        askRow(side.ask).padding(.horizontal, narrow ? 0 : 5).padding(.top, 6).padding(.bottom, 3)
+        if !narrow { searchBox(tr("依頼・過去を検索")).padding(.horizontal, 10).padding(.bottom, 6).transition(Self.words) }
         ScrollViewReader { proxy in
           VStack(spacing: 0) {
             ScrollView {
-              LazyVStack(alignment: .leading, spacing: 4) {
+              LazyVStack(alignment: .leading, spacing: 3) {
                 ForEach(now) { e in
                   let said = sent[e.id]?.last?.at
                   entry(e, clock: nil).id(e.id).modifier(ToTheBack(said: said)).zIndex(said == nil ? 0 : -1)
                 }
                 laterSection(later)
                 agentSection(others)
-                if now.isEmpty, later.isEmpty, others.isEmpty, poll > 0 {
+                if now.isEmpty, later.isEmpty, others.isEmpty, poll > 0, !narrow {
                   Text(searching ? tr("見つかりません") : tr("まだありません"))
                     .font(Typography.font(Typography.sidebar)).foregroundStyle(C.textTertiary).padding(14)
                 }
                 if searching { olderRow(tr("1 か月以上前のチャットも探す")) }
-              }.padding(.horizontal, 8).padding(.bottom, 8)
+              }.padding(.horizontal, 5).padding(.bottom, 8)
               // Only what the owner sends moves rows: a search, the poll and a drop reorder at once.
               .animation(reduceMotion ? nil : .smooth, value: sent.compactMapValues { $0.last?.at })
             }.clairScroller().dropRing(drag.over == .list).placed { drag.frames[.list] = $0 }
@@ -825,8 +844,8 @@
                       if pastGroup != .none, let first = group.first { groupHead(pastGroup, project(first), date(first)) }
                       ForEach(group) { e in entry(e, clock: pastGroup == .day ? date(e)?.formatted(date: .omitted, time: .shortened) : date(e).map { listTime($0) }).id(e.id) }
                     }
-                    olderRow(tr("1 か月以上前のチャットも表示"))
-                  }.padding(.horizontal, 8).padding(.bottom, 8)
+                    if !narrow { olderRow(tr("1 か月以上前のチャットも表示")) }
+                  }.padding(.horizontal, 5).padding(.bottom, 8)
                 }.clairScroller().transition(.move(edge: .bottom))
               }
             }.dropRing(drag.over == .past).placed { drag.frames[.past] = $0 }
@@ -837,6 +856,7 @@
       .overlay(alignment: .topLeading) { RowGhost(drag: drag, color: color(drag.card?.project)) }
       .coordinateSpace(name: RowDrag.space)
       .background { if side.keys { listKeys(order) } }
+      .onChange(of: narrow) { if narrow { query = "" } }  // its field is out of sight
       .task(id: Set(sessions)) { await MateTallies.shared.follow(sessions) }
       // Read again as 過去 opens: a chat that just ended is there.
       .task(id: [showArchived, older]) { await readChats(fresh: showArchived) }
@@ -882,8 +902,8 @@
             Text(tr("過去")).font(Typography.font(Typography.sidebarStrong))
           }.foregroundStyle(C.textTertiary).contentShape(Rectangle())
         }.buttonStyle(Press()).help(tr("アーカイブした依頼と過去のチャット"))
-        Spacer(minLength: 4)
-        if showArchived { groupMenu($pastGroup) } else if !done.isEmpty {
+        Spacer(minLength: 0)
+        if narrow { EmptyView() } else if showArchived { groupMenu($pastGroup) } else if !done.isEmpty {
           Button { archive(done, true) } label: { Text(tr("すべてアーカイブ")).lineLimit(1).padding(.horizontal, 6) }
             .buttonStyle(HoverWashStyle(radius: Radius.control)).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
             .help(tr("完了をすべてアーカイブ"))
@@ -912,7 +932,7 @@
       case .exited(let code): code == 0 ? (tr("正常終了"), C.textMuted) : (tr("止まった"), C.danger)
       }
       let sub = [s.title, s.detail ?? s.doing ?? (s.chat ? tr("チャット") : tr("ターミナル")), s.project].joined(separator: " · ")
-      return providerRow(AgentHistory.Provider(rawValue: s.title), title: s.activity ?? s.title, sub: sub, clock: trailing, tint: tint,
+      return providerRow(AgentHistory.Provider(rawValue: s.title), title: s.activity ?? s.title, sub: sub, clock: trailing, time: mateAgo(s.since), tint: tint,
                          on: side?.current == s.id, fresh: s.status == .done, ink: C.textPrimary) {
         NSEvent.modifierFlags.contains(.command) ? side?.beside(s) : side?.focus(s)
       }.contextMenu {
@@ -926,19 +946,39 @@
 
     /// A past chat of Claude Code, Codex or OpenCode.
     private func chatRow(_ h: AgentHistory, clock: String) -> some View {
-      providerRow(h.provider, title: h.title, sub: [h.provider.rawValue, place(h)].compactMap { $0 }.joined(separator: " · "), clock: clock,
+      providerRow(h.provider, title: h.title, sub: [h.provider.rawValue, place(h)].compactMap { $0 }.joined(separator: " · "), clock: clock, time: clock,
                   tint: C.textMuted, on: side?.current == h.id, fresh: false, ink: C.textSecondary) { side?.openChat(h) }
     }
 
-    /// A list row's icon fills the row but for 5pt at the edge, as large as the conversation's (owner 2026-12-23).
-    private let rowFace: CGFloat = 36
+    /// A list row's face: the same folded or open, 5pt from the row's edge (owner 2026-12-25; the conversation's stay 36).
+    private let rowFace: CGFloat = 28
 
-    private func providerRow(_ provider: AgentHistory.Provider?, title: String, sub: String, clock: String, tint: Color, on: Bool, fresh: Bool,
+    /// A list row: the face, then its words; folded, the time alone (canvas RepoTopFolded).
+    private func faceRow<Words: View>(_ face: some View, title: String, time: String, tint: Color, fresh: Bool, top: Bool = false,
+                                      @ViewBuilder words: () -> Words) -> some View {
+      HStack(alignment: top && !narrow ? .top : .center, spacing: narrow ? 2 : 10) {
+        face.overlay(alignment: .topTrailing) {
+          if narrow, fresh { unreadDot.overlay(Circle().stroke(C.canvas, lineWidth: 2).padding(-1)).offset(x: 3, y: -3) }
+        }
+        if narrow {
+          Text(verbatim: time.replacingOccurrences(of: " ", with: "")).font(.system(size: 11)).foregroundStyle(tint).lineLimit(1).minimumScaleFactor(0.7)
+            .frame(maxWidth: .infinity, minHeight: 36).accessibilityLabel(title + " " + time)
+            .transition(.asymmetric(insertion: Self.secondHalf, removal: .identity))
+        } else {
+          words().transition(Self.words)
+        }
+      }
+      .padding(.leading, 5).padding(.trailing, narrow ? 1 : 10).padding(.vertical, 5)
+      .help(narrow ? title : "")
+    }
+
+    private func providerRow(_ provider: AgentHistory.Provider?, title: String, sub: String, clock: String, time: String, tint: Color, on: Bool, fresh: Bool,
                              ink: Color, pick: @escaping () -> Void) -> some View {
-      HStack(spacing: 10) {
+      faceRow(
         Group {
-          if let provider { ProviderAvatar(provider: provider, size: 26) } else { Image(systemName: "terminal").font(.system(size: 16)).foregroundStyle(C.textTertiary) }
-        }.frame(width: rowFace, height: rowFace).background(provider?.tint.opacity(0.16) ?? C.surfaceActive, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+          if let provider { ProviderAvatar(provider: provider, size: 20) } else { Image(systemName: "terminal").font(.system(size: 13)).foregroundStyle(C.textTertiary) }
+        }.frame(width: rowFace, height: rowFace).background(provider?.tint.opacity(0.16) ?? C.surfaceActive, in: RoundedRectangle(cornerRadius: 6, style: .continuous)),
+        title: title, time: time, tint: tint, fresh: fresh) {
         VStack(alignment: .leading, spacing: 4) {
           HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(verbatim: title).font(Typography.font(fresh || on ? Typography.sidebarStrong : Typography.sidebar)).foregroundStyle(on ? C.textPrimary : ink).lineLimit(1)
@@ -949,7 +989,6 @@
           Text(verbatim: sub).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted).lineLimit(1)
         }
       }
-      .padding(.leading, 5).padding(.trailing, 10).padding(.vertical, 5)
       .sidebarSelection(on).modifier(HoverWash(radius: Radius.card))
       .contentShape(Rectangle())
       .modifier(PickOnPress(pick: pick))
@@ -970,8 +1009,8 @@
       let on = selected == c.todo.path && side?.current == nil, (summary, tint) = line(c)
       let lead = c.state != .blocked ? tr("止まった") : c.asking > 0 ? tr("%@ が質問", Mate.name(c.project)) : tr("%@ が確認待ち", Mate.name(c.project))
       let box = RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
-      return HStack(alignment: .top, spacing: 10) {
-        MateFace(project: c.project ?? "", color: color(c.project), face: Mate.face(c.state), size: rowFace)
+      return faceRow(MateFace(project: c.project ?? "", color: color(c.project), face: Mate.face(c.state), size: rowFace),
+                     title: c.todo.title, time: mateAgo(lastWrite(c)), tint: tint, fresh: false, top: true) {
         VStack(alignment: .leading, spacing: 6) {
           HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(c.todo.title).font(Typography.font(Typography.sidebarStrong)).foregroundStyle(C.textPrimary).lineLimit(1)
@@ -985,7 +1024,6 @@
           chips(c)
         }.padding(.vertical, 4)
       }
-      .padding(.leading, 5).padding(.trailing, 10).padding(.vertical, 5)
       .background(on ? DesignTokens.Glass.cardSelected : tint.opacity(0.07), in: box)
       .overlay(box.strokeBorder(tint.opacity(on ? 0.8 : 0.45)))
       .contentShape(Rectangle())
@@ -1007,8 +1045,8 @@
       let detail = c.state == .done ? line(c).summary.flatMap { $0.isEmpty ? nil : $0 } : c.project.map(matePlace)
       let doing = c.state == .running ? c.todo.session.flatMap { side?.doing[$0] } : nil
       let sub = [Mate.name(c.project), doing ?? detail].compactMap { $0 }.joined(separator: " · ")
-      return HStack(spacing: 10) {
-        MateFace(project: c.project ?? "", color: color(c.project), face: Mate.face(c.state), size: rowFace)
+      return faceRow(MateFace(project: c.project ?? "", color: color(c.project), face: Mate.face(c.state), size: rowFace),
+                     title: c.todo.title, time: clock ?? mateAgo(lastWrite(c)), tint: tint, fresh: fresh) {
         VStack(alignment: .leading, spacing: 4) {
           HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(c.todo.title).font(Typography.font(fresh || on ? Typography.sidebarStrong : Typography.sidebar))
@@ -1020,7 +1058,6 @@
           Text(verbatim: sub).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted).lineLimit(1)
         }
       }
-      .padding(.leading, 5).padding(.trailing, 10).padding(.vertical, 5)
       .sidebarSelection(on).modifier(HoverWash(radius: Radius.card))
       .contentShape(Rectangle())
       .modifier(PickOnPress(pick: { selected = c.todo.path }, held: { hold(c, $0, $1) }))

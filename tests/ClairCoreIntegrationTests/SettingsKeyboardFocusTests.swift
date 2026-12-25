@@ -7,8 +7,8 @@
 
   @testable import ClairAppKit
 
-  /// Settings only covers the workbench. Its editor kept first responder, so Esc never reached the ✕ button's
-  /// cancelAction (and typing went into the hidden file). Renders the real shell, so it lives with the slow tests.
+  /// Settings opens beside a live workbench. Its editor kept first responder, so Esc never reached settings (and typing
+  /// went into the file). Renders the real shell, so it lives with the slow tests.
   @MainActor final class SettingsKeyboardFocusTests: XCTestCase {
     func testEscClosesSettingsAndTheEditorGetsTheKeyboardBack() throws {
       setenv("CLAIR_CHANNEL", "dev", 1)
@@ -17,6 +17,7 @@
       defer { try? FileManager.default.removeItem(atPath: (base as NSString).deletingLastPathComponent) }
       try "let a = 1\n".write(toFile: base + "/a.swift", atomically: true, encoding: .utf8)
       let store = ClairWorkbenchStore(persistAt: nil)
+      store.run("settings.choose", ["key": .string("projectLayout"), "value": .string("空")])  // no terminal to take the keyboard
       store.run("project.open", ["path": .string(base)])
       RunLoop.current.run(until: Date().addingTimeInterval(1.5))  // the file scan is async
       XCTAssertNoThrow(try store.run("tab.open", ["path": .string("a.swift")]).get())
@@ -44,6 +45,20 @@
         XCTAssertFalse(store.state.settingsOpen, "Esc closes settings")
         XCTAssertTrue(win.firstResponder is ClairEditorView, "the focused pane gets the keyboard back")
       }
+
+      // A click on a pane beside settings takes the keyboard there: Esc is the pane's, and settings stays.
+      store.run("settings.open", ["section": .string("エディタ")])
+      RunLoop.current.run(until: Date().addingTimeInterval(1))
+      XCTAssertFalse(win.firstResponder is ClairEditorView)
+      func editor(_ v: NSView) -> ClairEditorView? { v as? ClairEditorView ?? v.subviews.lazy.compactMap(editor).first }
+      win.makeFirstResponder(try XCTUnwrap(editor(try XCTUnwrap(win.contentView))))
+      RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+      win.sendEvent(try XCTUnwrap(NSEvent.keyEvent(
+        with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: win.windowNumber, context: nil,
+        characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53)))
+      RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+      XCTAssertTrue(store.state.settingsOpen)
+      XCTAssertTrue(win.firstResponder is ClairEditorView)
     }
   }
 #endif

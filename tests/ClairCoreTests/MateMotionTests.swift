@@ -61,9 +61,9 @@
     func testARowIsPickedOnThePress() throws {
       let model = Model(), c = card("a", .idle), win = window([c], model)
       defer { win.close() }
-      try mouse(.leftMouseDown, 200, 90, win); spin(0.1)
+      try mouse(.leftMouseDown, 200, 117, win); spin(0.1)
       XCTAssertEqual(model.selected, c.todo.path, "picked before the button is back up")
-      try mouse(.leftMouseUp, 200, 90, win); spin(0.1)
+      try mouse(.leftMouseUp, 200, 117, win); spin(0.1)
       XCTAssertEqual(model.selected, c.todo.path)
     }
 
@@ -72,7 +72,7 @@
       let model = Model(), c = card("b", .failed), win = window([c], model)
       defer { win.close() }
       for x in stride(from: CGFloat(60), through: 140, by: 20) where model.ran.isEmpty {
-        for y in stride(from: CGFloat(70), through: 190, by: 8) where model.ran.isEmpty {
+        for y in stride(from: CGFloat(97), through: 217, by: 8) where model.ran.isEmpty {
           model.selected = "none"
           try mouse(.leftMouseDown, x, y, win); spin(0.03)
           let picked = model.selected
@@ -98,7 +98,7 @@
         let k = rep.pixelsWide / 1000
         // Right of the face, whose cheeks are red too.
         return (100..<1000).reduce(0) { n, x in
-          n + (48..<100).filter { y in rep.colorAt(x: x * k, y: y * k).map { $0.redComponent > 0.7 && $0.greenComponent < 0.5 } ?? false }.count
+          n + (75..<127).filter { y in rep.colorAt(x: x * k, y: y * k).map { $0.redComponent > 0.7 && $0.greenComponent < 0.5 } ?? false }.count
         }
       }
       model.selected = nil; spin(0.3)
@@ -113,7 +113,7 @@
         let model = Model(), win = window([card("m-\(state)", state)], model)
         defer { win.close() }
         let event = try XCTUnwrap(NSEvent.mouseEvent(
-          with: .rightMouseDown, location: NSPoint(x: 200, y: 600 - 90), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+          with: .rightMouseDown, location: NSPoint(x: 200, y: 600 - 117), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
           windowNumber: win.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
         let host = try XCTUnwrap(win.contentView), hit = host.hitTest(event.locationInWindow) ?? host
         let menu = try XCTUnwrap(hit.menu(for: event) ?? host.menu(for: event), "\(state)")
@@ -153,17 +153,17 @@
         return model.inputs.last
       }
       let a = card("a", .idle), b = aside("b"), path = CommandArg.string(a.todo.path)
-      XCTAssertEqual(try drag([a, b], from: 80, to: 155, shot: "later"), ["path": path, "later": .bool(true)])
-      XCTAssertEqual(try drag([a, b], from: 155, to: 70, shot: "list"), ["path": .string(b.todo.path), "later": .bool(false)])
-      XCTAssertEqual(try drag([a, b], from: 80, to: 582, shot: "past"), ["path": path, "archived": .bool(true)])
+      XCTAssertEqual(try drag([a, b], from: 107, to: 182, shot: "later"), ["path": path, "later": .bool(true)])
+      XCTAssertEqual(try drag([a, b], from: 182, to: 97, shot: "list"), ["path": .string(b.todo.path), "later": .bool(false)])
+      XCTAssertEqual(try drag([a, b], from: 107, to: 582, shot: "past"), ["path": path, "archived": .bool(true)])
       // No 「後で見る」 in sight: the bar over 過去 stands in for it.
-      XCTAssertEqual(try drag([a], from: 80, to: 546, shot: "bar"), ["path": path, "later": .bool(true)])
-      XCTAssertNil(try drag([a], from: 80, to: 300), "it is in the list already")
-      XCTAssertNil(try drag([a, b], from: 80, to: 84), "a press that shakes is no drag")
-      XCTAssertNil(try drag([card("r", .running), b], from: 80, to: 155), "one still working cannot wait")
+      XCTAssertEqual(try drag([a], from: 107, to: 546, shot: "bar"), ["path": path, "later": .bool(true)])
+      XCTAssertNil(try drag([a], from: 107, to: 300), "it is in the list already")
+      XCTAssertNil(try drag([a, b], from: 107, to: 111), "a press that shakes is no drag")
+      XCTAssertNil(try drag([card("r", .running), b], from: 107, to: 182), "one still working cannot wait")
       // Dated tomorrow, above this Mac's own past chats.
       let put = TodoBoardCard(todo: a.todo.with { $0.archived = true }, project: "p", pane: nil, state: .done, doneAt: .now + 86_400)
-      XCTAssertEqual(try drag([put], from: 400, to: 100, shot: "back", open: true), ["path": path, "archived": .bool(false)])
+      XCTAssertEqual(try drag([put], from: 414, to: 127, shot: "back", open: true), ["path": path, "archived": .bool(false)])
     }
 
     /// The request the owner writes in goes up to the top, the back of the line, over a moment (owner, 2026-12-24).
@@ -189,7 +189,7 @@
       }
       /// The row under the pointer near the top.
       func top() throws -> String? {
-        try mouse(.leftMouseDown, 200, 70, win); spin(0.05); try mouse(.leftMouseUp, 200, 70, win); spin(0.05)
+        try mouse(.leftMouseDown, 200, 97, win); spin(0.05); try mouse(.leftMouseUp, 200, 97, win); spin(0.05)
         return model.selected
       }
       XCTAssertEqual(try top(), cards[0].todo.path)

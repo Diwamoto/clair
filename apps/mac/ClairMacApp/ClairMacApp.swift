@@ -101,9 +101,9 @@ import SwiftUI
     bar.setFrameSize(NSSize(width: bar.frame.width, height: h))
     bar.setFrameOrigin(NSPoint(x: 0, y: w.frame.height - h))
     let buttons = [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].compactMap { w.standardWindowButton($0) }
-    if lightsX == nil { lightsX = buttons.map { $0.frame.origin.x + 5 } }  // AppKit's own x, inset 5pt; absolute so re-layout never accumulates
+    if lightsX == nil { lightsX = buttons.map { $0.frame.origin.x - close.frame.origin.x + 2 * DesignTokens.Glass.inset } }  // 10pt inside the sidebar, macOS's own spacing; absolute so re-layout never accumulates
     for (b, x) in zip(buttons, lightsX ?? []) {
-      b.setFrameOrigin(NSPoint(x: x, y: (h - ChromeBudget.glassReach - b.frame.height) / 2))
+      b.setFrameOrigin(NSPoint(x: x, y: h - DesignTokens.Glass.inset - 23 - b.frame.height / 2))  // centred in the sidebar top's first 46pt
     }
   }
 

@@ -150,6 +150,49 @@
       }
     }
 
+    /// ADR-0046's one sidebar, open, folded and with settings in it: /tmp/cmp/sidebar-<name>.png (canvas RepoTop…).
+    /// Run it with `CFFIXED_USER_HOME=$(mktemp -d)` as `testCanvasCurrentBoards`; it seeds the requests there.
+    func testSidebarSnapshots() throws {
+      try XCTSkipUnless(ProcessInfo.processInfo.environment["CLAIR_SNAPSHOT"] != nil, "opt-in: set CLAIR_SNAPSHOT=1")
+      let home = URL.homeDirectory.path
+      try XCTSkipUnless(home.hasPrefix("/tmp/") || home.hasPrefix("/private/tmp/") || home.hasPrefix("/private/var/folders/"),
+                        "run with CFFIXED_USER_HOME=$(mktemp -d)")
+      try FileManager.default.createDirectory(atPath: "/tmp/cmp", withIntermediateDirectories: true)
+      setenv("CLAIR_CHANNEL", "dev", 1)
+      let iso = ISO8601DateFormatter()
+      for (i, (project, title, extra)) in [
+        ("clair", "ステータスバーの CPU 表示", ""), ("life", "週次の振り返り", "result: ok\nnote: 日報 7 日分をまとめた\n"),
+        ("clair", "RC の署名証明書", "result: failed\nnote: 証明書が期限切れで RC を出せません\n"),
+        ("life", "見積もりの返信文", "result: ok\nnote: 下書きを送付\nlater: \(iso.string(from: .now))\n"),
+      ].enumerated() {
+        try fixture(home + "/.clair/todo", ["card\(i).md": "---\ntitle: \(title)\npriority: 2\nproject: \(project)\nmate: true\n\(extra)doneAt: \(iso.string(from: .now.addingTimeInterval(-3600 * Double(i + 1))))\n---\n"])
+      }
+      let base = "/tmp/fx/" + UUID().uuidString
+      try fixture(base + "/clair", ["Sources/StatusBar.swift": "import SwiftUI\n\nstruct StatusBar: View {\n  var body: some View { Text(1) }\n}\n", "README.md": "# clair\n"])
+      let store = ClairWorkbenchStore(persistAt: nil)
+      store.run("settings.choose", ["key": .string("language"), "value": .string("日本語")], confirmed: true)
+      store.run("settings.choose", ["key": .string("projectLayout"), "value": .string("空")], confirmed: true)
+      store.run("project.open", ["path": .string(base + "/clair")])
+      RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+      store.run("tab.open", ["path": .string("Sources/StatusBar.swift")])
+      for (mode, shots) in [("mate", [("mate", []), ("mate-folded", ["sidebar.toggle"]), ("settings", ["settings.open"]), ("settings-editor", ["settings.open"])]),
+                            ("folder", [("files", ["settings.close"]), ("files-folded", ["sidebar.toggle"])])] as [(String, [(String, [String])])] {
+        let host = NSHostingView(rootView: ClairAppShell(store: store, sidebarMode: mode).frame(width: 1440, height: 900))
+        let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1440, height: 900), styleMask: [.titled], backing: .buffered, defer: false)
+        win.contentView = host
+        win.orderBack(nil)
+        RunLoop.current.run(until: Date().addingTimeInterval(3))
+        for (name, commands) in shots {
+          for c in commands { store.run(c, name == "settings-editor" ? ["section": .string("エディタ")] : [:]) }
+          RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+          let rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+          host.cacheDisplay(in: host.bounds, to: rep)
+          try XCTUnwrap(rep.representation(using: .png, properties: [:])).write(to: URL(fileURLWithPath: "/tmp/cmp/sidebar-\(name).png"))
+        }
+        win.orderOut(nil)
+      }
+    }
+
     /// A Mate's conversation of several rounds whose card folder has piled up files: /tmp/cmp/mate-<state>.png.
     /// Run it with `CFFIXED_USER_HOME=$(mktemp -d)` as `testCanvasCurrentBoards`; it seeds the card and its transcript there.
     func testMateThreadSnapshot() throws {

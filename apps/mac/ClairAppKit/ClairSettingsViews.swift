@@ -71,31 +71,6 @@
     private func apply() { if text != value { commit(text) } }
   }
 
-  /// Over the workbench while settings is open, so it reads as a mode and not as a stray panel: a glass capsule that
-  /// drops in from the top with its gear turning once (reduce motion: still).
-  struct SettingsModeBadge: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var turned = false
-    var body: some View {
-      HStack(spacing: 8) {
-        Image(systemName: "gearshape.fill").font(.system(size: 13, weight: .semibold)).foregroundStyle(DesignTokens.GroupColor.blue.color)
-          .rotationEffect(.degrees(turned ? 180 : 0))
-        Text(tr("設定中")).font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textPrimary)
-        Text(tr("変更はすぐ作業画面に反映されます")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
-        Text(tr("Esc で閉じる")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
-          .padding(.horizontal, 6).frame(height: 18).background(DesignTokens.Glass.capsuleFill, in: Capsule())
-      }
-      .lineLimit(1)
-      .padding(.horizontal, 14).frame(height: 34)
-      .background(DesignTokens.Glass.sheetFill, in: Capsule())
-      .background(.ultraThinMaterial, in: Capsule())
-      .overlay(Capsule().strokeBorder(DesignTokens.Glass.edge))
-      .overlayShadow()
-      .allowsHitTesting(false)
-      .onAppear { if !reduceMotion { withAnimation(.easeInOut(duration: 0.6).delay(Motion.overlayDuration)) { turned = true } } }
-    }
-  }
-
   /// The part of the workbench a settings row changes, outlined in the group blue while the row is pointed at.
   enum SettingsInspect: String { case editor, terminal, panes }
 

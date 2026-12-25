@@ -373,10 +373,10 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
   public var shellRequests: [String: Int] = [:]
   /// HTML preview pane id → reload count (`preview.reload`); each bump loads the page and its sibling files again. Transient.
   public var previewReloads: [Int: Int] = [:]
-  /// ⌘B hides the sidebar panel (activity bar stays). Transient.
+  /// ⌘B folds the sidebar to the traffic lights' width (ADR-0046). Transient.
   public var sidebarHidden = false
   public var debugPhase = "idle"  // transient; refreshed by the GUI before a debugger command
-  /// The settings section open in the inspector; empty = the section list (what ⌘, opens on).
+  /// The settings section open in the sidebar; empty = the section list (what ⌘, opens on).
   public var section = ""
   public var palette: Palette?
   /// E17: definition-jump history for ⌃- / ⌃⇧-. Transient (not in `WorkspaceSnapshot`).
@@ -2076,6 +2076,7 @@ extension CommandRegistry {
       s.palette = nil
       s.section = i["section"]?.string ?? ""
       s.settingsOpen = true
+      if s.section != WorkbenchState.usageSection { s.sidebarHidden = false }  // it opens in the sidebar
       return .ok
     },
     // The GUI performs these after success (they touch the file system outside any Project); state is unchanged here.

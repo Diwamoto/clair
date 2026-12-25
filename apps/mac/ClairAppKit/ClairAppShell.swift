@@ -2047,6 +2047,8 @@ import Observation
       var serverCommand = ""
       var notificationTestResult: String?
       var settingsQuery = ""
+      /// The keyboard is in settings, not in the workbench beside it (`SettingsKeys`).
+      var settingsKeys = false
       /// The workbench part a pointed-at settings row changes (`SettingsInspectOutline`).
       var settingsInspect: SettingsInspect?
       var quota: [ProviderQuota] = []
@@ -2130,7 +2132,11 @@ import Observation
     /// The sidebar's Mate panel (ADR-0045).
     static let mateMode = "mate"
     /// The Mate panel or a conversation (ADR-0045) is up: the cards are kept read.
-    private var readsMates: Bool { st.mate != nil || ui.sidebarMode == Self.mateMode && !st.sidebarHidden }
+    private var readsMates: Bool { st.mate != nil || ui.sidebarMode == Self.mateMode }
+    /// Settings stands in the sidebar; 使用状況 is the same settings state drawn as a modal (`usageOverlay`).
+    private var settingsShown: Bool { st.settingsOpen && st.section != WorkbenchState.usageSection }
+    /// No pane is focused then, so a rebuilt editor or terminal cannot take the keyboard back.
+    private var settingsHasKeys: Bool { st.settingsOpen && (ui.settingsKeys || !settingsShown) }
     /// An agent somewhere waits on the owner: the amber dot on the way to it.
     private var agentWaits: Bool { st.agentSessions.contains { $0.status == .blocked } || store.chats.waiting }
     @AppStorage("clair.sidebarWidth") private var sidebarWidth = 280.0
@@ -2186,56 +2192,34 @@ import Observation
 
     public var body: some View {
       VStack(spacing: 0) {
-        // Settings floats over the workbench (2026-12-05 owner, canvas 「設定 — インスペクター」): the workbench stays
-        // mounted and visible (tearing it down destroyed every terminal surface), takes no input, and shows each change live.
-        ZStack(alignment: .topTrailing) {
-          VStack(spacing: 0) {
-            region { titlebar }
-            HStack(spacing: 0) {
-              // zIndex outside the region: the peek floats over the activity bar and sidebar, which are HStack siblings of the region.
-              region { tabColumnSlot }.zIndex(1)
-              region { activityBar }
-              if !st.sidebarHidden { region { sidebar } }
-              // The conversation gives way to one pane's width, down to its own least (the panes then scroll), and with nothing
-              // else open has the whole area (canvas OneMate).
-              let talks = st.showsMate && ui.review == nil, alone = talks && st.showsHome
-              GeometryReader { g in
-                let room = g.size.width
-                HStack(spacing: 0) {
-                  if talks { region { mateColumn }.frame(width: alone ? room : min(mateColumnWidth, max(room - Self.minPaneWidth, Self.minMateWidth))) }
-                  if !alone { region { main }.readingPanel(tiled: ui.review == nil && !st.panesClosed) }
-                }
+        VStack(spacing: 0) {
+          region { titlebar }
+          HStack(spacing: 0) {
+            region { sidebar }
+            // zIndex outside the region: the peek floats over the panes, which are HStack siblings of the region.
+            region { tabColumnSlot }.zIndex(1)
+            // The conversation gives way to one pane's width, down to its own least (the panes then scroll), and with nothing
+            // else open has the whole area (canvas OneMate).
+            let talks = st.showsMate && ui.review == nil, alone = talks && st.showsHome
+            GeometryReader { g in
+              let room = g.size.width
+              HStack(spacing: 0) {
+                if talks { region { mateColumn }.frame(width: alone ? room : min(mateColumnWidth, max(room - Self.minPaneWidth, Self.minMateWidth))) }
+                if !alone { region { main }.readingPanel(tiled: ui.review == nil && !st.panesClosed) }
               }
-              .padding(.leading, st.sidebarHidden ? DesignTokens.Glass.inset : 0)
             }
-            // However the review goes away (close, send, Project switch), its chat goes with it.
-            .onChange(of: ui.review?.chatKey) { old, new in
-              if let old, old != new { store.closeTerminal(old) }
-            }
-            // The glass gaps above and between the panels are titlebar too, not only the tab column's and activity bar's tops.
-            .background(alignment: .top) { TitlebarArea().frame(height: ChromeBudget.titlebar) }
           }
-          .allowsHitTesting(!st.settingsOpen)
-          .accessibilityHidden(st.settingsOpen)
-          .environment(\.settingsInspect, st.settingsOpen ? ui.settingsInspect : nil)
-          if st.settingsOpen && st.section != WorkbenchState.usageSection {
-            // A click on the workbench closes settings, like Esc and ✕.
-            Color.black.opacity(0.001).contentShape(Rectangle()).onTapGesture { store.run("settings.close") }
-              .accessibilityHidden(true)
-            SettingsModeBadge()
-              .frame(maxWidth: .infinity)
-              .padding(.top, DesignTokens.Glass.inset + 10)
-              .padding(.trailing, Self.settingsInspectorWidth + 20)
-              .transition(.move(edge: .top).combined(with: .opacity))
-              .zIndex(1)
-            settingsInspector
-              .background(ResignWorkbenchFocus())
-              .transition(.move(edge: .trailing).combined(with: .opacity))
-              // A ZStack child being removed loses its place on top, so closing played behind the workbench (unseen).
-              .zIndex(1)
+          .animation(reduceMotion ? nil : .easeOut(duration: Motion.screenDuration), value: [st.sidebarHidden, settingsShown])
+          // However the review goes away (close, send, Project switch), its chat goes with it.
+          .onChange(of: ui.review?.chatKey) { old, new in
+            if let old, old != new { store.closeTerminal(old) }
           }
+          // The glass gaps above and between the panels are titlebar too, not only the sidebar's top.
+          .background(alignment: .top) { TitlebarArea().frame(height: ChromeBudget.titlebar) }
         }
-        .animation(reduceMotion ? nil : .easeOut(duration: Motion.overlayDuration), value: st.settingsOpen)
+        .allowsHitTesting(!st.settingsOpen || settingsShown)
+        .accessibilityHidden(st.settingsOpen && !settingsShown)
+        .environment(\.settingsInspect, settingsShown ? ui.settingsInspect : nil)
         region { statusBar }
       }
       .background { GlassWallpaper() }
@@ -2373,7 +2357,7 @@ import Observation
         WarmScreens(agents: waiting.compactMap(boardAgent).filter { st.panes(of: $0.session.project)?.isHidden($0.session.pane) == true })
         BoardApprovalKeys(
           blocked: blocked,
-          selected: Binding(get: { st.mateFocused && !st.settingsOpen ? st.mate : nil },
+          selected: Binding(get: { st.mateFocused && !settingsHasKeys ? st.mate : nil },
                             set: { if let path = $0 { store.run("mate.open", ["path": .string(path)]) } }), answer: answerApproval)
           .onChange(of: blocked) { _, blocked in
             // The agent moved on (answered in its own terminal, or exited): the preview no longer describes a question.
@@ -2848,48 +2832,51 @@ import Observation
       }
     }
 
-    // MARK: activity bar + sidebar
+    // MARK: sidebar
 
-    /// Left vertical nav strip, full-height, outside the sidebar panel.
-    /// Was a horizontal row nested at the top of `sidebar` (see checklist
-    /// §2.4, 2026-09-20 amendment): hover and selected now share one
-    /// `washSelected` tint instead of the old `surfaceHover`/`surfaceActive`
-    /// pair, and icons are bigger now that they own a whole column.
-    private var activityBar: some View {
-      VStack(spacing: 0) {
-        // The icons sit in a floating capsule only as tall as they are; the column keeps its 48pt cell.
-        VStack(spacing: 4) {
-          ForEach([Self.mateMode, "folder", Self.browserMode, HTMLToolsSidebar.mode, "shield", "ladybug"], id: \.self) { icon in
-            activityBarButton(icon)
-          }
-        }
-        .padding(.vertical, 4).frame(width: DesignTokens.Glass.railWidth)
-        .glassPanel(radius: DesignTokens.Glass.railWidth / 2, inset: 0)
-        // ponytail: no overflow "…" menu — the Workbench shows it only when nav items overflow; four always fit here.
-        Spacer(minLength: 0)
+    /// The one column at the left (ADR-0046). It never goes away: folded it is as wide as the traffic lights need.
+    static let foldedSidebarWidth: CGFloat = 80
+    /// Its row of views has to fit.
+    static let minSidebarWidth = 276.0
+
+    /// The traffic lights and the fold button, then the views in one row; folded, the row stands as a column under the lights.
+    private func sidebarTop(folded: Bool, open: CGFloat) -> some View {
+      let at = { (i: Int) in folded ? CGSize(width: 24, height: 46 + 34 * CGFloat(i + 1)) : CGSize(width: 8 + 38 * CGFloat(i), height: 46) }
+      let on = { (mode: String) in ui.sidebarMode == mode && !settingsShown }
+      return ZStack(alignment: .topLeading) {
+        TitlebarArea().frame(height: 46)
+        SidebarViewButton(icon: "sidebar.left", label: (folded ? tr("サイドバーを広げる") : tr("サイドバーをたたむ")) + " ⌘B") { store.run("sidebar.toggle") }
+          .offset(folded ? CGSize(width: 24, height: 46) : CGSize(width: open - 40, height: 7))
+        SidebarViewButton(icon: Self.mateMode, label: tr("依頼の一覧"), on: on(Self.mateMode), dot: !on(Self.mateMode) && agentWaits) { showPanel(Self.mateMode) }.offset(at(0))
+        SidebarViewButton(icon: "folder", label: tr("ファイル"), on: on("folder")) { showPanel("folder") }.offset(at(1))
+        SidebarViewButton(icon: "magnifyingglass", label: tr("検索") + " ⌘⇧F", on: st.palette == .search) { store.run("palette.search") }.offset(at(2))
+        SidebarViewButton(icon: "shield", label: tr("変更"), on: on("shield")) { showPanel("shield") }.offset(at(3))
+        SidebarViewButton(icon: HTMLToolsSidebar.mode, label: tr("HTML ツール"), on: on(HTMLToolsSidebar.mode)) { showPanel(HTMLToolsSidebar.mode) }.offset(at(4))
+        Menu {
+          Button(tr("ファイルブラウザ")) { showPanel(Self.browserMode) }
+          Button(tr("実行とデバッグ")) { showPanel("ladybug") }
+        } label: { SidebarViewFace(icon: "ellipsis", on: on(Self.browserMode) || on("ladybug")) }
+          .menuStyle(.button).buttonStyle(HoverWashStyle(radius: Radius.control)).menuIndicator(.hidden).fixedSize()
+          .help(tr("ほか")).accessibilityLabel(tr("ほか")).offset(at(5))
+        SidebarViewButton(icon: "gearshape", label: tr("設定") + " ⌘,", on: settingsShown) {
+          store.run(settingsShown && !folded ? "settings.close" : "settings.open")
+        }.offset(at(6))
       }
-      .padding(.vertical, DesignTokens.Glass.inset)
-      // The traffic lights reach over the activity bar: there is no titlebar strip.
-      .padding(.top, ChromeBudget.titlebar)
-      .background(alignment: .top) { TitlebarArea().frame(height: ChromeBudget.titlebar) }
-      .frame(width: ChromeBudget.activityBarWidth).frame(maxHeight: .infinity)
-      // ⌥⌘B shows the browser's panel. Here, not on the body's modifier chain (already at the type checker's limit);
-      // the activity bar is on screen even while ⌘B hides the sidebar.
+      .frame(maxWidth: .infinity, alignment: .topLeading)
+      .frame(height: folded ? 324 : 86, alignment: .topLeading)
+      .overlay(alignment: .bottom) { Rectangle().fill(DesignTokens.Line.hairlineFaint).frame(height: 1) }
+      // ⌥⌘B shows the browser's panel. Here, not on the body's modifier chain (already at the type checker's limit).
       .onChange(of: st.browserNavigationGeneration) {
         ui.sidebarMode = Self.browserMode
         if st.sidebarHidden { store.run("sidebar.toggle") }
       }
     }
 
-    private func activityBarButton(_ icon: String) -> some View {
-      ActivityBarButton(icon: icon, on: ui.sidebarMode == icon && !st.settingsOpen, enabled: true,
-                        dot: icon == Self.mateMode && ui.sidebarMode != icon && agentWaits) { showPanel(icon) }
-    }
-
-    /// An activity-bar click, or a command asking for that panel (`explorer.show`, `git.showChanges`, … via `shellRequests`).
+    /// A press on a view's icon, or a command asking for that panel (`explorer.show`, `git.showChanges`, … via `shellRequests`).
     private func showPanel(_ icon: String) {
       ui.sidebarMode = icon
-      if st.sidebarHidden { store.run("sidebar.toggle") }  // any activity-bar click brings the ⌘B-hidden sidebar back
+      if settingsShown { store.run("settings.close") }
+      if st.sidebarHidden { store.run("sidebar.toggle") }  // a folded sidebar opens on the view pressed
       if icon == "folder", st.activeDiff != nil, let path = st.active {
         store.run("tab.activate", ["path": .string(path)])
       }
@@ -2898,10 +2885,38 @@ import Observation
     }
 
     private var sidebar: some View {
-      VStack(spacing: 0) {
-        if ui.sidebarMode == Self.mateMode {
+      let folded = st.sidebarHidden, settings = settingsShown
+      let open = settings ? Self.settingsWidth : max(sidebarWidth, Self.minSidebarWidth)
+      return VStack(alignment: .leading, spacing: 0) {
+        sidebarTop(folded: folded, open: open)
+        if ui.sidebarMode == Self.mateMode && !settings {
           mateSidebar
-        } else if ui.sidebarMode == HTMLToolsSidebar.mode {
+        } else {
+          // Laid out at the open width, so folding only covers it.
+          Group { if settings { settingsPanel } else { sidebarView } }
+            .frame(width: open).opacity(folded ? 0 : 1).disabled(folded).accessibilityHidden(folded)
+        }
+      }
+      .frame(maxHeight: .infinity, alignment: .top)
+      .frame(width: folded ? Self.foldedSidebarWidth : open, alignment: .leading)
+      .font(Typography.font(Typography.sidebar))
+      .clipped()
+      .glassPanel()
+      // total 1 turns SplitHandle's ratio into a width in points. Dragged well under its least width it folds like ⌘B.
+      .overlay(alignment: .trailing) {
+        if !folded && !settings {
+          SplitHandle(horizontal: true, ratio: open, total: 1, limits: Double(Self.foldedSidebarWidth)...600, onRatio: { w in
+            if w < 180 { store.run("sidebar.toggle") } else { sidebarWidth = max(w, Self.minSidebarWidth) }
+          })
+            .frame(width: 6).offset(x: 3)
+        }
+      }
+      .animation(reduceMotion ? nil : .easeOut(duration: Motion.screenDuration), value: [folded, settings])
+    }
+
+    private var sidebarView: some View {
+      VStack(spacing: 0) {
+        if ui.sidebarMode == HTMLToolsSidebar.mode {
           HTMLToolsSidebar(
             current: st.tree.leaves.first { $0.id == st.focusedPane && $0.kind == .preview }.flatMap { st.previews[$0.id] },
             open: { store.run("tool.open", ["name": .string($0)]) },
@@ -2925,21 +2940,10 @@ import Observation
         }
         }
       }
-      .frame(width: sidebarWidth)
-      .font(Typography.font(Typography.sidebar))
-      .clipped()
-      .glassPanel()
-      // total 1 turns SplitHandle's ratio into a width in points. Dragged under 20pt it closes like ⌘B.
-      .overlay(alignment: .trailing) {
-        SplitHandle(horizontal: true, ratio: sidebarWidth, total: 1, limits: 0...600, onRatio: { w in
-          if w < 20 { store.run("sidebar.toggle") } else { sidebarWidth = w }
-        })
-          .frame(width: 6).offset(x: 3)
-      }
     }
 
-    /// Settings only covers the workbench, whose editor/terminal kept first responder: Esc (the ✕ button's
-    /// cancelAction) and typing went to the hidden pane. Mounting this with settings takes the keyboard away.
+    /// The usage modal covers the workbench, whose editor/terminal kept first responder: Esc (the ✕ button's
+    /// cancelAction) and typing went to the hidden pane. Mounting this with the modal takes the keyboard away.
     private struct ResignWorkbenchFocus: NSViewRepresentable {
       final class Probe: NSView {
         override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); window?.makeFirstResponder(nil) }
@@ -2948,15 +2952,41 @@ import Observation
       func updateNSView(_ nsView: NSView, context: Context) {}
     }
 
+    /// Settings stands beside a live workbench. It takes the keyboard as it opens, so Esc closes it, and tells when a click
+    /// moves the keyboard to a pane (`holds(false)`), where Esc is the pane's again.
+    private struct SettingsKeys: NSViewRepresentable {
+      let holds: (Bool) -> Void
+      let close: () -> Void
+      final class Probe: NSView {
+        var parent: SettingsKeys?
+        private var watch: NSKeyValueObservation?
+        override var acceptsFirstResponder: Bool { true }
+        override func keyDown(with event: NSEvent) { if event.keyCode == 53 { parent?.close() } else { super.keyDown(with: event) } }
+        override func viewDidMoveToWindow() {
+          super.viewDidMoveToWindow()
+          watch = window?.observe(\.firstResponder) { [weak self] w, _ in MainActor.assumeIsolated { self?.moved(to: w.firstResponder) } }
+          window?.makeFirstResponder(self)
+        }
+        private func moved(to responder: NSResponder?) {
+          // The window itself or the view hosting everything: nobody in particular took it.
+          guard let view = responder as? NSView, view === self || !isDescendant(of: view) else { return }
+          let mine = view.convert(NSPoint(x: view.bounds.midX, y: 0), to: nil).x < convert(bounds, to: nil).maxX
+          DispatchQueue.main.async { [weak self] in self?.parent?.holds(mine) }  // it can move during a view update
+        }
+      }
+      func makeNSView(context: Context) -> Probe { let v = Probe(); v.parent = self; return v }
+      func updateNSView(_ v: Probe, context: Context) { v.parent = self }
+    }
+
     /// 400, not ADR-0040's 330: the notes ran four lines deep and a three-option segmented did not fit (owner, 2026-12-07).
-    private static let settingsInspectorWidth: CGFloat = 400
+    private static let settingsWidth: CGFloat = 400
 
     /// The sections as System Settings groups them; together they are `WorkbenchState.sections`.
     private static let settingsGroups = [["一般", "エディタ", "ターミナル"], ["AIプロバイダー", "通知", "スケジュール", "モバイル"], ["使用状況", "アップデート"]]
 
     /// ⌘, opens this on the section list; a section's rows replace it, ‹ goes back. The search is the palette's
     /// settings index (spec §9), so a result row does what the palette row does.
-    private var settingsInspector: some View {
+    private var settingsPanel: some View {
       let section = st.section
       let query = ui.settingsQuery.trimmingCharacters(in: .whitespaces)
       return VStack(spacing: 0) {
@@ -2969,10 +2999,6 @@ import Observation
           }
           Text(query.isEmpty && !section.isEmpty ? tr(section) : tr("設定")).font(Typography.font(Typography.title)).foregroundStyle(C.textPrimary)
           Spacer(minLength: 0)
-          Button { store.run("settings.close") } label: {
-            Image(systemName: "xmark").font(.system(size: Typography.title.size, weight: .medium)).foregroundStyle(C.textMuted)
-              .frame(width: RowHeight.default, height: RowHeight.default)
-          }.buttonStyle(.hoverWash).keyboardShortcut(.cancelAction).help(tr("設定を閉じる"))
         }
         .padding(.leading, 14).padding(.trailing, 8).frame(height: 44)
         HStack(spacing: 8) {
@@ -3017,12 +3043,10 @@ import Observation
         .animation(reduceMotion ? nil : .easeOut(duration: Motion.screenDuration), value: section)
         .environment(\.settingsInspectHover) { ui.settingsInspect = $0 }
       }
-      .frame(width: Self.settingsInspectorWidth)
-      .sheetSurface(palette: true)
-      .overlayShadow()
-      .padding(.top, DesignTokens.Glass.inset)
-      .padding(.trailing, 20).padding(.bottom, DesignTokens.Glass.inset)
-      // Not `settingsOpen` going false: 使用状況 takes the inspector away and leaves settings open.
+      .background(SettingsKeys(holds: { ui.settingsKeys = $0 }, close: { store.run("settings.close") }))
+      .onExitCommand { store.run("settings.close") }  // from the search and value fields
+      .onChange(of: st.focusedPane) { ui.settingsKeys = false }  // a command moved the focus to a pane
+      // Not `settingsOpen` going false: 使用状況 takes the panel away and leaves settings open.
       .onDisappear { ui.settingsQuery = ""; ui.settingsInspect = nil }
     }
 
@@ -3188,7 +3212,7 @@ import Observation
     /// and not one of them (owner, 2026-12-24), so nothing moves it, stacks onto it or comes between.
     @ViewBuilder private var mateColumn: some View {
       if let path = st.mate {
-        let focused = st.mateFocused && !st.settingsOpen
+        let focused = st.mateFocused && !settingsHasKeys
         mateThread(path, focused: focused)
           .simultaneousGesture(TapGesture().onEnded { if !st.mateFocused { showMateThread(path) } })
           .paneCard(focused: focused)
@@ -3381,7 +3405,7 @@ import Observation
       let current = agents.contains { $0.id == key } ? key : editing ? st.active.flatMap(AgentHistory.id(tab:)) : nil
       let side = MateScreen.Side(
         agents: agents, doing: Dictionary(terminals.compactMap { s in s.sessionID.flatMap { id in s.doing.map { (id, $0) } } }, uniquingKeysWith: { $1 }),
-        current: current, keys: st.mateFocused && !st.settingsOpen,
+        current: current, keys: st.mateFocused && !settingsHasKeys, folded: st.sidebarHidden,
         focus: focusAgent,
         beside: { s in
           // Another Project's pane cannot sit beside this one: it is just focused there. Focused first, as one in the
@@ -3883,7 +3907,7 @@ import Observation
             let ranks = ui.explorerRanks
             ForEach(ui.visibleExplorerRows) { r in
               if let f = r.file {
-                let on = st.active == f.path && !st.settingsOpen
+                let on = st.active == f.path
                 treeRow(depth: r.depth, selected: on || ui.explorerSel.contains(r.id), rootGuide: false, action: { explorerClick(r.id) { store.run("tab.open", ["path": .string(f.path)]) } }) {
                   Color.clear.frame(width: 10)  // chevron slot: a file lines up with its sibling folders
                   FileIcon.forPath(f.path).image(size: 10, ink: on ? C.textSecondary : C.textTertiary).frame(width: 16)
@@ -4227,7 +4251,7 @@ import Observation
       return FileBrowserSidebar(
         project: p.map { (name: $0.displayName, path: $0.path, folders: $0.folders ?? []) },
         tabs: st.tabs.filter { FileBrowser.root(tab: $0) != nil }.map { FileBrowserSidebar.OpenTab(tab: $0, root: store.browser($0).root) },
-        active: st.settingsOpen ? nil : st.active, activeModel: st.settingsOpen ? nil : activeBrowser,
+        active: st.active, activeModel: activeBrowser,
         openBrowser: { store.run("finder.open", ["path": .string($0)]) },
         activate: { store.run("tab.activate", ["path": .string($0)]) },
         favorites: st.favorites,
@@ -4628,7 +4652,7 @@ import Observation
             },
             onClose: { closeDiff() },
             editor: d.staged ? nil : EditorPane(
-              buffers: store.buffers, root: root, path: d.path, focused: !st.settingsOpen && st.focusedPane == st.diffPane,
+              buffers: store.buffers, root: root, path: d.path, focused: !settingsHasKeys && st.focusedPane == st.diffPane,
               softWrap: st.toggles["softWrap"] == true, style: editorStyle(pane: st.diffPane),
               onEdit: { store.edited($0) },
               onCaret: { store.editorSelectionChanged($0, $1, in: $2) }),
@@ -4670,8 +4694,8 @@ import Observation
           ScrollView(.horizontal) {
             PaneView(
             node: shown,
-            // No pane is focused under settings (or while the conversation has the keyboard), so a rebuilt editor/terminal cannot take the keyboard back; closing refocuses it.
-            focused: st.settingsOpen ? -1 : st.focusedPane ?? -1, launches: st.launches, project: store.activeRoot ?? st.project, onFocus: { store.run("pane.focus", ["id": .int($0)]) },
+            // No pane is focused while settings or the conversation has the keyboard; closing settings refocuses it.
+            focused: settingsHasKeys ? -1 : st.focusedPane ?? -1, launches: st.launches, project: store.activeRoot ?? st.project, onFocus: { store.run("pane.focus", ["id": .int($0)]) },
             onFacts: { [project = st.project] in store.facts(project: project, pane: $0, bells: $1, exit: $2, notification: $3) },
             onTitle: { [project = st.project] in store.title(project: project, pane: $0, $1) },
             title: { st.chats[$0] != nil ? chatTitle(chatSession(st.project, $0)) : terminalTabTitle(st.project, $0) },
@@ -5597,86 +5621,82 @@ import Observation
       let waiting = store.waitingPanes.count
       // Items pad themselves (`footerItem`), so 4 + 4 + 4 keeps the old 12pt gap with hover areas almost touching.
       return HStack(spacing: 4) {
-        if st.settingsOpen {
-          Text(st.section.isEmpty ? tr("設定") : tr("設定 · %@", tr(st.section))).footerItem()
-        } else {
-          if let branch = ui.branch {
-            Button { ui.footerHover = nil; store.run("git.branches") } label: {
-              HStack(spacing: 4) {
-                GitBranchGlyph().stroke(style: StrokeStyle(lineWidth: 1.4, lineCap: .round, lineJoin: .round))
-                  .frame(width: 11, height: 11)
-                Text(branch)
-              }.footerItem(pressable: true)
-            }
-            .buttonStyle(.hoverWash).fixedSize(horizontal: true, vertical: false).disabled(ui.gitOperation != nil)
-            .accessibilityHint(tr("ブランチを切り替え / 作成"))
-            .footerPopover("branch", bind.footerHover) { branchHover(branch) }
+        if let branch = ui.branch {
+          Button { ui.footerHover = nil; store.run("git.branches") } label: {
+            HStack(spacing: 4) {
+              GitBranchGlyph().stroke(style: StrokeStyle(lineWidth: 1.4, lineCap: .round, lineJoin: .round))
+                .frame(width: 11, height: 11)
+              Text(branch)
+            }.footerItem(pressable: true)
           }
-          if st.isRepo {
-            // VS Code-style sync: one button shows ↓behind ↑ahead and runs pull then push.
-            Button { runGit([("git.pull", [:]), ("git.push", [:])], label: "Sync", confirmed: true) } label: {
-              HStack(spacing: 4) {
-                Image(systemName: "arrow.triangle.2.circlepath").font(Typography.font(Typography.chrome))
-                if let sync = ui.sync, sync.behind + sync.ahead > 0 { Text("\(sync.behind)↓ \(sync.ahead)↑") }
-              }.footerItem(pressable: true)
-            }.buttonStyle(.hoverWash).disabled(ui.gitOperation != nil).accessibilityHint(tr("同期 (Pull → Push)"))
-            .footerPopover("sync", bind.footerHover) { syncHover }
-            if !ui.changes.isEmpty {
-              Button { ui.sidebarMode = "shield" } label: {
-                HStack(spacing: 4) {
-                  Image(systemName: "plusminus").font(Typography.font(Typography.chrome))
-                  Text("\(ui.changes.count)")
-                }.footerItem(pressable: true)
-              }
-              .buttonStyle(.hoverWash).help(changeCounts + "\n" + tr("クリックで変更パネルを開く"))
-              .accessibilityLabel(tr("未コミットの変更 %@ 件", ui.changes.count))
-            }
-            if let gitOperation = ui.gitOperation { ProgressView().controlSize(.small).help(tr("%@中", gitOperation)) }
-            // Failures only: a success toast is noise here (owner, 2026-09-24); the Git panel still shows it.
-            if let gitMessage = ui.gitMessage, ui.gitFailed, ui.gitOperation == nil {
-              HStack(spacing: 4) {
-                Image(systemName: "exclamationmark.triangle")
-                Text(gitMessage).lineLimit(1).truncationMode(.tail)
-              }
-              .foregroundStyle(C.attention)
-              .frame(maxWidth: 260, alignment: .leading)
-              .footerItem()
-              .footerPopover("gitMessage", bind.footerHover) {
-                FooterCard(icon: "exclamationmark.triangle", tint: C.attention, title: tr("Git の操作に失敗しました"), meta: tr("テキストは選択してコピーできます")) {
-                  Text(gitMessage).font(.system(size: 12, design: .monospaced)).foregroundStyle(C.textTertiary).lineLimit(12)
-                    .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
-                    .padding(.horizontal, 10).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
-                    .fieldWell(radius: Radius.control).padding(4)
-                }
-              }
-            }
-          }
-          if !st.dirty.isEmpty { Text(tr("未保存 %@", st.dirty.count)).foregroundStyle(C.attention).footerItem() }
-          if let path = st.active { CaretStatus(buffers: store.buffers, path: path) }
-          if let path = st.active, let ending = store.buffers.lineEnding(path), ending == .lf || ending == .crlf {
-            Menu {
-              Button("LF") { store.buffers.convertLineEndings(path, to: .lf) }.disabled(ending == .lf)
-              Button("CRLF") { store.buffers.convertLineEndings(path, to: .crlf) }.disabled(ending == .crlf)
-            } label: { Text(ending == .crlf ? "CRLF" : "LF").footerItem() }
-            .menuStyle(.button).buttonStyle(.hoverWash).menuIndicator(.hidden).fixedSize(horizontal: true, vertical: false)
-            .help(tr("改行コード — クリックでファイル全体を変換"))
-          }
-          if st.active.map(store.buffers.isOpen) == true {
-            // ponytail: Clair opens UTF-8 only (other encodings are refused at load), so this is a label, not a switch.
-            Text("UTF-8").footerItem().help(tr("文字コード — Clair は UTF-8 のファイルだけを開きます"))
-          }
-          if let rel = st.active, let root = store.activeRoot, store.buffers.isOpen(rel) {
-            let path = root + "/" + rel
-            Button { store.run("palette.languages") } label: {
-              Text(EditorLanguageID.detect(path: path)?.rawValue ?? tr("プレーンテキスト")).footerItem(pressable: true)
-            }
-            .buttonStyle(.hoverWash).fixedSize(horizontal: true, vertical: false)
-            .help(tr("言語モード — クリックでこのファイルの言語を指定"))
-          }
-          serverMenu
-          // One HStack, not a Group: a Group would hang a popover on each of its children.
-          HStack(spacing: 10) { languageStatus }.footerItem().footerPopover("language", bind.footerHover) { languageHover }
+          .buttonStyle(.hoverWash).fixedSize(horizontal: true, vertical: false).disabled(ui.gitOperation != nil)
+          .accessibilityHint(tr("ブランチを切り替え / 作成"))
+          .footerPopover("branch", bind.footerHover) { branchHover(branch) }
         }
+        if st.isRepo {
+          // VS Code-style sync: one button shows ↓behind ↑ahead and runs pull then push.
+          Button { runGit([("git.pull", [:]), ("git.push", [:])], label: "Sync", confirmed: true) } label: {
+            HStack(spacing: 4) {
+              Image(systemName: "arrow.triangle.2.circlepath").font(Typography.font(Typography.chrome))
+              if let sync = ui.sync, sync.behind + sync.ahead > 0 { Text("\(sync.behind)↓ \(sync.ahead)↑") }
+            }.footerItem(pressable: true)
+          }.buttonStyle(.hoverWash).disabled(ui.gitOperation != nil).accessibilityHint(tr("同期 (Pull → Push)"))
+          .footerPopover("sync", bind.footerHover) { syncHover }
+          if !ui.changes.isEmpty {
+            Button { showPanel("shield") } label: {
+              HStack(spacing: 4) {
+                Image(systemName: "plusminus").font(Typography.font(Typography.chrome))
+                Text("\(ui.changes.count)")
+              }.footerItem(pressable: true)
+            }
+            .buttonStyle(.hoverWash).help(changeCounts + "\n" + tr("クリックで変更パネルを開く"))
+            .accessibilityLabel(tr("未コミットの変更 %@ 件", ui.changes.count))
+          }
+          if let gitOperation = ui.gitOperation { ProgressView().controlSize(.small).help(tr("%@中", gitOperation)) }
+          // Failures only: a success toast is noise here (owner, 2026-09-24); the Git panel still shows it.
+          if let gitMessage = ui.gitMessage, ui.gitFailed, ui.gitOperation == nil {
+            HStack(spacing: 4) {
+              Image(systemName: "exclamationmark.triangle")
+              Text(gitMessage).lineLimit(1).truncationMode(.tail)
+            }
+            .foregroundStyle(C.attention)
+            .frame(maxWidth: 260, alignment: .leading)
+            .footerItem()
+            .footerPopover("gitMessage", bind.footerHover) {
+              FooterCard(icon: "exclamationmark.triangle", tint: C.attention, title: tr("Git の操作に失敗しました"), meta: tr("テキストは選択してコピーできます")) {
+                Text(gitMessage).font(.system(size: 12, design: .monospaced)).foregroundStyle(C.textTertiary).lineLimit(12)
+                  .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                  .padding(.horizontal, 10).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
+                  .fieldWell(radius: Radius.control).padding(4)
+              }
+            }
+          }
+        }
+        if !st.dirty.isEmpty { Text(tr("未保存 %@", st.dirty.count)).foregroundStyle(C.attention).footerItem() }
+        if let path = st.active { CaretStatus(buffers: store.buffers, path: path) }
+        if let path = st.active, let ending = store.buffers.lineEnding(path), ending == .lf || ending == .crlf {
+          Menu {
+            Button("LF") { store.buffers.convertLineEndings(path, to: .lf) }.disabled(ending == .lf)
+            Button("CRLF") { store.buffers.convertLineEndings(path, to: .crlf) }.disabled(ending == .crlf)
+          } label: { Text(ending == .crlf ? "CRLF" : "LF").footerItem() }
+          .menuStyle(.button).buttonStyle(.hoverWash).menuIndicator(.hidden).fixedSize(horizontal: true, vertical: false)
+          .help(tr("改行コード — クリックでファイル全体を変換"))
+        }
+        if st.active.map(store.buffers.isOpen) == true {
+          // ponytail: Clair opens UTF-8 only (other encodings are refused at load), so this is a label, not a switch.
+          Text("UTF-8").footerItem().help(tr("文字コード — Clair は UTF-8 のファイルだけを開きます"))
+        }
+        if let rel = st.active, let root = store.activeRoot, store.buffers.isOpen(rel) {
+          let path = root + "/" + rel
+          Button { store.run("palette.languages") } label: {
+            Text(EditorLanguageID.detect(path: path)?.rawValue ?? tr("プレーンテキスト")).footerItem(pressable: true)
+          }
+          .buttonStyle(.hoverWash).fixedSize(horizontal: true, vertical: false)
+          .help(tr("言語モード — クリックでこのファイルの言語を指定"))
+        }
+        serverMenu
+        // One HStack, not a Group: a Group would hang a popover on each of its children.
+        HStack(spacing: 10) { languageStatus }.footerItem().footerPopover("language", bind.footerHover) { languageHover }
         Spacer()
         ClairResourceMeter { terminalTabTitle($0, $1) }  // same name as the terminal's tab
         if !quotaAgents.isEmpty { quotaMeter }
@@ -5976,40 +5996,37 @@ import Observation
     func updateNSView(_ nsView: NSView, context: Context) {}
   }
 
-  /// A titlebar file tab. Selected and hover used to be two different
-  /// treatments — a `surfaceActive`-filled background plus a 1.5px bottom
-  /// rule for selected, a bare `.canvas` fill with nothing for hover — and
-  /// the rule read as a stray line rather than a state (mock review
-  /// feedback). Both now share the `washSelected` tint and there is no
-  /// rule; see checklist §2.4, 2026-09-20 amendment.
-  private struct ActivityBarButton: View {
+  /// The icon of a view in the sidebar's top row.
+  private struct SidebarViewFace: View {
     let icon: String
-    let on: Bool
-    let enabled: Bool
+    var on = false
+    var dot = false
+    var body: some View {
+      Group {
+        if icon == "shield" {
+          GitBranchGlyph().stroke(style: StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round)).frame(width: 19, height: 19)
+        } else {
+          // The mode id stays the old symbol name (it is the sidebar's state key); only the glyph changed (2026-11-30 owner request).
+          Image(systemName: ["mate": "person.crop.rectangle.stack", HTMLToolsSidebar.mode: "hammer"][icon] ?? icon).font(.system(size: 16))
+        }
+      }
+      .foregroundStyle(on ? C.chromeInk : C.textMuted)
+      .frame(width: RowHeight.control, height: RowHeight.control)
+      .background(on ? DesignTokens.Glass.capsuleSelected : .clear, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+      .overlay(alignment: .topTrailing) { if dot { Circle().fill(C.attention).frame(width: 7, height: 7).offset(x: -4, y: 4) } }
+    }
+  }
+
+  private struct SidebarViewButton: View {
+    let icon: String
+    let label: String
+    var on = false
     var dot = false
     let action: () -> Void
-
     var body: some View {
-      let side = RowHeight.control
-      Button(action: action) {
-        Group {
-          if icon == "shield" {
-            GitBranchGlyph().stroke(style: StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round))
-              .frame(width: 16, height: 16)
-          } else {
-            // The mode id stays the old symbol name (it is the sidebar's state key); only the glyph changed (2026-11-30 owner request).
-            Image(systemName: [
-              "mate": "person.crop.rectangle.stack", HTMLToolsSidebar.mode: "hammer", "ladybug": "play.circle",
-            ][icon] ?? icon).font(.system(size: 16))
-          }
-        }
-          .foregroundStyle(on ? C.chromeInk : C.textMuted)
-          .frame(width: side, height: side)
-          .background(on ? DesignTokens.Glass.capsuleSelected : .clear, in: Capsule())
-          .overlay(alignment: .topTrailing) { if dot { Circle().fill(C.attention).frame(width: 6, height: 6).offset(x: -3, y: 3).accessibilityLabel(tr("あなた待ち")) } }
-          .opacity(enabled ? 1 : 0.35)
-      }
-      .buttonStyle(HoverWashStyle(radius: Radius.pill)).disabled(!enabled).help(enabled ? "" : tr("準備中"))
+      Button(action: action) { SidebarViewFace(icon: icon, on: on, dot: dot) }
+        .buttonStyle(HoverWashStyle(radius: Radius.control)).help(label)
+        .accessibilityLabel(dot ? label + ", " + tr("あなた待ち") : label).accessibilityAddTraits(on ? .isSelected : [])
     }
   }
 
