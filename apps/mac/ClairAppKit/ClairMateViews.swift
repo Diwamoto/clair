@@ -2394,6 +2394,8 @@
     private var pickList: some View {
       VStack(alignment: .leading, spacing: 0) {
         heading("Mate")
+        ScrollViewReader { proxy in
+        ScrollView { VStack(spacing: 0) {
         ForEach(Array(picks.enumerated()), id: \.element) { i, p in
           Button { choose(p) } label: {
             HStack(spacing: 10) {
@@ -2407,6 +2409,11 @@
             .background(i == highlight ? W.strongest : .clear, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
             .contentShape(Rectangle())
           }.buttonStyle(Press())
+        }
+        } }
+        // Ten rows; the rest of ~/Projects scrolls.
+        .scrollIndicators(.never).frame(height: CGFloat(min(picks.count, 10)) * 36)
+        .onChange(of: highlight) { _, i in if picks.indices.contains(i) { proxy.scrollTo(picks[i]) } }
         }
         if picks.isEmpty { Text(tr("その名前の Mate はいません")).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textTertiary).padding(16) }
       }.padding(.horizontal, 6).padding(.bottom, 8)

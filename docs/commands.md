@@ -135,7 +135,7 @@ Clair の操作はすべて Command Registry (ADR-0007) のコマンドです。
 | コマンド | ID | English | 日本語 | ショートカット | リスク | AI | ⌘K | 引数 |
 |---|---|---|---|---|---|---|---|---|
 | `project list` | `project.list` | Project: List | プロジェクト一覧 |  | read | ✓ |  |  |
-| `project switch` | `project.switch` | Project: Switch | プロジェクトを切り替え |  | read | ✓ |  | `name`: string |
+| `project switch` | `project.switch` | Project: Switch | プロジェクトを切り替え |  | read |  |  | `name`: string |
 | `project close` | `project.close` | Project: Close | プロジェクトを閉じる |  | write |  |  | `name`: string |
 | `project rename` | `project.rename` | Project: Rename | プロジェクト名を変更 |  | write |  |  | `name`: string<br>`label`: string |
 | `project set_color` | `project.setColor` | Project: Set Color | プロジェクトの色を変更 |  | write |  |  | `name`: string<br>`color`: string |

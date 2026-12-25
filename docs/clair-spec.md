@@ -36,8 +36,8 @@ terminal をそのまま使えることを保証し、その周囲に Project ow
    2026-12-25 オーナー決定)。editor / terminal / diff のペインとタブはウインドウに 1 組だけで、
    それぞれが自分のフォルダを持つ。Project は担当の Mate・色・agent を動かす場所を決めるだけで、
    Git repository でなくてよい。どの Project を選んでも右のペインは替わらず、session は明示的に
-   終了されるまで続く。一覧は開いた Project だけで、`~/Projects` の直下を全部並べるのと
-   AI が触れる範囲の読み替えは ADR の段階 3 でまだ入っていない。
+   終了されるまで続く。`~/Projects` の直下のフォルダは全部、最初から選べて Mate にも頼める。
+   ただし AI が触れるのは、人が一度選んだか頼んだフォルダ(`project.list` に出るもの)だけ。
 2. **Editor と terminal を同格に扱う**。Clair は agent dashboard ではない。各
    pane は editor / terminal / diff を混在できる tab group であり、任意に split、
    移動、最大化、均等化できる。file tree / search / Git は sidebar を標準とし、
@@ -441,6 +441,10 @@ adapter は追加層である([ADR-0002](decisions/0002-layered-agent-remote-con
 - Git の有無を問わず local folder を Project(リポジトリ)として一覧に置く。status bar の左端のリポジトリ名を
   押すと一覧(ブランチ名を添える。Git の無いものは「Git なし」)から選べ、替わるのはファイルツリー・検索・⌘P・Git の
   表示と操作・コミットグラフだけで、右のペイン・タブ・フォーカスは動かない([ADR-0046](decisions/0046-project-is-a-folder.md))。
+  一覧は最後に使った順で、その下に `~/Projects` の直下のまだ使っていないフォルダが名前順で続く(隠しフォルダと、
+  リンクされた worktree は出さない)。選ぶか、⌘⇧I でその Mate に頼むと、使っているフォルダに加わる(頼んだだけでは左の選択は
+  変わらない)。並んでいるだけのフォルダは AI の command の対象にならず、左の選択を替える `project.switch` は AI から呼べない。
+  同じ名前のフォルダが既にあれば「名前 2」になる(依頼・通知・記憶は名前で結びつくため)。
   その隣のブランチ名から選ぶ一覧には、同じリポジトリの worktree のフォルダも並び、選ぶとそのフォルダに移る
 - ペインとタブはウインドウに 1 組で、違うリポジトリのものが並んでよい。ファイルのタブは絶対 path、terminal とチャットは
   自分の key(`root#pane`)で自分のフォルダを覚える。ペインの分割はそのペインのフォルダで、⌘J などは左で選んでいる

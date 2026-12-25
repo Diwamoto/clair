@@ -62,14 +62,6 @@ public struct WorkbenchProject: Sendable, Codable, Equatable {
   /// What a Project saved without a colour showed, by its place in the list; kept as its own from ADR-0046 on.
   static let colors = ["blue", "green", "amber"]
 
-  /// A random hue at a fixed, chrome-friendly saturation/brightness, as `#rrggbb`.
-  public static func randomColor() -> String {
-    let h = Double.random(in: 0..<6), s = 0.55, v = 0.9, c = v * s, x = c * (1 - abs(h.truncatingRemainder(dividingBy: 2) - 1))
-    let (r, g, b): (Double, Double, Double) = [(c, x, 0), (x, c, 0), (0, c, x), (0, x, c), (x, 0, c), (c, 0, x)][Int(h)]
-    let hex = { (d: Double) in String(format: "%02x", Int(((d + v - c) * 255).rounded())) }
-    return "#" + hex(r) + hex(g) + hex(b)
-  }
-
   /// Relative prefixes of `folders`, in order — the explorer's extra top-level rows.
   public var folderPrefixes: [String] { (folders ?? []).map { WorkbenchFiles.relative($0, from: path) } }
 
@@ -88,6 +80,30 @@ public struct WorkbenchProject: Sendable, Codable, Equatable {
     let url = URL(fileURLWithPath: path).standardizedFileURL.resolvingSymlinksInPath()
     var isDir: ObjCBool = false
     return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir) && isDir.boolValue ? url.path : nil
+  }
+
+  /// The folders right in `directory` that are not on the list yet, by name (ADR-0046): the person can choose one, or ask
+  /// its Mate, and that puts it on the list. They are only offered: what an agent may reach is the list (`projects`).
+  /// Hidden folders are left out, and so are linked worktrees (`.git` is a file), which stand under their repository.
+  public static func offered(in directory: String = WorkbenchState.workdir, besides projects: [WorkbenchProject]) -> [WorkbenchProject] {
+    var taken = Set(projects.map(\.name)), paths = Set(projects.map(\.path)), found: [WorkbenchProject] = []
+    let names = (try? FileManager.default.contentsOfDirectory(atPath: directory)) ?? []
+    for name in names.sorted(by: { $0.localizedStandardCompare($1) == .orderedAscending }) where !name.hasPrefix(".") {
+      var link: ObjCBool = false
+      guard let path = normalized(directory + "/" + name), paths.insert(path).inserted,
+        !FileManager.default.fileExists(atPath: path + "/.git", isDirectory: &link) || link.boolValue else { continue }
+      let free = freeName(name, taken: taken)
+      taken.insert(free)
+      found.append(WorkbenchProject(name: free, path: path))
+    }
+    return found
+  }
+
+  /// `name`, or with a number after it when a Project already goes by it: requests and notices know a Project by its name.
+  static func freeName(_ name: String, taken: Set<String>) -> String {
+    var free = name, n = 2
+    while taken.contains(free) { free = "\(name) \(n)"; n += 1 }
+    return free
   }
 
   /// Absolute, symlink-resolved path of an existing regular file, or nil.
@@ -364,10 +380,9 @@ extension WorkbenchState {
   /// The open Project at `p.path`, else `p` added under a free name, without switching to it.
   mutating func addProject(_ p: WorkbenchProject) -> WorkbenchProject {
     if let open = projects.first(where: { $0.path == p.path }) { return open }
-    var name = p.name, n = 2
-    while projects.contains(where: { $0.name == name }) { name = "\(p.name) \(n)"; n += 1 }
-    var added = WorkbenchProject(name: name, path: p.path, origin: p.origin, branch: p.branch)
-    added.color = WorkbenchProject.randomColor()
+    // No colour of its own: it wears its name's until one is given (ADR-0046), as while it was only offered.
+    let added = WorkbenchProject(
+      name: WorkbenchProject.freeName(p.name, taken: Set(projects.map(\.name))), path: p.path, origin: p.origin, branch: p.branch)
     projects.append(added)
     return added
   }
@@ -552,11 +567,17 @@ extension WorkbenchState {
     let idle = projects.filter { $0.origin != nil && $0.name != p.name && explorers[$0.name] != nil && !inUse($0) }.map(\.name)
     projects.removeAll { idle.contains($0.name) }
     for n in idle { forget(n) }
+    used(p.name)
     project = p.name
     expanded = explorers[p.name] ?? []
     // A revisited Project shows its last tree at once; the GUI rescans in the background (a scan walks the disk and runs `git status`).
     WorkbenchFiles.setOpened(expanded, root: p.path, folders: p.folders ?? [])
     files = filesCache[p.name] ?? (scanFiles ? WorkbenchFiles.scan(p.path, folders: p.folders ?? []) : [])
+  }
+
+  /// The list is kept in the order of use, the last used at its end.
+  mutating func used(_ name: String) {
+    if let i = projects.firstIndex(where: { $0.name == name }), i != projects.count - 1 { projects.append(projects.remove(at: i)) }
   }
 
   /// A tab, a diff, a terminal or a chat of `p` is open.

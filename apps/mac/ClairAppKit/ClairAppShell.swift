@@ -3023,11 +3023,14 @@ import Observation
 
     private func mateAskOverlay(_ preset: String) -> some View {
       let file = st.active
+      // Every folder of ~/Projects has a Mate to ask, the last used first (ADR-0046).
+      let offered = WorkbenchProject.offered(besides: st.projects), known = mateRoots
       return ZStack {
         Color(red: 8 / 255, green: 10 / 255, blue: 12 / 255).opacity(0.5).onTapGesture(perform: closeMateAsk)
         Button("", action: closeMateAsk).keyboardShortcut(.cancelAction).opacity(0).frame(width: 0, height: 0)
         MateAskBar(
-          projects: mateProjects, open: st.project, colors: mateColors, roots: mateRoots,
+          projects: mateProjects.filter { !$0.hasPrefix(Mate.Specialist.prefix) } + offered.map(\.name) + mateProjects.filter { $0.hasPrefix(Mate.Specialist.prefix) },
+          open: st.project, colors: mateColors, roots: known.merging(offered.map { ($0.name, $0.path) }) { a, _ in a },
           cards: store.board(ui.todos).cards.filter(\.todo.mate), selection: st.editorContext.flatMap { $0.path == file ? $0 : nil }, file: file,
           preset: preset.isEmpty ? nil : preset, send: sendMateAsk,
           openCard: { closeMateAsk(); showMateThread($0) }, close: closeMateAsk)
@@ -5503,11 +5506,14 @@ import Observation
         guard !q.isEmpty, !ui.branches.contains(q) else { return all }
         return all + [PaletteItem(title: tr("新しいブランチを作成: %@", q), hint: "", id: "git.branchCreate", input: ["name": .string(q)])]
       case .projects:
-        // ponytail: the open Projects, the newest first like ⌘⇧I's Mates; every folder of ~/Projects comes with ADR-0046's step 3.
+        // The last used first, then the rest of ~/Projects by name.
+        // ponytail: reads the folder and each HEAD on every render of the open palette (some 40 small files); cache if it shows.
         let q = q0.trimmingCharacters(in: .whitespaces).lowercased(), shown = currentProject.map(base)?.name
         return st.projects.reversed().filter { base(of: $0).name == $0.name && (q.isEmpty || $0.displayName.lowercased().contains(q)) }.map { p in
           PaletteItem(title: p.displayName, hint: p.name == shown ? tr("現在") : "", id: p.name == st.project ? "palette.close" : "project.switch",
             input: p.name == st.project ? [:] : ["name": .string(p.name)], detail: WorkbenchGit.headBranch(p.path) ?? tr("Git なし"))
+        } + WorkbenchProject.offered(besides: st.projects).filter { q.isEmpty || $0.name.lowercased().contains(q) }.map { p in
+          PaletteItem(title: p.name, hint: "", id: "project.open", input: ["path": .string(p.path)], detail: WorkbenchGit.headBranch(p.path) ?? tr("Git なし"))
         } + [PaletteItem(title: tr("フォルダを追加…"), hint: "⌘⇧N", id: "project.choose", input: [:])]
       case .languages: return languageModeItems(query: q0)
       case .references:  // references, file symbols and problems: match the location or the name

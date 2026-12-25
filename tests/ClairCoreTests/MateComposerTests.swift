@@ -136,13 +136,16 @@
       func forget() { for k in ["clair.mateDraft", "clair.mateDraftTo"] { UserDefaults.standard.removeObject(forKey: k) } }
       forget(); defer { forget() }
       var sent: [String] = [], closed = 0, works = false
-      let bar = MateAskBar(projects: ["clair", "life"], open: "clair", colors: [:], roots: [:], cards: [], selection: nil, file: nil, preset: nil,
+      let bar = MateAskBar(projects: ["clair", "life"] + (1...12).map { "repo-\($0)" }, open: "clair", colors: [:], roots: [:], cards: [], selection: nil, file: nil, preset: nil,
                            send: { p, body, _, _, _ in sent.append(p + ": " + body); return works }, openCard: { _ in }, close: { closed += 1 })
-      let win = window(bar.background(Color(white: 0.15)).frame(width: 680, height: 380), NSSize(width: 680, height: 380))
+      let win = window(bar.background(Color(white: 0.15)).frame(width: 680, height: 520), NSSize(width: 680, height: 520))
       defer { win.close() }
       let tv = try XCTUnwrap(win.firstResponder as? MateTextView.Editor)
       func type(_ s: String) { tv.insertText(s, replacementRange: NSRange(location: NSNotFound, length: 0)); spin() }
-      type("@li")
+      type("@")
+      key("\u{F700}", 126, in: win)  // ↑ wraps to the last, past the ten rows in sight
+      try shot(win, "mate-ask-many")
+      type("li")
       key("\r", 36, in: win)
       XCTAssertEqual(tv.string, "", "@ and Return pick the Mate")
       XCTAssertTrue(win.firstResponder === tv)

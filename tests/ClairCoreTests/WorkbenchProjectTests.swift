@@ -73,6 +73,30 @@ final class WorkbenchProjectTests: XCTestCase {
   }
 
   // ADR-0046: what is chosen on the left is the file tree's, search's and Git's; the right does not move.
+  /// ADR-0046: every folder of ~/Projects can be chosen; being offered puts none of them on the list.
+  func testTheFoldersOfProjectsAreOffered() throws {
+    let tmp = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString), dir = tmp.appending(path: "Projects")
+    defer { try? FileManager.default.removeItem(at: tmp) }
+    for d in ["Projects/b/.git", "Projects/a", "Projects/.hidden", "Projects/open", "Projects/linked", "out/a"] {
+      try FileManager.default.createDirectory(at: tmp.appending(path: d), withIntermediateDirectories: true)
+    }
+    try "gitdir: elsewhere".write(to: dir.appending(path: "linked/.git"), atomically: true, encoding: .utf8)
+    try "x".write(to: dir.appending(path: "file"), atomically: true, encoding: .utf8)
+    var s = WorkbenchState()
+    for d in ["Projects/open", "out/a"] {
+      let path = try XCTUnwrap(WorkbenchProject.normalized(tmp.appending(path: d).path))
+      s.openProject(WorkbenchProject(name: URL(fileURLWithPath: path).lastPathComponent, path: path), scanFiles: false)
+    }
+    let offered = WorkbenchProject.offered(in: dir.path, besides: s.projects)
+    XCTAssertEqual(offered.map(\.name), ["a 2", "b"])  // the other `a` has the name; a worktree stands under its repository
+    XCTAssertEqual(s.projects.map(\.name), ["open", "a"])
+    s.openProject(offered[0], scanFiles: false)
+    XCTAssertEqual(s.project, "a 2")
+    s.openProject(s.projects[0], scanFiles: false)
+    XCTAssertEqual(s.projects.map(\.name), ["a", "a 2", "open"])  // the last used at the end
+    XCTAssertEqual(WorkbenchProject.offered(in: dir.path + "/none", besides: []), [])
+  }
+
   func testSwitchLeavesThePanesAlone() throws {
     var s = WorkbenchState()
     let a = try folder("a", ["one.txt"]), b = try folder("b", ["two.txt"])
@@ -278,7 +302,7 @@ final class WorkbenchProjectTests: XCTestCase {
     XCTAssertEqual(s.mateViews["/t/x.md"], [.file(b + "/two.txt"), .terminal(codex), .preview(s.previews.keys.first!)])
     XCTAssertFalse(s.tree.leaves.contains { $0.kind == .graph })
     XCTAssertEqual(s.terminal("\(b)#\(agent)")?.pane, codex); XCTAssertEqual(s.homeName(ofPane: codex), "b")
-    XCTAssertEqual(s.projects.map(\.color), ["blue", "green"], "the colours they showed")
+    XCTAssertEqual(Set(s.projects.map { "\($0.name) \($0.color ?? "")" }), ["a blue", "b green"], "the colours they showed")
     // A new terminal in b is none of the old ones.
     r.execute("project.switch", ["name": .string("b")], state: &s)
     let keys = Set(s.homes.values)
@@ -610,7 +634,6 @@ final class ProjectChromeTests: XCTestCase {
     _ = try r.execute("project.setColor", ["name": .string("a"), "color": .string("purple")], state: &s).get()
     XCTAssertThrowsError(try r.execute("project.setColor", ["name": .string("a"), "color": .string("pink")], state: &s).get())
     XCTAssertThrowsError(try r.execute("project.setColor", ["name": .string("a"), "color": .string("#12345")], state: &s).get())
-    for _ in 0..<50 { XCTAssertNotNil(WorkbenchProject.randomColor().wholeMatch(of: /#[0-9a-f]{6}/)) }
     _ = try r.execute("project.setColor", ["name": .string("a"), "color": .string("#1a2B3c")], state: &s).get()
     _ = try r.execute("project.setColor", ["name": .string("a"), "color": .string("purple")], state: &s).get()
     _ = try r.execute("project.switch", ["name": .string("a")], state: &s).get()

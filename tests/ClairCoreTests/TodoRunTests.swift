@@ -43,6 +43,21 @@ import Testing
     #expect(try Self.read(path).agent == nil)
   }
 
+  /// ADR-0046: asking the Mate of a folder in ~/Projects puts it on the list; what is chosen on the left stays.
+  @Test func aFolderOfProjectsIsAddedByItsFirstRequest() throws {
+    let home = try Self.home()
+    var s = try Self.state(home)
+    try FileManager.default.createDirectory(at: home.appending(path: "Projects/new"), withIntermediateDirectories: true)
+    let path = try Self.card(home, "first", project: "new")
+    try s.runTodo(path: path, home: home)
+    #expect(s.projects.map(\.name) == ["p", "new"])
+    #expect(s.project == "p")
+    let key = try #require(try Self.read(path).agent)
+    #expect(s.terminal(key)?.project == "new")
+    let unknown = try Self.card(home, "no such folder", project: "nowhere")
+    #expect(throws: CommandError.self) { try s.runTodo(path: unknown, home: home) }
+  }
+
   /// A specialist (owner, 2026-12-17): its request starts in its own `dir`, on its skill; an unknown one does not start.
   @Test func specialistRunsInItsDirOnItsSkill() throws {
     let home = try Self.home()

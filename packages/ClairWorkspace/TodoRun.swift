@@ -76,10 +76,12 @@ extension WorkbenchState {
       guard let dir = WorkbenchProject.normalized(path) else { throw CommandError(.preconditionFailed, "\(path) is not a folder") }
       launchProject = addProject(WorkbenchProject(name: URL(fileURLWithPath: dir).lastPathComponent, path: dir))
     } else {
-      guard let p = projects.first(where: { $0.origin == nil && ($0.name == name || $0.path == name) }) else {
-        throw CommandError(.preconditionFailed, "no project \(name)")
-      }
-      launchProject = p
+      // The person's request to the Mate of a folder in ~/Projects puts that folder on the list (`todo.run` is not for agents).
+      guard let p = projects.first(where: { $0.origin == nil && ($0.name == name || $0.path == name) })
+        ?? WorkbenchProject.offered(in: home.appending(path: "Projects").path, besides: projects).first(where: { $0.name == name })
+      else { throw CommandError(.preconditionFailed, "no project \(name)") }
+      launchProject = addProject(p)
+      used(launchProject.name)
     }
     var input: CommandInput = ["project": .string(launchProject.name), "profile": .string("claude")]
     if let model { input["model"] = .string(model) }

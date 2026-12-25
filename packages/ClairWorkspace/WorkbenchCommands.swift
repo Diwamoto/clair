@@ -1659,7 +1659,8 @@ extension CommandRegistry {
     },
     // The `name` every other project.* command takes (the folder name, not the shown label), and the active one.
     cmd("project.list", "プロジェクト一覧", .read, palette: false) { s, _ in .projects(active: s.project, projects: s.projects) },
-    cmd("project.switch", "プロジェクトを切り替え", .read, params: [CommandParam("name", .string)],
+    // What is chosen on the left is the person's: an agent works in its own terminal's folder (ADR-0046).
+    cmd("project.switch", "プロジェクトを切り替え", .read, ai: false, params: [CommandParam("name", .string)],
         preflight: { s, i throws(CommandError) in
           try require(s.projects.contains { $0.name == i["name"]!.string! }, "no project \(i["name"]!)"); return .read
         }) { s, i in s.switchProject(to: s.projects.first { $0.name == i["name"]!.string! }!, scanFiles: false); return .ok },
