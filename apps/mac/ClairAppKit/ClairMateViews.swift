@@ -2326,6 +2326,8 @@
     let send: (_ project: String, _ body: String, _ title: String, _ openThread: Bool, _ images: [ClaudeChat.Image]) -> Bool
     let openCard: (String) -> Void
     let close: () -> Void
+    /// Whether the bar is still the one to type in (`MateTextView.holds`).
+    var holds: (() -> Bool)? = nil
     @State private var mate: String?
     /// Kept until sent, with its Mate: closing the bar does not lose a half-written request.
     @AppStorage("clair.mateDraft") private var text = ""
@@ -2373,7 +2375,7 @@
               Text(verbatim: "@\(Mate.name(mate))").font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textPrimary)
             }.padding(.horizontal, 6).frame(height: 22).background(W.strongest, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
           }
-          MateTextView(text: $text, placeholder: mate == nil ? tr("@ で相手を選んで、頼むことを書く") : tr("頼むことを書く"), lines: 1...8, editor: editor)
+          MateTextView(text: $text, placeholder: mate == nil ? tr("@ で相手を選んで、頼むことを書く") : tr("頼むことを書く"), lines: 1...8, editor: editor, holds: holds)
             .focused($focused)
             .modifier(ShiftReturnNewline(sends: { submit(openThread: false) }))
             .onKeyPress(.downArrow) { move(1) }

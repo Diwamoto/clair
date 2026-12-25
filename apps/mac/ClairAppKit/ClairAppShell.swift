@@ -3034,7 +3034,8 @@ import Observation
           open: st.project, colors: mateColors, roots: known.merging(offered.map { ($0.name, $0.path) }) { a, _ in a },
           cards: store.board(ui.todos).cards.filter(\.todo.mate), selection: st.editorContext.flatMap { $0.path == file ? $0 : nil }, file: file,
           preset: preset.isEmpty ? nil : preset, send: sendMateAsk,
-          openCard: { closeMateAsk(); showMateThread($0) }, close: closeMateAsk)
+          openCard: { closeMateAsk(); showMateThread($0) }, close: closeMateAsk,
+          holds: { ui.mateAsk != nil && st.palette == nil })
           .sheetSurface(palette: true)
           .transition(.scale(scale: 0.97).combined(with: .opacity))
       }

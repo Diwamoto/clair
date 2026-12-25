@@ -112,6 +112,8 @@
     /// Grows with the words from the first to the last of these, then scrolls.
     let lines: ClosedRange<Int>
     let editor: MateEditor
+    /// Set for a box over a live workbench: while it says so, the keyboard comes back here from whatever is under the box.
+    var holds: (() -> Bool)? = nil
 
     @MainActor final class Coordinator: NSObject, NSTextViewDelegate {
       var text: Binding<String>
@@ -136,6 +138,7 @@
     func makeNSView(context: Context) -> NSScrollView {
       let tv = Editor(size: size)
       tv.delegate = context.coordinator
+      tv.holds = holds
       // As tall as the box: a click under the words lands in them too.
       tv.minSize.height = tv.lineHeight * CGFloat(lines.lowerBound)
       let scroll = NSScrollView()
@@ -173,6 +176,8 @@
       private let ruler = NSLayoutManager()
       private let words = NSTextStorage()
       private var monitor: Any?
+      fileprivate var holds: (() -> Bool)?
+      private var watch: NSKeyValueObservation?
 
       private static let bullet = NSAttributedString.Key("clair.mate.bullet")
       private var font14: NSFont { .systemFont(ofSize: size) }
@@ -245,12 +250,27 @@
       override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         if let monitor { NSEvent.removeMonitor(monitor); self.monitor = nil }
+        watch = nil
         guard window != nil else { return }
+        if holds != nil {
+          watch = window?.observe(\.firstResponder) { [weak self] _, _ in MainActor.assumeIsolated { self?.takeKeyboard() } }
+          takeKeyboard()
+        }
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
           guard let self, let window = self.window, e.window === window, window.firstResponder === self, !self.hasMarkedText(),
             let f = MarkdownEdit.Format.of(e) else { return e }
           self.format(f)
           return nil
+        }
+      }
+
+      /// On the next turn: the keyboard can move during a view update.
+      private func takeKeyboard() {
+        DispatchQueue.main.async { [weak self] in
+          guard let self, let window, holds?() == true, window.firstResponder !== self else { return }
+          // The view hosting everything has it for one of the box's own buttons (full keyboard access).
+          if let host = window.firstResponder as? NSView, isDescendant(of: host) { return }
+          window.makeFirstResponder(self)
         }
       }
 
