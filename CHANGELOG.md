@@ -6,6 +6,11 @@ All notable changes to Clair are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.101.0] - 2026-12-25
+
+### Added
+- Going back to a Mate's conversation brings the tabs you had in front beside it to the front again, scrolled into sight. Each conversation remembers its own in each Project, also after a restart. Tabs you closed stay closed.
+
 ## [0.100.0] - 2026-12-24
 
 ### Added
@@ -1688,7 +1693,8 @@ First public release of Clair, a native macOS workbench for coding with AI agent
 - **Mobile companion (preview)**: iOS app that pairs with the Mac to follow agent conversations, review diffs and attach to terminal sessions.
 - **Updates**: installed apps check for signed updates and install them on restart.
 
-[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.100.0...HEAD
+[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.101.0...HEAD
+[0.101.0]: https://github.com/Diwamoto/clair/compare/v0.100.0...v0.101.0
 [0.100.0]: https://github.com/Diwamoto/clair/compare/v0.99.0...v0.100.0
 [0.99.0]: https://github.com/Diwamoto/clair/compare/v0.98.0...v0.99.0
 [0.98.0]: https://github.com/Diwamoto/clair/compare/v0.97.0...v0.98.0
