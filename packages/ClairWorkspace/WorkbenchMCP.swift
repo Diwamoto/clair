@@ -50,10 +50,10 @@ public enum MCPGate {
       guard approve(req.command, req.input, risk) else {
         return .failure(CommandError(.denied, "\(req.command) was not approved in Clair"))
       }
-      // The human approved `risk` on `seen`. Implicit targets (active tab, focused pane, project) and the
+      // The human approved `risk` on `seen`. Implicit targets (active tab, focused pane, project, the caller's folder) and the
       // risk itself may have moved while the card was up; never run something broader than what was shown.
       return run({ now in
-        guard now.project == seen.project, now.active == seen.active, now.tree.focused == seen.tree.focused, now.mateFocused == seen.mateFocused else {
+        guard now.project == seen.project, now.here == seen.here, now.active == seen.active, now.tree.focused == seen.tree.focused, now.mateFocused == seen.mateFocused else {
           return CommandError(.denied, tr("%@: Clair の状態が承認中に変わったため実行しませんでした", req.command))
         }
         switch registry.preflight(req.command, req.input, now) {

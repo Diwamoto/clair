@@ -56,6 +56,11 @@ import Testing
     #expect(s.terminal(key)?.project == "new")
     let unknown = try Self.card(home, "no such folder", project: "nowhere")
     #expect(throws: CommandError.self) { try s.runTodo(path: unknown, home: home) }
+    // One begun in a folder since taken off the list does not go on in this one of the same name.
+    try FileManager.default.createDirectory(at: home.appending(path: "Projects/api"), withIntermediateDirectories: true)
+    let begun = try Self.card(home, "begun elsewhere", project: "api")
+    try Self.read(begun).with { $0.session = UUID().uuidString.lowercased() }.save()
+    #expect(throws: CommandError.self) { try s.runTodo(path: begun, home: home) }
   }
 
   /// A specialist (owner, 2026-12-17): its request starts in its own `dir`, on its skill; an unknown one does not start.

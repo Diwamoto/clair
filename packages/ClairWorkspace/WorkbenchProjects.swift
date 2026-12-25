@@ -836,16 +836,23 @@ extension WorkbenchState {
     let folder = url.deletingLastPathComponent()
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     // An older Clair cannot read what this one writes: its file is kept first, or nothing is written.
-    if let old = migrated, case let copy = folder.appending(path: old.name), !FileManager.default.fileExists(atPath: copy.path) {
-      try old.data.write(to: copy, options: .withoutOverwriting)
+    // Compared, not only looked for: a copy cut short by a crash is no copy.
+    if let old = migrated, case let copy = folder.appending(path: old.name), (try? Data(contentsOf: copy)) != old.data {
+      try old.data.write(to: copy, options: .atomic)
     }
     try data.write(to: url, options: .atomic)
   }
 
   /// nil if nothing usable is stored. Missing roots are dropped; unsaved-edit markers are never restored (principle 8).
   public static func restore(from url: URL, scanFiles: Bool = true, home: URL = .homeDirectory) -> WorkbenchState? {
-    guard let data = try? Data(contentsOf: url), let snap = try? JSONDecoder().decode(WorkspaceSnapshot.self, from: data)
-    else { return nil }
+    guard let data = try? Data(contentsOf: url) else { return nil }
+    let saved = (try? FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date) ?? .now
+    let stamp = Int(saved.timeIntervalSince1970)
+    guard let snap = try? JSONDecoder().decode(WorkspaceSnapshot.self, from: data) else {
+      // Clair starts afresh and writes over it, so what cannot be read is kept beside it.
+      try? data.write(to: url.deletingLastPathComponent().appending(path: "workspace.unreadable-\(stamp).json"), options: .atomic)
+      return nil
+    }
     var s = WorkbenchState()
     for (k, v) in snap.toggles where s.toggles[k] != nil || WorkbenchState.toggleKeys.contains(k) { s.toggles[k] = v }
     for (k, v) in snap.choices ?? [:] where WorkbenchState.isValidChoice(k, v) { s.choices[k] = v }
@@ -862,17 +869,21 @@ extension WorkbenchState {
       var p = $0; p.folders = p.folders?.filter { WorkbenchProject.normalized($0) != nil }; return p
     }
     if snap.layouts != nil {
-      let saved = (try? FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date) ?? .now
-      s.migrated = .init(name: "workspace.before-\(Int(saved.timeIntervalSince1970)).json", data: data)
+      s.migrated = .init(name: "workspace.before-\(stamp).json", data: data)
       for i in s.projects.indices where s.projects[i].color == nil { s.projects[i].color = WorkbenchProject.colors[i % WorkbenchProject.colors.count] }
     }
     guard let current = s.projects.first(where: { $0.name == snap.project }) ?? s.projects.first else { return s }
-    s.explorers = snap.explorers ?? snap.layouts?.mapValues(\.expanded) ?? [:]
+    // The others' come after the switch: nothing is open yet, so it would take every worktree seen before for an idle one.
+    let explorers = snap.explorers ?? snap.layouts?.mapValues(\.expanded) ?? [:]
+    s.explorers = explorers.filter { $0.key == current.name }
     s.switchProject(to: current, scanFiles: scanFiles)
+    s.explorers = explorers
     guard s.toggles["restoreLayout"] == true else { return s }
     // A dropped Project's terminals go with it: its agents would stay listed as running, in no folder.
     var layout = snap.layout ?? WorkspaceLayout.merged(
       ([current] + s.projects.filter { $0.name != current.name }).compactMap { p in snap.layouts?[p.name].map { (p.path, $0.absolute(from: p.path)) } })
+    // Past the ids of a Project left out too (its disk is away): its shell may still run under its key.
+    layout.tree.reserve(snap.layouts?.values.map(\.tree.nextID).max() ?? 0)
     for (id, key) in layout.homes where !s.projects.contains(where: { key.hasPrefix($0.path + "#") }) {
       layout.tree.endBackground(id)
       if layout.tree.leaves.map(\.id) == [id] { layout.tree.ensureEditorAtLeft() }

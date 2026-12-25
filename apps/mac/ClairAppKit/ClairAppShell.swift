@@ -650,11 +650,12 @@ import Observation
       return name == state.project ? nil : name
     }
 
-    /// Runs `body` with `project` in the place of the one chosen on the left, which stays as it is.
+    /// Runs `body` with `project` in the place of the one chosen on the left (nil: that one), which stays as it is.
+    /// Each call has its own: another can come in while an alert in `body` is up.
     func acting<T>(in project: String?, _ body: () -> T) -> T {
-      guard let project, project != state.project, state.acting == nil else { return body() }
-      state.acting = project
-      defer { state.acting = nil }
+      let was = state.acting, now = project == state.project ? nil : project
+      if was != now { state.acting = now }
+      defer { if state.acting != was { state.acting = was } }
       return body()
     }
 
@@ -761,7 +762,7 @@ import Observation
       }
       let closing =
         id == "pane.close"
-        ? (state.closesToBackground(state.tree.focused) ? nil : state.terminalKey(pane: state.tree.focused))
+        ? state.closingShell
         : { () -> String? in
           if id == "agent.close", case .string(let key)? = input["key"] { return key }
           if id == "todo.update", input["archived"] == .bool(true), case .string(let path)? = input["path"] { return state.archivedAgent(path: path) }

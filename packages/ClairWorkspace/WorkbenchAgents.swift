@@ -388,6 +388,12 @@ extension WorkbenchState {
   /// What the daemon shell behind a terminal pane, a card's `agent:` and a caller call this pane.
   public func terminalKey(pane: Int) -> String { homes[pane] ?? Self.terminalKey(root ?? project, pane) }
 
+  /// The shell that closing the focused pane ends. Only a terminal has one: the fallback key of any other pane may be
+  /// that of another folder's terminal, whose number was given out before ADR-0046.
+  public var closingShell: String? {
+    tree.terminals.contains(tree.focused) && !closesToBackground(tree.focused) ? terminalKey(pane: tree.focused) : nil
+  }
+
   /// The Project whose folder a terminal or chat pane works in.
   public func home(ofPane pane: Int) -> WorkbenchProject? {
     let key = terminalKey(pane: pane)

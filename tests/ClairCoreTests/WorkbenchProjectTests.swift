@@ -73,6 +73,72 @@ final class WorkbenchProjectTests: XCTestCase {
   }
 
   // ADR-0046: what is chosen on the left is the file tree's, search's and Git's; the right does not move.
+  /// A worktree that is not on the left keeps its tab and terminal over a launch, from the older file and from today's.
+  func testAWorktreeInTheBackgroundSurvivesALaunch() throws {
+    let a = try folder("wa", ["one.txt"]), wt = try folder("wwt", ["two.txt"])
+    var lw = WorkspaceLayout()
+    lw.tabs = ["two.txt"]; lw.active = "two.txt"
+    let shell = lw.tree.split(1, .horizontal, kind: .terminal)
+    let url = try older([("wa", a, WorkspaceLayout()), ("wwt", wt, lw)], shown: "wa")
+    var json = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as! [String: Any]
+    json["projects"] = [["name": "wa", "path": a], ["name": "wwt", "path": wt, "origin": a, "branch": "x"]]
+    try JSONSerialization.data(withJSONObject: json).write(to: url)
+    for launch in 1...3 {
+      let s = try XCTUnwrap(WorkbenchState.restore(from: url))
+      XCTAssertEqual(Set(s.projects.map(\.name)), ["wa", "wwt"], "launch \(launch)")
+      XCTAssertEqual(s.project, "wa"); XCTAssertTrue(s.tabs.contains(wt + "/two.txt"))
+      XCTAssertNotNil(s.terminal("\(wt)#\(shell)"))
+      try s.save(to: url)
+    }
+  }
+
+  /// A file's pane may have the number another folder's terminal goes by; closing it ends no shell.
+  func testClosingAFileEndsNoShell() throws {
+    let a = try folder("ca", ["one.txt"]), b = try folder("cb", ["two.txt"])
+    var la = WorkspaceLayout(), lb = WorkspaceLayout()
+    la.tabs = ["one.txt"]; la.active = "one.txt"
+    let mate = lb.tree.split(1, .horizontal, kind: .terminal), file = la.tree.split(1, .horizontal, kind: .preview)
+    la.previews[file] = "one.txt"
+    XCTAssertEqual(mate, file, "the number was used in both")
+    var s = try XCTUnwrap(WorkbenchState.restore(from: older([("ca", a, la), ("cb", b, lb)], shown: "ca")))
+    r.execute("project.switch", ["name": .string("cb")], state: &s)
+    s.tree.focus(file)
+    XCTAssertEqual(s.terminalKey(pane: file), "\(b)#\(mate)", "the fallback is that terminal's key")
+    XCTAssertNil(s.closingShell)
+    let pane = try XCTUnwrap(s.terminal("\(b)#\(mate)")).pane
+    s.tree.focus(pane)
+    XCTAssertEqual(s.closingShell, "\(b)#\(mate)")
+  }
+
+  /// The copy of the older file is whole, even after a crash while it was written; so is one of a file nobody can read.
+  func testTheCopyIsWhole() throws {
+    let a = try folder("ha", ["one.txt"]), gone = tmp.appending(path: "gone").path
+    var far = WorkspaceLayout(); far.tree.reserve(40)
+    let url = try older([("ha", a, WorkspaceLayout()), ("gone", gone, far)], shown: "ha")
+    let data = try Data(contentsOf: url), dir = url.deletingLastPathComponent()
+    let s = try XCTUnwrap(WorkbenchState.restore(from: url)), copy = dir.appending(path: try XCTUnwrap(s.migrated).name)
+    XCTAssertGreaterThanOrEqual(s.tree.nextID, 40, "a Project whose disk is away keeps its numbers")
+    try data.prefix(20).write(to: copy)
+    try s.save(to: url)
+    XCTAssertEqual(try Data(contentsOf: copy), data)
+    try Data("{ cut".utf8).write(to: url)
+    XCTAssertNil(WorkbenchState.restore(from: url))
+    let kept = try FileManager.default.contentsOfDirectory(atPath: dir.path).filter { $0.hasPrefix("workspace.unreadable-") }
+    XCTAssertEqual(try kept.map { try Data(contentsOf: dir.appending(path: $0)) }, [Data("{ cut".utf8)])
+  }
+
+  /// An agent's `tab.open` stays in its own repository.
+  func testTabOpenDoesNotLeaveTheCallersFolder() throws {
+    let a = try folder("ta", ["one.txt"]), b = try folder("tb", ["two.txt"])
+    var s = WorkbenchState()
+    open(b, &s); open(a, &s)
+    s.acting = "tb"
+    XCTAssertEqual(r.execute("tab.open", ["path": .string("two.txt")], state: &s).success, .ok)
+    for out in ["../ta/one.txt", "x/../../ta/one.txt", a + "/one.txt"] {
+      XCTAssertEqual(r.execute("tab.open", ["path": .string(out)], state: &s).failure?.code, .preconditionFailed, out)
+    }
+  }
+
   /// ADR-0046: every folder of ~/Projects can be chosen; being offered puts none of them on the list.
   func testTheFoldersOfProjectsAreOffered() throws {
     let tmp = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString), dir = tmp.appending(path: "Projects")

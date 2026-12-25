@@ -106,6 +106,16 @@ final class WorkbenchMCPTests: XCTestCase {
     let read = gate("state.snapshot"); XCTAssertEqual(read.asked, 0); XCTAssertEqual(read.ran, 1)
   }
 
+  /// The caller's terminal closed while the card was up: what was approved for its folder does not run in the one on the left.
+  func testAnApprovalStaysWithTheCallersFolder() {
+    var s = WorkbenchState()
+    s.projects = [WorkbenchProject(name: "a", path: "/a"), WorkbenchProject(name: "b", path: "/b")]; s.project = "a"
+    var asked = s; asked.acting = "b"
+    XCTAssertEqual(gate("tab.close", state: asked, approve: true).ran, 1)
+    let gone = gate("tab.close", state: asked, later: s, approve: true)
+    XCTAssertEqual(gone.ran, 0); XCTAssertEqual(gone.0.failure?.code, .denied)
+  }
+
   func testInvalidInputFailsBeforePrompt() {
     let g = gate("pane.focus", ["id": .int(99)])
     XCTAssertEqual(g.asked + g.ran, 0)

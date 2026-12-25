@@ -1322,7 +1322,8 @@ extension CommandRegistry {
         preflight: { s, i throws(CommandError) in
           let path = i["path"]!.string!, tree = s.treePath(path)
           // A terminal of another repository than the file tree's names a file of its own one.
-          let own = s.acting != nil && tree != nil && FileManager.default.fileExists(atPath: s.tabPath(path))
+          // Resolved first: `../` must not lead out of it.
+          let own = s.acting != nil && s.treePath(s.tabPath(path)) != nil && FileManager.default.fileExists(atPath: s.tabPath(path))
           try require(own || s.untitled.contains(s.tabPath(path)) || s.files.contains { $0.path == tree && $0.status != "D" },
                       "no file \(i["path"]!)"); return .read
         }) { s, i in
