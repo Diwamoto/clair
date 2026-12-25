@@ -69,8 +69,9 @@
 
 /* Titlebar — the old strip (unused by screens: Clair.Titlebar is the tab column), projectGroup, FileTabButton, ScreenSwitch */
 .cl-titlebar { box-sizing: border-box; height: calc(var(--chrome-titlebar) + var(--chrome-glass-reach)); margin-bottom: calc(-1 * var(--chrome-glass-reach)); display: flex; align-items: center; padding-right: 12px; gap: 4px; font-family: var(--font-sans); }
-.cl-lights { display: inline-flex; gap: 8px; width: 101px; padding-left: 18px; box-sizing: border-box; flex-shrink: 0; }
-.cl-lights i { width: 12px; height: 12px; border-radius: 999px; display: block; }
+/* macOS draws these and fixes their size: 14 across, 23 apart, 60 in all. The app only places them (layoutLights: 14 from the window edge). */
+.cl-lights { display: inline-flex; gap: 9px; width: 101px; padding-left: 14px; box-sizing: border-box; flex-shrink: 0; }
+.cl-lights i { width: 14px; height: 14px; flex: none; border-radius: 999px; display: block; }
 .cl-titlebar-groups { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; overflow: hidden; }
 .cl-titlebar-tail { display: flex; align-items: center; gap: 4px; padding-left: 12px; }
 .cl-group { display: inline-flex; align-items: center; height: 36px; padding: 0 4px; border-radius: 999px; flex-shrink: 0; }

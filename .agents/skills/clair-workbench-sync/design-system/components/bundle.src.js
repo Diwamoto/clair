@@ -75,8 +75,10 @@ var GLYPH_ALIAS = { "cylinder": "doc.text", "tablecells": "doc.text", "shippingb
 C.Icon = function Icon(p) {
   var size = p.size || 16, name = GLYPH_ALIAS[p.name] || p.name;
   var d = GLYPH[name] || GLYPH["doc.text"];
-  return h("svg", { width: size, height: size, viewBox: "0 0 24 24", fill: name === "folder.fill" ? "currentColor" : "none", stroke: "currentColor",
-    strokeWidth: p.weight || 1.8, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": p.label ? undefined : "true",
+  // The drawings fill about 18 of their 24 units, but an SF Symbol of N points is wider than N (folder at 16 is 18 wide):
+  // measured over the table, 1.36 times larger. The box stays `size`, so no layout moves. `branch` is the app's own 24-unit path.
+  return h("svg", { width: size, height: size, viewBox: name === "branch" ? "0 0 24 24" : "3.18 3.18 17.64 17.64", overflow: "visible", fill: name === "folder.fill" ? "currentColor" : "none", stroke: "currentColor",
+    strokeWidth: (p.weight || 1.8) / (name === "branch" ? 1 : 1.13), strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": p.label ? undefined : "true",
     role: p.label ? "img" : undefined, "aria-label": p.label, style: Object.assign({ display: "block", flexShrink: 0 }, p.style) },
     h("path", { d: d }));
 };
