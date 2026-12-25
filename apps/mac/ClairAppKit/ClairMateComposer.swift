@@ -226,6 +226,21 @@
         scrollRangeToVisible(e.selection)
       }
 
+      override func paste(_ sender: Any?) { if !paste(from: .general) { super.paste(sender) } }
+
+      /// Rich text as Markdown, one ⌘Z. false: the plain string goes in as it is, always so in a code block.
+      func paste(from pb: NSPasteboard) -> Bool {
+        let at = selectedRange(), above = (string as NSString).substring(to: at.location)
+        guard !hasMarkedText(), !MarkdownEdit.inFence(above), var text = MarkdownPaste.markdown(pb) else { return false }
+        // A heading or a list counts only at the start of a line.
+        if !above.isEmpty, !above.hasSuffix("\n"), text.contains(/^(?:#{1,6} |[-*+] |\d+\. |>|```|\|)/) {
+          guard text.contains("\n") else { return false }
+          text = "\n" + text
+        }
+        apply(MarkdownEdit.Edit(range: at, text: text, selection: NSRange(location: at.location + text.utf16.count, length: 0)))
+        return true
+      }
+
       /// The format keys, taken before the menu sees them (⌘B hides the sidebar) and only while writing here.
       override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()

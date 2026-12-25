@@ -115,6 +115,105 @@
       XCTAssertTrue(win.firstResponder === tv)
     }
 
+    /// A copy from a drawn page keeps its marks; code and Markdown source go in untouched. Never the user's own clipboard.
+    func testPasteKeepsMarkdown() throws {
+      @MainActor final class Undo: NSObject, NSTextViewDelegate { let manager = UndoManager(); func undoManager(for view: NSTextView) -> UndoManager? { manager } }
+      func paste(html: String? = nil, rtf: Data? = nil, _ plain: String?, into draft: String = "") throws -> (took: Bool, text: String, undone: String) {
+        let pb = NSPasteboard(name: .init("clair-test-\(UUID())")); defer { pb.releaseGlobally() }
+        pb.clearContents()
+        if let html { pb.setString(html, forType: .html) }
+        if let rtf { pb.setData(rtf, forType: .rtf) }
+        if let plain { pb.setString(plain, forType: .string) }
+        let undo = Undo(), tv = MateTextView.Editor(size: 14)
+        tv.delegate = undo
+        tv.string = draft; tv.setSelectedRange(NSRange(location: draft.utf16.count, length: 0))
+        let took = tv.paste(from: pb), text = tv.string
+        undo.manager.undo()
+        return (took, text, tv.string)
+      }
+
+      let page = """
+        <meta charset='utf-8'><h2 style="color: red">見出<strong>し</strong></h2><p>これは<strong>太字 </strong>と<em>斜体</em>、<del>消す</del>、<code>x &lt; y</code>、<a href="https://a.b/c_(d)">仕様</a>。<br>次の行</p>\
+        <ul><li>一<ul><li>子</li></ul></li><li><p>二</p></li></ul><ol start="3"><li>三</li><li>四</li></ol><blockquote><p>引用</p><p>続き</p></blockquote>\
+        <pre><code class="language-sh">if x\n  ls -la\n\nfi\n</code></pre><table><thead><tr><th>A</th><th>B</th></tr></thead><tbody><tr><td>1</td><td>a|b</td></tr></tbody></table>\
+        <ul><li><input type="checkbox" checked> 済み</li></ul><div>x</div><div><br></div><div>y</div>
+        """
+      let plain = "見出し\nこれは太字 と斜体、消す、x < y、仕様。\n次の行\n\n一\n子\n二\n三\n四\n引用\n\n続き\n\nif x\n  ls -la\n\nfi\nA\tB\n1\ta|b\n済み\nx\n\ny"
+      let made = """
+        ## 見出し
+
+        これは**太字** と*斜体*、~~消す~~、`x < y`、[仕様](https://a.b/c_%28d%29)。
+        次の行
+
+        - 一
+          - 子
+        - 二
+
+        3. 三
+        4. 四
+
+        > 引用
+        >
+        > 続き
+
+        ```sh
+        if x
+          ls -la
+
+        fi
+        ```
+
+        | A | B |
+        | --- | --- |
+        | 1 | a\\|b |
+
+        - [x] 済み
+
+        x
+
+        y
+        """
+      var r = try paste(html: page, plain)
+      XCTAssertEqual(r.text, made); XCTAssertEqual(r.undone, "", "one ⌘Z takes the paste back")
+      r = try paste(html: "<ul><li>一</li><ul><li>子</li></ul><li>二</li></ul>", "一\n子\n二", into: "次を直して")
+      XCTAssertEqual(r.text, "次を直して\n- 一\n  - 子\n- 二", "a list starts its own line")
+      XCTAssertEqual(r.undone, "次を直して")
+      r = try paste(html: "<b style='font-weight:normal'><p>あ<a href='https://a.b'>い</a></p><p>う</p></b>", "あい\nう")
+      XCTAssertEqual(r.text, "あ[い](https://a.b)\n\nう", "Google Docs' wrapper is not bold")
+
+      // A Mate's reply, copied from Clair: RTF without HTML.
+      func rich(_ parts: [(String, NSFont, String?)]) throws -> Data {
+        let s = NSMutableAttributedString()
+        for (t, f, l) in parts { s.append(NSAttributedString(string: t, attributes: l.map { [.font: f, .link: URL(string: $0)!] } ?? [.font: f])) }
+        return try XCTUnwrap(s.rtf(from: NSRange(location: 0, length: s.length)))
+      }
+      let body = NSFont.systemFont(ofSize: 13), bold = NSFont.boldSystemFont(ofSize: 13), mono = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
+      r = try paste(rtf: rich([("これは", body, nil), ("太字", bold, nil), ("と", body, nil), ("code", mono, nil), ("と", body, nil), ("link", body, "https://a.b")]), "これは太字とcodeとlink")
+      XCTAssertEqual(r.text, "これは**太字**と`code`と[link](https://a.b)")
+
+      // Left to the plain string.
+      let deep = String(repeating: "<div>", count: 60_000) + "<b>x</b>"
+      let source = "# 見出し\n- **太字**"
+      for (name, html, rtf, plain, draft) in [
+        ("Markdown source", nil, nil, source, ""),
+        ("an editor's colored lines", "<div style=\"font-family: Menlo; white-space: pre;\"><div><span style='color:red'># 見出し</span></div><div><a href='https://a.b'>x</a></div></div>", nil, "# 見出し\nx", ""),
+        ("spans only", "<div><span>let</span> x</div>", nil, "let x", ""),
+        ("one block of code", "<pre><code># a\n- b</code></pre>", nil, "# a\n- b", ""),
+        ("cells", "<table><tr><td><b>1</b></td><td>2</td></tr></table>", nil, "1\t2", ""),
+        ("lines HTML would run together", "<div style='white-space: pre-wrap'>a\nb <b>c</b></div>", nil, "a\nb c", ""),
+        ("words missing from the HTML", "<p><b>a</b></p>", nil, "a b", ""),
+        ("too deep to read", deep, nil, "x", ""),
+        ("inside a code block", "<p><b>a</b></p>", nil, "a", "```\n"),
+        ("a heading's words inside a line", "<h2>a</h2>", nil, "a", "これは"),
+        ("a heading, bold through and through", nil, try rich([("見出し", bold, nil)]), "見出し", ""),
+        ("code with a comment in another font", nil, try rich([("let a\nlet b ", mono, nil), ("// note", bold, nil)]), "let a\nlet b // note", ""),
+        ("code in a font this Mac lacks", nil, Data("{\\rtf1\\ansi{\\fonttbl\\f0\\fnil NoSuchMono-Regular;\\f1\\fnil NoSuchMono-Bold;}\\f1\\b let\\f0\\b0  x}".utf8), "let x", ""),
+      ] as [(String, String?, Data?, String, String)] {
+        let r = try paste(html: html, rtf: rtf, plain, into: draft)
+        XCTAssertFalse(r.took, name); XCTAssertEqual(r.text, draft, name)
+      }
+    }
+
     /// ⌘B is the sidebar's in the menu: bold while writing, the sidebar's again once the cursor is elsewhere.
     func testFormatKeysComeBeforeTheMenu() throws {
       final class Target: NSObject { var count = 0; @objc func side() { count += 1 } }

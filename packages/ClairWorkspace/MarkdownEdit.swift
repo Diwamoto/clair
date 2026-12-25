@@ -173,7 +173,8 @@ public enum MarkdownEdit {
     return Edit(range: range, text: new, selection: NSRange(location: range.location + max(0, new.utf16.count - fromEnd), length: 0))
   }
 
-  private static func inFence(_ above: String) -> Bool {
+  /// `above` leaves a code fence open.
+  public static func inFence(_ above: String) -> Bool {
     above.components(separatedBy: "\n").filter { $0.trimmingCharacters(in: .whitespaces).hasPrefix("```") }.count % 2 == 1
   }
 
