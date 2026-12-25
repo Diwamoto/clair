@@ -41,9 +41,12 @@
     }
 
     private func window(_ cards: [TodoBoardCard], _ model: Model) -> NSWindow {
+      // Its own: another test process writing the read threads turned a row unread midway.
+      let suite = "clair-tests.\(name.filter(\.isLetter))", defaults = UserDefaults(suiteName: suite)!
+      defaults.removePersistentDomain(forName: suite)
       let win = KeyWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
       win.isReleasedWhenClosed = false
-      win.contentView = NSHostingView(rootView: Host(cards: cards, model: model).allowsWindowActivationEvents(true).frame(width: 1000, height: 600))
+      win.contentView = NSHostingView(rootView: Host(cards: cards, model: model).allowsWindowActivationEvents(true).frame(width: 1000, height: 600).defaultAppStorage(defaults))
       win.orderBack(nil)
       spin(0.5)
       return win
