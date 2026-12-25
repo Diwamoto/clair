@@ -56,9 +56,12 @@ import XCTest
     var replies: [String] = []
     var pending: (@MainActor (ClaudeIDEToolResult) -> Void)?
     var called: (String, [String: Any])?
-    func send(_ text: String) {
-      ClaudeIDE.handle(text, call: { tool, args, done in called = (tool, args); pending = done }, reply: { replies.append($0) })
+    // Typed closures, not inline ones: a Release build rejects the inline captures as data races.
+    let call: @MainActor (String, [String: Any], @escaping @MainActor (ClaudeIDEToolResult) -> Void) -> Void = { tool, args, done in
+      called = (tool, args); pending = done
     }
+    let reply: @MainActor (String) -> Void = { replies.append($0) }
+    func send(_ text: String) { ClaudeIDE.handle(text, call: call, reply: reply) }
     send(#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}"#)
     let initialize = try object(replies.removeLast())
     XCTAssertEqual((initialize["result"] as? [String: Any])?["protocolVersion"] as? String, "2024-11-05")

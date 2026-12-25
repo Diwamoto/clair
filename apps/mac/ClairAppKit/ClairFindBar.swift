@@ -6,7 +6,6 @@
   import ClairEditorView
   import Observation
   import SwiftUI
-  import WebKit
 
   private typealias C = DesignTokens.Color
   private typealias L = DesignTokens.Line
@@ -237,45 +236,6 @@
         .task(id: entry.query) {
           ClairGhosttySurfaceView.searchAction(entry.query.isEmpty ? "end_search" : "search:" + entry.query, pane: pane)
         }
-      }
-    }
-  }
-
-  // MARK: - HTML preview
-
-  /// ⌘F on an HTML preview: WebKit's `find`, which selects and scrolls to the next match. A new query starts from
-  /// the top of the page. ponytail: WebKit reports found / not found only, so no count; count via JS if it is missed.
-  struct WebFindBar: View {
-    let pane: Int
-    @State private var showReplace = false
-    private var find: PaneFind { .shared }
-
-    var body: some View {
-      if let entry = find.open[pane] {
-        FindPanel(
-          query: Binding(get: { find.open[pane]?.query ?? "" }, set: { find.open[pane]?.query = $0 }),
-          showReplace: $showReplace,
-          status: entry.query.isEmpty || entry.total != 0 ? "" : tr("結果なし"),
-          nonce: entry.nonce,
-          step: { search(entry.query, backwards: $0 < 0) },
-          close: {
-            find.open[pane] = nil
-            if let web = HTMLWebView.byPane.object(forKey: pane as NSNumber) { web.window?.makeFirstResponder(web) }
-          })
-        .task(id: entry.query) {
-          guard !entry.query.isEmpty, let web = HTMLWebView.byPane.object(forKey: pane as NSNumber) else { return }
-          _ = try? await web.evaluateJavaScript("getSelection().removeAllRanges()")
-          search(entry.query, backwards: false)
-        }
-      }
-    }
-
-    private func search(_ query: String, backwards: Bool) {
-      guard !query.isEmpty, let web = HTMLWebView.byPane.object(forKey: pane as NSNumber) else { return }
-      let config = WKFindConfiguration()
-      config.backwards = backwards
-      web.find(query, configuration: config) { result in
-        if find.open[pane]?.query == query { find.open[pane]?.total = result.matchFound ? nil : 0 }
       }
     }
   }
