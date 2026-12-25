@@ -6,6 +6,30 @@ All notable changes to Clair are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.102.0] - 2026-12-25
+
+### Added
+- Choose the repository and the branch separately, at the bottom left. Every folder in `~/Projects` is offered there and in the ⌘⇧I bar, and joins your list once you choose it or ask its Mate.
+- ⌘B folds the sidebar to the width of the window's buttons instead of hiding it. The Mate list keeps its faces and times there.
+
+### Changed
+- The window has one set of panes and tabs for every repository. Choosing another repository changes the file tree, search and Git on the left, and nothing on the right moves, so what a Mate opened stays where it is.
+- The first launch brings the tabs, terminals and chats of all your Projects together, and running terminals keep running. The older layout is kept beside the new one as `workspace.before-….json`. Clair 0.101 and earlier cannot read the new layout: to go back, put that copy in its place first.
+- Tabs stand on their own panes instead of in a column. A tab of another repository than the one on the left shows its name.
+- The views, the Mate list and settings share one sidebar. Settings opens inside it, beside your work.
+- The branch list also offers the repository's worktrees.
+- A command from a terminal or chat in Clair works in that one's own folder, whatever is chosen on the left.
+- Taking a repository off the list needs its terminals and chats closed first.
+- Agents can no longer switch the repository chosen on the left.
+
+### Removed
+- The settings for each Project's own layout and for the agents' tab preview, and the command to reorder Projects.
+
+### Fixed
+- Scroll bars in Mate, chats, past chats and HTML tools hide while you are not scrolling, also with a mouse attached.
+- Saving never writes over a file that something else changed on disk since it was read, also in a repository that is not chosen: Clair reads the file again and says so.
+- A layout file that cannot be read is kept as `workspace.unreadable-….json` instead of being written over.
+
 ## [0.101.0] - 2026-12-25
 
 ### Added
@@ -1693,7 +1717,8 @@ First public release of Clair, a native macOS workbench for coding with AI agent
 - **Mobile companion (preview)**: iOS app that pairs with the Mac to follow agent conversations, review diffs and attach to terminal sessions.
 - **Updates**: installed apps check for signed updates and install them on restart.
 
-[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.101.0...HEAD
+[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.102.0...HEAD
+[0.102.0]: https://github.com/Diwamoto/clair/compare/v0.101.0...v0.102.0
 [0.101.0]: https://github.com/Diwamoto/clair/compare/v0.100.0...v0.101.0
 [0.100.0]: https://github.com/Diwamoto/clair/compare/v0.99.0...v0.100.0
 [0.99.0]: https://github.com/Diwamoto/clair/compare/v0.98.0...v0.99.0
