@@ -161,8 +161,9 @@
     }
 
     private func claudeDiagnostics(uri: String?) -> [[String: Any]] {
-      guard let root = activeRoot else { return [] }
-      let rel = uri.map(absolute).flatMap { $0.hasPrefix(root + "/") ? String($0.dropFirst(root.count + 1)) : nil }
+      let file = uri.map(absolute).flatMap { home(of: $0) }  // one of another repository than the left's too
+      guard let root = file?.root ?? activeRoot else { return [] }
+      let rel = file?.path
       let severity = ["error": "Error", "warning": "Warning", "information": "Information", "hint": "Hint"]
       let byFile = Dictionary(grouping: agentDiagnostics(in: root, path: rel), by: \.path)
       return byFile.keys.sorted().map { path -> [String: Any] in
@@ -180,7 +181,7 @@
 
     // MARK: proposals
 
-    /// Shows Claude's proposed text for `path` as a diff tab in the file's Project; the call is answered when the user
+    /// Shows Claude's proposed text for `path` as a diff tab; the call is answered when the user
     /// accepts (Claude Code then writes the file) or rejects it.
     private func openProposal(path: String, contents: String, tabName: String, done: @escaping @MainActor (ClaudeIDEToolResult) -> Void) {
       guard let project = state.projects.filter({ path.hasPrefix($0.path + "/") }).max(by: { $0.path.count < $1.path.count }) else {
@@ -197,7 +198,6 @@
       }
       // A newer proposal for the same tab replaces the older one, which counts as rejected.
       for (key, p) in proposals where p.tabName == tabName { resolveProposal(key, accept: false) }
-      if project.name != state.project { run("project.switch", ["name": .string(project.name)]) }
       let tab = WorkbenchDiffTab(path: rel, staged: false, untracked: false, proposal: file.path, root: project.path)
       proposals[file.path] = ClaudeProposal(root: project.path, path: rel, tabName: tabName, tab: tab, reply: done)
       switch run("diff.open", ["path": .string(rel), "staged": .bool(false), "untracked": .bool(false), "proposal": .string(file.path), "root": .string(project.path)]) {
@@ -229,13 +229,8 @@
     func closeProposal(_ key: String) {
       guard let p = proposals.removeValue(forKey: key) else { return }
       p.reply?(.text(["DIFF_REJECTED", p.tabName]))
-      if state.diffTabs.contains(p.tab) || state.layouts.values.contains(where: { $0.diffTabs.contains(p.tab) }) {
-        if let owner = state.projects.first(where: { $0.path == p.root }), owner.name != state.project {
-          state.layouts[owner.name]?.diffTabs.removeAll { $0 == p.tab }
-          if state.layouts[owner.name]?.activeDiff == p.tab { state.layouts[owner.name]?.activeDiff = nil }
-        } else {
-          run("diff.close", ["path": .string(p.path), "staged": .bool(false), "untracked": .bool(false), "proposal": .string(key), "root": .string(p.root)])
-        }
+      if state.diffTabs.contains(p.tab) {
+        run("diff.close", ["path": .string(p.path), "staged": .bool(false), "untracked": .bool(false), "proposal": .string(key), "root": .string(p.root)])
       }
       try? FileManager.default.removeItem(at: URL(fileURLWithPath: key).deletingLastPathComponent())
     }

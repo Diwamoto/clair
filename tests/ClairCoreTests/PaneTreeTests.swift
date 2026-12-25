@@ -272,7 +272,7 @@ final class PaneTreeTests: XCTestCase {
     XCTAssertEqual(third, 1.0 / 3, accuracy: 1e-9)
   }
 
-  /// A tab dragged along the tab column: its pane takes the other's place and the ones between shift; the shape stays.
+  /// A tab dragged onto another one: its pane takes the other's place and the ones between shift; the shape stays.
   func testReorderMovesAPaneAlongTheScreenOrder() {
     var t = PaneTree()  // editor 1 | terminal 2 / terminal 3
     let frames = PaneTree.frames(t.root).map(\.frame)

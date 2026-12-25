@@ -116,6 +116,16 @@ public enum WorkbenchGit {
   public static func currentBranch(_ root: String) -> String? {
     let r = run(root, ["rev-parse", "--abbrev-ref", "HEAD"]); return r.ok && r.out != "HEAD" ? r.out : nil
   }
+  /// The branch checked out at `root`, read from its files: no process, for a list of them. nil on a detached HEAD and
+  /// where there is no Git.
+  public static func headBranch(_ root: String) -> String? {
+    var git = root + "/.git"
+    if let link = try? String(contentsOfFile: git, encoding: .utf8), link.hasPrefix("gitdir: ") {  // a worktree or submodule
+      git = WorkbenchState.absolute(link.dropFirst(8).trimmingCharacters(in: .whitespacesAndNewlines), in: root)
+    }
+    guard let head = try? String(contentsOfFile: git + "/HEAD", encoding: .utf8), head.hasPrefix("ref: refs/heads/") else { return nil }
+    return head.dropFirst(16).trimmingCharacters(in: .whitespacesAndNewlines)
+  }
   /// The configured user's commits per local day on any local branch since `start`, merges excluded (設定 › 使用状況).
   /// nil when `root` is not a Git repository. Without a configured `user.email`, every author counts.
   public static func dailyCommits(_ root: String, since start: Date, calendar: Calendar = .current) -> [Date: Int]? {
@@ -196,12 +206,14 @@ public enum WorkbenchGit {
 }
 
 extension WorkbenchState {
-  var current: WorkbenchProject? { projects.first { $0.name == project } }
+  /// The name of the Project commands work in: the calling terminal's, else the one chosen on the left.
+  var here: String { acting ?? project }
+  var current: WorkbenchProject? { projects.first { $0.name == here } }
   /// False for a plain folder: Git commands are neither listed nor runnable.
   public var isRepo: Bool { current.map { FileManager.default.fileExists(atPath: $0.path + "/.git") } ?? false }
 
   mutating func refreshStatus(reconcileOpenFiles: Bool = false) {
-    guard let p = current else { return }
+    guard let p = current, p.name == project else { return }  // the file tree shows another repository
     if reconcileOpenFiles {
       WorkbenchFiles.setOpened(expanded, root: p.path, folders: p.folders ?? [])
       let scanned = WorkbenchFiles.scan(p.path, folders: p.folders ?? [])
@@ -313,14 +325,14 @@ extension CommandRegistry {
           preflight: { s, i throws(CommandError) in
             let root = try repo(s), b = try branch(i)
             guard WorkbenchGit.branchExists(root, b) else { throw CommandError(.preconditionFailed, "no branch \(b)") }
-            guard s.dirty.isEmpty else { throw CommandError(.preconditionFailed, tr("未保存のファイルを保存してから切り替えてください")) }
+            guard s.dirty.allSatisfy({ s.treePath($0) == nil }) else { throw CommandError(.preconditionFailed, tr("未保存のファイルを保存してから切り替えてください")) }
             return .write
           }) { s, i in
         let root = s.current!.path
         let switched = i["name"]!.string!
         let r = WorkbenchGit.run(root, ["switch", switched], merge: true)
         if r.ok {
-          if let index = s.projects.firstIndex(where: { $0.name == s.project }), s.projects[index].origin != nil {
+          if let index = s.projects.firstIndex(where: { $0.name == s.here }), s.projects[index].origin != nil {
             s.projects[index].branch = switched
           }
           s.refreshStatus(reconcileOpenFiles: true)
@@ -337,7 +349,7 @@ extension CommandRegistry {
         let created = i["name"]!.string!
         let r = WorkbenchGit.run(s.current!.path, ["switch", "-c", created], merge: true)
         if r.ok {
-          if let index = s.projects.firstIndex(where: { $0.name == s.project }), s.projects[index].origin != nil {
+          if let index = s.projects.firstIndex(where: { $0.name == s.here }), s.projects[index].origin != nil {
             s.projects[index].branch = created
           }
           s.refreshStatus()
@@ -353,7 +365,7 @@ extension CommandRegistry {
             guard WorkbenchGit.run(root, ["rev-parse", "--verify", "@{u}"]).ok else {
               throw CommandError(.preconditionFailed, tr("upstream が設定されていません"))
             }
-            guard s.dirty.isEmpty else { throw CommandError(.preconditionFailed, tr("未保存のファイルを保存してから pull してください")) }
+            guard s.dirty.allSatisfy({ s.treePath($0) == nil }) else { throw CommandError(.preconditionFailed, tr("未保存のファイルを保存してから pull してください")) }
             return .external
           }) { s, _ in
         let r = WorkbenchGit.run(s.current!.path, ["pull", "--ff-only"], merge: true)
@@ -443,9 +455,13 @@ extension CommandRegistry {
         let p = s.current!
         let r = WorkbenchGit.run(p.origin!, ["worktree", "remove", p.path], merge: true)
         guard r.ok else { return .text(r.out) }
-        s.layouts[p.name] = nil
+        // Its files are gone, and so is the folder its terminals worked in.
+        for key in s.tree.terminals.filter({ s.home(ofPane: $0)?.path == p.path }).map(s.terminalKey(pane:)) { s.closeTerminal(key) }
+        for tab in s.tabs where tab.hasPrefix(p.path + "/") { s.closeFileTab(tab) }
+        for diff in s.diffTabs where diff.root == p.path { s.closeDiff(diff) }
+        if p.name == s.project, let o = s.projects.first(where: { $0.path == p.origin }) ?? s.projects.first(where: { $0.name != p.name }) { s.switchProject(to: o) }
         s.projects.removeAll { $0.name == p.name }
-        if let o = s.projects.first(where: { $0.path == p.origin }) { s.project = ""; s.switchProject(to: o) }
+        s.forget(p.name)
         return .ok
       },
     ]

@@ -21,16 +21,14 @@
 
     private func scope(_ input: CommandInput) -> Result<(root: String, path: String?), CommandError> {
       guard case .string(let raw)? = input["path"] else {
-        guard let root = activeRoot else { return .failure(CommandError(.preconditionFailed, "no active Project")) }
+        guard let root = actingRoot else { return .failure(CommandError(.preconditionFailed, "no active Project")) }
         return .success((root, nil))
       }
       do { let t = try state.agentFile(raw); return .success((t.root, t.path)) } catch { return .failure(error) }
     }
 
     /// Diagnostics of the documents open on a language server under `root`, on the revision the user sees.
-    /// Only the active Project has editor buffers, so another Project has none to report.
     func agentDiagnostics(in root: String, path: String?) -> [WorkbenchDiagnostic] {
-      guard root == activeRoot else { return [] }
       let paths = path.map { [$0] } ?? buffers.language.diagnostics.keys.compactMap { abs in
         abs.hasPrefix(root + "/") ? String(abs.dropFirst(root.count + 1)) : nil
       }.sorted()
@@ -73,7 +71,7 @@
       let body: String? = if case .string(let b)? = input["body"] { b } else { nil }
       if id == "review.suggest" {
         // Bound to the open buffer's revision, so 適用 lands as one undo unit on exactly what was proposed against.
-        guard target.root == activeRoot, case .ready(let m) = buffers.load(target.root + "/" + target.path, root: target.root) else {
+        guard target.root == actingRoot, case .ready(let m) = buffers.load(target.root + "/" + target.path, root: target.root) else {
           return .failure(CommandError(.preconditionFailed, "\(target.path) cannot be opened as text in the active Project"))
         }
         guard case .string(let replacement)? = input["replacement"],

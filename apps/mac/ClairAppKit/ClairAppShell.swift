@@ -135,6 +135,11 @@ import Observation
       for slot in Self.slots(reading: field) { access(keyPath: Self.stateSlot(slot)) }
       return _state[keyPath: field]
     }
+    /// A method call on the state that reads only what `field` is computed from.
+    func read<T>(of field: PartialKeyPath<WorkbenchState>, _ body: (WorkbenchState) -> T) -> T {
+      for slot in Self.slots(reading: field) { access(keyPath: Self.stateSlot(slot)) }
+      return body(_state)
+    }
     private func publish(from old: WorkbenchState) {
       for slot in Self.changedSlots(old, _state) { withMutation(keyPath: Self.stateSlot(slot)) {} }
       stateChanged()
@@ -176,20 +181,18 @@ import Observation
     /// The chat that had focus after the last command: leaving it marks what it showed as read.
     @ObservationIgnored private var focusedChat: String?
 
-    /// ADR-0036: every chat pane, in every Project, as an Agents panel row.
+    /// ADR-0036: every chat pane as an Agents panel row.
     var chatRows: [AgentSession] {
-      state.projects.flatMap { p -> [AgentSession] in
-        let panes = p.name == state.project ? state.chats : state.layouts[p.name]?.chats ?? [:]
-        return panes.sorted { $0.key < $1.key }.map { pane, id in
-          let s = chats.sessions[id]
-          let (status, detail) = Self.chatRow(s, read: p.name == state.project && pane == state.focusedPane)
-          var title: String?
-          for item in s?.transcript.items ?? [] { if case .user(let t, _) = item.kind, !t.isEmpty { title = String(t.prefix(60)); break } }
-          var row = AgentSession(chat: p.name, pane: pane, title: AgentHistory.Provider.claude.rawValue, cwd: s?.cwd ?? p.path,
-            status: status, activity: title ?? tr("新しいチャット"), detail: detail, since: s?.turnStarted)
-          row.sessionID = s?.sessionID  // its conversation is not a past chat too
-          return row
-        }
+      state.chats.sorted { $0.key < $1.key }.compactMap { pane, id in
+        guard let p = state.home(ofPane: pane) else { return nil }
+        let s = chats.sessions[id]
+        let (status, detail) = Self.chatRow(s, read: pane == state.focusedPane)
+        var title: String?
+        for item in s?.transcript.items ?? [] { if case .user(let t, _) = item.kind, !t.isEmpty { title = String(t.prefix(60)); break } }
+        var row = AgentSession(chat: p.name, pane: pane, title: AgentHistory.Provider.claude.rawValue, cwd: s?.cwd ?? p.path,
+          status: status, activity: title ?? tr("新しいチャット"), detail: detail, since: s?.turnStarted)
+        row.sessionID = s?.sessionID  // its conversation is not a past chat too
+        return row
       }
     }
 
@@ -218,36 +221,37 @@ import Observation
         .map { ($0.project, $0.pane) }
     }
 
-    /// ⌥⇥: the next pane waiting on the person after the focused one, across Projects.
+    /// ⌥⇥: the next pane waiting on the person after the focused one, whatever folder it works in.
     func focusNextWaiting() {
       let all = waitingPanes
       guard !all.isEmpty else { return }
       let shown = state.mateFocused ? state.mate : nil
       let here = all.firstIndex {
-        ($0.project == state.project && $0.pane == state.focusedPane)
-          || (shown != nil && state.isHidden($0.project, $0.pane) && state.agentLaunch(in: $0.project, pane: $0.pane)?.card == shown)
+        $0.pane == state.focusedPane
+          || (shown != nil && state.isHidden($0.pane) && state.agentLaunch(in: $0.project, pane: $0.pane)?.card == shown)
       }
       let next = all[here.map { ($0 + 1) % all.count } ?? 0]
       goTo(next.project, next.pane)
     }
 
-    /// Goes to what a pane is about: the pane, in its Project, or the conversation of a Mate whose terminal is out of sight
+    /// Goes to what a pane is about: the pane, or the conversation of a Mate whose terminal is out of sight
     /// (owner, 2026-12-23: only 「ターミナルで開く」 shows that terminal).
     func goTo(_ project: String, _ pane: Int) {
-      if state.isHidden(project, pane), let card = state.agentLaunch(in: project, pane: pane)?.card,
+      if state.isHidden(pane), let card = state.agentLaunch(in: project, pane: pane)?.card,
         case .success = run("mate.open", ["path": .string(card)])
       {
         state.notices.markRead(project: project, pane: pane)
         return
       }
-      if project != state.project { run("project.switch", ["name": .string(project)]) }
       if case .failure = run("pane.focus", ["id": .int(pane)]) { state.notices.markRead(project: project, pane: pane) }  // closed since
     }
 
-    /// This Project's running agents that have a pane, so text can be typed into one the person sees.
+    /// The running agents that have a pane, so text can be typed into one the person sees: those of the folder chosen on
+    /// the left first.
     var agentsInPanes: [AgentSession] {
       let project = read(\.project), tree = read(\.tree)
-      return read(\.agentSessions).filter { $0.project == project && !$0.status.isExited && !tree.isHidden($0.pane) }
+      let all = read(\.agentSessions).filter { !$0.status.isExited && !tree.isHidden($0.pane) }
+      return all.filter { $0.project == project } + all.filter { $0.project != project }
     }
     /// ADR-0025: each file browser tab's columns and history, kept while the tab is switched away. Not observed itself:
     /// the model is, so creating one while a view reads it does not re-render the reader.
@@ -299,13 +303,8 @@ import Observation
     /// Map manually started CLI processes back to the terminal panes Clair already owns.
     func refreshDetectedAgents() async {
       var candidates: [String: (project: String, pane: Int, cwd: String)] = [:]
-      for project in state.projects {
-        let tree = project.name == state.project ? state.tree : state.layouts[project.name]?.tree
-        let launches = project.name == state.project ? state.launches : state.layouts[project.name]?.launches
-        guard let tree else { continue }
-        for leaf in tree.leaves where leaf.kind == .terminal && launches?[leaf.id] == nil {
-          candidates[Self.terminalKey(root: project.path, pane: leaf.id)] = (project.name, leaf.id, project.path)
-        }
+      for leaf in state.tree.leaves where leaf.kind == .terminal && state.launches[leaf.id] == nil {
+        if let p = state.home(ofPane: leaf.id) { candidates[state.terminalKey(pane: leaf.id)] = (p.name, leaf.id, p.path) }
       }
       let keys = Array(candidates.keys)
       let found = await Task.detached(priority: .utility) {
@@ -323,7 +322,7 @@ import Observation
       }
       var claudePanes: [String: String] = [:]  // terminal key → pane key
       for s in state.agentSessions where !s.status.isExited && state.agentLaunch(in: s.project, pane: s.pane)?.profile == "claude" {
-        if let root = state.projects.first(where: { $0.name == s.project })?.path { claudePanes[Self.terminalKey(root: root, pane: s.pane)] = s.id }
+        claudePanes[state.terminalKey(pane: s.pane)] = s.id
       }
       let reported = state.agentSessions.compactMap(\.sessionID)
       // The rows' states first, and at the user's priority so they do not queue behind the agents' own builds.
@@ -354,12 +353,10 @@ import Observation
 
     @ObservationIgnored private var endedTerminals = EndedTerminals()
 
-    /// Closes the panes whose process ended, in every Project and in the background (owner, 2026-12-23): on each detection
+    /// Closes the panes whose process ended, on screen or in the background (owner, 2026-12-23): on each detection
     /// tick, as no surface reports the exit of a terminal nobody shows, and at once when a surface does.
     func closeEndedTerminals() async {
-      let keys = state.projects.flatMap { p in
-        (p.name == state.project ? state.tree : state.layouts[p.name]?.tree)?.terminals.map { Self.terminalKey(root: p.path, pane: $0) } ?? []
-      }
+      let keys = state.tree.terminals.map { state.terminalKey(pane: $0) }
       guard !keys.isEmpty, let look = await Task.detached(priority: .utility, operation: { ClairDaemonLauncher.liveShells(keys: keys) }).value
       else { return }
       let ended = endedTerminals.look(keys, live: look.live, daemon: look.daemon)
@@ -371,7 +368,7 @@ import Observation
         let l = state.agentLaunch(in: t.project, pane: t.pane)
         // One that ended as soon as it started (a command not found, a broken shell profile) stays, so its error can be
         // read; a delegated run's is in `agent.output`, and nobody sees a background one.
-        guard ran >= 3 || l?.run != nil || state.isHidden(t.project, t.pane) else { continue }
+        guard ran >= 3 || l?.run != nil || state.isHidden(t.pane) else { continue }
         if l != nil, !state.notices.items.contains(where: { $0.kind == .exited && $0.project == t.project && $0.pane == t.pane }) {
           recordExit(t.project, t.pane, 0)
         }
@@ -470,7 +467,7 @@ import Observation
     // ponytail: multi-window shares one socket owner; route by window when V04 adds per-Project windows.
     private var ipc: WorkbenchIPCServer?
 
-    /// V04: workspace file (Projects + per-Project layout). nil disables persistence.
+    /// V04: workspace file (Projects + the window's panes). nil disables persistence.
     // ponytail: single shared path; Stable/Dev data separation lands with V09.
     private let persistURL: URL?
     private let scanFiles: @Sendable (String) -> [WorkbenchFile]
@@ -543,10 +540,7 @@ import Observation
       let server = WorkbenchIPCServer(callerOf: { pid in
         let (keys, chats) = DispatchQueue.main.sync {
           MainActor.assumeIsolated {
-            (store.state.projects.flatMap { p in
-              let tree = p.name == store.state.project ? store.state.tree : store.state.layouts[p.name]?.tree
-              return (tree?.terminals ?? []).map { ClairWorkbenchStore.terminalKey(root: p.path, pane: $0) }
-            }, store.chats.pids)
+            (store.state.tree.terminals.map { store.state.terminalKey(pane: $0) }, store.chats.pids)
           }
         }
         return ClairCLIProcessScanner.terminal(of: pid, keys: keys, extra: chats)
@@ -558,7 +552,9 @@ import Observation
             DispatchQueue.main.sync {
               MainActor.assumeIsolated {
                 if req.command.hasPrefix("debug.") { store.syncDebugPhase() }
-                return store.state
+                var state = store.state
+                state.acting = store.folder(ofCaller: req.caller)
+                return state
               }
             }
           },
@@ -567,9 +563,12 @@ import Observation
             DispatchQueue.main.sync {
               MainActor.assumeIsolated {
                 if req.command.hasPrefix("debug.") { store.syncDebugPhase() }
-                if let e = recheck(store.state) { return .failure(e) }
-                if store.openFromMate(req.command, req.input, caller: req.caller, confirmed: confirmed) { return .success(.ok) }
-                return store.run(req.command, req.input, confirmed: confirmed)
+                // For this one call, "the Project" is the caller's own folder, not what is chosen on the left (ADR-0046).
+                return store.acting(in: store.folder(ofCaller: req.caller)) {
+                  if let e = recheck(store.state) { return .failure(e) }
+                  if store.openFromMate(req.command, req.input, caller: req.caller, confirmed: confirmed) { return .success(.ok) }
+                  return store.run(req.command, req.input, confirmed: confirmed)
+                }
               }
             }
           })
@@ -642,7 +641,27 @@ import Observation
       }
     }
 
-    /// Closes a terminal pane the GUI itself opened, in any Project, and ends its shell (the review chat).
+    /// The Project a call from a Clair terminal or chat works in, when that is not the one chosen on the left.
+    func folder(ofCaller caller: String?) -> String? {
+      guard let caller else { return nil }
+      let name = caller.hasPrefix("chat:")
+        ? state.chats.first { $0.value == caller.dropFirst(5) }.map { state.homeName(ofPane: $0.key) }
+        : state.terminal(caller)?.project
+      return name == state.project ? nil : name
+    }
+
+    /// Runs `body` with `project` in the place of the one chosen on the left, which stays as it is.
+    func acting<T>(in project: String?, _ body: () -> T) -> T {
+      guard let project, project != state.project, state.acting == nil else { return body() }
+      state.acting = project
+      defer { state.acting = nil }
+      return body()
+    }
+
+    /// The folder the running command is about: the calling terminal's (`WorkbenchState.acting`), else the one on the left.
+    var actingRoot: String? { state.acting.flatMap { name in state.projects.first { $0.name == name }?.path } ?? activeRoot }
+
+    /// Closes a terminal pane the GUI itself opened, in any folder, and ends its shell (the review chat).
     func closeTerminal(_ key: String) {
       state.closeTerminal(key)
       ClairDaemonLauncher.closeSession(key: key); ClairGhosttySurfaceView.discard(key: key)
@@ -716,7 +735,7 @@ import Observation
 
     @discardableResult
     public func run(_ id: String, _ input: CommandInput = [:], confirmed: Bool = false) -> Result<CommandResult, CommandError> {
-      let previousEditor = (state.project, state.active)
+      let previousEditor = state.active
       let untitledBefore = state.untitled
       if id.hasPrefix("debug.") { syncDebugPhase() }
       // `file.save` from any caller (⌘S, CLI, MCP) writes the buffer first; a failed write keeps the dirty marker.
@@ -735,14 +754,14 @@ import Observation
         if formatting, !builtin { formatWithServer(p, root: root, thenSave: true) }
       }
       // A terminal Claude Code without hooks never reports its session: take it from its process so ⌘⇧T can resume it.
-      if id == "pane.close", let live = claudeSessions[NotificationLog.paneKey(state.project, state.tree.focused)] {
+      if id == "pane.close", let live = claudeSessions[NotificationLog.paneKey(state.homeName(ofPane: state.tree.focused), state.tree.focused)] {
         let pane = state.tree.focused
         if state.launches[pane] != nil { state.launches[pane]?.session = live.session }
-        else { state.detectedLaunches[state.project]?[pane]?.session = live.session }
+        else { state.detectedLaunches[state.homeName(ofPane: pane)]?[pane]?.session = live.session }
       }
       let closing =
         id == "pane.close"
-        ? (state.closesToBackground(state.tree.focused) ? nil : Self.terminalKey(root: activeRoot ?? state.project, pane: state.tree.focused))
+        ? (state.closesToBackground(state.tree.focused) ? nil : state.terminalKey(pane: state.tree.focused))
         : { () -> String? in
           if id == "agent.close", case .string(let key)? = input["key"] { return key }
           if id == "todo.update", input["archived"] == .bool(true), case .string(let path)? = input["path"] { return state.archivedAgent(path: path) }
@@ -768,10 +787,10 @@ import Observation
       // ponytail: kept for inspection only; no canvas error surface yet (U05/U07).
       case .failure(let e): lastError = e
       case .success:
-        if previousEditor.0 != state.project || previousEditor.1 != state.active { state.editorContext = nil }
+        if previousEditor != state.active { state.editorContext = nil }
         lastError = nil
         if id == "pane.focus", case .int(let pane)? = input["id"] {
-          state.notices.markRead(project: state.project, pane: pane)
+          state.notices.markRead(project: state.homeName(ofPane: pane), pane: pane)
         }
         if id == "agent.report" { agentReported(input) }
         // Opening an ignored folder (`data/`), unread until then, lists it on a rescan.
@@ -855,7 +874,7 @@ import Observation
         buffers.drop(untitledBefore.subtracting(state.untitled))  // closed ⌘N buffers are discarded
         if let p = state.active, state.untitled.contains(p) { buffers.openEmpty(p) }
         // ADR-0035: `agent.chat` was approved by the registry; the process starts here, in the Project root.
-        if id == "agent.chat", case .success(.text(let chat)) = r, let root = activeRoot {
+        if id == "agent.chat", case .success(.text(let chat)) = r, let root = actingRoot {
           var fork: String?
           if case .string(let f)? = input["fork"] { fork = f }
           var resume: String?
@@ -866,9 +885,9 @@ import Observation
         let nowChat = state.focusedPane.flatMap { state.chats[$0] }
         for c in [focusedChat, nowChat].compactMap({ $0 }) { chats.sessions[c]?.unread = false }
         focusedChat = nowChat
-        // ADR-0036: a chat lives as long as some Project's pane shows it; closing the pane (or the Project) ends its process.
+        // ADR-0036: a chat lives as long as a pane shows it; closing the pane ends its process.
         if !chats.sessions.isEmpty {
-          let shown = Set(state.chats.values).union(state.layouts.values.flatMap { $0.chats.values })
+          let shown = Set(state.chats.values)
           for chat in chats.sessions.keys where !shown.contains(chat) { chats.close(chat) }
         }
         if id == "agent.mention" { mentionSelectionToClaude() }
@@ -928,7 +947,7 @@ import Observation
     }
 
     private func restartApp() {
-      guard state.dirty.isEmpty, state.layouts.values.allSatisfy({ $0.dirty.isEmpty }) else {
+      guard state.dirty.isEmpty else {
         let alert = NSAlert()
         alert.messageText = tr("未保存の変更があります")
         alert.informativeText = tr("変更を保存してからアプリを再起動してください。")
@@ -1109,7 +1128,7 @@ import Observation
       // Not in `run`: an agent's `tab.reopenClosed` must not start a `claude` process without the agent.chat approval.
       if id == "tab.reopenClosed" {
         _ = run(id)
-        if let chat = state.focusedPane.flatMap({ state.chats[$0] }), chats.sessions[chat] == nil, let root = activeRoot,
+        if let pane = state.focusedPane, let chat = state.chats[pane], chats.sessions[chat] == nil, let root = state.home(ofPane: pane)?.path,
           let dir = resumeDir(chat, root: root) { chats.open(chat, cwd: dir, resume: true) }
         return
       }
@@ -1194,7 +1213,6 @@ import Observation
         return false
       }
       guard !reloadedFromDisk(path) else { return false }
-      let project = state.project
       let snapshot = manager.buffer.snapshot
       let result = await Task.detached(priority: .userInitiated) {
         Result<Void, Error> {
@@ -1205,10 +1223,7 @@ import Observation
       case .success:
         buffers.written(path, root: root)
         // An edit made while the snapshot was being written is still unsaved.
-        if manager.buffer.snapshot.revision == snapshot.revision {
-          if state.project == project { state.dirty.remove(path) }
-          else { state.layouts[project]?.dirty.remove(path) }
-        }
+        if manager.buffer.snapshot.revision == snapshot.revision { state.dirty.remove(path) }
         lastError = nil; persistState()
         return true
       case .failure(let error):
@@ -1217,18 +1232,9 @@ import Observation
       }
     }
 
-    /// Names the daemon shell behind one terminal pane. Keyed on the project path, not its name, so two
-    /// projects with the same folder name never share a shell.
-    static func terminalKey(root: String, pane: Int) -> String { "\(root)#\(pane)" }
-
-    /// Every agent pane's daemon key in every open Project, with what it runs.
+    /// Every agent pane's daemon key, with what it runs.
     func launchCommands() -> [String: (cwd: String, command: String)] {
-      var out: [String: (cwd: String, command: String)] = [:]
-      for p in state.projects {
-        let launches = p.name == state.project ? state.launches : state.layouts[p.name]?.launches ?? [:]
-        for (pane, l) in launches where !l.command.isEmpty { out[Self.terminalKey(root: p.path, pane: pane)] = (l.cwd, l.command) }
-      }
-      return out
+      Dictionary(state.launches.filter { !$0.value.command.isEmpty }.map { (state.terminalKey(pane: $0), ($1.cwd, $1.command)) }) { a, _ in a }
     }
 
     /// `WorkbenchState.home(of:)`, depending on the Projects only.
@@ -1236,6 +1242,7 @@ import Observation
       path.hasPrefix("/") ? WorkbenchProject.home(of: path, in: read(\.projects)) : activeRoot.map { ($0, path) }
     }
 
+    /// The folder chosen on the left.
     var activeRoot: String? { let project = read(\.project); return read(\.projects).first { $0.name == project }?.path }
 
     /// U05: called by the editor surface on every committed edit.
@@ -1974,7 +1981,7 @@ import Observation
       "pane.equalize": "Equalize Panes", "terminal.show": "Show Terminal", "editor.toggleWrap": "Toggle Word Wrap",
       "editor.markdownPreview": "Open Preview", "editor.definition": "Go to Definition",
       "editor.references": "Find References", "editor.navigateBack": "Go Back", "editor.navigateForward": "Go Forward",
-      "palette.files": "Go to File…", "palette.symbols": "Go to Symbol…", "palette.languages": "Change Language Mode…", "palette.references": "Find References…",
+      "palette.files": "Go to File…", "palette.symbols": "Go to Symbol…", "palette.languages": "Change Language Mode…", "palette.projects": "Go to Repository…", "palette.references": "Find References…",
       "editor.codeAction": "Quick Fix…", "editor.rename": "Rename Symbol", "editor.fileSymbols": "Go to Symbol in File…",
       "editor.problems": "Show Problems", "editor.hover": "Show Hover", "agent.mention": "Send Selection to Claude Code",
       "tab.next": "Next Tab", "tab.previous": "Previous Tab", "pane.focusNext": "Focus Next Pane",
@@ -2047,7 +2054,7 @@ import Observation
     /// these re-renders on its change while the rest of the shell stays as it is.
     @MainActor @Observable final class UI {
       var draggingPane: Int?
-      /// File tab being dragged from the titlebar; editor panes show edge drop zones meanwhile (`tab.split`).
+      /// File tab being dragged from a pane's tab row; editor panes show edge drop zones meanwhile (`tab.split`).
       var draggingTab: String?
       var integrationNotes: [String: String] = [:]  // V16: last install result per row
       var schedules: [ClairSchedule] = []  // 設定 › スケジュール, read from the file when the section opens
@@ -2062,8 +2069,6 @@ import Observation
       var paletteContentHeight: CGFloat = 322
       var paletteMeasured = false
       var sidebarMode = "folder"
-      var tabColumnPeek = false
-      var tabColumnPeekTask: Task<Void, Never>?
       var debugMode = "debug"
       var debugPID = ""
       var associationRows: [AssociationDraft] = []
@@ -2079,11 +2084,6 @@ import Observation
       /// Status-bar hover popovers; `headInfo` is read when the branch or sync popover opens.
       var footerHover: String?
       var headInfo: WorkbenchGit.HeadInfo?
-      var groupDropTarget: String?
-      var hoveredGroup: String?
-      var hoveredAgentTab: String?
-      /// Origin Projects whose managed worktrees are unfolded into sub-groups (GUI-local; folded by default).
-      var openWorktrees: Set<String> = []
       var noticeDrag: (id: Int, x: CGFloat)?
       var rootFolded = false
       var changes: [GitChange] = []
@@ -2166,16 +2166,11 @@ import Observation
     @AppStorage("clair.sidebarWidth") private var sidebarWidth = 280.0
     /// The conversation's column (`mateColumn`): half of what the canvas' 1440pt window leaves beside the sidebar.
     @AppStorage("clair.mateColumnWidth") private var mateColumnWidth = 530.0
-    /// タブの配置 = 縦: the tab column's width when open, whether it is folded to its icon rail, and the hover peek.
-    @AppStorage("clair.tabColumnWidth") private var tabColumnWidth = 240.0
-    @AppStorage("clair.tabColumnCollapsed") private var tabColumnCollapsed = false
 
     struct AssociationDraft: Identifiable, Equatable { let id = UUID(); var ext: String; var lang: String }
     @State private var menus = ClairMenuController()
     @FocusState private var explorerFocused: Bool
     // V05: search panel state (GUI-local).
-    /// A Project without a picked colour cycles these by position.
-    private static let projectColors: [DesignTokens.GroupColor] = [.blue, .green, .amber]
 
     public init() { _store = State(initialValue: ClairWorkbenchStore()) }
     /// Snapshot tests inject a fixture store.
@@ -2201,13 +2196,13 @@ import Observation
     /// body read changes (`st` fields, `ui`, `store`); otherwise the shell's re-render skips it.
     private struct RegionKey: Hashable {
       var reduceMotion: Bool, reduceTransparency: Bool, language: String?
-      var sidebarWidth: Double, mateColumnWidth: Double, tabColumnWidth: Double, tabColumnCollapsed: Bool
+      var sidebarWidth: Double, mateColumnWidth: Double
       var paletteFocused: Bool, explorerFocused: Bool
     }
     private var regionKey: RegionKey {
       RegionKey(
         reduceMotion: reduceMotion, reduceTransparency: reduceTransparency, language: st.choices["language"],
-        sidebarWidth: sidebarWidth, mateColumnWidth: mateColumnWidth, tabColumnWidth: tabColumnWidth, tabColumnCollapsed: tabColumnCollapsed,
+        sidebarWidth: sidebarWidth, mateColumnWidth: mateColumnWidth,
         paletteFocused: paletteFocused, explorerFocused: explorerFocused)
     }
     private func region<Content: View>(@ViewBuilder _ content: @escaping () -> Content) -> some View {
@@ -2220,8 +2215,6 @@ import Observation
           region { titlebar }
           HStack(spacing: 0) {
             region { sidebar }
-            // zIndex outside the region: the peek floats over the panes, which are HStack siblings of the region.
-            region { tabColumnSlot }.zIndex(1)
             // The conversation gives way to one pane's width, down to its own least (the panes then scroll), and with nothing
             // else open has the whole area (canvas OneMate).
             let talks = st.showsMate && ui.review == nil, alone = talks && st.showsHome
@@ -2254,7 +2247,8 @@ import Observation
       .overlay { region { usageOverlay } }
       .overlay {
         if st.palette == .search { region { searchOverlay } }
-        else if let p = st.palette { region { paletteView(p) } }
+        // Read inside: a region does not see a value handed to it change, and one list can follow another.
+        else if st.palette != nil { region { if let p = st.palette { paletteView(p) } } }
         else if let preset = ui.mateAsk { region { mateAskOverlay(preset) } }
       }
       .animation(.easeOut(duration: 0.09), value: st.palette == nil)
@@ -2380,7 +2374,7 @@ import Observation
         let waiting = ui.todos.isEmpty ? [] : store.board(ui.todos).cards.filter { $0.state == .blocked && !$0.todo.archived }
         let blocked = waiting.map(\.todo.path)
         // The approval card and ⌥⌘Y show what the agent asks from its screen, which a terminal out of sight has not drawn.
-        WarmScreens(agents: waiting.compactMap(boardAgent).filter { st.panes(of: $0.session.project)?.isHidden($0.session.pane) == true })
+        WarmScreens(agents: waiting.compactMap(boardAgent).filter { st.tree.isHidden($0.session.pane) })
         BoardApprovalKeys(
           blocked: blocked,
           selected: Binding(get: { st.mateFocused && !settingsHasKeys ? st.mate : nil },
@@ -2392,24 +2386,13 @@ import Observation
       } }
     }
 
-    /// A Finder folder dropped on the tab column opens as a Project, a file in the editor (owner, 2026-12-01).
+    /// A Finder folder dropped on the sidebar opens as a Project, a file in the editor (owner, 2026-12-01).
     private func openDropped(_ urls: [URL]) -> Bool {
       let paths = urls.filter(\.isFileURL).map(\.path)
       store.open(paths: paths)
       return !paths.isEmpty
     }
 
-    /// Top-level tab groups with their colour key. A managed worktree of an open Project nests inside its origin's
-    /// group (canvas Main), not as a group of its own.
-    private var tabGroups: [(WorkbenchProject, String)] { Self.tabGroups(st.projects) }
-
-    static func tabGroups(_ projects: [WorkbenchProject]) -> [(WorkbenchProject, String)] {
-      projects.filter { !isNestedWorktree($0, projects) }.enumerated().map { i, p in
-        (p, p.color.flatMap { DesignTokens.GroupColor.resolve($0) == nil ? nil : $0 } ?? projectColors[i % projectColors.count].rawValue)
-      }
-    }
-
-    /// ADR-0044: each Project's Mate wears its tab-group colour; a gray group has none, so the Mate wears its name's.
     /// Each Mate's Project folder, where its repository's skills are read for `/` (owner, 2026-12-16).
     /// Specialists (owner, 2026-12-17) work in their own `dir`.
     private var mateRoots: [String: String] {
@@ -2424,31 +2407,9 @@ import Observation
 
     private var mateColors: [String: Color] { Self.mateColors(st.projects) }
 
+    /// ADR-0044: each Project's Mate wears the Project's colour; with none, or gray, it wears its name's.
     static func mateColors(_ projects: [WorkbenchProject]) -> [String: Color] {
-      Dictionary(tabGroups(projects).compactMap { p, key in DesignTokens.GroupColor(rawValue: key) == .gray ? nil : DesignTokens.GroupColor.resolve(key).map { (p.name, $0) } }) { a, _ in a }
-    }
-
-    private var openFolderButton: some View {
-      Button { store.run("project.choose") } label: { Image(systemName: "plus").font(Typography.font(Typography.sidebar)).foregroundStyle(C.chromeInk).frame(width: RowHeight.control, height: RowHeight.control) }
-        .buttonStyle(.hoverWash).help(tr("フォルダを開く"))
-    }
-
-    /// `compact`: the folded tab column's icon button. One view either way, so the hover peek grows it into the
-    /// field (the well widens, the label fades in) instead of swapping views.
-    private func searchField(compact: Bool = false) -> some View {
-      Button { store.run("palette.search") } label: {
-        HStack(spacing: 4) {
-          Image(systemName: "magnifyingglass").font(Typography.font(compact ? Typography.sidebar : Typography.chrome)).foregroundStyle(C.textMuted)
-          if !compact {
-            Text(tr("ファイル、シンボル")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary).lineLimit(1)
-            Spacer(minLength: 0)
-            Text("⌘⇧F").font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted).lineLimit(1).fixedSize()
-          }
-        }
-        .padding(.horizontal, compact ? 0 : 12).frame(maxWidth: compact ? RowHeight.control : .infinity).frame(height: RowHeight.control)
-        .background(compact ? DesignTokens.Glass.capsuleFill : DesignTokens.Glass.wellFill, in: Capsule())
-        .overlay(Capsule().stroke(compact ? .clear : DesignTokens.Glass.wellEdge))
-      }.buttonStyle(HoverWashStyle(radius: Radius.pill)).help(tr("検索"))
+      Dictionary(projects.compactMap { p in p.color == DesignTokens.GroupColor.gray.rawValue ? nil : p.color.flatMap(DesignTokens.GroupColor.resolve).map { (p.name, $0) } }) { a, _ in a }
     }
 
     /// The panel commands (`WorkbenchState.shellRequests`): each name whose count moved.
@@ -2460,264 +2421,8 @@ import Observation
       }
     }
 
-    @ViewBuilder private var titlebarActions: some View {
-      titlebarAction("command", tr("コマンドパレット"), on: st.palette == .commands) { store.run("palette.commands") }
-      titlebarAction("gearshape", tr("設定"), on: st.settingsOpen) { store.run(st.settingsOpen ? "settings.close" : "settings.open") }
-    }
-
-    /// The tab column (owner, 2026-11-24/25; Chrome's vertical tabs; the only layout since 2026-12-15): Project tab groups stack at the
-    /// window's left edge, left of the activity bar — search on top, fold / command palette / settings stacked at the
-    /// bottom. The column is resizable; folded it is an icon rail as wide as the activity bar, and hovering the rail
-    /// floats the full column over the workbench until the pointer leaves.
-    private var tabColumnSlot: some View {
-      let open = !tabColumnCollapsed || ui.tabColumnPeek
-      return Color.clear.frame(width: tabColumnCollapsed ? ChromeBudget.activityBarWidth : tabColumnWidth)
-        .overlay(alignment: .leading) {
-          tabColumn(compact: !open).frame(width: open ? tabColumnWidth : ChromeBudget.activityBarWidth)
-            .background {
-              // The peek floats over the activity bar and sidebar, so it needs a ground of its own.
-              if tabColumnCollapsed && ui.tabColumnPeek {
-                GlassWallpaper()
-                  .shadow(color: .black.opacity(0.35), radius: 12, x: 4)
-              }
-            }
-            .onHover { inside in
-              ui.tabColumnPeekTask?.cancel()
-              guard tabColumnCollapsed else { ui.tabColumnPeek = false; return }
-              // A short dwell so sweeping the pointer past the rail does not flash the column open.
-              ui.tabColumnPeekTask = Task { @MainActor in
-                if inside { try? await Task.sleep(for: .milliseconds(60)) }
-                guard !Task.isCancelled else { return }
-                withAnimation(reduceMotion ? nil : .easeOut(duration: Motion.overlayDuration)) { ui.tabColumnPeek = inside }
-              }
-            }
-        }
-        .overlay(alignment: .trailing) {
-          if !tabColumnCollapsed {
-            SplitHandle(horizontal: true, ratio: tabColumnWidth, total: 1, limits: 140...480, onRatio: { tabColumnWidth = $0 })
-              .frame(width: 6).offset(x: 3)
-          }
-        }
-        .animation(reduceMotion ? nil : .easeOut(duration: Motion.screenDuration), value: tabColumnCollapsed)
-    }
-
-    private func tabColumn(compact: Bool) -> some View {
-      VStack(spacing: 8) {
-        searchField(compact: compact).padding(.horizontal, 8)
-        ScrollView(.vertical, showsIndicators: false) {
-          // Folded or open, every row keeps its height and its leading x, so folding only changes the width.
-          VStack(alignment: .leading, spacing: 12) {
-            ForEach(tabGroups, id: \.0.name) { p, key in projectGroup(p, colorKey: key, compact: compact) }
-            openFolderButton
-          }.frame(maxWidth: .infinity, alignment: .leading)
-          // Inside the scroll view, so a folded group's colour line in the gutter is not clipped away.
-          .padding(.horizontal, 8)
-        }.clairScroller()
-        VStack(alignment: .leading, spacing: 4) {
-          titlebarAction("sidebar.left", tabColumnCollapsed ? tr("タブ列を広げる") : tr("タブ列をたたむ"), on: false) {
-            ui.tabColumnPeekTask?.cancel(); ui.tabColumnPeek = false
-            tabColumnCollapsed.toggle()
-          }
-          titlebarActions
-        }.frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 8)
-      }
-      // 8 + 32 + 8 = the 48pt rail, so folded every control sits centred in it.
-      .padding(.vertical, 8)
-      .padding(.top, ChromeBudget.titlebar)
-      .background(alignment: .top) { TitlebarArea().frame(height: ChromeBudget.titlebar) }
-      .frame(maxHeight: .infinity)
-      .environment(\.clairTabWidth, compact ? .icon : .fill)
-      .clipped()
-      .dropDestination(for: URL.self) { urls, _ in openDropped(urls) }
-    }
-
-    private func titlebarAction(_ icon: String, _ help: String, on: Bool, _ action: @escaping () -> Void) -> some View {
-      Button(action: action) {
-        Image(systemName: icon).font(Typography.font(Typography.sidebar)).foregroundStyle(on ? C.chromeInk : C.textMuted)
-          .frame(width: RowHeight.control, height: RowHeight.control).controlFill(on: on)
-      }.buttonStyle(HoverWashStyle(radius: Radius.pill)).help(help)
-    }
-
-    private static func groupHelp(_ name: String, switches: Bool, folded: Bool) -> String {
-      guard !switches else { return tr("%@ に切り替え", name) }
-      return folded ? tr("%@ タブグループを展開", name) : tr("%@ タブグループを折りたたむ", name)
-    }
-
-    /// A chip toggles its group's tab strip (GUI-local), active or not — opening one of its tabs switches Project.
-    /// An inactive group with no tabs has nothing to fold, so its chip switches to that Project instead.
-    private func projectGroup(_ p: WorkbenchProject, colorKey: String, compact: Bool = false) -> some View {
-      let color = DesignTokens.GroupColor.resolve(colorKey) ?? DesignTokens.GroupColor.gray.color
-      let active = st.project == p.name
-      let tabs = active ? st.titlebarTabs : (st.layouts[p.name]?.titlebarTabs ?? [])
-      let orderedTabs = tabs
-      let selectedTab = active ? st.selectedTitlebarTab : nil
-      let dirty = active ? st.dirty : (st.layouts[p.name]?.dirty ?? [])
-      let folded = st.collapsedGroups.contains(p.name)
-      let switches = !active && tabs.isEmpty
-      let activate = {
-        if switches { store.state.collapsedGroups.remove(p.name); store.run("project.switch", ["name": .string(p.name)]) }
-        else {
-          // Folding sucks the tabs back into the chip; unfolding pours them out of it.
-          withAnimation(reduceMotion ? nil : .easeOut(duration: Motion.screenDuration)) {
-            if folded { store.state.collapsedGroups.remove(p.name) } else { store.state.collapsedGroups.insert(p.name) }
-          }
-        }
-      }
-      return VStack(alignment: .leading, spacing: 4) {
-        // Not a Button: a Button's press tracking swallows the drag, so the chip taps like a file tab does.
-        Group {
-          // Chrome's vertical tabs: a coloured label (its own fill/border, active groups stronger) and a coloured line
-          // down the tabs. The name truncates to the column ("…"); the icon rail shows its first letter.
-          Text(compact ? String(p.displayName.prefix(1)) : p.displayName)
-            .font(Typography.font(Typography.chromeStrong)).foregroundStyle(active ? C.textPrimary : C.textSecondary)
-            .lineLimit(1).truncationMode(.tail)
-            .padding(.horizontal, compact ? 0 : 10).frame(width: compact ? RowHeight.control : nil).frame(height: RowHeight.default)
-            .background(color.opacity(active ? 0.22 : 0.1), in: RoundedRectangle(cornerRadius: Radius.card))
-            .overlay(RoundedRectangle(cornerRadius: Radius.card).stroke(color.opacity(active ? 0.55 : 0.28)))
-          .overlay(alignment: .topTrailing) {
-            // Only agents waiting for input badge the chip; plain bells / exits stay in the notification popover.
-            let waiting = st.agentSessions.filter { $0.project == p.name && $0.status == .attention }.count
-            if waiting > 0 {
-              Text("\(waiting)").font(.system(size: Typography.micro.size, weight: .semibold)).foregroundStyle(C.textPrimary)
-                .padding(.horizontal, 4).background(color, in: Capsule()).offset(x: 2, y: -4)
-            }
-          }
-        }
-        .overlay(ui.hoveredGroup == p.name ? DesignTokens.Wash.selected : .clear, in: RoundedRectangle(cornerRadius: Radius.pill))
-        .contentShape(Rectangle())
-        .onHover { ui.hoveredGroup = $0 ? p.name : ui.hoveredGroup == p.name ? nil : ui.hoveredGroup }
-        .onTapGesture(perform: activate)
-        .accessibilityElement(children: .combine).accessibilityAddTraits(.isButton).accessibilityAction(.default, activate)
-        .help(Self.groupHelp(p.displayName, switches: switches, folded: folded))
-        .background(NoWindowDrag())
-        // Dropping a chip on another moves that Project's group into its place; the ring marks the drop target like a tab's.
-        .overlay(RoundedRectangle(cornerRadius: Radius.pill).stroke(ui.groupDropTarget == p.name ? L.ring : .clear, lineWidth: 1))
-        .onDrag { NSItemProvider(object: NSString(string: Self.groupDragPrefix + p.name)) }
-        .onDrop(of: [.text], isTargeted: Binding(
-          get: { ui.groupDropTarget == p.name },
-          set: { ui.groupDropTarget = $0 ? p.name : ui.groupDropTarget == p.name ? nil : ui.groupDropTarget })) { providers in
-          guard let provider = providers.first else { return false }
-          provider.loadObject(ofClass: NSString.self) { object, _ in
-            guard let id = (object as? NSString).map({ $0 as String }), id.hasPrefix(Self.groupDragPrefix) else { return }
-            Task { @MainActor in moveProject(String(id.dropFirst(Self.groupDragPrefix.count)), onto: p.name) }
-          }
-          return true
-        }
-        .clairContextMenu(menus) { projectMenu(p, colorKey: colorKey, folded: folded) }
-        if !folded {
-          VStack(spacing: 4) {
-            ForEach(Array(orderedTabs.enumerated()), id: \.element) { i, tab in
-              switch tab {
-              case .file(let path):
-                fileTab(path, projectActive: active, project: p.name,
-                  selected: selectedTab == tab, dirty: dirty.contains(path))
-              case .terminal(let id), .graph(let id), .preview(let id):
-                let title = tab == .graph(id) ? tr("コミットグラフ") : tab == .preview(id) ? previewTabTitle(p.name, id) : terminalTabTitle(p.name, id)
-                let agent = st.agentSessions.first { $0.project == p.name && $0.pane == id && !$0.status.isExited }
-                let focus = {
-                  if !active { store.run("project.switch", ["name": .string(p.name)]) }
-                  store.run("pane.focus", ["id": .int(id)])
-                }
-                FileTabButton(
-                  path: tab.dragID, name: title, selected: selectedTab == tab, dirty: false,
-                  onActivate: focus,
-                  onClose: {
-                    if !active { store.run("project.switch", ["name": .string(p.name)]) }
-                    store.run("pane.focus", ["id": .int(id)]); store.run("pane.close")
-                  }, icon: tab == .graph(id) ? "point.3.connected.trianglepath.dotted" : tab == .preview(id) ? previewIcon(p.name, id) : "terminal",
-                  providerIcon: tab == .terminal(id) ? agent?.title : nil,
-                  onMove: active ? { from in store.run("tab.reorder", ["source": .string(from), "target": .string(tab.dragID)]) } : nil)
-                .help(title)
-                .modifier(agentTabScreen(tab == .terminal(id) ? agent.map { a in
-                  (session: a, title: title, key: ClairWorkbenchStore.terminalKey(root: p.path, pane: id)) } : nil,
-                  compact: compact, selected: selectedTab == tab, activate: focus))
-                .clairContextMenu(tab == .terminal(id) ? .terminal(title, key: ClairWorkbenchStore.terminalKey(root: p.path, pane: id)) : nil)
-              case .chat(let id):
-                // ADR-0036: a chat pane's tab; the dot marks a permission card waiting for the person.
-                let session = chatSession(p.name, id)
-                let title = chatTitle(session)
-                FileTabButton(
-                  path: tab.dragID, name: title, selected: selectedTab == tab, dirty: session?.transcript.pending.isEmpty == false,
-                  onActivate: {
-                    if !active { store.run("project.switch", ["name": .string(p.name)]) }
-                    store.run("pane.focus", ["id": .int(id)])
-                  },
-                  onClose: {
-                    if !active { store.run("project.switch", ["name": .string(p.name)]) }
-                    store.run("pane.focus", ["id": .int(id)]); store.run("pane.close")
-                  }, icon: "bubble.left.and.bubble.right", providerIcon: AgentHistory.Provider.claude.rawValue,
-                  onMove: active ? { from in store.run("tab.reorder", ["source": .string(from), "target": .string(tab.dragID)]) } : nil)
-                .help(title)
-              case .diff(let target):
-                FileTabButton(
-                  path: tab.dragID,
-                  name: target.proposal != nil ? tr("提案: %@", name(target.path))
-                    : target.against.map { tr("比較: %@ ↔ %@", name($0), name(target.path)) } ?? tr("差分: %@", name(target.path)),
-                  selected: selectedTab == tab, dirty: false,
-                  onActivate: {
-                    if !active { store.run("project.switch", ["name": .string(p.name)]) }
-                    store.run("diff.activate", diffInput(target))
-                  },
-                  onClose: {
-                    if !active { store.run("project.switch", ["name": .string(p.name)]) }
-                    store.run("diff.close", diffInput(target))
-                  }, icon: "square.split.2x1",
-                  onMove: active ? { from in store.run("tab.reorder", ["source": .string(from), "target": .string(tab.dragID)]) } : nil)
-                .help(target.path)
-              }
-            }
-          }.padding(.leading, compact ? 0 : 8)
-          .overlay(alignment: .leading) { Capsule().fill(color.opacity(0.6)).frame(width: 2).offset(x: compact ? -5 : 0) }
-          .transition(reduceMotion ? .opacity : .scale(scale: 0.05, anchor: .top).combined(with: .opacity))
-          worktreeChip(p, colorKey: colorKey, color: color, compact: compact)
-        }
-      }
-      .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func isNestedWorktree(_ p: WorkbenchProject) -> Bool { Self.isNestedWorktree(p, st.projects) }
-
-    private static func isNestedWorktree(_ p: WorkbenchProject, _ projects: [WorkbenchProject]) -> Bool {
-      p.origin.map { o in projects.contains { $0.origin == nil && $0.path == o } } ?? false
-    }
-
-    /// The origin's managed worktrees: one folded chip (branch glyph + count) that unfolds them into sub-groups.
-    /// A worktree that is the active Project is always shown, so the user never loses where they are.
-    @ViewBuilder private func worktreeChip(_ p: WorkbenchProject, colorKey: String, color: Color, compact: Bool = false) -> some View {
-      let worktrees = p.origin == nil ? st.projects.filter { $0.origin == p.path } : []
-      if !worktrees.isEmpty {
-        let open = ui.openWorktrees.contains(p.name) || worktrees.contains { $0.name == st.project }
-        let toggle = {
-          withAnimation(reduceMotion ? nil : .easeOut(duration: Motion.screenDuration)) {
-            if ui.openWorktrees.contains(p.name) { ui.openWorktrees.remove(p.name) } else { ui.openWorktrees.insert(p.name) }
-          }
-        }
-        HStack(spacing: 4) {
-          Image(systemName: "arrow.triangle.branch").font(.system(size: Typography.micro.size))
-          if !compact { Text("\(worktrees.count)").font(Typography.font(Typography.chrome)) }
-        }
-        .foregroundStyle(C.textMuted).padding(.horizontal, compact ? 0 : 7).frame(width: compact ? RowHeight.control : nil, height: 20)
-        .background(color.opacity(0.1), in: RoundedRectangle(cornerRadius: Radius.control))
-        .overlay(RoundedRectangle(cornerRadius: Radius.control).stroke(color.opacity(0.28)))
-        .contentShape(Rectangle()).onTapGesture(perform: toggle)
-        .accessibilityElement(children: .combine).accessibilityAddTraits(.isButton).accessibilityAction(.default, toggle)
-        .help(tr("worktree %d 件: %@", worktrees.count, worktrees.compactMap(\.branch).joined(separator: ", ")))
-        .padding(.leading, compact ? 0 : 6)
-        if open {
-          ForEach(worktrees, id: \.name) { wt in AnyView(projectGroup(wt, colorKey: colorKey, compact: compact)).padding(.leading, compact ? 0 : 4) }
-        }
-      }
-    }
-
-    /// Tabs drag their `dragID`; a group chip drags this prefix plus its Project name, so neither drop target takes the other.
-    static let groupDragPrefix = "project-group:"
-
-    /// Walks `project.move` one neighbour at a time until `name` sits where `target` was.
-    private func moveProject(_ name: String, onto target: String) {
-      guard let from = st.projects.firstIndex(where: { $0.name == name }),
-        let to = st.projects.firstIndex(where: { $0.name == target }) else { return }
-      for _ in 0..<abs(to - from) { store.run("project.move", ["name": .string(name), "offset": .int(to > from ? 1 : -1)]) }
-    }
+    /// The Project a managed worktree was made from, while that is open; any other Project is its own.
+    private func base(of p: WorkbenchProject) -> WorkbenchProject { p.origin.flatMap { o in st.projects.first { $0.origin == nil && $0.path == o } } ?? p }
 
     private func diffInput(_ target: WorkbenchDiffTab) -> CommandInput {
       var input: CommandInput = ["path": .string(target.path), "staged": .bool(target.staged), "untracked": .bool(target.untracked)]
@@ -2736,104 +2441,120 @@ import Observation
       store.run("diff.close", diffInput(target))
     }
 
-    /// The shell's OSC title; an agent whose title is just its folder name (Codex) shows its profile name instead.
-    private func previewTabTitle(_ project: String, _ pane: Int) -> String {
-      let path = previewPath(project, pane)
-      // An HTML tool's pane (ADR-0033) is named after the tool, like a file's tab.
-      if let path, HTMLTools.isTool(path) { return (path as NSString).lastPathComponent }
-      return path.map { tr("プレビュー: %@", ($0 as NSString).lastPathComponent) } ?? tr("プレビュー")
-    }
-
-    private func previewIcon(_ project: String, _ pane: Int) -> String {
-      previewPath(project, pane).map { HTMLTools.isTool($0) } == true ? HTMLToolsSidebar.mode : "eye"
-    }
-
-    private func previewPath(_ project: String, _ pane: Int) -> String? {
-      project == st.project ? st.previews[pane] : st.layouts[project]?.previews[pane]
-    }
-
-    /// The chat (hub key) a chat pane shows, in the active Project or a saved layout.
-    private func chatSession(_ project: String, _ pane: Int) -> ClaudeChatSession? {
-      (project == st.project ? st.chats[pane] : st.layouts[project]?.chats[pane]).flatMap { store.chats.sessions[$0] }
-    }
-
     /// A chat is named after its first request, like a conversation in the history list.
-    private func chatTitle(_ session: ClaudeChatSession?) -> String {
-      for item in session?.transcript.items ?? [] {
+    private func chatTitle(_ pane: Int) -> String {
+      for item in st.chats[pane].flatMap({ store.chats.sessions[$0] })?.transcript.items ?? [] {
         if case .user(let text, _) = item.kind, !text.isEmpty { return String(text.prefix(40)) }
       }
       return "Clair Agent"
     }
 
-    /// The tab column's agent tab shows the end of its screen: below the tab always, or beside it on hover.
-    private func agentTabScreen(_ agent: BoardAgent?, compact: Bool, selected: Bool, activate: @escaping () -> Void) -> AgentTabScreen {
-      let mode = st.choices["agentTabPreview"] ?? "ホバーで表示"
-      let key = agent?.key
-      return AgentTabScreen(agent: mode == "表示しない" ? nil : agent, always: mode == "常に表示", compact: compact, selected: selected,
-        hovered: key != nil && ui.hoveredAgentTab == key, activate: activate,
-        onHover: { inside in ui.hoveredAgentTab = inside ? key : ui.hoveredAgentTab == key ? nil : ui.hoveredAgentTab })
-    }
-
-    private func terminalTabTitle(_ project: String, _ pane: Int) -> String {
-      let osc = st.paneTitles[NotificationLog.paneKey(project, pane)].flatMap { $0.isEmpty ? nil : $0 }
-      guard let agent = st.agentSessions.first(where: { $0.project == project && $0.pane == pane }) else { return osc ?? "Terminal" }
+    /// The shell's OSC title; an agent whose title is just its folder name (Codex) shows its profile name instead.
+    private func terminalTitle(_ pane: Int) -> String {
+      let osc = st.paneTitles[NotificationLog.paneKey(st.homeName(ofPane: pane), pane)].flatMap { $0.isEmpty ? nil : $0 }
+      guard let agent = st.agentSessions.first(where: { $0.pane == pane }) else { return osc ?? "Terminal" }
       return osc.flatMap { $0 == (agent.cwd as NSString).lastPathComponent ? nil : $0 } ?? agent.title
     }
 
-    private func fileTab(_ path: String, projectActive: Bool, project: String, selected: Bool, dirty: Bool) -> some View {
-      let historyID = AgentHistory.id(tab: path)
-      let chat = historyID.flatMap { ui.historyTabs[$0] }
-      // ADR-0025: a browser tab is named after the folder its columns start from; a proposal stays marked until answered.
-      let browser = FileBrowser.root(tab: path) != nil ? store.browser(path) : nil
-      let proposal = FileProposal.id(tab: path).flatMap { st.fileProposals[$0] }
-      let gallery = path == HTMLTools.galleryTab
-      let label = gallery ? tr("HTML ツール") : browser.map { ($0.root as NSString).lastPathComponent }
-        ?? (FileProposal.id(tab: path) != nil ? tr("整理の提案") : historyID == nil ? name(path) : chat?.title ?? tr("チャット履歴"))
-      let icon: String? = gallery ? HTMLToolsSidebar.mode : browser != nil ? Self.browserMode : FileProposal.id(tab: path) != nil ? "sparkles" : historyID == nil ? nil : "bubble.left.and.bubble.right"
-      return FileTabButton(
-        path: WorkbenchTab.file(path).dragID, name: label, selected: selected, dirty: dirty || proposal?.state == .pending,
-        onActivate: {
-          if !projectActive { store.run("project.switch", ["name": .string(project)]) }
-          store.run("tab.activate", ["path": .string(path)])
-        },
-        onClose: { store.run("tab.close", ["path": .string(path)]) },
-        // Reorder within the active group only; other groups' tabs live in saved layouts.
-        icon: icon, providerIcon: chat?.provider.rawValue,
-        onMove: projectActive ? { from in store.run("tab.reorder", ["source": .string(from), "target": .string(WorkbenchTab.file(path).dragID)]) } : nil,
-        fileURL: tabFileURL(path),
-        onDragStart: projectActive && !FileBrowser.isVirtualTab(path) ? { ui.draggingTab = path } : nil
-      )
-      .clairContextMenu(menus) { projectActive && !FileBrowser.isVirtualTab(path) ? fileMenu(path, tab: true) : ClairMenuSpec(entries: []) }
+    /// The name after "·" on a tab of another repository than the one chosen on the left (ADR-0046).
+    private func repository(_ p: WorkbenchProject?) -> String { p.map { $0.name == st.project ? "" : " · " + $0.displayName } ?? "" }
+
+    /// The Project of a file that is not in the folder chosen on the left nor its added ones.
+    private func repository(ofFile path: String) -> WorkbenchProject? {
+      path.hasPrefix("/") && currentProject?.treePath(path) == nil ? WorkbenchProject.owner(of: path, in: st.projects) : nil
     }
 
-    /// Mock `projectMenu`: colour in place, switch/fold/rename, order, mute, close.
-    private func projectMenu(_ p: WorkbenchProject, colorKey: String, folded: Bool) -> ClairMenuSpec {
+    /// The tabs on top of the frame holding the panes `ids`: name, icon and what the tab stands for.
+    private func paneTabs(_ ids: [Int]) -> [PaneStackHeader.Tab] {
+      st.paneTabs(ids).map { tab in
+        var t = PaneStackHeader.Tab(id: tab, pane: ids.first { st.tab(in: $0) == tab }, label: "")
+        switch tab {
+        case .file(let path):
+          t.dirty = st.dirty.contains(path); t.path = path; t.fileURL = tabFileURL(path); t.help = path
+          if path == HTMLTools.galleryTab { t.label = tr("HTML ツール"); t.symbol = HTMLToolsSidebar.mode }
+          // ADR-0025: a browser tab is named after the folder its columns start from; a proposal stays marked until answered.
+          else if FileBrowser.root(tab: path) != nil { t.label = (store.browser(path).root as NSString).lastPathComponent; t.symbol = Self.browserMode }
+          else if let id = FileProposal.id(tab: path) { t.label = tr("整理の提案"); t.symbol = "sparkles"; t.dirty = st.fileProposals[id]?.state == .pending }
+          else if let id = AgentHistory.id(tab: path) {
+            let chat = ui.historyTabs[id]
+            t.label = chat?.title ?? tr("チャット履歴"); t.symbol = "bubble.left.and.bubble.right"; t.provider = chat?.provider.rawValue
+          } else { t.label = name(path) + repository(repository(ofFile: path)); t.menu = { fileMenu(path, tab: true) } }
+        case .terminal(let id):
+          t.label = terminalTitle(id) + repository(st.home(ofPane: id)); t.symbol = "terminal"
+          t.provider = st.agentSessions.first { $0.pane == id && !$0.status.isExited }?.title
+          // ponytail: the title comes from the last Mate list / ⌘⇧I read of the cards; until then the terminal's title shows.
+          if let path = st.launches[id]?.card {
+            let card = ui.todos.first { $0.path == path }, p = card?.project ?? st.homeName(ofPane: id)
+            t.mate = PaneMate(project: p == ClairTodo.noProject ? "" : p, color: mateColors[p])
+            t.label = "\(Mate.name(t.mate!.project)) · \(card?.title ?? terminalTitle(id))"
+          }
+          let title = t.label, key = st.terminalKey(pane: id)
+          t.menu = { .terminal(title, key: key) }
+        case .chat(let id):
+          // ADR-0036: the dot marks a permission card waiting for the person.
+          t.label = chatTitle(id) + repository(st.home(ofPane: id)); t.provider = AgentHistory.Provider.claude.rawValue
+          t.dirty = st.chats[id].flatMap { store.chats.sessions[$0] }?.transcript.pending.isEmpty == false
+        case .preview(let id):
+          let path = st.previews[id]
+          t.path = path; t.help = path
+          t.label = path.map { name($0) + repository(repository(ofFile: $0)) } ?? tr("プレビュー")
+        case .graph: t.label = tr("コミットグラフ"); t.symbol = "arrow.triangle.branch"
+        case .diff(let d):
+          t.symbol = "square.split.2x1"; t.help = d.path
+          t.label = (d.proposal != nil ? tr("提案: %@", name(d.path)) : d.against.map { tr("比較: %@ ↔ %@", name($0), name(d.path)) } ?? tr("差分: %@", name(d.path)))
+            + repository(st.projects.first { $0.path == d.root })
+        }
+        return t
+      }
+      // An editor with nothing open has no tab of its own; in a stack it still needs one to be reached by.
+      + (ids.count < 2 ? [] : ids.filter { st.tab(in: $0) == nil }.map { .init(id: .preview($0), pane: $0, label: tr("エディタ"), symbol: "doc") })
+    }
+
+    private func selectTab(_ t: PaneStackHeader.Tab) {
+      if let pane = t.pane { store.run("pane.focus", ["id": .int(pane)]); return }
+      switch t.id {
+      case .file(let path): store.run("tab.activate", ["path": .string(path)])
+      case .diff(let d): store.run("diff.activate", diffInput(d))
+      default: break  // a pane's own tab always has its pane
+      }
+    }
+
+    private func closeTab(_ t: PaneStackHeader.Tab) {
+      switch t.id {
+      // A ⌘D copy closes with its pane; the file stays in the other one.
+      case .file(let path) where t.pane == nil || st.tree.leaves.filter({ st.tab(in: $0.id) == t.id }).count < 2:
+        store.run("tab.close", ["path": .string(path)])
+      case .diff(let d): store.run("diff.close", diffInput(d))
+      default: if let pane = t.pane { store.run("pane.focus", ["id": .int(pane)]); store.run("pane.close") }
+      }
+    }
+
+    /// A tab dropped on another of its row takes its place.
+    private func moveTab(_ from: PaneStackHeader.Tab, onto to: PaneStackHeader.Tab) {
+      if let a = from.pane, let b = to.pane { store.run("pane.stack", ["id": .int(a), "target": .int(b)]) }
+      else { store.run("tab.reorder", ["source": .string(from.id.dragID), "target": .string(to.id.dragID)]) }
+    }
+
+    /// The repository button's right click: colour in place, its folders and name, mute, and out of the list.
+    private func projectMenu(_ p: WorkbenchProject) -> ClairMenuSpec {
       let name = CommandArg.string(p.name)
-      let index = st.projects.firstIndex(of: p) ?? 0
       let muted = st.notices.mutedProjects.contains(p.name)
       return ClairMenuSpec(title: p.displayName, sub: p.path, entries: [
-        .swatches(colorKey) { store.run("project.setColor", ["name": name, "color": .string($0)]) },
+        .swatches(p.color ?? DesignTokens.GroupColor.gray.rawValue) { store.run("project.setColor", ["name": name, "color": .string($0)]) },
         .separator,
-        .item(tr("このProjectに切り替え"), disabled: st.project == p.name) { store.run("project.switch", ["name": name]) },
-        .item(folded ? tr("グループを展開") : tr("グループを折りたたむ")) {
-          if folded { store.state.collapsedGroups.remove(p.name) } else { store.state.collapsedGroups.insert(p.name) }
-        },
         .item(tr("フォルダを追加…")) { addFolder(to: p.name) },
         .item(tr("Project名を変更…")) {
           menus.ask(ClairDialog(title: tr("Project名を変更"), message: tr("空にするとフォルダ名に戻ります。"), initial: p.displayName) {
             store.run("project.rename", ["name": name, "label": .string($0)])
           })
         },
-        .separator,
-        .item(tr("左へ移動"), disabled: index == 0) { store.run("project.move", ["name": name, "offset": .int(-1)]) },
-        .item(tr("右へ移動"), disabled: index >= st.projects.count - 1) { store.run("project.move", ["name": name, "offset": .int(1)]) },
-        .separator,
         .item(muted ? tr("通知のミュートを解除") : tr("通知をミュート")) {
           store.run("notice.muteProject", ["name": name, "muted": .bool(!muted)])
         },
-        .item(tr("Projectを閉じる"), disabled: st.projects.count < 2, destructive: true) {
+        .separator,
+        .item(tr("一覧から外す"), disabled: st.projects.count < 2, destructive: true) {
           if case .failure(let e) = store.run("project.close", ["name": name]) {
-            menus.ask(ClairDialog(title: tr("閉じられませんでした"), message: e.message) { _ in })
+            menus.ask(ClairDialog(title: tr("外せませんでした"), message: e.message) { _ in })
           }
         },
       ])
@@ -2939,6 +2660,7 @@ import Observation
         }
       }
       .animation(reduceMotion ? nil : .easeOut(duration: Motion.screenDuration), value: [folded, settings])
+      .dropDestination(for: URL.self) { urls, _ in openDropped(urls) }
     }
 
     private var sidebarView: some View {
@@ -3211,11 +2933,8 @@ import Observation
       }
     }
 
-    /// Goes to an agent's own pane, in its Project.
-    private func focusAgent(_ s: AgentSession) {
-      if s.project != st.project { store.run("project.switch", ["name": .string(s.project)]) }
-      store.run("pane.focus", ["id": .int(s.pane)])
-    }
+    /// Goes to an agent's own pane.
+    private func focusAgent(_ s: AgentSession) { store.run("pane.focus", ["id": .int(s.pane)]) }
 
     // MARK: Mate (ADR-0044)
 
@@ -3303,7 +3022,6 @@ import Observation
     }
 
     private func mateAskOverlay(_ preset: String) -> some View {
-      let root = st.projects.first { $0.name == st.project }?.path
       let file = st.active
       return ZStack {
         Color(red: 8 / 255, green: 10 / 255, blue: 12 / 255).opacity(0.5).onTapGesture(perform: closeMateAsk)
@@ -3381,9 +3099,9 @@ import Observation
 
     /// A card's agent pane: the live terminal its `agent` key names, with the key that reads its screen.
     private func boardAgent(_ card: TodoBoardCard) -> BoardAgent? {
-      guard let name = card.project, let pane = card.pane, let project = st.projects.first(where: { $0.name == name }),
+      guard let name = card.project, let pane = card.pane,
             let s = st.agentSessions.first(where: { $0.project == name && $0.pane == pane }) else { return nil }
-      return (s, card.todo.title, WorkbenchState.terminalKey(project.path, pane))
+      return (s, card.todo.title, st.terminalKey(pane: pane))
     }
 
     /// ⌥⌘N declines at once (Escape). ⌥⌘Y first shows what the agent asks (`approvalPreview`); only a second ⌥⌘Y on
@@ -3417,14 +3135,13 @@ import Observation
       })
     }
 
-    /// ADR-0045: the sidebar's Mate panel. A request opens in its column without leaving the Project; an agent started by
-    /// hand lives in its own Project's pane, so going to it does.
+    /// ADR-0045: the sidebar's Mate panel. A request opens in its column, an agent started by hand in its own pane.
     private var mateSidebar: some View {
       let board = store.board(ui.todos), cards = board.cards.filter(\.todo.mate), archived = board.archived.filter(\.todo.mate)
       let terminals = st.agentSessions.map(store.glanced)
       // Before the cards are read, a request's own agent would show as one started by hand.
       let agents = ui.todosPolled == 0 ? [] : Mate.byHand(terminals + store.chatRows, cards: cards + archived)
-      let here = st.focusedPane, key = here.map { NotificationLog.paneKey(st.project, $0) }
+      let here = st.focusedPane, key = here.map { NotificationLog.paneKey(st.homeName(ofPane: $0), $0) }
       let editing = st.tree.leaves.first { $0.id == here }?.kind == .editor
       let current = agents.contains { $0.id == key } ? key : editing ? st.active.flatMap(AgentHistory.id(tab:)) : nil
       let side = MateScreen.Side(
@@ -3432,17 +3149,14 @@ import Observation
         current: current, keys: st.mateFocused && !settingsHasKeys, folded: st.sidebarHidden,
         focus: focusAgent,
         beside: { s in
-          // Another Project's pane cannot sit beside this one: it is just focused there. Focused first, as one in the
-          // background has no pane to move until then.
-          let here = s.project == st.project && s.pane != st.tree.focused ? st.tree.focused : nil
+          // Focused first: one in the background has no pane to move until then.
+          let here = s.pane != st.tree.focused ? st.tree.focused : nil
           focusAgent(s)
           if let here { store.run("pane.move", ["id": .int(s.pane), "target": .int(here), "edge": .string("right")]) }
         },
         close: { s in
           // Closing its pane would only put it back in the background.
-          if st.panes(of: s.project)?.background.contains(s.pane) == true, let root = st.projects.first(where: { $0.name == s.project })?.path {
-            return store.closeTerminal(ClairWorkbenchStore.terminalKey(root: root, pane: s.pane))
-          }
+          if st.tree.background.contains(s.pane) { return store.closeTerminal(st.terminalKey(pane: s.pane)) }
           focusAgent(s); store.run("pane.close")
         },
         terminal: { s in focusAgent(s); if let chat = st.chats[s.pane] { openChatInTerminal(pane: s.pane, chat) } },
@@ -3524,11 +3238,10 @@ import Observation
     /// Its pane sits in the tree, hidden while the review screen covers the panes, and closes with the review.
     // ponytail: the pane is persisted like any agent pane, so it survives a restart as an ordinary pane.
     private func launchReviewChat() -> (Int?, String?) {
-      guard let root = store.activeRoot else { return (nil, nil) }
       let profile = AgentProfile.named(st.choices["defaultAgent"] ?? "")?.id ?? "claude"
       // Opening the review is the user's approval, as with the send button.
       switch store.run("agent.launch", ["profile": .string(profile)], confirmed: true) {
-      case .success(.pane(let pane)): return (pane, ClairWorkbenchStore.terminalKey(root: root, pane: pane))
+      case .success(.pane(let pane)): return (pane, store.state.terminalKey(pane: pane))
       case .success: return (nil, nil)
       case .failure(let error): ui.reviewError = error.message; return (nil, nil)
       }
@@ -3546,9 +3259,7 @@ import Observation
 
     private func resume(_ history: AgentHistory, in project: String) {
       guard let profile = AgentProfile.all.first(where: { $0.title == history.provider.rawValue }) else { return }
-      // agent.launch runs in the active Project root, so open the chat's Project first.
-      if project != st.project { store.run("project.switch", ["name": .string(project)]) }
-      launchResume(profile.id, history.sessionID)
+      store.acting(in: project) { launchResume(profile.id, history.sessionID) }  // agent.launch runs in the folder acted in
     }
 
     /// The button is the user's approval, as with review launches.
@@ -3566,28 +3277,29 @@ import Observation
     private func resumeChat(_ history: AgentHistory, in project: String) {
       // The Project the conversation ran in, when it is open (a worktree is its own Project).
       let target = st.projects.first { $0.path == history.project }?.name ?? project
-      if target != st.project { store.run("project.switch", ["name": .string(target)]) }
-      if case .failure(let error) = store.run("agent.chat", ["resume": .string(history.sessionID)], confirmed: true) { ui.reviewError = error.message }
+      store.acting(in: target) {
+        if case .failure(let error) = store.run("agent.chat", ["resume": .string(history.sessionID)], confirmed: true) { ui.reviewError = error.message }
+      }
     }
 
     /// 「ターミナルで開く」: the chat's process ends first (two writers on one conversation would interleave), then the
     /// same session opens in a terminal pane through the ordinary resume path.
     private func openChatInTerminal(pane: Int, _ chat: String) {
       guard let session = store.chats.sessions[chat] else { return }
-      let id = session.sessionID
+      let id = session.sessionID, project = st.homeName(ofPane: pane)
       store.chats.close(chat) {
         store.run("pane.focus", ["id": .int(pane)]); store.run("pane.close")
-        launchResume("claude", id)
+        store.acting(in: project) { launchResume("claude", id) }
       }
     }
 
     /// ADR-0036: the 開く場所 chips of a chat that has not sent anything yet.
     private func chatPlace(_ pane: Int, _ chat: String) -> ChatPlace? {
-      guard store.chats.sessions[chat]?.started == false, let current = st.projects.first(where: { $0.name == st.project }) else { return nil }
+      guard store.chats.sessions[chat]?.started == false, let current = st.home(ofPane: pane) else { return nil }
       let base = current.origin.flatMap { o in st.projects.first { $0.path == o } } ?? current
       return ChatPlace(
         projects: st.projects.filter { $0.origin == nil }, current: current, base: base,
-        worktrees: st.projects.filter { $0.origin == base.path }, isRepo: current.origin != nil || st.isRepo,
+        worktrees: st.projects.filter { $0.origin == base.path }, isRepo: current.origin != nil || FileManager.default.fileExists(atPath: current.path + "/.git"),
         move: { _ = moveNewChat(pane, chat, to: $0.name) },
         sendInWorktree: { sendInNewWorktree(pane, chat, branch: $0) },
         chooseFolder: { chooseChatFolder(pane, chat) })
@@ -3602,18 +3314,20 @@ import Observation
       let here = st.project
       store.run("project.open", ["path": .string(path)])
       guard let added = st.projects.first(where: { $0.path == path }) else { return }
-      store.run("project.switch", ["name": .string(here)])  // the move starts from the chat's pane
+      store.run("project.switch", ["name": .string(here)])  // what is chosen on the left stays
       _ = moveNewChat(pane, chat, to: added.name)
     }
 
-    /// Moves a chat that has sent nothing into another Project (a worktree is one): a new pane there, with the draft.
+    /// Moves a chat that has sent nothing into another Project (a worktree is one): a new chat in its place, with the draft.
     private func moveNewChat(_ pane: Int, _ chat: String, to project: String) -> ClaudeChatSession? {
-      guard project != st.project, let old = store.chats.sessions[chat], !old.started else { return nil }
+      guard project != st.homeName(ofPane: pane), let old = store.chats.sessions[chat], !old.started else { return nil }
       let (draft, images, files) = (old.draft, old.images, old.files)
+      store.run("pane.focus", ["id": .int(pane)])
+      store.acting(in: project) { store.performFromUI("agent.chat") }  // opens beside the old one
+      let new = st.tree.focused
+      guard new != pane, let id = st.chats[new], let s = store.chats.sessions[id] else { return nil }
       store.run("pane.focus", ["id": .int(pane)]); store.run("pane.close")  // ends the old (unstarted) session
-      store.run("project.switch", ["name": .string(project)])
-      store.performFromUI("agent.chat")
-      guard let id = st.chats[st.tree.focused], let s = store.chats.sessions[id] else { return nil }
+      store.run("pane.focus", ["id": .int(new)])
       s.draft = draft; s.images = images; s.files = files  // mode / model / effort follow as the last-used ones
       return s
     }
@@ -3621,7 +3335,7 @@ import Observation
     /// The first send of a chat set to open in a new worktree: create it (staying here, so a failure loses nothing),
     /// move the chat into its Project, and send there.
     private func sendInNewWorktree(_ pane: Int, _ chat: String, branch: String) {
-      let r = store.run("worktree.create", ["branch": .string(branch), "switch": .bool(false)], confirmed: true)
+      let r = store.acting(in: st.homeName(ofPane: pane)) { store.run("worktree.create", ["branch": .string(branch), "switch": .bool(false)], confirmed: true) }
       guard case .success(.text(let name)) = r, st.projects.contains(where: { $0.name == name }) else {
         if case .success(.text(let message)) = r { ui.reviewError = message }
         if case .failure(let e) = r { ui.reviewError = e.message }
@@ -3631,8 +3345,8 @@ import Observation
     }
 
     /// Top right of a chat: its Project (and branch), or the folder it runs in when that is not the Project root.
-    private func chatLocation(_ chat: String) -> String {
-      let project = st.projects.first { $0.name == st.project }
+    private func chatLocation(_ pane: Int, _ chat: String) -> String {
+      let project = st.home(ofPane: pane)
       if let cwd = store.chats.sessions[chat]?.cwd, cwd != project?.path { return (cwd as NSString).abbreviatingWithTildeInPath }
       return project?.displayName ?? ""
     }
@@ -3642,10 +3356,10 @@ import Observation
       guard let chat = st.chats[pane] else { return AnyView(C.canvas) }
       return AnyView(ClaudeChatView(
         tabID: chat, session: store.chats.sessions[chat], fontSize: editorStyle(pane: pane).size + Self.chatStep,  // ⌘= / ⌘- per pane
-        place: chatLocation(chat),
+        place: chatLocation(pane, chat),
         placing: chatPlace(pane, chat), selection: st.editorContext,
         onStart: {
-          if let root = store.activeRoot, let dir = store.resumeDir(chat, root: root) { store.chats.open(chat, cwd: dir, resume: true) }
+          if let root = st.home(ofPane: pane)?.path, let dir = store.resumeDir(chat, root: root) { store.chats.open(chat, cwd: dir, resume: true) }
         },
         onOpenInTerminal: { openChatInTerminal(pane: pane, chat) }
       ).id(chat))
@@ -4296,7 +4010,7 @@ import Observation
         agents: store.agentsInPanes.map { (title: $0.title, pane: $0.pane) },
         terminal: st.tree.leaves.first { leaf in
           leaf.kind == .terminal && st.launches[leaf.id] == nil
-            && !st.agentSessions.contains { $0.project == st.project && $0.pane == leaf.id }
+            && !st.agentSessions.contains { $0.pane == leaf.id }
         }?.id,
         openInClair: { store.run("file.open", ["path": .string($0)]) },
         openBrowser: { store.run("finder.open", ["path": .string($0)]) },
@@ -4724,19 +4438,10 @@ import Observation
             PaneView(
             node: shown,
             // No pane is focused while settings or the conversation has the keyboard; closing settings refocuses it.
-            focused: settingsHasKeys ? -1 : st.focusedPane ?? -1, launches: st.launches, project: store.activeRoot ?? st.project, onFocus: { store.run("pane.focus", ["id": .int($0)]) },
-            onFacts: { [project = st.project] in store.facts(project: project, pane: $0, bells: $1, exit: $2, notification: $3) },
-            onTitle: { [project = st.project] in store.title(project: project, pane: $0, $1) },
-            title: { st.chats[$0] != nil ? chatTitle(chatSession(st.project, $0)) : terminalTabTitle(st.project, $0) },
-            provider: { id in st.agentSessions.first { $0.project == st.project && $0.pane == id && !$0.status.isExited }?.title },
-            mate: { id in
-              // ponytail: the title comes from the last Mate list / ⌘⇧I read of the cards; until then the terminal's title shows.
-              st.launches[id]?.card.map { path in
-                let card = ui.todos.first { $0.path == path }
-                let p = card?.project ?? st.project
-                return PaneMate(project: p == ClairTodo.noProject ? "" : p, color: mateColors[p], title: card?.title)
-              }
-            },
+            focused: settingsHasKeys ? -1 : st.focusedPane ?? -1, st: st, menus: menus, onFocus: { store.run("pane.focus", ["id": .int($0)]) },
+            onFacts: { [store] in store.facts(project: store.state.homeName(ofPane: $0), pane: $0, bells: $1, exit: $2, notification: $3) },
+            onTitle: { [store] in store.title(project: store.state.homeName(ofPane: $0), pane: $0, $1) },
+            tabs: paneTabs, onSelect: selectTab, onClose: closeTab, onReorder: moveTab,
             onRatio: { store.run("pane.setRatio", ["id": .int($0), "ratio": .double($1)]) },
             editor: activeEditor(),
             diff: ui.diff == nil ? nil : st.diffPane.map { ($0, AnyView(VStack(spacing: 0) { diffContent })) },
@@ -4789,7 +4494,7 @@ import Observation
 
     /// The active Project's editor pane; its own property keeps the `PaneView` call within the type checker's budget.
     private func activeEditor() -> EditorPane {
-      EditorPane(buffers: store.buffers, folder: { [store] in store.home(of: $0)?.root }, path: st.active,
+      EditorPane(buffers: store.buffers, folder: { [store] in store.home(of: $0)?.root }, repository: { repository(ofFile: $0)?.displayName }, path: st.active,
         softWrap: st.toggles["softWrap"] == true, style: editorStyle,
         previewFontSize: Double(st.choices["previewFontSize"] ?? "") ?? 13,
         debugLine: store.debugSession?.frames.first(where: { $0.id == store.debugSession?.selectedFrame }).flatMap {
@@ -4831,7 +4536,6 @@ import Observation
           case "一般":
             SettingsCard(title: tr("ワークスペース")) {
               switchRow(tr("前回のレイアウトを復元"), "restoreLayout", note: tr("Projectごとのファイル、ターミナル、分割位置を再開します。"))
-              choiceRow(tr("新しい Project のレイアウト"), "projectLayout", note: tr("おすすめはファイルツリーとエディタの右に、その Project のターミナルを開きます。空はホーム画面だけで始めます。"))
               switchRow(tr("閉じる前に確認"), "confirmClose", note: tr("実行中のターミナルや未保存のエディタを閉じる前に確認します。"))
               switchRow(tr("ペインを均等に再配置"), "autoEqualize", note: tr("分割（⌘D / ⌘⇧D）や閉じたあと、ペインを等分の大きさに並べ直します。"))
               switchRow(tr("フォーカスしたペインを拡大"), "focusExpand", note: tr("フォーカスを移したペインを大きくし、同じ向きに並ぶ他のペインを細くします。境界線をダブルクリックすると等分に戻ります。"))
@@ -4845,7 +4549,6 @@ import Observation
               }
             }
             SettingsCard(title: tr("インターフェース")) {
-              choiceRow(tr("エージェントタブの画面"), "agentTabPreview", note: tr("タブ列で、エージェントのタブにその画面の最後の数行を出します。"))
               choiceRow(tr("言語"), "language")
               switchRow(tr("ステータスバーの利用枠を隠す"), "hideQuota")
             }
@@ -5388,12 +5091,12 @@ import Observation
 
     private func openNotice(_ n: WorkbenchNotice) {
       if n.kind == .posted {
-        if n.project != st.project { store.run("project.switch", ["name": .string(n.project)]) }
         store.state.notices.markRead(project: n.project, pane: n.pane)
         if let open = n.open, let root = st.projects.first(where: { $0.name == n.project })?.path {
           // An existing file (absolute, or relative to the Project) opens as a file; anything else is a chat history id.
-          FileManager.default.fileExists(atPath: open.hasPrefix("/") ? open : root + "/" + open)
-            ? store.run("file.open", ["path": .string(open)]) : store.run("history.open", ["id": .string(open)])
+          let file = open.hasPrefix("/") ? open : root + "/" + open
+          FileManager.default.fileExists(atPath: file)
+            ? store.run("file.open", ["path": .string(file)]) : store.run("history.open", ["id": .string(open)])
         }
       } else {
         store.goTo(n.project, n.pane)
@@ -5602,7 +5305,7 @@ import Observation
             HStack(spacing: 8) {
               Circle().fill(tint).frame(width: 6, height: 6)
               VStack(alignment: .leading, spacing: 1) {
-                Text(terminalTabTitle(a.project, a.pane)).foregroundStyle(C.textPrimary).lineLimit(1)
+                Text(terminalTitle(a.pane)).foregroundStyle(C.textPrimary).lineLimit(1)
                 if let activity = a.activity, !activity.isEmpty { Text(activity).foregroundStyle(C.textTertiary).lineLimit(1) }
               }
               Spacer(minLength: 8)
@@ -5642,11 +5345,23 @@ import Observation
     }
 
     private var statusBar: some View {
-      let agents = st.agentSessions.filter { $0.project == st.project && !$0.status.isExited }
+      let agents = st.agentSessions.filter { !$0.status.isExited }
       // ADR-0036: everything waiting on you, in every Project and chat; the button goes to the next one like ⌥⇥.
       let waiting = store.waitingPanes.count
       // Items pad themselves (`footerItem`), so 4 + 4 + 4 keeps the old 12pt gap with hover areas almost touching.
       return HStack(spacing: 4) {
+        // ADR-0046: the repository and the branch the file tree, search and Git show. A worktree is one of its repository's branches.
+        if let repository = currentProject.map(base) {
+          Button { ui.footerHover = nil; store.run("palette.projects") } label: {
+            HStack(spacing: 4) {
+              Image(systemName: "folder").font(Typography.font(Typography.chrome))
+              Text(repository.displayName)
+            }.footerItem(pressable: true)
+          }
+          .buttonStyle(.hoverWash).fixedSize(horizontal: true, vertical: false)
+          .help(tr("リポジトリを選ぶ") + "\n" + repository.path).accessibilityLabel(tr("リポジトリ %@", repository.displayName))
+          .clairContextMenu(menus) { projectMenu(repository) }
+        }
         if let branch = ui.branch {
           Button { ui.footerHover = nil; store.run("git.branches") } label: {
             HStack(spacing: 4) {
@@ -5723,7 +5438,7 @@ import Observation
         // One HStack, not a Group: a Group would hang a popover on each of its children.
         HStack(spacing: 10) { languageStatus }.footerItem().footerPopover("language", bind.footerHover) { languageHover }
         Spacer()
-        ClairResourceMeter { terminalTabTitle($0, $1) }  // same name as the terminal's tab
+        ClairResourceMeter { st.terminalKey(pane: $1) == "\($0)#\($1)" ? terminalTitle($1) : "Terminal" }  // same name as the terminal's tab
         if !quotaAgents.isEmpty { quotaMeter }
         if waiting > 0 {
           Button { store.focusNextWaiting() } label: {
@@ -5778,8 +5493,22 @@ import Observation
           $0 == ui.branch ? PaletteItem(title: $0, hint: tr("現在"), id: "palette.close", input: [:])
             : PaletteItem(title: $0, hint: "", id: "git.switch", input: ["name": .string($0)])
         }
-        guard !q.isEmpty, !ui.branches.contains(q) else { return rows }
-        return rows + [PaletteItem(title: tr("新しいブランチを作成: %@", q), hint: "", id: "git.branchCreate", input: ["name": .string(q)])]
+        // A branch that is out in a worktree is that folder: picking it goes there, as Git would refuse to switch to it here.
+        let here = currentProject, base = here.map(base(of:))
+        let folders = st.projects.filter { p in p.name != here?.name && (p.path == base?.path || (p.origin != nil && p.origin == base?.path)) }
+          .map { p in PaletteItem(title: (p.origin == nil ? WorkbenchGit.headBranch(p.path) : p.branch) ?? p.displayName, hint: "", id: "project.switch",
+            input: ["name": .string(p.name)], detail: p.origin == nil ? tr("元のリポジトリ") : "worktree") }
+        let out = Set(folders.map(\.title))
+        let all = rows.filter { !out.contains($0.title) } + folders.filter { q.isEmpty || $0.title.lowercased().contains(q.lowercased()) }
+        guard !q.isEmpty, !ui.branches.contains(q) else { return all }
+        return all + [PaletteItem(title: tr("新しいブランチを作成: %@", q), hint: "", id: "git.branchCreate", input: ["name": .string(q)])]
+      case .projects:
+        // ponytail: the open Projects, the newest first like ⌘⇧I's Mates; every folder of ~/Projects comes with ADR-0046's step 3.
+        let q = q0.trimmingCharacters(in: .whitespaces).lowercased(), shown = currentProject.map(base)?.name
+        return st.projects.reversed().filter { base(of: $0).name == $0.name && (q.isEmpty || $0.displayName.lowercased().contains(q)) }.map { p in
+          PaletteItem(title: p.displayName, hint: p.name == shown ? tr("現在") : "", id: p.name == st.project ? "palette.close" : "project.switch",
+            input: p.name == st.project ? [:] : ["name": .string(p.name)], detail: WorkbenchGit.headBranch(p.path) ?? tr("Git なし"))
+        } + [PaletteItem(title: tr("フォルダを追加…"), hint: "⌘⇧N", id: "project.choose", input: [:])]
       case .languages: return languageModeItems(query: q0)
       case .references:  // references, file symbols and problems: match the location or the name
         let q = q0.lowercased()
@@ -5865,6 +5594,9 @@ import Observation
                       else { FileIcon.forLanguage(it.title).image(size: 11, ink: C.textTertiary) }
                     }.frame(width: 14)
                   }
+                  if p == .projects {
+                    Image(systemName: it.id == "project.choose" ? "plus" : "folder").font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary).frame(width: 14)
+                  }
                   if p == .branches {
                     Group {
                       if it.id == "git.branchCreate" { Image(systemName: "plus").font(Typography.font(Typography.chrome)) }
@@ -5882,7 +5614,7 @@ import Observation
                   if p == .commands {
                     Text(it.slug).font(Typography.font(Typography.chrome)).lineLimit(1).truncationMode(.head).foregroundStyle(C.textMuted)
                   }
-                  if p == .symbols || p == .references || p == .branches || p == .languages {
+                  if p == .symbols || p == .references || p == .branches || p == .languages || p == .projects {
                     Text(it.hint).font(Typography.font(Typography.chrome)).lineLimit(1).truncationMode(.head).foregroundStyle(C.textMuted)
                   } else { HStack(spacing: 2) {
                     ForEach(Array(it.hint), id: \.self) { k in
@@ -5983,7 +5715,7 @@ import Observation
       }
     }
     /// A pane header's double-click: only one in the window's top band stands in for the titlebar, so a lower pane's
-    /// header does not zoom the window (2026-12-21 owner request: the top of the window zooms, not only the tab column).
+    /// header does not zoom the window (2026-12-21 owner request: the top of the window zooms, not only the sidebar).
     static func paneHeaderDoubleClick() {
       guard let e = NSApp.currentEvent, let w = e.window, e.locationInWindow.y >= w.frame.height - ChromeBudget.titlebar else { return }
       doubleClick(w)
@@ -6013,11 +5745,6 @@ import Observation
         Text("Ln \(caret.line), Col \(caret.col)" + (selected.map { $0.lines > 1 ? tr(" (%@ 文字選択, %@ 行)", $0.chars, $0.lines) : tr(" (%@ 文字選択)", $0.chars) } ?? "")).footerItem()
       }
     }
-  }
-
-  private struct NoWindowDrag: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSView { NSView() }
-    func updateNSView(_ nsView: NSView, context: Context) {}
   }
 
   /// The icon of a view in the sidebar's top row.
@@ -6126,118 +5853,20 @@ import Observation
     }
   }
 
-  private struct FileTabButton: View {
-    let path: String
-    let name: String
-    let selected: Bool
-    let dirty: Bool
-    let onActivate: () -> Void
-    let onClose: () -> Void
-    var icon: String?
-    var providerIcon: String?
-    var onMove: (@MainActor @Sendable (String) -> Void)?
-    /// The file or folder the tab stands for. The drag carries it beside the reorder id, so a tab dropped on a terminal
-    /// is typed there as its path (ADR-0025), like an explorer row.
-    var fileURL: URL? = nil
-    /// A file tab's drag start: editor panes offer their edges to open it in a split (`tab.split`).
-    var onDragStart: (() -> Void)? = nil
-
-    @State private var isHovered = false
-    @State private var isDropTarget = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.clairTabWidth) private var width
-    @Environment(\.clairTabCardHovered) private var cardHovered
-
-    var body: some View {
-      let hovered = cardHovered ?? isHovered
-      let tint = selected ? C.chromeInk : C.textTertiary
-      let fill = width != .fixed
-      HStack(spacing: 4) {
-        if width == .icon { Spacer(minLength: 0) }
-        tabIcon(tint: tint)
-        if width != .icon {
-          Text(name).font(Typography.font(selected ? Typography.chromeStrong : Typography.chrome)).foregroundStyle(tint).lineLimit(1).truncationMode(.tail)
-          Spacer(minLength: 0)
-          if dirty { Circle().fill(selected ? C.textTertiary : C.textMuted).frame(width: 6, height: 6) }
-          Button(action: onClose) {
-            Image(systemName: "xmark").font(Typography.font(Typography.micro)).foregroundStyle(C.textTertiary)
-          }
-          .buttonStyle(.hoverWash)
-          .help(tr("閉じる"))
-          .opacity((selected || hovered) ? 1 : 0)
-          .allowsHitTesting(selected || hovered)
-        }
-        if width == .icon { Spacer(minLength: 0) }
-      }
-      // A 26pt capsule inside the group's vessel.
-      .padding(.horizontal, width == .icon ? 0 : 12).frame(width: width == .icon ? RowHeight.control : fill ? nil : 200, height: RowHeight.default)
-      .background(
-        selected ? DesignTokens.Glass.capsuleSelected : cardHovered == nil && isHovered ? DesignTokens.Glass.capsuleFill : .clear,
-        in: RoundedRectangle(cornerRadius: Radius.pill))
-      .background(NoWindowDrag())
-      .contentShape(Rectangle())
-      // Same feel as the pane header drag: a card-shaped ghost of the tab and a ring on the drop target.
-      .overlay(RoundedRectangle(cornerRadius: Radius.pill).stroke(isDropTarget ? L.ring : .clear, lineWidth: 1))
-      .onDrag({
-        onDragStart?()
-        // The reorder id first: a tab bar drop loads the first string it finds.
-        let provider = NSItemProvider(object: NSString(string: path))
-        if let fileURL { provider.registerObject(fileURL as NSURL, visibility: .all) }
-        return provider
-      }, preview: {
-        HStack(spacing: 4) {
-          tabIcon(tint: C.chromeInk)
-          Text(name).font(Typography.font(Typography.chromeStrong)).lineLimit(1)
-        }
-        .foregroundStyle(C.chromeInk).padding(.horizontal, 10).frame(height: RowHeight.control)
-        .background(C.surface, in: RoundedRectangle(cornerRadius: Radius.card))
-        .overlay(RoundedRectangle(cornerRadius: Radius.card).stroke(L.ring, lineWidth: 1))
-        .opacity(0.9)
-      })
-      .onDrop(of: [.text], isTargeted: $isDropTarget) { providers in
-        guard let onMove, let provider = providers.first else { return false }
-        provider.loadObject(ofClass: NSString.self) { object, _ in
-          guard let from = (object as? NSString).map({ $0 as String }), !from.hasPrefix(ClairAppShell.groupDragPrefix) else { return }
-          Task { @MainActor in onMove(from) }
-        }
-        return true
-      }
-      .onHover { isHovered = $0 }
-      .animation(reduceMotion ? nil : .easeOut(duration: Motion.overlayDuration), value: isHovered)  // short fade, no flicker
-      .onTapGesture(perform: onActivate)
-      .help(path)
-    }
-
-    @ViewBuilder private func tabIcon(tint: Color) -> some View {
-      if let providerIcon {
-        ProviderBrandIcon(provider: providerIcon, size: 13)
-      } else {
-        if let icon {
-          Image(systemName: icon).font(Typography.font(Typography.chrome)).foregroundStyle(tint)
-        } else {
-          FileIcon.forPath(path).image(size: 11, ink: tint)
-        }
-      }
-    }
+  /// A pane a Mate's request runs in (2026-12-16 owner request): its tab wears the Mate's face and name.
+  struct PaneMate {
+    let project: String
+    let color: Color?
   }
 
-  /// Header for terminal/agent/chat/preview panes (canvas `PaneHeader`): what runs there (icon + title), a drag grip
-  /// that fades in on hover (drop another pane's grip here to swap what the two show) and a close button shown on hover
-  /// or focus. An editor pane's header names its file; the breadcrumb sits below it (2026-12-07 owner request).
+  /// Header of a pane with one tab (canvas `PaneHeader`): what it shows (icon + title), a drag grip that fades in on hover
+  /// (drop another pane's grip here to swap what the two show) and a close button shown on hover or focus.
   private struct PaneHeaderView: View {
-    let id: Int
-    let label: String
-    /// A Mate's face, else the agent provider (brand icon), else an SF Symbol, else the file's own icon.
-    var mate: PaneMate? = nil
-    var provider: String? = nil
-    var symbol: String? = nil
-    var path: String? = nil
+    let tab: PaneStackHeader.Tab
     let focused: Bool
-    /// A terminal pane's key (`root#pane`): right-click shows and copies it, so it can be handed to an agent.
-    var terminalKey: String? = nil
-    let onSwap: (Int, Int) -> Void
+    let menus: ClairMenuController
+    let onDrop: @MainActor @Sendable (String) -> Void
     let onDragStart: () -> Void
-    var onDragEnd: () -> Void = {}
     let onClose: () -> Void
     @State private var isHovered = false
     @State private var isDropTarget = false
@@ -6246,20 +5875,11 @@ import Observation
     var body: some View {
       let ink = focused ? C.textTertiary : C.textMuted
       return HStack(spacing: 7) {
-        Group {
-          if let mate { MateFace(project: mate.project, color: mate.color, face: .idle, size: 16) }
-          else if let provider { ProviderBrandIcon(provider: provider, size: 12) }
-          else if let symbol { Image(systemName: symbol).font(Typography.font(Typography.micro)) }
-          else if let path { FileIcon.forPath(path).image(size: 11, ink: ink) }
-        }.foregroundStyle(ink).frame(width: 14).accessibilityHidden(true)
-        Text(label).font(Typography.font(Typography.chrome)).fontWeight(focused ? .medium : .regular)
+        tab.icon(ink)
+        Text(tab.label).font(Typography.font(Typography.chrome)).fontWeight(focused ? .medium : .regular)
           .foregroundStyle(focused ? C.textSecondary : C.textMuted)
           .lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
-        Button(action: onClose) {
-          Image(systemName: "xmark").font(.system(size: 9.5, weight: .bold))
-            .frame(width: 20, height: 20)
-        }.buttonStyle(HoverWashStyle(radius: 10)).foregroundStyle(C.textMuted)
-          .help(tr("パネルを閉じる")).accessibilityLabel(tr("パネルを閉じる")).opacity((isHovered || focused) ? 1 : 0)
+        TabCloseButton(tab: tab, size: 20, shown: isHovered || focused, hovered: isHovered, onClose: onClose)
       }
       .padding(.leading, 12).padding(.trailing, 6).frame(height: 34).frame(maxWidth: .infinity)
       .overlay(alignment: .top) {
@@ -6269,58 +5889,103 @@ import Observation
       .overlay(Rectangle().fill(isDropTarget ? L.ring : L.hairlineFaint).frame(height: 1), alignment: .bottom)
       .contentShape(Rectangle())
       .onTapGesture(count: 2) { TitlebarArea.paneHeaderDoubleClick() }
-      .clairContextMenu(terminalKey.map { .terminal(label, key: $0) })
+      .clairContextMenu(menus) { tab.menu?() ?? ClairMenuSpec(entries: []) }
+      .help(tab.help ?? "")
       .onHover { isHovered = $0 }
       .animation(reduceMotion ? nil : .easeOut(duration: Motion.overlayDuration), value: isHovered)
-      .onDrag({ onDragStart(); return NSItemProvider(object: NSString(string: "\(id)")) }, preview: { PaneDragPreview(id: id) })
-      .onDrop(of: [.text], isTargeted: $isDropTarget) { providers in
-        guard let provider = providers.first else { return false }
-        provider.loadObject(ofClass: NSString.self) { object, _ in
-          guard let fromID = (object as? NSString).flatMap({ Int($0 as String) }) else { return }
-          Task { @MainActor in onSwap(fromID, id); onDragEnd() }
-        }
-        return true
-      }
+      .onDrag({ onDragStart(); return tab.itemProvider }, preview: { TabDragPreview(tab: tab) })
+      .onDrop(of: [.text], isTargeted: $isDropTarget) { PaneStackHeader.Tab.read($0, onDrop) }
     }
   }
 
-  /// A stack's header (canvas「ペインの重ね」): one 26pt capsule tab per stacked pane in the 34pt header row. The selected tab is
-  /// filled (Wash.selected while the frame is focused, Wash.medium otherwise); close shows on the selected or hovered tab.
-  /// Each tab is its pane's drag handle; a pane dropped on the row swaps with the selected one, like a single pane's header.
-  /// A pane a Mate's request runs in (2026-12-16 owner request): its header and tab wear the Mate's face and name.
-  struct PaneMate {
-    let project: String
-    let color: Color?
-    let title: String?
+  /// The ✕ of a tab; an unsaved one shows its dot there until the pointer comes.
+  private struct TabCloseButton: View {
+    let tab: PaneStackHeader.Tab
+    let size: CGFloat
+    let shown: Bool
+    let hovered: Bool
+    let onClose: () -> Void
+
+    var body: some View {
+      let dot = tab.dirty && !hovered
+      Button(action: onClose) {
+        Image(systemName: "xmark").font(.system(size: size == 20 ? 9.5 : 8.5, weight: .bold)).frame(width: size, height: size)
+          .opacity(dot ? 0 : 1)
+          .overlay { if dot { Circle().fill(C.textTertiary).frame(width: 6, height: 6) } }
+      }
+      .buttonStyle(HoverWashStyle(radius: size / 2)).foregroundStyle(C.textMuted)
+      .help(tr("閉じる")).accessibilityLabel(tr("閉じる")).accessibilityValue(tab.dirty ? tr("未保存") : "")
+      .opacity(shown || dot ? 1 : 0)
+    }
   }
 
+  /// The tabs on top of a frame (canvas `PaneStackHeader`): one 26pt capsule per tab in the 34pt header row — the panes
+  /// stacked there and an editor's files and diffs (ADR-0046). The selected tab is filled (Wash.selected while the frame is
+  /// focused, Wash.medium otherwise); close shows on the selected or hovered tab. The tab of a shown pane is its drag
+  /// handle; a pane dropped on the row swaps with the selected one, like a single pane's header.
   struct PaneStackHeader: View {
-    struct Tab {
-      let id: Int
-      let label: String
+    struct Tab: Identifiable {
+      let id: WorkbenchTab
+      /// The pane showing it; nil for a file or diff behind another in its editor.
+      let pane: Int?
+      var label: String
+      /// A Mate's face, else the agent provider (brand icon), else an SF Symbol, else the file's own icon.
       var mate: PaneMate? = nil
       var provider: String? = nil
       var symbol: String? = nil
       var path: String? = nil
+      /// The file or folder it stands for. The drag carries it, so a tab dropped on a terminal is typed there as its path
+      /// (ADR-0025), like an explorer row.
+      var fileURL: URL? = nil
+      var help: String? = nil
+      /// Unsaved, or waiting for the person.
+      var dirty = false
+      var menu: (() -> ClairMenuSpec)? = nil
+
+      /// What a drag of it carries: its pane, else the tab.
+      var dragText: String { pane.map(String.init) ?? id.dragID }
+      var itemProvider: NSItemProvider {
+        // The text first: a header's drop loads the first string it finds.
+        let provider = NSItemProvider(object: NSString(string: dragText))
+        if pane == nil, let fileURL { provider.registerObject(fileURL as NSURL, visibility: .all) }
+        return provider
+      }
+      static func read(_ providers: [NSItemProvider], _ then: @escaping @MainActor @Sendable (String) -> Void) -> Bool {
+        guard let provider = providers.first else { return false }
+        provider.loadObject(ofClass: NSString.self) { object, _ in
+          guard let text = (object as? NSString).map({ $0 as String }) else { return }
+          Task { @MainActor in then(text) }
+        }
+        return true
+      }
+
+      @MainActor func icon(_ ink: Color) -> some View {
+        Group {
+          if let mate { MateFace(project: mate.project, color: mate.color, face: .idle, size: 16) }
+          else if let provider { ProviderBrandIcon(provider: provider, size: 12) }
+          else if let symbol { Image(systemName: symbol).font(Typography.font(Typography.micro)) }
+          else if let path { FileIcon.forPath(path).image(size: 11, ink: ink) }
+        }.foregroundStyle(ink).frame(width: 14).accessibilityHidden(true)
+      }
     }
     let tabs: [Tab]
+    /// The pane shown.
     let selected: Int
     let focused: Bool
-    let onSelect: (Int) -> Void
-    let onSwap: (Int, Int) -> Void
-    /// A tab dropped on another tab of this stack takes its slot (`pane.stack` reorders mates).
-    let onReorder: (Int, Int) -> Void
-    let onDragStart: (Int) -> Void
-    var onDragEnd: () -> Void = {}
-    let onClose: (Int) -> Void
-    @State private var hovered: Int?
+    let menus: ClairMenuController
+    let onSelect: (Tab) -> Void
+    /// What was dropped, and the tab it was dropped on (nil past the last).
+    let onDrop: @MainActor @Sendable (String, Tab?) -> Void
+    let onDragStart: (Tab) -> Void
+    let onClose: (Tab) -> Void
+    @State private var hovered: WorkbenchTab?
     @State private var isDropTarget = false
-    @State private var tabDropTarget: Int?
+    @State private var tabDropTarget: WorkbenchTab?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
       let row = HStack(spacing: 2) {
-        ForEach(tabs, id: \.id) { tab($0) }
+        ForEach(tabs) { tab($0) }
         Spacer(minLength: 0)
       }.padding(.horizontal, 6)
       // Tabs shrink to 72pt; past that the row scrolls sideways at readable widths. Sized to the pane either way: the
@@ -6330,7 +5995,7 @@ import Observation
           HStack(spacing: 0) {
             ScrollViewReader { proxy in
               ScrollView(.horizontal, showsIndicators: false) { row.frame(maxHeight: .infinity) }
-                .onChange(of: selected, initial: true) { _, id in proxy.scrollTo(id) }
+                .onChange(of: tabs.first { $0.pane == selected }?.id, initial: true) { _, id in if let id { proxy.scrollTo(id) } }
             }
             allTabs
           }
@@ -6340,26 +6005,14 @@ import Observation
       .background { C.canvas.onTapGesture(count: 2) { TitlebarArea.paneHeaderDoubleClick() } }
       .overlay(Rectangle().fill(isDropTarget ? L.ring : L.hairlineFaint).frame(height: 1), alignment: .bottom)
       .animation(reduceMotion ? nil : .easeOut(duration: Motion.overlayDuration), value: hovered)
-      .onDrop(of: [.text], isTargeted: $isDropTarget) { providers in
-        guard let provider = providers.first else { return false }
-        provider.loadObject(ofClass: NSString.self) { object, _ in
-          guard let fromID = (object as? NSString).flatMap({ Int($0 as String) }) else { return }
-          Task { @MainActor in
-            // A mate dropped past the tabs goes last; another pane swaps with the shown one.
-            if tabs.contains(where: { $0.id == fromID }) { if let last = tabs.last?.id, last != fromID { onReorder(fromID, last) } }
-            else if fromID != selected { onSwap(fromID, selected) }
-            onDragEnd()
-          }
-        }
-        return true
-      }
+      .onDrop(of: [.text], isTargeted: $isDropTarget) { Tab.read($0) { onDrop($0, nil) } }
     }
 
     private var allTabs: some View {
       Menu {
-        ForEach(tabs, id: \.id) { t in
-          Button { onSelect(t.id) } label: {
-            if t.id == selected { Label(t.label, systemImage: "checkmark") } else { Text(t.label) }
+        ForEach(tabs) { t in
+          Button { onSelect(t) } label: {
+            if t.pane == selected { Label(t.label, systemImage: "checkmark") } else { Text(t.label) }
           }
         }
       } label: {
@@ -6371,49 +6024,49 @@ import Observation
     }
 
     private func tab(_ t: Tab) -> some View {
-      let on = t.id == selected
+      let on = t.pane == selected
       let ink = on && focused ? C.textSecondary : C.textMuted
       return HStack(spacing: 6) {
-        Group {
-          if let mate = t.mate { MateFace(project: mate.project, color: mate.color, face: .idle, size: 16) }
-          else if let provider = t.provider { ProviderBrandIcon(provider: provider, size: 12) }
-          else if let symbol = t.symbol { Image(systemName: symbol).font(Typography.font(Typography.micro)) }
-          else if let path = t.path { FileIcon.forPath(path).image(size: 11, ink: ink) }
-        }.foregroundStyle(ink).frame(width: 14).accessibilityHidden(true)
+        t.icon(ink)
         Text(t.label).font(Typography.font(Typography.chrome)).fontWeight(on && focused ? .medium : .regular)
           .foregroundStyle(ink).lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
-        Button { onClose(t.id) } label: {
-          Image(systemName: "xmark").font(.system(size: 8.5, weight: .bold)).frame(width: 16, height: 16)
-        }.buttonStyle(HoverWashStyle(radius: 8)).foregroundStyle(C.textMuted)
-          .help(tr("パネルを閉じる")).accessibilityLabel(tr("パネルを閉じる"))
-          .opacity(on || hovered == t.id ? 1 : 0)
+        TabCloseButton(tab: t, size: 16, shown: on || hovered == t.id, hovered: hovered == t.id) { onClose(t) }
       }
       .padding(.leading, 8).padding(.trailing, 3)
       .frame(minWidth: 72, maxWidth: 180).frame(height: 26)
       .background(on ? (focused ? W.selected : W.medium) : hovered == t.id ? W.soft : .clear, in: Capsule())
       .contentShape(Capsule())
-      // Same ring as a titlebar tab's reorder target.
       .overlay(Capsule().stroke(tabDropTarget == t.id ? L.ring : .clear, lineWidth: 1))
       .onHover { hovered = $0 ? t.id : hovered == t.id ? nil : hovered }
-      .onTapGesture { onSelect(t.id) }
-      .onDrag({ onDragStart(t.id); return NSItemProvider(object: NSString(string: "\(t.id)")) }, preview: { PaneDragPreview(id: t.id) })
-      .onDrop(of: [.text], isTargeted: Binding(get: { tabDropTarget == t.id }, set: { tabDropTarget = $0 ? t.id : tabDropTarget == t.id ? nil : tabDropTarget })) { providers in
-        guard let provider = providers.first else { return false }
-        provider.loadObject(ofClass: NSString.self) { object, _ in
-          guard let fromID = (object as? NSString).flatMap({ Int($0 as String) }) else { return }
-          Task { @MainActor in
-            // A mate moves into this slot; any other pane swaps with the shown one, as on the rest of the row.
-            if tabs.contains(where: { $0.id == fromID }) { if fromID != t.id { onReorder(fromID, t.id) } }
-            else { onSwap(fromID, selected) }
-            onDragEnd()
-          }
-        }
-        return true
+      .onTapGesture { onSelect(t) }
+      .clairContextMenu(menus) { t.menu?() ?? ClairMenuSpec(entries: []) }
+      .help(t.help ?? t.label)
+      .onDrag({ onDragStart(t); return t.itemProvider }, preview: { TabDragPreview(tab: t) })
+      .onDrop(of: [.text], isTargeted: Binding(get: { tabDropTarget == t.id }, set: { tabDropTarget = $0 ? t.id : tabDropTarget == t.id ? nil : tabDropTarget })) {
+        Tab.read($0) { onDrop($0, t) }
       }
       .accessibilityElement(children: .contain)
       .accessibilityLabel(t.label)
       .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
-      .accessibilityAction { onSelect(t.id) }
+      .accessibilityAction { onSelect(t) }
+    }
+  }
+
+  /// A shown pane drags as a picture of itself, a tab behind another as its name.
+  private struct TabDragPreview: View {
+    let tab: PaneStackHeader.Tab
+
+    var body: some View {
+      if let pane = tab.pane { PaneDragPreview(id: pane) } else {
+        HStack(spacing: 4) {
+          tab.icon(C.chromeInk)
+          Text(tab.label).font(Typography.font(Typography.chromeStrong)).lineLimit(1)
+        }
+        .foregroundStyle(C.chromeInk).padding(.horizontal, 10).frame(height: RowHeight.control)
+        .background(C.surface, in: RoundedRectangle(cornerRadius: Radius.card))
+        .overlay(RoundedRectangle(cornerRadius: Radius.card).stroke(L.ring, lineWidth: 1))
+        .opacity(0.9)
+      }
     }
   }
 
@@ -6589,17 +6242,16 @@ import Observation
   private struct PaneView: View {
     let node: PaneTree.Node
     let focused: Int
-    let launches: [Int: AgentLaunch]
-    let project: String
+    let st: ClairStateReader
+    let menus: ClairMenuController
     let onFocus: (Int) -> Void
     let onFacts: (Int, Int, Int?, (title: String, body: String)?) -> Void
     let onTitle: (Int, String) -> Void
-    /// A terminal pane's live title (OSC 0/2, e.g. what `claude` is doing); a chat pane's first request.
-    let title: (Int) -> String
-    /// The agent running in a terminal pane (its header shows the provider's icon).
-    var provider: (Int) -> String? = { _ in nil }
-    /// The Mate whose request runs in a terminal pane (`todo.run`): its tab wears the Mate's face and name.
-    var mate: (Int) -> PaneMate? = { _ in nil }
+    /// The tabs on top of the frame holding these panes.
+    let tabs: ([Int]) -> [PaneStackHeader.Tab]
+    let onSelect: (PaneStackHeader.Tab) -> Void
+    let onClose: (PaneStackHeader.Tab) -> Void
+    let onReorder: (PaneStackHeader.Tab, PaneStackHeader.Tab) -> Void
     let onRatio: (Int, Double) -> Void
     let editor: EditorPane
     /// The editor pane showing the active diff tab instead of its file, and that diff.
@@ -6609,7 +6261,7 @@ import Observation
     let run: (String, CommandInput) -> Void
     /// Pane whose header handle is being dragged; other panes show edge drop zones meanwhile.
     @Binding var dragging: Int?
-    /// File tab being dragged from the titlebar; editor panes show edge drop zones meanwhile.
+    /// File tab being dragged from a pane's tab row; editor panes show edge drop zones meanwhile.
     @Binding var draggingTab: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var shown = false
@@ -6626,32 +6278,25 @@ import Observation
     @ViewBuilder
     private func parts(_ axis: PaneTree.Axis, _ total: CGFloat, _ a: PaneTree.Node, _ b: PaneTree.Node, ratio: Double) -> some View {
       let h = axis == .horizontal
-      PaneView(node: a, focused: focused, launches: launches, project: project, onFocus: onFocus, onFacts: onFacts, onTitle: onTitle, title: title, provider: provider, mate: mate, onRatio: onRatio, editor: editor, diff: diff, chat: chat, run: run, dragging: $dragging, draggingTab: $draggingTab)
+      PaneView(node: a, focused: focused, st: st, menus: menus, onFocus: onFocus, onFacts: onFacts, onTitle: onTitle, tabs: tabs, onSelect: onSelect, onClose: onClose, onReorder: onReorder, onRatio: onRatio, editor: editor, diff: diff, chat: chat, run: run, dragging: $dragging, draggingTab: $draggingTab)
         .frame(width: h ? total * ratio : nil, height: h ? nil : total * ratio)
       // The wallpaper shows between pane cards.
       Color.clear.frame(width: h ? DesignTokens.Glass.inset : nil, height: h ? nil : DesignTokens.Glass.inset)
-      PaneView(node: b, focused: focused, launches: launches, project: project, onFocus: onFocus, onFacts: onFacts, onTitle: onTitle, title: title, provider: provider, mate: mate, onRatio: onRatio, editor: editor, diff: diff, chat: chat, run: run, dragging: $dragging, draggingTab: $draggingTab)
+      PaneView(node: b, focused: focused, st: st, menus: menus, onFocus: onFocus, onFacts: onFacts, onTitle: onTitle, tabs: tabs, onSelect: onSelect, onClose: onClose, onReorder: onReorder, onRatio: onRatio, editor: editor, diff: diff, chat: chat, run: run, dragging: $dragging, draggingTab: $draggingTab)
     }
 
-    /// What a pane's header or stack tab shows: a title and the identity icon (agent brand, SF Symbol, or file icon).
-    private func identity(_ id: Int, _ kind: PaneKind) -> PaneStackHeader.Tab {
-      switch kind {
-      case .preview:
-        let path = editor.previews[id] ?? editor.path
-        return .init(id: id, label: path.map { ($0 as NSString).lastPathComponent } ?? title(id), path: path)
-      case .terminal:
-        if let m = mate(id) { return .init(id: id, label: "\(Mate.name(m.project)) · \(m.title ?? title(id))", mate: m) }
-        return .init(id: id, label: title(id), provider: provider(id), symbol: "terminal")
-      case .chat: return .init(id: id, label: title(id), provider: AgentHistory.Provider.claude.rawValue, symbol: "bubble.left.and.bubble.right")
-      case .editor:
-        let path = editor.editorFiles[id] ?? editor.path
-        if let path, AgentHistory.id(tab: path) != nil { return .init(id: id, label: tr("チャット履歴"), symbol: "bubble.left.and.bubble.right") }
-        return .init(id: id, label: path.map { ($0 as NSString).lastPathComponent } ?? tr("エディタ"), symbol: path == nil ? "doc" : nil, path: path)
-      case .graph: return .init(id: id, label: tr("コミットグラフ"), symbol: "arrow.triangle.branch")
-      }
+    /// A tab dropped on this frame's row: one of its own moves there, any other pane swaps with the one shown.
+    private func drop(_ text: String, on target: PaneStackHeader.Tab?, in row: [PaneStackHeader.Tab], shown id: Int) {
+      if let from = row.first(where: { $0.dragText == text }) {
+        if let to = target ?? row.last, to.id != from.id { onReorder(from, to) }
+      } else if let pane = Int(text), pane != id { run("pane.swap", ["idA": .int(pane), "idB": .int(id)]) }
+      dragging = nil; draggingTab = nil
     }
 
-    private func close(_ id: Int) { run("pane.focus", ["id": .int(id)]); run("pane.close", [:]) }
+    private func startDrag(_ tab: PaneStackHeader.Tab) {
+      if let pane = tab.pane { dragging = pane }
+      else if case .file(let path) = tab.id, !FileBrowser.isVirtualTab(path) { draggingTab = path }
+    }
 
     var body: some View {
       switch node {
@@ -6664,41 +6309,28 @@ import Observation
       }
     }
 
-    /// One pane card. A stacked pane's header is the stack's tab row (only the selected pane is drawn).
+    /// One pane card, under the tabs of its frame (only the selected one is drawn). The home screen has none.
     @ViewBuilder
     private func card(_ id: Int, _ kind: PaneKind, stack: [(id: Int, kind: PaneKind)]?) -> some View {
-      // An editor showing a file gets the pane header (file name; its breadcrumb sits below). The home screen, a diff
-      // (DiffView has its own header) and virtual tabs (browser, history, proposal) keep their own chrome.
-      let file = (editor.editorFiles[id] ?? editor.path).flatMap { FileBrowser.isVirtualTab($0) ? nil : $0 }
-      let header = kind == .editor ? file != nil && diff?.pane != id : kind != .graph
+      let row = tabs([id] + (stack ?? []).map(\.id).filter { $0 != id })
+      let root = st.home(ofPane: id)?.path, key = st.terminalKey(pane: id)
         VStack(spacing: 0) {
-          if let stack {
-            PaneStackHeader(
-              tabs: stack.map { identity($0.id, $0.kind) }, selected: id, focused: id == focused,
-              onSelect: { onFocus($0) },
-              onSwap: { run("pane.swap", ["idA": .int($0), "idB": .int($1)]) },
-              onReorder: { run("pane.stack", ["id": .int($0), "target": .int($1)]) },
-              onDragStart: { dragging = $0 }, onDragEnd: { dragging = nil },
-              onClose: close)
-          } else if header {
-            let tab = identity(id, kind)
-            PaneHeaderView(
-              id: id, label: tab.label, mate: tab.mate, provider: tab.provider, symbol: tab.symbol, path: tab.path,
-              focused: id == focused,
-              terminalKey: kind == .terminal ? ClairWorkbenchStore.terminalKey(root: project, pane: id) : nil,
-              onSwap: { run("pane.swap", ["idA": .int($0), "idB": .int($1)]) },
-              onDragStart: { dragging = id }, onDragEnd: { dragging = nil },
-              onClose: { close(id) })
+          if row.count > 1 {
+            PaneStackHeader(tabs: row, selected: id, focused: id == focused, menus: menus, onSelect: onSelect,
+              onDrop: { drop($0, on: $1, in: row, shown: id) }, onDragStart: startDrag, onClose: onClose)
+          } else if let tab = row.first {
+            PaneHeaderView(tab: tab, focused: id == focused, menus: menus,
+              onDrop: { drop($0, on: nil, in: row, shown: id) }, onDragStart: { startDrag(tab) }, onClose: { onClose(tab) })
           }
           ZStack {
             C.surface
-            if kind == .terminal { ClairGhosttySurface(launch: launches[id].map { ($0.command, $0.cwd) } ?? (project.hasPrefix("/") ? ("", project) : nil), pane: id, sessionKey: ClairWorkbenchStore.terminalKey(root: project, pane: id), focused: id == focused, onFocus: { if id != focused { onFocus(id) } }, onFacts: { onFacts(id, $0, $1, $2) }, onTitle: { onTitle(id, $0) }, onOpenFile: { path, line, column in
+            if kind == .terminal { ClairGhosttySurface(launch: st.launches[id].map { ($0.command, $0.cwd) } ?? root.map { ("", $0) }, pane: id, sessionKey: key, focused: id == focused, onFocus: { if id != focused { onFocus(id) } }, onFacts: { onFacts(id, $0, $1, $2) }, onTitle: { onTitle(id, $0) }, onOpenFile: { path, line, column in
               var input: CommandInput = ["path": .string(path)]
               if let line { input["line"] = .int(line) }
               if let column { input["column"] = .int(column) }
               run("file.open", input)
-            }).id(ClairWorkbenchStore.terminalKey(root: project, pane: id)) }  // one surface per terminal leaf, attached to the daemon shell keyed by project#pane; .id rebuilds it on a project switch (updateNSView never re-attaches)
-            else if kind == .graph { CommitGraphPane(root: project) }
+            }).id(key) }  // one surface per terminal leaf, attached to the daemon shell of that key; .id rebuilds it when two panes swap (updateNSView never re-attaches)
+            else if kind == .graph { CommitGraphPane(root: st.store.activeRoot ?? "") }
             else if kind == .chat { chat(id) }
             // A Mate's file (`mate.preview`): drawn as it reads. An HTML tool is also an absolute path.
             else if kind == .preview, editor.artifacts.contains(id), let path = editor.previews[id] {
@@ -6774,15 +6406,3 @@ import Observation
     }
   }
 #endif
-
-/// The board's editor-column tabs are 200pt wide; the tab column fills its width with them, or shows icons only while folded.
-enum TabWidth { case fixed, fill, icon }
-private struct TabWidthKey: EnvironmentKey { static let defaultValue = TabWidth.fixed }
-extension EnvironmentValues {
-  var clairTabWidth: TabWidth {
-    get { self[TabWidthKey.self] }
-    set { self[TabWidthKey.self] = newValue }
-  }
-  /// Set while a tab sits inside an always-shown agent card: the card owns the hover, so the tab paints no wash of its own.
-  @Entry var clairTabCardHovered: Bool? = nil
-}

@@ -40,9 +40,9 @@ public enum WorkbenchTab: Sendable, Codable, Hashable {
 }
 
 // V04: Project model, real file tree, and layout persistence for the Mac workbench.
-// A Project is any local folder (Git optional). Per-Project layout/tabs are kept
-// while switching and restored across launches; anything unrestorable degrades
-// to the default layout instead of failing.
+// A Project is any local folder (Git optional). The window's one set of panes and
+// tabs is restored across launches (ADR-0046); anything unrestorable degrades to
+// the home screen instead of failing.
 
 public struct WorkbenchProject: Sendable, Codable, Equatable {
   public let name: String
@@ -50,14 +50,17 @@ public struct WorkbenchProject: Sendable, Codable, Equatable {
   /// Managed worktree only: the repository it was created from and its branch (V06).
   public var origin: String? = nil
   public var branch: String? = nil
-  /// Titlebar tab group: display name and `GroupColor` key. `name` stays the identity key
-  /// (layouts, terminal reattach by `project#pane`), so a rename only changes what is shown.
+  /// Display name and `GroupColor` key. `name` stays the identity key
+  /// (terminal reattach by `project#pane`), so a rename only changes what is shown.
   public var label: String? = nil
   public var color: String? = nil
   /// Extra folders (absolute) shown beside the root. Their files sit in `files` under their path
   /// relative to the root (`../docs/…`), so every `root + "/" + rel` join resolves them unchanged.
   /// Optional so workspaces saved before this field still decode.
   public var folders: [String]? = nil
+
+  /// What a Project saved without a colour showed, by its place in the list; kept as its own from ADR-0046 on.
+  static let colors = ["blue", "green", "amber"]
 
   /// A random hue at a fixed, chrome-friendly saturation/brightness, as `#rrggbb`.
   public static func randomColor() -> String {
@@ -101,7 +104,7 @@ public struct WorkbenchProject: Sendable, Codable, Equatable {
     return WorkbenchProject(name: dir.lastPathComponent, path: dir.path)
   }
 
-  static func owner(of file: String, in projects: [WorkbenchProject]) -> WorkbenchProject? {
+  public static func owner(of file: String, in projects: [WorkbenchProject]) -> WorkbenchProject? {
     projects.filter { file.hasPrefix($0.path + "/") }.max { $0.path.count < $1.path.count }
   }
 
@@ -128,8 +131,8 @@ public struct WorkbenchProject: Sendable, Codable, Equatable {
   }
 }
 
-/// Restorable per-Project UI state.
-public struct ProjectLayout: Sendable, Codable, Equatable {
+/// The window's one set of panes and tabs (ADR-0046), as saved. Before, each Project had its own (`merged`).
+public struct WorkspaceLayout: Sendable, Codable, Equatable {
   public var tree = PaneTree(single: .editor)
   public var tabs: [String] = []
   public var active: String?
@@ -142,6 +145,8 @@ public struct ProjectLayout: Sendable, Codable, Equatable {
   /// Agent terminals by pane id. Interactive ones are persisted so a restart keeps a board card's `agent=` link and
   /// can resume the reported session; delegated runs are not (a restore must not re-run a task).
   public var launches: [Int: AgentLaunch] = [:]
+  /// `WorkbenchState.homes`.
+  public var homes: [Int: String] = [:]
   /// Preview pane id → bound file, persisted so a restored preview keeps showing its own file.
   public var previews: [Int: String] = [:]
   /// `WorkbenchState.artifacts`, persisted like `previews`.
@@ -156,9 +161,9 @@ public struct ProjectLayout: Sendable, Codable, Equatable {
   public var fontZoom: [Int: Int] = [:]
   /// Card → the tabs its conversation was last left with (`WorkbenchState.mateViews`).
   public var mateViews: [String: [WorkbenchTab]] = [:]
-  /// Every pane closed in this Project only; not persisted (restore reopens the layout).
+  /// Every pane closed; not persisted (restore reopens the layout).
   public var panesClosed = false
-  private enum CodingKeys: String, CodingKey { case tree, tabs, active, dirty, expanded, launches, diffTabs, activeDiff, recent, previews, artifacts, chats, editorFiles, fontZoom, mateViews }
+  private enum CodingKeys: String, CodingKey { case tree, tabs, active, dirty, expanded, launches, homes, diffTabs, activeDiff, recent, previews, artifacts, chats, editorFiles, fontZoom, mateViews }
   private enum OldKeys: String, CodingKey { case mates }
 
   public init() {}
@@ -166,23 +171,30 @@ public struct ProjectLayout: Sendable, Codable, Equatable {
   /// The tabs in the order their panes stand on screen, left to right and top to bottom (owner, 2026-12-24). What has no
   /// pane of its own — a file no editor shows, a diff — stands with the file of the editor it opens in.
   public var titlebarTabs: [WorkbenchTab] {
+    var seen = Set<WorkbenchTab>()  // a ⌘D copy of a file is not a second tab
+    return paneTabs(tree.leaves.map(\.id)).filter { seen.insert($0).inserted }
+  }
+
+  /// The tabs on top of a frame (ADR-0046), where `ids` are the panes in it: each pane's own, and in the current editor's
+  /// place also the files and diffs no pane shows. With no editor open those stand on the first pane, never out of sight.
+  public func paneTabs(_ ids: [Int]) -> [WorkbenchTab] {
     let editors = tree.leaves.filter { $0.kind == .editor }.map(\.id)
     let current = editors.first { editorFiles[$0] == nil } ?? editors.first
     let others = Set(editors.filter { $0 != current }.compactMap { editorFiles[$0] ?? active })
-    let here = tabs.filter { !others.contains($0) }.map(WorkbenchTab.file) + diffTabs.map(WorkbenchTab.diff)
-    var seen = Set<String>()  // a ⌘D copy of a file is not a second tab
-    return (current == nil ? here : []) + tree.leaves.flatMap { leaf -> [WorkbenchTab] in
-      switch leaf.kind {
-      case .terminal: return [.terminal(leaf.id)]
-      case .graph: return [.graph(leaf.id)]
-      case .preview: return [.preview(leaf.id)]
-      case .chat: return [.chat(leaf.id)]
-      case .editor:
-        guard leaf.id != current else { return here }
-        guard let file = editorFiles[leaf.id] ?? active, tabs.contains(file), seen.insert(file).inserted else { return [] }
-        return [.file(file)]
+    let own = current.flatMap { editorFiles[$0] } ?? active
+    let here = tabs.filter { $0 == own || !others.contains($0) }.map(WorkbenchTab.file) + diffTabs.map(WorkbenchTab.diff)
+    let host = current ?? tree.leaves.first?.id
+    var seen = Set<WorkbenchTab>()
+    return tree.leaves.filter { ids.contains($0.id) }.flatMap { leaf -> [WorkbenchTab] in
+      let shown: [WorkbenchTab] = switch leaf.kind {
+      case .terminal: [.terminal(leaf.id)]
+      case .graph: [.graph(leaf.id)]
+      case .preview: [.preview(leaf.id)]
+      case .chat: [.chat(leaf.id)]
+      case .editor: leaf.id == current ? [] : (editorFiles[leaf.id] ?? active).flatMap { tabs.contains($0) ? [.file($0)] : nil } ?? []
       }
-    }
+      return (leaf.id == host ? here : []) + shown
+    }.filter { seen.insert($0).inserted }
   }
 
   public init(tree: PaneTree, tabs: [String], active: String?, dirty: Set<String>, expanded: Set<String>, launches: [Int: AgentLaunch], panesClosed: Bool, diffTabs: [WorkbenchDiffTab], activeDiff: WorkbenchDiffTab?) {
@@ -206,6 +218,7 @@ public struct ProjectLayout: Sendable, Codable, Equatable {
     artifacts = try c.decodeIfPresent(Set<Int>.self, forKey: .artifacts)
       ?? Set(previews.filter { $0.value.hasPrefix("/") && !HTMLTools.isTool($0.value) }.keys)
     chats = try c.decodeIfPresent([Int: String].self, forKey: .chats) ?? [:]
+    homes = try c.decodeIfPresent([Int: String].self, forKey: .homes) ?? [:]
     editorFiles = try c.decodeIfPresent([Int: String].self, forKey: .editorFiles) ?? [:]
     fontZoom = try c.decodeIfPresent([Int: Int].self, forKey: .fontZoom) ?? [:]
     mateViews = try c.decodeIfPresent([String: [WorkbenchTab]].self, forKey: .mateViews) ?? [:]
@@ -220,9 +233,9 @@ public struct ProjectLayout: Sendable, Codable, Equatable {
   }
 }
 
-extension ProjectLayout {
+extension WorkspaceLayout {
   /// Saved before ADR-0046: the files were relative to the Project at `root`. Paths that are absolute already stay.
-  func absolute(from root: String) -> ProjectLayout {
+  func absolute(from root: String) -> WorkspaceLayout {
     func file(_ p: String) -> String { WorkbenchState.absolute(p, in: root) }
     func diff(_ d: WorkbenchDiffTab) -> WorkbenchDiffTab { var d = d; d.root = d.root ?? root; return d }
     var l = self
@@ -232,10 +245,83 @@ extension ProjectLayout {
     l.mateViews = mateViews.mapValues { $0.map { switch $0 { case .file(let p): .file(file(p)); case .diff(let d): .diff(diff(d)); default: $0 } } }
     return l
   }
+
+  /// Drops what a saved layout can no longer show.
+  mutating func sanitize() {
+    diffTabs = diffTabs.filter { target in
+      !target.path.isEmpty && !target.path.hasPrefix("/") && !target.path.split(separator: "/").contains("..")
+    }
+    if activeDiff.map(diffTabs.contains) != true { activeDiff = nil }
+    if !tree.isValid {
+      // The ids the broken tree may have used stay used: their shells may still run.
+      let used = max(tree.nextID, ((tree.leaves.map(\.id) + tree.background + launches.keys).max() ?? 0) + 1)
+      tree = PaneTree(single: .editor)
+      tree.reserve(used)
+    }
+    if activeDiff != nil { tree.ensureEditorAtLeft() }  // layouts saved while a diff covered the whole pane area may have no editor
+    launches = launches.filter { id, _ in tree.holds(id) }
+    homes = homes.filter { id, _ in tree.holds(id) }
+    previews = previews.filter { id, _ in tree.leaves.contains { $0.id == id } }
+    artifacts.formIntersection(previews.keys)
+    chats = chats.filter { id, _ in tree.leaves.contains { $0.id == id && $0.kind == .chat } }
+    editorFiles = editorFiles.filter { id, file in tabs.contains(file) && tree.leaves.contains { $0.id == id && $0.kind == .editor } }
+    fontZoom = fontZoom.filter { id, _ in tree.leaves.contains { $0.id == id } }
+    let open = Set(titlebarTabs)
+    mateViews = mateViews.mapValues { $0.filter(open.contains) }.filter { !$0.value.isEmpty }
+  }
+
+  /// One layout from the ones each Project had before ADR-0046. The first (the Project shown) keeps its panes as they
+  /// are; what the others had open goes behind its panes, and every terminal keeps the key its shell and card know it by.
+  /// The commit graph is not brought along: it shows the repository chosen on the left.
+  static func merged(_ layouts: [(root: String, layout: WorkspaceLayout)]) -> WorkspaceLayout {
+    let layouts = layouts.map { root, l in var l = l; l.sanitize(); return (root: root, layout: l) }
+    guard let first = layouts.first else { return WorkspaceLayout() }
+    var all = first.layout
+    func sessions(_ l: WorkspaceLayout) -> [Int] { l.tree.terminals + l.tree.leaves.filter { $0.kind == .chat }.map(\.id) }
+    for id in sessions(all) { all.homes[id] = WorkbenchState.terminalKey(first.root, id) }
+    // Past every id in use, so that a new terminal's key (`root#id`) is never one of theirs.
+    all.tree.reserve(layouts.map(\.layout.tree.nextID).max()!)
+    for (root, l) in layouts.dropFirst() {
+      var ids: [Int: Int] = [:]
+      for id in l.tree.background { ids[id] = all.tree.addBackground() }
+      for (id, kind) in l.tree.leaves where ids[id] == nil {
+        switch kind {
+        case .editor, .graph: continue
+        case .preview: if let file = l.previews[id], !all.previews.values.contains(file) { ids[id] = all.tree.addBehind(kind) }
+        case .terminal, .chat: ids[id] = all.tree.addBehind(kind)
+        }
+      }
+      func moved<T>(_ from: [Int: T]) -> [(Int, T)] { from.compactMap { id, v in ids[id].map { ($0, v) } } }
+      for (id, v) in moved(l.launches) { all.launches[id] = v }
+      for (id, v) in moved(l.previews) { all.previews[id] = v }
+      for (id, v) in moved(l.chats) { all.chats[id] = v }
+      for (id, v) in moved(l.fontZoom) { all.fontZoom[id] = v }
+      all.artifacts.formUnion(l.artifacts.compactMap { ids[$0] })
+      for id in sessions(l) { all.homes[ids[id]!] = WorkbenchState.terminalKey(root, id) }
+      all.tabs += l.tabs.filter { !all.tabs.contains($0) }
+      all.diffTabs += l.diffTabs.filter { !all.diffTabs.contains($0) }
+      if all.active == nil { all.active = l.active }
+      all.recent += l.recent.filter { !all.recent.contains($0) }
+      for (card, view) in l.mateViews where all.mateViews[card] == nil {
+        all.mateViews[card] = view.compactMap { tab in
+          switch tab {
+          case .file, .diff: tab
+          case .terminal(let id): ids[id].map(WorkbenchTab.terminal)
+          case .preview(let id): ids[id].map(WorkbenchTab.preview)
+          case .chat(let id): ids[id].map(WorkbenchTab.chat)
+          case .graph: nil
+          }
+        }
+      }
+    }
+    all.recent = Array(all.recent.prefix(50))
+    if !(all.tabs.isEmpty && all.diffTabs.isEmpty), !all.tree.leaves.contains(where: { $0.kind == .editor }) { _ = all.tree.addBehind(.editor) }
+    return all
+  }
 }
 
 extension WorkbenchState {
-  /// The folder chosen on the left: the file tree, search and Git show it.
+  /// The folder chosen on the left, which the file tree, search and Git show; in a call from a terminal, that terminal's (`acting`).
   var root: String? { current?.path }
 
   public static func absolute(_ path: String, in root: String) -> String {
@@ -258,13 +344,13 @@ extension WorkbenchState {
     path.hasPrefix("/") ? WorkbenchProject.home(of: path, in: projects) : root.map { ($0, path) }
   }
 
-  var layout: ProjectLayout {
+  var layout: WorkspaceLayout {
     get {
-      var l = ProjectLayout(tree: tree, tabs: tabs, active: active, dirty: dirty, expanded: expanded, launches: launches, panesClosed: panesClosed, diffTabs: diffTabs, activeDiff: activeDiff)
-      l.previews = previews; l.artifacts = artifacts; l.chats = chats; l.editorFiles = editorFiles; l.fontZoom = fontZoom; l.mateViews = mateViews; l.recent = recent
+      var l = WorkspaceLayout(tree: tree, tabs: tabs, active: active, dirty: dirty, expanded: expanded, launches: launches, panesClosed: panesClosed, diffTabs: diffTabs, activeDiff: activeDiff)
+      l.homes = homes; l.previews = previews; l.artifacts = artifacts; l.chats = chats; l.editorFiles = editorFiles; l.fontZoom = fontZoom; l.mateViews = mateViews; l.recent = recent
       return l
     }
-    set { tree = newValue.tree; tabs = newValue.tabs; activeDiff = newValue.activeDiff; active = newValue.active; dirty = newValue.dirty; expanded = newValue.expanded; launches = newValue.launches; previews = newValue.previews; artifacts = newValue.artifacts; chats = newValue.chats; editorFiles = newValue.editorFiles; fontZoom = newValue.fontZoom; mateViews = newValue.mateViews; panesClosed = newValue.panesClosed; diffTabs = newValue.diffTabs; recent = newValue.recent }
+    set { tree = newValue.tree; tabs = newValue.tabs; activeDiff = newValue.activeDiff; active = newValue.active; dirty = newValue.dirty; expanded = newValue.expanded; launches = newValue.launches; homes = newValue.homes; previews = newValue.previews; artifacts = newValue.artifacts; chats = newValue.chats; editorFiles = newValue.editorFiles; fontZoom = newValue.fontZoom; mateViews = newValue.mateViews; panesClosed = newValue.panesClosed; diffTabs = newValue.diffTabs; recent = newValue.recent }
   }
 
   /// The open Project with the deepest root containing `file` (a nested Project wins over its parent).
@@ -286,26 +372,15 @@ extension WorkbenchState {
     return added
   }
 
-  /// Opens an absolute, normalized file path in its owning Project. The requested file opens immediately;
-  /// the GUI fills the rest of a newly discovered Project in the background instead of blocking on a full walk.
+  /// Opens an absolute, normalized file path as a tab; what is chosen on the left stays (ADR-0046). The first file of an
+  /// empty Clair makes its folder a Project.
   mutating func openFile(_ file: String) {
-    // Ad-hoc (outside every open Project, Git repository or not): a tab at the end of the active Project, instead of
-    // turning the file's repository or folder into a Project — agents open files across many repositories and each new
-    // Project crowded the tab bar (2026-11-17 owner request). Not added to the explorer.
-    if owner(of: file) == nil, root != nil { openTab(file); return }
-    let owner = owner(of: file) ?? WorkbenchProject.root(containing: file)
-    openProject(owner, scanFiles: false)
-    let rel = String(file.dropFirst(owner.path.count + 1))
-    if !files.contains(where: { $0.path == rel }) { files.append(WorkbenchFile(path: rel, status: nil)) }  // outside the scan (skipped dir)
+    if root == nil { openProject(owner(of: file) ?? WorkbenchProject.root(containing: file), scanFiles: false) }
     openTab(file)
   }
 
-  /// `clair open --wait`: whether any open Project still has a tab on `file` (absolute, normalized).
-  func isOpen(_ file: String) -> Bool {
-    projects.contains { p in
-      (p.name == project ? tabs : layouts[p.name]?.tabs ?? []).contains(file)
-    }
-  }
+  /// `clair open --wait`: whether there is still a tab on `file` (absolute, normalized).
+  func isOpen(_ file: String) -> Bool { tabs.contains(file) }
 
   /// A browser or history tab is not a Project file, so a rescan of the tree keeps it; a proposal tab lives only as long
   /// as its (transient) proposal.
@@ -365,6 +440,8 @@ extension WorkbenchState {
   /// Titlebar order and selection are shared by shortcuts and native chrome.
   /// The focused editor shows the active file; split editors' files are ordinary file tabs, not extra ones.
   public var titlebarTabs: [WorkbenchTab] { layout.titlebarTabs }
+  /// The tabs on top of the frame holding the panes `ids`.
+  public func paneTabs(_ ids: [Int]) -> [WorkbenchTab] { layout.paneTabs(ids) }
 
   /// The editor pane showing `activeDiff` in place of its file: the current (unpinned) editor. Other panes stay on screen.
   public var diffPane: Int? {
@@ -376,7 +453,7 @@ extension WorkbenchState {
   public var selectedTitlebarTab: WorkbenchTab? { tab(in: tree.focused) }
 
   /// What pane `id` shows, as its tab; nil for the home screen.
-  func tab(in id: Int) -> WorkbenchTab? {
+  public func tab(in id: Int) -> WorkbenchTab? {
     guard let pane = tree.leaves.first(where: { $0.id == id }) else { return nil }
     switch pane.kind {
     case .editor:
@@ -456,77 +533,38 @@ extension WorkbenchState {
   }
 
   mutating func cycleTab(_ direction: Int) {
-    // Every Project's tabs in titlebar order, so cycling past a group's edge switches Project.
-    // The shown layout always takes part, even before its Project is registered.
-    var groups = projects
-    if !groups.contains(where: { $0.name == project }) { groups.insert(WorkbenchProject(name: project, path: ""), at: 0) }
-    let all = groups.flatMap { p in
-      (p.name == project ? titlebarTabs : layouts[p.name]?.titlebarTabs ?? []).map { (p, $0) }
-    }
+    let all = titlebarTabs
     guard !all.isEmpty else { return }
-    let current = all.firstIndex { $0.0.name == project && $0.1 == selectedTitlebarTab }
-      ?? all.firstIndex { $0.0.name == project } ?? 0
-    // A folded group's tabs are skipped; with every group folded there is nothing to cycle to.
-    guard let step = (1...all.count).first(where: { !collapsedGroups.contains(all[(current + direction * $0 + all.count * $0) % all.count].0.name) })
-    else { return }
-    let (target, tab) = all[(current + direction * step + all.count * step) % all.count]
-    if target.name != project { switchProject(to: target, scanFiles: false) }
-    selectTab(tab)
+    let current = selectedTitlebarTab.flatMap(all.firstIndex) ?? 0
+    selectTab(all[(current + direction + all.count) % all.count])
   }
 
-  /// Stashes the current Project's layout and loads the target's layout. The GUI can skip the
-  /// initial disk/Git scan so its first frame is never held up; its file watcher fills the tree
+  /// Chooses `p` on the left: the file tree, search, ⌘P and Git show it, and nothing on the right moves (ADR-0046). The
+  /// GUI can skip the initial disk/Git scan so its first frame is never held up; its file watcher fills the tree
   /// immediately afterwards on a utility queue.
   public mutating func switchProject(to p: WorkbenchProject, scanFiles: Bool = true) {
-    if project != p.name { editorContext = nil }
-    // A tree that was never scanned (switched away before the deferred scan landed) is not a cache: reconciling the
-    // tabs against it on return would close every tab.
-    rememberMateView()
-    if !project.isEmpty { layouts[project] = layout; if !files.isEmpty { filesCache[project] = files } }
-    // A managed worktree Project left with nothing in it (no tab, diff, unsaved change, launch or non-editor pane) closes
-    // itself, so board cards do not pile worktrees up in the tab bar (2026-11-17 owner request). One never shown has no
-    // layout yet and stays.
-    let idle = projects.filter { q in
-      q.origin != nil && q.name != p.name && layouts[q.name].map { l in
-        l.tabs.isEmpty && l.diffTabs.isEmpty && l.dirty.isEmpty && l.launches.isEmpty && l.tree.leaves.allSatisfy { $0.kind == .editor }
-      } == true
-    }.map(\.name)
+    settlePanes()
+    // A tree that was never scanned (switched away before the deferred scan landed) is not a cache.
+    if !project.isEmpty { explorers[project] = expanded; if !files.isEmpty { filesCache[project] = files } }
+    else { layout = WorkspaceLayout() }  // the sample a fresh state starts with
+    // A managed worktree left with nothing open in it (no tab, diff or terminal) closes itself, so board cards do not pile
+    // worktrees up in the list (2026-11-17 owner request). One never shown stays.
+    let idle = projects.filter { $0.origin != nil && $0.name != p.name && explorers[$0.name] != nil && !inUse($0) }.map(\.name)
     projects.removeAll { idle.contains($0.name) }
-    for n in idle { layouts[n] = nil; filesCache[n] = nil }
+    for n in idle { forget(n) }
     project = p.name
+    expanded = explorers[p.name] ?? []
     // A revisited Project shows its last tree at once; the GUI rescans in the background (a scan walks the disk and runs `git status`).
-    let cached = filesCache[p.name]
-    WorkbenchFiles.setOpened(layouts[p.name]?.expanded ?? [], root: p.path, folders: p.folders ?? [])
-    files = cached ?? (scanFiles ? WorkbenchFiles.scan(p.path, folders: p.folders ?? []) : [])
-    var l = layouts[p.name] ?? ProjectLayout()
-    // A managed worktree keeps the single editor: a terminal would stop it closing itself when left idle (above).
-    if layouts[p.name] == nil, p.origin == nil, choices["projectLayout"] != "空" { l.tree = .recommended }
-    // With a deferred first scan, keep restored tabs until the background result tells us which
-    // paths still exist. Cached and synchronous trees can be reconciled immediately.
-    if cached != nil || scanFiles {
-      let paths = Set(files.map(\.path))
-      l.tabs = l.tabs.filter { keepsTab($0, scanned: paths) }
-      l.dirty.formIntersection(l.tabs)
-      if l.active.map(l.tabs.contains) != true { l.active = l.tabs.last }
-    }
-    l.diffTabs = l.diffTabs.filter { target in
-      !target.path.isEmpty && !target.path.hasPrefix("/") && !target.path.split(separator: "/").contains("..")
-    }
-    if l.activeDiff.map(l.diffTabs.contains) != true { l.activeDiff = nil }
-    if !l.tree.isValid { l.tree = PaneTree(single: .editor) }
-    if l.activeDiff != nil { l.tree.ensureEditorAtLeft() }  // layouts saved while a diff covered the whole pane area may have no editor
-    l.launches = l.launches.filter { id, _ in l.tree.holds(id) }
-    l.previews = l.previews.filter { id, _ in l.tree.leaves.contains { $0.id == id } }
-    l.artifacts.formIntersection(l.previews.keys)
-    l.chats = l.chats.filter { id, _ in l.tree.leaves.contains { $0.id == id && $0.kind == .chat } }
-    l.editorFiles = l.editorFiles.filter { id, file in l.tabs.contains(file) && l.tree.leaves.contains { $0.id == id && $0.kind == .editor } }
-    l.fontZoom = l.fontZoom.filter { id, _ in l.tree.leaves.contains { $0.id == id } }
-    let open = Set(l.titlebarTabs)
-    l.mateViews = l.mateViews.mapValues { $0.filter(open.contains) }.filter { !$0.value.isEmpty }
-    layout = l
-    mateArrival = paneView
-    notices.markRead(project: p.name)  // looking at a Project clears its badge
+    WorkbenchFiles.setOpened(expanded, root: p.path, folders: p.folders ?? [])
+    files = filesCache[p.name] ?? (scanFiles ? WorkbenchFiles.scan(p.path, folders: p.folders ?? []) : [])
   }
+
+  /// A tab, a diff, a terminal or a chat of `p` is open.
+  func inUse(_ p: WorkbenchProject) -> Bool {
+    tabs.contains { $0.hasPrefix(p.path + "/") } || diffTabs.contains { $0.root == p.path } || sessionPanes.contains { home(ofPane: $0)?.path == p.path }
+  }
+
+  mutating func forget(_ name: String) { explorers[name] = nil; filesCache[name] = nil }
 }
 
 public enum WorkbenchFiles {
@@ -747,7 +785,10 @@ public enum WorkbenchFiles {
 private struct WorkspaceSnapshot: Codable {
   var projects: [WorkbenchProject]
   var project: String
-  var layouts: [String: ProjectLayout]
+  var layout: WorkspaceLayout?
+  /// Before ADR-0046: every Project's own.
+  var layouts: [String: WorkspaceLayout]?
+  var explorers: [String: Set<String>]?
   var toggles: [String: Bool]
   var choices: [String: String]?
   var shortcuts: [String: String]?
@@ -767,10 +808,16 @@ extension WorkbenchState {
   public func save(to url: URL) throws {
     var s = self
     s.rememberMateView()
-    if !s.project.isEmpty { s.layouts[s.project] = s.layout }
-    s.layouts = s.layouts.mapValues { var l = $0; l.launches = l.launches.filter(\.value.persists); return l }
-    let data = try JSONEncoder().encode(WorkspaceSnapshot(projects: s.projects, project: s.project, layouts: s.layouts, toggles: s.toggles, choices: s.choices, shortcuts: s.shortcuts, fileAssociations: s.fileAssociations, languageOverrides: s.languageOverrides, languageServers: s.languageServers, fonts: s.fonts, favorites: s.favorites, attachedCards: s.attachedCards, handSessions: s.handSessions, mate: s.mate))
-    try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+    s.settlePanes()
+    if !s.project.isEmpty { s.explorers[s.project] = s.expanded }
+    s.launches = s.launches.filter(\.value.persists)
+    let data = try JSONEncoder().encode(WorkspaceSnapshot(projects: s.projects, project: s.project, layout: s.layout, explorers: s.explorers, toggles: s.toggles, choices: s.choices, shortcuts: s.shortcuts, fileAssociations: s.fileAssociations, languageOverrides: s.languageOverrides, languageServers: s.languageServers, fonts: s.fonts, favorites: s.favorites, attachedCards: s.attachedCards, handSessions: s.handSessions, mate: s.mate))
+    let folder = url.deletingLastPathComponent()
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    // An older Clair cannot read what this one writes: its file is kept first, or nothing is written.
+    if let old = migrated, case let copy = folder.appending(path: old.name), !FileManager.default.fileExists(atPath: copy.path) {
+      try old.data.write(to: copy, options: .withoutOverwriting)
+    }
     try data.write(to: url, options: .atomic)
   }
 
@@ -793,15 +840,31 @@ extension WorkbenchState {
     s.projects = snap.projects.filter { WorkbenchProject.normalized($0.path) != nil }.map {
       var p = $0; p.folders = p.folders?.filter { WorkbenchProject.normalized($0) != nil }; return p
     }
-    guard let current = s.projects.first(where: { $0.name == snap.project }) ?? s.projects.first else { return s }
-    if s.toggles["restoreLayout"] == true {
-      // A dropped Project's layout goes with it: its agents would stay listed as running, with no pane to open.
-      s.layouts = snap.layouts.filter { name, _ in s.projects.contains { $0.name == name } }.map { name, l in
-        var l = l.absolute(from: s.projects.first { $0.name == name }!.path); l.dirty = []; return (name, l)
-      }.reduce(into: [:]) { $0[$1.0] = $1.1 }
-      s.mate = (snap.mate ?? s.layouts[current.name]?.oldMate).flatMap { ClairTodo.isTodoFile($0, home: home) ? $0 : nil }
+    if snap.layouts != nil {
+      let saved = (try? FileManager.default.attributesOfItem(atPath: url.path)[.modificationDate] as? Date) ?? .now
+      s.migrated = .init(name: "workspace.before-\(Int(saved.timeIntervalSince1970)).json", data: data)
+      for i in s.projects.indices where s.projects[i].color == nil { s.projects[i].color = WorkbenchProject.colors[i % WorkbenchProject.colors.count] }
     }
+    guard let current = s.projects.first(where: { $0.name == snap.project }) ?? s.projects.first else { return s }
+    s.explorers = snap.explorers ?? snap.layouts?.mapValues(\.expanded) ?? [:]
     s.switchProject(to: current, scanFiles: scanFiles)
+    guard s.toggles["restoreLayout"] == true else { return s }
+    // A dropped Project's terminals go with it: its agents would stay listed as running, in no folder.
+    var layout = snap.layout ?? WorkspaceLayout.merged(
+      ([current] + s.projects.filter { $0.name != current.name }).compactMap { p in snap.layouts?[p.name].map { (p.path, $0.absolute(from: p.path)) } })
+    for (id, key) in layout.homes where !s.projects.contains(where: { key.hasPrefix($0.path + "#") }) {
+      layout.tree.endBackground(id)
+      if layout.tree.leaves.map(\.id) == [id] { layout.tree.ensureEditorAtLeft() }
+      layout.tree.close(id)
+    }
+    layout.dirty = []
+    layout.tabs = layout.tabs.filter { s.keepsTab($0, scanned: []) }
+    if layout.active.map(layout.tabs.contains) != true { layout.active = layout.tabs.last }
+    layout.sanitize()
+    layout.expanded = s.expanded
+    s.layout = layout
+    s.mateArrival = s.paneView
+    s.mate = (snap.mate ?? snap.layouts?[current.name]?.oldMate).flatMap { ClairTodo.isTodoFile($0, home: home) ? $0 : nil }
     return s
   }
 }

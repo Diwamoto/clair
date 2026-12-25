@@ -115,7 +115,7 @@ extension CommandRegistry {
         preflight: { s, i throws(CommandError) in
           let target = try s.agentFile(i["path"]!.string!)
           guard target.root == s.current?.path else {
-            throw CommandError(.preconditionFailed, "review.suggest needs a file in the active Project (\(s.project))")
+            throw CommandError(.preconditionFailed, "review.suggest needs a file in the active Project (\(s.here))")
           }
           try lines(i)
           guard i["replacement"]!.string!.utf8.count <= 16_384 else { throw CommandError(.invalidInput, "replacement is longer than 16 KiB") }

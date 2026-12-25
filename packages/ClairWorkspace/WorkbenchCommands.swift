@@ -30,7 +30,7 @@ public struct EditorContext: Sendable, Codable, Equatable {
 }
 
 public struct WorkbenchState: Sendable, Codable, Equatable {
-  public enum Palette: String, Sendable, Codable { case commands, files, search, symbols, references, branches, compare, recent, languages }
+  public enum Palette: String, Sendable, Codable { case commands, files, search, symbols, references, branches, compare, recent, languages, projects }
 
   public static let sections = ["一般", "AIプロバイダー", "使用状況", "エディタ", "ターミナル", "通知", "モバイル", "アップデート", "スケジュール"]
   /// The section drawn as a modal in the middle of the window, not in the inspector.
@@ -65,14 +65,14 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
     "preventSleepOnBattery": "バッテリー駆動中もエージェント実行中はスリープさせない", "formatOnSave": "保存時に整形",
     "showWhitespace": "空白文字を表示", "softWrap": "行の折り返し", "terminalApprovals": "コマンド実行前に確認",
     "defaultAgent": "既定のAgent", "approvalPolicy": "承認ポリシー", "tabWidth": "タブ幅", "defaultShell": "デフォルトシェル",
-    "scrollbackLines": "スクロールバック", "agentTabPreview": "エージェントタブの画面",
+    "scrollbackLines": "スクロールバック",
     "lineNumbers": "行番号を表示", "minimap": "ミニマップを表示", "terminalCursorBlink": "ターミナルのカーソルを点滅", "editorFontSize": "エディタの文字サイズ",
     "terminalFontSize": "ターミナルの文字サイズ", "terminalCursorStyle": "ターミナルのカーソルの形",
     "notifyEnabled": "通知を有効にする", "notifyOnBell": "入力待ち・通知要求で通知", "notifyOnExit": "終了で通知",
     "notifyWhenActive": "Clair が前面のときも通知", "notifySound": "通知のサウンド", "language": "言語",
     "autoEqualize": "ペインを均等に再配置", "focusExpand": "フォーカスしたペインを拡大", "focusExpandRatio": "拡大したペインの割合",
     "board.doneDays": "Done に出す日数", "previewFontSize": "Markdown プレビューの文字サイズ",
-    "projectLayout": "新しい Project のレイアウト", "filesExclude": "除外するファイル",
+    "filesExclude": "除外するファイル",
   ].merging(AgentProfile.all.map { (agentKey($0.id), "\($0.title) を使う") }) { a, _ in a }
     .merging(autoApproveCommands.map { (autoApproveKey($0.key), "承認なしで許可: \($0.value)") }) { a, _ in a }
   // agent registry: `defaultAgent` reads its choices from the `AgentProfile` registry instead of
@@ -85,7 +85,6 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
     // Any line count in `scrollbackRange`; these are the palette's presets. Renamed from `scrollback`, which never
     // reached Ghostty, so its stored "1000" does not now cut everyone's history.
     "scrollbackLines": ["10000", "1000", "5000", "100000"],
-    "agentTabPreview": ["ホバーで表示", "常に表示", "表示しない"],  // the tab column's agent tabs
     "editorFontSize": ["11", "12", "13", "14", "16", "18"],
     "terminalFontSize": ["11", "12", "13", "14", "16", "18"],
     "terminalCursorStyle": ["ブロック", "バー", "下線"],
@@ -93,7 +92,6 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
     "focusExpandRatio": ["50", "60", "70", "80", "90"],
     "board.doneDays": ["7", "14", "30", "3"],
     "previewFontSize": ["11", "12", "13", "14", "16", "18"],
-    "projectLayout": ["おすすめ", "空"],  // a Project with no saved layout: editor | terminal, or the home screen alone
     "filesExclude": [WorkbenchFiles.defaultExclude],  // any glob list (`isValidChoice`); the preset is the default
   ]
   /// Font family per surface (`editor`, `terminal`); "" is the system monospaced font.
@@ -113,8 +111,17 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
   ]
   public var projects: [WorkbenchProject] = []
   public var project = ""
-  /// Layouts of inactive Projects (V04); the active one lives in the fields below.
-  public var layouts: [String: ProjectLayout] = [:]
+  /// The Project of the terminal whose call runs now, when it is not the one chosen on the left: commands without a
+  /// target of their own work there, and the choice on the left stays. Set by the GUI around that one command.
+  public var acting: String?
+  /// The folders opened in the file tree of each Project not chosen on the left now; the chosen one's are `expanded`.
+  public var explorers: [String: Set<String>] = [:]
+  /// The file an older Clair wrote, as `restore` read it: `save` keeps it under this name before it writes over it.
+  var migrated: OlderFile?
+  struct OlderFile: Sendable, Codable, Equatable { let name: String, data: Data }
+  /// Terminal or chat pane id → its key, `root#n` with the id it was opened as: the folder it works in, and the name its
+  /// shell and card know it by. A pane opened a moment ago has none until `settlePanes`: it is in the folder on the left.
+  public internal(set) var homes: [Int: String] = [:]
   /// Last scanned tree per Project; not persisted, only makes switching back instant.
   var filesCache: [String: [WorkbenchFile]] = [:]
   public var tree = PaneTree(single: .editor)
@@ -181,7 +188,7 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
     for pane in showing.count == editors.count ? Array(showing.dropFirst()) : showing { tree.close(pane) }
     autoEqualize()
     if active == p { active = tabs.isEmpty ? nil : tabs[max(idx - 1, 0)] }
-    if active == nil { dropEmptyEditors(lastFileClosed: true) }  // no home screen beside other panes, in either layout
+    if active == nil { dropEmptyEditors() }  // no home screen beside other panes
     untitled.remove(p)  // a closed ⌘N buffer is discarded
   }
   /// The file tab an editor pane closes with: its file, unless another editor shows it too (a ⌘D copy just closes).
@@ -196,9 +203,13 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
   mutating func splitFocused(_ axis: PaneTree.Axis, stacked: Bool = false) {
     // From the conversation: a shell right of it.
     if mateFocused { tree.openAtLeft(.terminal); return autoEqualize() }
+    let folder = tree.leaves.first { $0.id == tree.focused }?.kind == .terminal ? home(ofPane: tree.focused)?.path
+      : (editorFiles[tree.focused] ?? active).flatMap { f in owner(of: f)?.path }
     if tree.leaves.first(where: { $0.id == tree.focused })?.kind == .editor { pinEditors() }
     let from = tree.focused
     tree.splitFocused(axis, kind: active == nil ? .terminal : nil)
+    // A shell beside a pane starts in that pane's folder.
+    if let folder { homes[tree.focused] = Self.terminalKey(folder, tree.focused) }
     if stacked { tree.stackLeaf(tree.focused, onto: from) }
     autoEqualize()
   }
@@ -228,12 +239,10 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
   }
   /// The home screen (an empty editor) shows only when nothing else is on screen: with no file
   /// open, empty editors beside any other pane go away, and opening a file brings one back.
-  /// The recommended layout is only how a Project opens: its empty editor slot stays until the last file closes.
-  public mutating func dropEmptyEditors(lastFileClosed: Bool = false) {
+  public mutating func dropEmptyEditors() {
     guard active == nil, activeDiff == nil else { return }  // an editor showing a diff is not empty
     tree.closeExtraEditors()
     autoEqualize()
-    guard lastFileClosed || choices["projectLayout"] == "空" else { return }
     guard tree.leaves.contains(where: { $0.kind != .editor }), let editor = tree.leaves.first(where: { $0.kind == .editor }) else { return }
     tree.close(editor.id)
     autoEqualize()
@@ -284,8 +293,6 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
   public var dirty: Set<String> = []
   /// Explorer folders the user opened; every other folder starts closed, including ones that appear later.
   public var expanded: Set<String> = []
-  /// Project groups whose tab strip is folded into the chip; tab cycling skips their tabs. Transient.
-  public var collapsedGroups: Set<String> = []
   public var launches: [Int: AgentLaunch] = [:]
   /// ⌘⇧T history, newest last, capped at `closedLimit`. Transient. A pane reopens as what it showed: `file` is the file of a
   /// preview or split editor (a `.file` entry with `file` was a split editor, not a tab) or a chat's session id; a terminal
@@ -301,13 +308,14 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
   var endedRuns: [String: AgentLaunch] = [:]
   static let closedLimit = 10
   mutating func recordClosed(_ tab: WorkbenchTab?, file: String? = nil, agent: AgentLaunch? = nil) {
-    closedTabs.append(ClosedTab(project: project, tab: tab, file: file, agent: agent))
+    let pane: Int? = switch tab { case .terminal(let id), .chat(let id): id; default: nil }
+    closedTabs.append(ClosedTab(project: pane.map(homeName) ?? project, tab: tab, file: file, agent: agent))
     if closedTabs.count > Self.closedLimit { closedTabs.removeFirst() }
   }
   /// The interactive agent in `pane`, set to resume the session it last reported or was resumed with; nil when there is
   /// none to resume (no session known, a delegated run, or a CLI without a resume command).
   func resumableAgent(_ pane: Int) -> AgentLaunch? {
-    guard var l = agentLaunch(in: project, pane: pane), l.run == nil, AgentProfile.named(l.profile)?.resume != nil,
+    guard var l = agentLaunch(in: homeName(ofPane: pane), pane: pane), l.run == nil, AgentProfile.named(l.profile)?.resume != nil,
       let session = l.session ?? l.resume else { return nil }
     l.resume = session; l.session = nil
     return l
@@ -326,7 +334,7 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
   }
   /// Markdown `path` as its code, ready to write in.
   mutating func showSource(_ path: String?) { if let path, MarkdownPreview.isMarkdown(path) { markdownSource.insert(path) } }
-  /// ADR-0036: chat pane id → Claude Code session id (`ProjectLayout.chats`).
+  /// ADR-0036: chat pane id → Claude Code session id (`WorkspaceLayout.chats`).
   public var chats: [Int: String] = [:]
   /// ADR-0045: the card of the request whose conversation the Mate column shows: one per window, left of the panes and not
   /// among them (owner, 2026-12-24), so switching the Project shown leaves it. The card may belong to any Project.
@@ -658,14 +666,14 @@ public struct CommandRegistry: Sendable {
     case .success(let risk) where risk >= .destructive && !confirmed:
       return .failure(CommandError(.confirmationRequired, "\(id) is \(risk.label)"))
     case .success:
-      let focused = state.tree.focused, home = state.mate != nil && state.showsHome ? state.project : nil
+      let focused = state.tree.focused
       if state.mateFocused { state.mateKeyboard = true }  // a file opened by an agent does not take it
       let result: CommandResult
       do { result = try table[id]!.run(&state, input) } catch { return .failure(error) }
       state.syncEditorFiles()
+      state.settlePanes()
       if Self.focusesPane.contains(id), input["parent"] == nil { state.mateKeyboard = false }
-      // e.g. a split or a new terminal beside the home screen replaces it; with a conversation open it was not even on screen
-      state.dropEmptyEditors(lastFileClosed: home == state.project)
+      state.dropEmptyEditors()  // e.g. a split or a new terminal beside the home screen replaces it
       if state.tree.focused != focused, state.toggles["focusExpand"] == true {
         state.tree.expandFocused((Double(state.choices["focusExpandRatio"] ?? "") ?? 60) / 100)
       }
@@ -679,7 +687,7 @@ public struct CommandRegistry: Sendable {
     if state.usedAgents.contains(where: { $0.id == "claude" }) {
       items.append(PaletteItem(title: tr("Clair Agent を開く"), hint: "", id: "agent.chat", input: [:]))
     }
-    if let l = state.agentLaunch(in: state.project, pane: state.tree.focused), l.profile == "claude", let session = l.session ?? l.resume {
+    if let l = state.agentLaunch(in: state.homeName(ofPane: state.tree.focused), pane: state.tree.focused), l.profile == "claude", let session = l.session ?? l.resume {
       // The terminal may still be running on it: branch the conversation rather than write it from two processes.
       items.append(PaletteItem(title: tr("チャットで開く"), hint: "", id: "agent.chat", input: ["fork": .string(session)], slug: "agent chat fork"))
     }
@@ -718,8 +726,8 @@ public struct CommandRegistry: Sendable {
       return QuickOpen.rank(query, Self.byRecency(candidates, state.recent.compactMap(state.treePath)), limit: 200)
         .map { PaletteItem(title: $0.path, hint: "", id: "diff.open",
                            input: ["path": .string(active), "staged": .bool(false), "untracked": .bool(false), "against": .string($0.path)]) }
-    case .search, .symbols, .references, .branches, .languages:
-      // search runs in the GUI; symbols/references come from the language server; branches load off the main thread;
+    case .search, .symbols, .references, .branches, .languages, .projects:
+      // search runs in the GUI; symbols/references come from the language server; branches load off the main thread and sit beside the repositories;
       // the language list lives in ClairEditorLanguage, which this package does not link
       return []
     }
@@ -828,27 +836,22 @@ extension CommandRegistry {
       return p
     }
     if i["parent"] != nil { throw CommandError(.preconditionFailed, tr("Clair の terminal / chat から呼ぶか、project=<名前> を指定してください")) }
-    guard let p = s.projects.first(where: { $0.name == s.project }) else { throw CommandError(.preconditionFailed, "no active project") }
+    guard let p = s.current else { throw CommandError(.preconditionFailed, "no active project") }
     return p
   }
 
-  /// Runs an HTML preview's / tool's open in `previewHome`. An agent's (any `parent`) runs as if that Project were shown
-  /// but leaves the shown Project, the focused pane and the active tab as they were, and returns no pane for the GUI to
-  /// focus: an agent's open must not take focus from what the user is doing (2026-12-07 owner request).
+  /// Runs an HTML preview's / tool's open. An agent's (any `parent`) leaves the focused pane and the active tab as they
+  /// were, and returns no pane for the GUI to focus: an agent's open must not take focus from what the user is doing
+  /// (2026-12-07 owner request).
   private static func inPreviewHome(_ s: inout WorkbenchState, _ i: CommandInput,
                                     _ open: (inout WorkbenchState) -> CommandResult) throws(CommandError) -> CommandResult {
-    let p = try previewHome(s, i)
-    guard i["parent"] != nil else {
-      if p.name != s.project { s.switchProject(to: p, scanFiles: false) }
-      return open(&s)
-    }
+    _ = try previewHome(s, i)
+    guard i["parent"] != nil else { return open(&s) }
     var t = s
-    if p.name != s.project { t.layout = s.layouts[p.name] ?? ProjectLayout(); t.project = p.name }
-    let before = t.layout
     _ = open(&t)
     var l = t.layout
-    l.tree.focus(before.tree.focused); l.active = before.active
-    s.withLayout(p.name) { $0 = l }
+    l.tree.focus(s.tree.focused); l.active = s.active
+    s.layout = l
     s.previewReloads = t.previewReloads
     return .ok
   }
@@ -863,7 +866,7 @@ extension CommandRegistry {
       return .pane(pane.id)
     }
     if s.panesClosed {
-      s.tree = PaneTree(single: .preview); s.editorFiles = [:]; s.previews = [:]; s.chats = [:]; s.fontZoom = [:]; s.mateViews = [:]; s.panesClosed = false
+      s.tree.clear(.preview); s.panesClosed = false
     } else {
       if s.tree.maximized != nil { s.tree.toggleMaximize() }
       s.tree.focus(s.addHTMLPreviewPane(beside: s.tree.focused))
@@ -986,7 +989,7 @@ extension CommandRegistry {
     },
     cmd("terminal.show", "ターミナルを開く", .additive, shortcut: "⌘J") { s, _ in
       s.panesClosed = false
-      if let terminal = s.tree.leaves.first(where: { $0.kind == .terminal && !s.tree.background.contains($0.id) }) {
+      if let terminal = s.tree.leaves.first(where: { $0.kind == .terminal && !s.tree.background.contains($0.id) && s.home(ofPane: $0.id)?.path == s.root }) {
         if s.tree.maximized != nil, s.tree.maximized != terminal.id { s.tree.toggleMaximize() }
         s.tree.focus(terminal.id)
       } else {
@@ -1002,7 +1005,7 @@ extension CommandRegistry {
           try require(i["id"]?.int.map(s.tree.holds) == true, "no pane \(i["id"]!)"); return .read
         }) { s, i in
       s.tree.focus(i["id"]!.int!)
-      s.agentReports[NotificationLog.paneKey(s.project, i["id"]!.int!)]?.seen = true
+      s.agentReports[NotificationLog.paneKey(s.homeName(ofPane: i["id"]!.int!), i["id"]!.int!)]?.seen = true
       return .ok
     },
     cmd("pane.maximize", "ペインを最大化", .read, shortcut: "⌃⌘M",
@@ -1066,6 +1069,7 @@ extension CommandRegistry {
         }) { s, i in
       let a = i["idA"]!.int!, b = i["idB"]!.int!
       s.tree.swapLeaves(a, b)
+      (s.homes[a], s.homes[b]) = (s.homes[b], s.homes[a])  // the shell goes with its terminal
       (s.launches[a], s.launches[b]) = (s.launches[b], s.launches[a])
       (s.editorFiles[a], s.editorFiles[b]) = (s.editorFiles[b], s.editorFiles[a])
       (s.previews[a], s.previews[b]) = (s.previews[b], s.previews[a])
@@ -1120,10 +1124,10 @@ extension CommandRegistry {
       return .ok
     },
     cmd("pane.open", "ペインを開く", .additive, params: [CommandParam("kind", .string, allowed: ["editor", "terminal"])]) { s, i in
-      s.tree = PaneTree(single: .editor)
-      s.editorFiles = [:]; s.fontZoom = [:]; s.mateViews = [:]  // ids restart with the new tree
+      // Beside what is open: the panes are every repository's now, so opening one never replaces them.
+      if s.panesClosed { s.tree.clear(.editor); s.panesClosed = false }
       if i["kind"]!.string! == "terminal" { s.tree.splitFocused(.horizontal, kind: .terminal); s.autoEqualize() }
-      s.panesClosed = false
+      else { s.tree.ensureEditorAtLeft(); s.tree.focus(s.tree.leaves.first { $0.kind == .editor }!.id) }
       return .pane(s.tree.focused)
     },
     // External: spawns a user-configured executable, so every launch is approved in the GUI (MCPGate).
@@ -1179,17 +1183,24 @@ extension CommandRegistry {
       launch.model = i["model"]?.string
       launch.effort = i["effort"]?.string
       let axis: PaneTree.Axis = i["direction"]?.string == "down" ? .vertical : .horizontal
-      let equalize = s.toggles["autoEqualize"] == true
-      let pane = s.withLayout(home.project.name) { l in
-        // What a background agent launches stays in the background with it.
-        if let caller = home.pane, l.tree.background.contains(caller) { let id = l.tree.addBackground(); l.launches[id] = launch; return id }
-        let id = home.pane.map { l.tree.split($0, axis, kind: .terminal) } ?? { l.tree.splitFocused(axis, kind: .terminal); return l.tree.focused }()
-        l.launches[id] = launch
-        if equalize { l.tree.equalize() }
-        return id
+      let pane: Int
+      // What a background agent launches stays in the background with it.
+      if let caller = home.pane, s.tree.background.contains(caller) {
+        pane = s.tree.addBackground()
+      } else {
+        let before = s.tree
+        pane = home.pane.map { s.tree.split($0, axis, kind: .terminal) } ?? { s.tree.splitFocused(axis, kind: .terminal); return s.tree.focused }()
+        s.autoEqualize()
+        // One that is not for the folder on the left was not asked for by hand (a schedule): it does not take the keyboard.
+        if home.project.name != s.project, home.pane == nil {
+          s.tree.focus(before.focused)
+          if before.maximized != nil, s.tree.maximized == nil { s.tree.toggleMaximize() }
+        }
+        s.panesClosed = false
       }
-      if home.project.name == s.project { s.panesClosed = false }
-      return i["parent"] == nil ? .pane(pane) : .text(WorkbenchState.terminalKey(home.project.path, pane))
+      s.launches[pane] = launch
+      s.homes[pane] = WorkbenchState.terminalKey(home.project.path, pane)
+      return i["parent"] == nil ? .pane(pane) : .text(s.terminalKey(pane: pane))
     },
     // ADR-0035/0037: the Clair Agent chat pane (Claude models run as Claude Code's chat view). Spawns the user's own `claude` (GUI-owned, headless stream-json) in the Project
     // root, so it is approved like agent.launch; not AI-available (an agent opens panes, not a second UI on its session).
@@ -1207,7 +1218,7 @@ extension CommandRegistry {
       // ADR-0036: a chat is its own pane beside the focused one (an open chat on the same session just takes focus).
       if !s.panesClosed, let open = s.chats.first(where: { $0.value == id })?.key { s.tree.focus(open); return .text(id) }
       if s.panesClosed {
-        s.tree = PaneTree(single: .chat); s.editorFiles = [:]; s.previews = [:]; s.chats = [:]; s.fontZoom = [:]; s.mateViews = [:]; s.panesClosed = false
+        s.tree.clear(.chat); s.panesClosed = false
       } else {
         s.tree.focus(s.tree.split(s.tree.focused, .horizontal, kind: .chat))
       }
@@ -1297,9 +1308,9 @@ extension CommandRegistry {
       s.agentReports[NotificationLog.paneKey(t.project, t.pane)] = AgentReport(state: AgentReport.State(rawValue: i["state"]!.string!)!)
       // The provider session to reopen after a restart; an empty or odd id (hook could not read it) is ignored.
       if let session = i["session"]?.string, AgentProfile.isSessionID(session) {
-        s.withLayout(t.project) { $0.launches[t.pane]?.session = session }
+        s.launches[t.pane]?.session = session
         // #82: a card keeps its agent's conversation, so running it again resumes it after the pane is gone.
-        if let card = s.withLayoutCopy(t.project).launches[t.pane]?.card, ClairTodo.isTodoFile(card),
+        if let card = s.launches[t.pane]?.card, ClairTodo.isTodoFile(card),
            let text = try? String(contentsOfFile: card, encoding: .utf8) {
           let c = ClairTodo.parse(path: card, text: text)
           if c.session != session { try? c.with { $0.session = session }.save() }
@@ -1310,7 +1321,9 @@ extension CommandRegistry {
     cmd("tab.open", "ファイルを開く", .read, params: [CommandParam("path", .string)],
         preflight: { s, i throws(CommandError) in
           let path = i["path"]!.string!, tree = s.treePath(path)
-          try require(s.untitled.contains(s.tabPath(path)) || s.files.contains { $0.path == tree && $0.status != "D" },
+          // A terminal of another repository than the file tree's names a file of its own one.
+          let own = s.acting != nil && tree != nil && FileManager.default.fileExists(atPath: s.tabPath(path))
+          try require(own || s.untitled.contains(s.tabPath(path)) || s.files.contains { $0.path == tree && $0.status != "D" },
                       "no file \(i["path"]!)"); return .read
         }) { s, i in
       s.openTab(i["path"]!.string!); return .ok
@@ -1408,7 +1421,7 @@ extension CommandRegistry {
           return .additive
         }) { s, i throws(CommandError) in
       let key = i["parent"]!.string!, pane = (s.terminal(key) ?? s.chat(key))!
-      let own = s.attachedCards[key] ?? (s.terminal(key) == nil ? nil : s.withLayoutCopy(pane.project).launches[pane.pane]?.card)
+      let own = s.attachedCards[key] ?? (s.terminal(key) == nil ? nil : s.launches[pane.pane]?.card)
       if let path = own, ClairTodo.isTodoFile(path), let text = try? String(contentsOfFile: path, encoding: .utf8) {
         return .text(todoJSON(ClairTodo.parse(path: path, text: text).json))
       }
@@ -1562,13 +1575,19 @@ extension CommandRegistry {
       s.closeDiff(target)
       return .ok
     },
-    // Pops this Project's newest closed tab; entries whose file is gone are dropped on the way.
+    // Pops the newest closed tab; entries whose file is gone are dropped on the way.
     cmd("tab.reopenClosed", "閉じたタブを再度開く", .additive, shortcut: "⌘⇧T",
         preflight: { s, _ throws(CommandError) in
-          try require(s.closedTabs.contains { $0.project == s.project || $0.tab == nil }, "no closed tab"); return .additive
+          try require(!s.closedTabs.isEmpty, "no closed tab"); return .additive
         }) { s, _ in
-      while let i = s.closedTabs.lastIndex(where: { $0.project == s.project || $0.tab == nil }) {
-        let entry = s.closedTabs.remove(at: i)
+      while let entry = s.closedTabs.popLast() {
+        defer {  // a terminal or a chat works in the folder it was closed in
+          if let tab = entry.tab, s.sessionPanes.contains(s.tree.focused), s.homes[s.tree.focused] == nil,
+            let p = s.projects.first(where: { $0.name == entry.project })
+          {
+            switch tab { case .terminal, .chat: s.homes[s.tree.focused] = WorkbenchState.terminalKey(p.path, s.tree.focused); default: break }
+          }
+        }
         func exists(_ path: String) -> Bool {
           s.keepsVirtualTab(path) || s.files.contains { $0.path == path && $0.status != "D" }
             || (path.hasPrefix("/") && FileManager.default.fileExists(atPath: path))
@@ -1644,22 +1663,19 @@ extension CommandRegistry {
         preflight: { s, i throws(CommandError) in
           try require(s.projects.contains { $0.name == i["name"]!.string! }, "no project \(i["name"]!)"); return .read
         }) { s, i in s.switchProject(to: s.projects.first { $0.name == i["name"]!.string! }!, scanFiles: false); return .ok },
-    // Removes a Project from the workspace. Its terminals stay in the daemon, so reopening the same
-    // folder reattaches them by `project#pane`. ponytail: shells of a never-reopened Project live until `clair daemon stop`.
+    // Takes a folder off the list. Its files stay open; a terminal works in a listed folder, so those are closed first.
     cmd("project.close", "プロジェクトを閉じる", .write, ai: false, params: [CommandParam("name", .string)],
         preflight: { s, i throws(CommandError) in
           let name = i["name"]!.string!
           try require(s.projects.contains { $0.name == name }, "no project \(name)")
           try require(s.projects.count > 1, tr("最後の Project は閉じられません"))
-          let dirty = name == s.project ? s.dirty : s.layouts[name]?.dirty ?? []
-          try require(dirty.isEmpty, tr("%@ に未保存の変更があります", name))
+          try require(!s.sessionPanes.contains { s.home(ofPane: $0)?.name == name }, tr("%@ のターミナルを閉じてください", name))
           return .write
         }) { s, i in
       let name = i["name"]!.string!
       if name == s.project { s.switchProject(to: s.projects.first { $0.name != name }!, scanFiles: false) }
       s.projects.removeAll { $0.name == name }
-      s.layouts[name] = nil
-      s.filesCache[name] = nil
+      s.forget(name)
       return .ok
     },
     // Tab-group chrome: shown name and colour, persisted with the Project. Empty label restores the folder name.
@@ -1673,7 +1689,7 @@ extension CommandRegistry {
       s.projects[idx].label = label.isEmpty || label == s.projects[idx].name ? nil : label
       return .ok
     },
-    cmd("project.setColor", "タブグループの色を変更", .write, ai: false, params: [CommandParam("name", .string), CommandParam("color", .string)],
+    cmd("project.setColor", "プロジェクトの色を変更", .write, ai: false, params: [CommandParam("name", .string), CommandParam("color", .string)],
         palette: false,
         preflight: { s, i throws(CommandError) in
           try require(s.projects.contains { $0.name == i["name"]!.string! }, "no project \(i["name"]!)")
@@ -1707,32 +1723,13 @@ extension CommandRegistry {
         preflight: { s, i throws(CommandError) in
           let p = s.projects.first { $0.name == i["name"]!.string! }
           try require(p?.folders?.contains(i["path"]!.string!) == true, "not an added folder \(i["path"]!)")
-          let folder = i["path"]!.string! + "/"
-          let dirty = p!.name == s.project ? s.dirty : s.layouts[p!.name]?.dirty ?? []
-          try require(!dirty.contains { $0.hasPrefix(folder) }, tr("未保存の変更があります"))
           return .write
         }) { s, i in
       let idx = s.projects.firstIndex { $0.name == i["name"]!.string! }!
       let p = s.projects[idx], prefix = WorkbenchFiles.relative(i["path"]!.string!, from: p.path) + "/"
       s.projects[idx].folders?.removeAll { $0 == i["path"]!.string! }
       s.filesCache[p.name] = nil
-      if p.name == s.project {
-        s.files.removeAll { $0.path.hasPrefix(prefix) }
-        let folder = i["path"]!.string! + "/"
-        s.tabs.removeAll { $0.hasPrefix(folder) }
-        if s.active.map({ $0.hasPrefix(folder) }) == true { s.active = s.tabs.last }
-      }
-      return .ok
-    },
-    cmd("project.move", "タブグループを移動", .write, ai: false, params: [CommandParam("name", .string), CommandParam("offset", .int)],
-        palette: false,
-        preflight: { s, i throws(CommandError) in
-          let from = s.projects.firstIndex { $0.name == i["name"]!.string! }
-          try require(from != nil, "no project \(i["name"]!)")
-          try require(s.projects.indices.contains(from! + i["offset"]!.int!), "cannot move further"); return .write
-        }) { s, i in
-      let from = s.projects.firstIndex { $0.name == i["name"]!.string! }!
-      s.projects.swapAt(from, from + i["offset"]!.int!)
+      if p.name == s.project { s.files.removeAll { $0.path.hasPrefix(prefix) } }  // its open files stay open
       return .ok
     },
     // ai: false — an agent must not widen the readable file system on its own.
@@ -1743,6 +1740,8 @@ extension CommandRegistry {
       let path = WorkbenchProject.normalized(i["path"]!.string!)!
       s.openProject(WorkbenchProject(name: URL(fileURLWithPath: path).lastPathComponent, path: path)); return .ok
     },
+    // The status bar's repository button (ADR-0046): what the file tree, search and Git show.
+    cmd("palette.projects", "リポジトリを選ぶ", .read, ai: false) { s, _ in s.palette = .projects; return .ok },
     // ⌘⇧N: the GUI shows the folder picker and answers with `project.open` (ClairWorkbenchStore.run); nothing to change here.
     cmd("project.choose", "フォルダを選んでプロジェクトを開く", .read, ai: false, shortcut: "⌘⇧N") { _, _ in .ok },
     // ⌘N, as in VS Code: an empty `Untitled-N` tab beside the active file (else at the Project root), focused and
@@ -1858,7 +1857,7 @@ extension CommandRegistry {
           if let raw = i["path"]?.string { try require(FileBrowser.isFolder(FileBrowser.expand(raw)), "not a folder \(raw)") }
           return .read
         }) { s, i in
-      let folder = i["path"]?.string.map(FileBrowser.expand) ?? s.projects.first { $0.name == s.project }?.path ?? NSHomeDirectory()
+      let folder = i["path"]?.string.map(FileBrowser.expand) ?? s.current?.path ?? NSHomeDirectory()
       s.openTab(s.tabs.first { FileBrowser.root(tab: $0) == folder } ?? FileBrowser.tabPath(folder))
       s.browserNavigationGeneration += 1
       return .ok
@@ -2268,14 +2267,14 @@ extension CommandRegistry {
         ],
         palette: false,
         preflight: { s, i throws(CommandError) in
-          let project = i["project"]?.string ?? s.project
+          let project = i["project"]?.string ?? s.here
           try require(s.projects.contains { $0.name == project }, "no project \(project)")
           try require(!i["title"]!.string!.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, "title is empty")
           try require(s.notices.postAllowed(), "too many notices: at most \(NotificationLog.postLimit) per minute")
           return .additive
         }) { s, i in
       let caller = i["parent"]?.string.flatMap { s.terminal($0) }
-      let project = i["project"]?.string ?? caller?.project ?? s.project
+      let project = i["project"]?.string ?? caller?.project ?? s.here
       s.notices.record(
         project: project, pane: caller?.project == project ? caller!.pane : 0, kind: .posted,
         sourceBody: i["body"]?.string, sessionTitle: String(i["title"]!.string!.prefix(120)), open: i["open"]?.string)
@@ -2297,7 +2296,7 @@ extension CommandRegistry {
         preflight: { s, i throws(CommandError) in
           try require(s.tree.leaves.contains { $0.id == i["id"]!.int! }, "no pane \(i["id"]!)"); return .write
         }) { s, i in
-      let k = NotificationLog.paneKey(s.project, i["id"]!.int!)
+      let k = NotificationLog.paneKey(s.homeName(ofPane: i["id"]!.int!), i["id"]!.int!)
       if i["muted"]!.bool! { s.notices.mutedPanes.insert(k) } else { s.notices.mutedPanes.remove(k) }
       return .ok
     },
@@ -2306,7 +2305,7 @@ extension CommandRegistry {
     cmd("debug.open", "実行とデバッグ", .read, ai: false) { s, _ in
       s.debugNavigationGeneration += 1; return .ok
     },
-    // The activity bar's panels: the shell owns which is showing, so these only ask.
+    // The sidebar's panels: the shell owns which is showing, so these only ask.
     // ADR-0044: the request bar, from any screen (⌘J stays terminal.show).
     cmd("mate.ask", "Mate に頼む", .read, ai: false, shortcut: "⌘⇧I") { s, _ in s.shellRequests["mate", default: 0] += 1; return .ok },
     cmd("explorer.show", "エクスプローラーを表示", .read, ai: false) { s, _ in s.shellRequests["explorer", default: 0] += 1; return .ok },
@@ -2373,7 +2372,7 @@ extension CommandRegistry {
         preflight: { s, _ throws(CommandError) in try require(!["idle", "ended"].contains(s.debugPhase), tr("終了する session がありません")); return .write }) { _, _ in .ok },
     // The GUI answers from its live session; ai: false like every debug.* (variables can hold the debuggee's data).
     cmd("debug.status", "デバッグの状態", .read, ai: false, palette: false) { s, _ in .debug(WorkbenchDebugStatus(phase: s.debugPhase)) },
-    cmd("state.snapshot", "状態を取得", .read, palette: false) { s, _ in .snapshot(s) },
+    cmd("state.snapshot", "状態を取得", .read, palette: false) { s, _ in var s = s; s.migrated = nil; return .snapshot(s) },
   ] + gitCommands + agentContextCommands + mergeCommands
 
   private static func shortcutSet(_ known: [CommandDescriptor]) -> Command {

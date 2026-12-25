@@ -12,7 +12,7 @@ public enum PaneKind: String, Sendable, Equatable, Codable {
   /// `agent` leaf restores as a terminal instead of failing the whole workspace restore.
   public init(from decoder: Decoder) throws {
     let raw = try decoder.singleValueContainer().decode(String.self)
-    // `mate`: a request's conversation, until it left the panes (2026-12-24); `ProjectLayout` closes the leaf.
+    // `mate`: a request's conversation, until it left the panes (2026-12-24); `WorkspaceLayout` closes the leaf.
     guard let kind = raw == "agent" ? .terminal : raw == "mate" ? .editor : Self(rawValue: raw) else {
       throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "unknown pane kind \(raw)"))
     }
@@ -36,14 +36,15 @@ public struct PaneTree: Sendable, Equatable, Codable {
   /// Focusing a stacked pane selects it in its stack.
   public private(set) var focused: Int { didSet { root = Self.select(root, focused) } }
   public private(set) var maximized: Int?
-  private var nextID: Int
+  /// The id the next pane takes. An id is never used twice in a window: a terminal's shell and card are found by it.
+  private(set) var nextID: Int
   /// Terminals that live out of sight (a Mate's agent, and what it launches; owner, 2026-12-23). One is in `root` only
   /// while the owner has it open: `focus` puts it there and `close` takes it back out, still in the background.
   /// Optional so a tree saved before this field still decodes.
   private var backgroundIDs: [Int]?
 
   /// editor (left, 0.62) | terminal for an agent (top right) / terminal (bottom right, 0.55).
-  /// Not the default: a Project opens on `recommended` or a single editor showing the home screen (`init(single:)`).
+  /// Not the default: Clair opens on a single editor showing the home screen (`init(single:)`).
   public init() {
     root = .split(
       axis: .horizontal, ratio: 0.62,
@@ -54,14 +55,6 @@ public struct PaneTree: Sendable, Equatable, Codable {
         second: .leaf(id: 3, kind: .terminal)))
     focused = 1
     nextID = 4
-  }
-
-  /// A newly opened Project (setting `projectLayout` おすすめ): editor (left, 0.6) | terminal in the Project root, focused.
-  public static var recommended: PaneTree {
-    var t = PaneTree(single: .editor)
-    t.focus(t.split(1, .horizontal, kind: .terminal))
-    t.setRatio(splitContaining: 1, 0.6)
-    return t
   }
 
   /// One pane of `kind`: what the empty workspace reopens into.
@@ -96,6 +89,29 @@ public struct PaneTree: Sendable, Equatable, Codable {
     backgroundIDs = background + [nextID]
     return nextID
   }
+
+  /// Every pane makes room for a single one of `kind`; the background terminals stay.
+  mutating func clear(_ kind: PaneKind) {
+    root = .leaf(id: nextID, kind: kind)
+    focused = nextID
+    maximized = nil
+    nextID += 1
+  }
+
+  /// A new pane of `kind` behind the first of its kind, else behind the focused one; what is on screen stays. Returns its id.
+  mutating func addBehind(_ kind: PaneKind) -> Int {
+    let host = leaves.first { $0.kind == kind }?.id ?? focused, new = Node.leaf(id: nextID, kind: kind)
+    root = Self.map(root) { n in
+      guard Self.isFrame(n, of: host) else { return nil }
+      if case .stack(let selected, let panes) = n { return .stack(selected: selected, panes: panes + [new]) }
+      return .stack(selected: host, panes: [n, new])
+    }
+    defer { nextID += 1 }
+    return nextID
+  }
+
+  /// The next pane's id is at least `id`.
+  mutating func reserve(_ id: Int) { nextID = max(nextID, id) }
 
   /// An open terminal goes to the background, out of the panes.
   public mutating func sendToBackground(_ id: Int) {
@@ -349,7 +365,7 @@ public struct PaneTree: Sendable, Equatable, Codable {
   }
 
   /// Moves `id` into `target`'s place in appearance order and shifts the panes between them by one, whatever frames they
-  /// are in: a tab dragged along the tab column. Shape, ratios and focus stay; every pane keeps its id (so its session).
+  /// are in: a tab dragged onto another one. Shape, ratios and focus stay; every pane keeps its id (so its session).
   public mutating func reorder(_ id: Int, to target: Int) {
     var order = leaves
     guard let from = order.firstIndex(where: { $0.id == id }), let to = order.firstIndex(where: { $0.id == target }), from != to else { return }

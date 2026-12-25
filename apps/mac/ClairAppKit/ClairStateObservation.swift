@@ -15,11 +15,11 @@ extension ClairWorkbenchStore {
   }
 
   private static let fields: [Field] = [
-    field(\.files), field(\.projects), field(\.project), field(\.layouts), field(\.tree), field(\.panesClosed),
+    field(\.files), field(\.projects), field(\.project), field(\.homes), field(\.explorers), field(\.acting), field(\.tree), field(\.panesClosed),
     field(\.tabs), field(\.active), field(\.recent), field(\.editorContext), field(\.browserContext),
     field(\.browserReveal), field(\.browserNavigationGeneration), field(\.favorites), field(\.fileProposals),
     field(\.untitled), field(\.diffTabs), field(\.activeDiff), field(\.dirty), field(\.expanded),
-    field(\.collapsedGroups), field(\.launches), field(\.closedTabs), field(\.previews), field(\.artifacts), field(\.mate), field(\.mateViews), field(\.mateKeyboard), field(\.editorFiles), field(\.fontZoom),
+    field(\.launches), field(\.closedTabs), field(\.previews), field(\.artifacts), field(\.mate), field(\.mateViews), field(\.mateKeyboard), field(\.editorFiles), field(\.fontZoom),
     field(\.detectedLaunches), field(\.paneTitles), field(\.agentReports), field(\.notices), field(\.settingsOpen),
     field(\.noticesOpen), field(\.decisionSheetVersion), field(\.debugNavigationGeneration), field(\.shellRequests), field(\.previewReloads), field(\.sidebarHidden),
     field(\.debugPhase), field(\.section), field(\.palette), field(\.navigation), field(\.toggles), field(\.choices),
@@ -39,7 +39,7 @@ extension ClairWorkbenchStore {
       \.showsHome: home, \.showsMate: home + [\.mate], \.mateFocused: home + [\.mate, \.mateKeyboard], \.focusedPane: home + [\.mate, \.mateKeyboard],
       \.isRepo: [\.projects, \.project],
       \.usedAgents: [\.toggles],
-      \.agentSessions: [\.layouts, \.launches, \.project, \.detectedLaunches, \.notices, \.agentReports, \.paneTitles],
+      \.agentSessions: [\.projects, \.homes, \.launches, \.project, \.detectedLaunches, \.notices, \.agentReports, \.paneTitles],
     ]
   }()
 
@@ -57,7 +57,7 @@ extension ClairWorkbenchStore {
 
   /// What `WorkbenchState.board` is computed from: the cards' agent panes and their states, not titles or files.
   static let boardFields: [PartialKeyPath<WorkbenchState>] = [
-    \.projects, \.project, \.layouts, \.tree, \.tabs, \.active, \.dirty, \.expanded, \.launches, \.panesClosed,
+    \.projects, \.project, \.homes, \.tree, \.tabs, \.active, \.dirty, \.expanded, \.launches, \.panesClosed,
     \.diffTabs, \.activeDiff, \.previews, \.editorFiles, \.recent, \.detectedLaunches, \.notices,
     \.agentReports, \.choices, \.decisionSheetVersion,
   ]
@@ -95,8 +95,16 @@ extension ClairWorkbenchStore {
 @MainActor @dynamicMemberLookup struct ClairStateReader {
   let store: ClairWorkbenchStore
   subscript<T>(dynamicMember field: KeyPath<WorkbenchState, T>) -> T { store.read(field) }
-  /// The panes of `project`, shown or not.
-  func panes(of project: String) -> PaneTree? { project == store.read(\.project) ? store.read(\.tree) : store.read(\.layouts)[project]?.tree }
+  /// `WorkbenchState`'s of the same names, depending on the Projects and the panes' folders only.
+  func terminalKey(pane: Int) -> String { store.read(\.homes)[pane] ?? WorkbenchState.terminalKey(store.activeRoot ?? store.read(\.project), pane) }
+  func home(ofPane pane: Int) -> WorkbenchProject? {
+    let key = terminalKey(pane: pane)
+    return key.lastIndex(of: "#").flatMap { i in store.read(\.projects).first { $0.path == key[..<i] } }
+  }
+  func homeName(ofPane pane: Int) -> String { home(ofPane: pane)?.name ?? store.read(\.project) }
+  /// The tabs on top of the frame holding the panes `ids`, and the one pane `id` shows.
+  func paneTabs(_ ids: [Int]) -> [WorkbenchTab] { store.read(of: \.titlebarTabs) { $0.paneTabs(ids) } }
+  func tab(in id: Int) -> WorkbenchTab? { store.read(of: \.titlebarTabs) { $0.tab(in: id) } }
   /// `WorkbenchState`'s of the same names, depending on the Projects only.
   func treePath(_ path: String) -> String? {
     let name = store.read(\.project)

@@ -128,12 +128,12 @@ extension WorkbenchState {
   public func liveAgentRecords(now date: Date = .now) -> [AgentPaneRecord] {
     let now = AgentPaneLog.stamp(date)
     return agentSessions.compactMap { s in
-      guard let root = projects.first(where: { $0.name == s.project })?.path, let l = agentLaunch(in: s.project, pane: s.pane) else { return nil }
+      guard home(ofPane: s.pane) != nil, let l = agentLaunch(in: s.project, pane: s.pane) else { return nil }
       var exit: Int?? = l.run.flatMap { AgentRun(id: $0).exitCode }.map { .some($0) }
       if exit == nil, case .exited(let code) = s.status { exit = .some(code) }
       let activity = AgentPaneLog.activity(s.activity)
       return AgentPaneRecord(
-        key: Self.terminalKey(root, s.pane), project: s.project, cwd: l.cwd, profile: l.profile, activity: activity.text,
+        key: terminalKey(pane: s.pane), project: s.project, cwd: l.cwd, profile: l.profile, activity: activity.text,
         activityState: activity.state, branch: projects.first { $0.path == l.cwd }?.branch, start: now,
         end: exit == nil ? nil : now, exitCode: exit ?? nil, parent: l.parent, sessionID: l.session ?? l.resume)
     }

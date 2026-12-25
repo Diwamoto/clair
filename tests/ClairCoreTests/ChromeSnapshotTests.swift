@@ -103,7 +103,6 @@
       let store = ClairWorkbenchStore(persistAt: nil)
       let settle = { RunLoop.current.run(until: Date().addingTimeInterval(1.5)) }
       store.run("settings.choose", ["key": .string("language"), "value": .string("日本語")], confirmed: true)
-      store.run("settings.choose", ["key": .string("projectLayout"), "value": .string("空")], confirmed: true)
       let cwdProjects = store.state.projects.map(\.name)
       func shot(_ name: String, _ mode: String = "folder", height: CGFloat = 900, _ prep: () -> Void = {}) throws {
         prep()
@@ -171,19 +170,28 @@
       try fixture(base + "/clair", ["Sources/StatusBar.swift": "import SwiftUI\n\nstruct StatusBar: View {\n  var body: some View { Text(1) }\n}\n", "README.md": "# clair\n"])
       let store = ClairWorkbenchStore(persistAt: nil)
       store.run("settings.choose", ["key": .string("language"), "value": .string("日本語")], confirmed: true)
-      store.run("settings.choose", ["key": .string("projectLayout"), "value": .string("空")], confirmed: true)
-      store.run("project.open", ["path": .string(base + "/clair")])
-      RunLoop.current.run(until: Date().addingTimeInterval(1.5))
-      store.run("tab.open", ["path": .string("Sources/StatusBar.swift")])
+      try fixture(base + "/life", ["kakeibo.md": "# 家計簿\n\n- 9 月\n", "todo.md": "x\n"])
+      for name in ["clair", "life"] {
+        for args in [["init", "-q", "-b", "main"], ["add", "."], ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", "commit", "-qm", "Add files"]] {
+          try Process.run(URL(fileURLWithPath: "/usr/bin/git"), arguments: ["-C", base + "/" + name] + args).waitUntilExit()
+        }
+        store.run("project.open", ["path": .string(base + "/" + name)])
+        RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+      }
+      // The right shows both repositories at once: another one's tabs name it.
+      store.run("tab.open", ["path": .string("kakeibo.md")]); store.run("git.graph")
+      store.run("project.switch", ["name": .string("clair")])
+      RunLoop.current.run(until: Date().addingTimeInterval(1))
+      store.run("tab.open", ["path": .string("README.md")]); store.run("tab.open", ["path": .string("Sources/StatusBar.swift")])
       for (mode, shots) in [("mate", [("mate", []), ("mate-folded", ["sidebar.toggle"]), ("settings", ["settings.open"]), ("settings-editor", ["settings.open"])]),
-                            ("folder", [("files", ["settings.close"]), ("files-folded", ["sidebar.toggle"])])] as [(String, [(String, [String])])] {
+                            ("folder", [("files", ["settings.close"]), ("files-folded", ["sidebar.toggle"]), ("repositories", ["sidebar.toggle", "palette.projects"]), ("branches", ["git.branches"]), ("other", ["palette.close", "tab.previous", "tab.previous", "tab.previous"])])] as [(String, [(String, [String])])] {
         let host = NSHostingView(rootView: ClairAppShell(store: store, sidebarMode: mode).frame(width: 1440, height: 900))
         let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1440, height: 900), styleMask: [.titled], backing: .buffered, defer: false)
         win.contentView = host
         win.orderBack(nil)
         RunLoop.current.run(until: Date().addingTimeInterval(3))
         for (name, commands) in shots {
-          for c in commands { store.run(c, name == "settings-editor" ? ["section": .string("エディタ")] : [:]) }
+          for c in commands { if case .failure(let e) = store.run(c, name == "settings-editor" ? ["section": .string("エディタ")] : [:]) { XCTFail("\(c): \(e.message)") } }
           RunLoop.current.run(until: Date().addingTimeInterval(1.5))
           let rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
           host.cacheDisplay(in: host.bounds, to: rep)
@@ -278,7 +286,6 @@
       let root = "/tmp/fx/" + UUID().uuidString + "/clair"
       try fixture(root, ["Sources/StatusBar.swift": "import SwiftUI\n\nstruct StatusBar: View {\n  var body: some View { Text(1) }\n}\n"])
       let store = ClairWorkbenchStore(persistAt: nil)
-      store.run("settings.choose", ["key": .string("projectLayout"), "value": .string("空")])
       store.run("project.open", ["path": .string(root)])
       try store.run("file.open", ["path": .string(root + "/Sources/StatusBar.swift")]).get()
       try store.run("mate.open", ["path": .string(card + ".md")]).get()
@@ -418,8 +425,10 @@
       try fixture(api, ["main.go": "package main\n"])
       let here = store.state.project
       store.run("project.open", ["path": .string(api)]); store.run("project.switch", ["name": .string(here)])
-      store.state.layouts["api"]?.launches[1] = AgentLaunch(profile: "codex", cwd: api)
-      store.state.paneTitles[NotificationLog.paneKey("api", 1)] = "リリースノートの下書き"
+      let codex = store.state.tree.addBackground()
+      store.state.homes[codex] = WorkbenchState.terminalKey(api, codex)
+      store.state.launches[codex] = AgentLaunch(profile: "codex", cwd: api)
+      store.state.paneTitles[NotificationLog.paneKey("api", codex)] = "リリースノートの下書き"
 
       // The panel Clair opens on.
       let host = NSHostingView(rootView: ClairAppShell(store: store).allowsWindowActivationEvents(true).frame(width: 1440, height: 900))
@@ -456,7 +465,7 @@
       XCTAssertEqual((store.state.mate as NSString?)?.lastPathComponent, "nippou.md")
       XCTAssertEqual(store.state.tree.leaves.map(\.id), panes); XCTAssertEqual(store.state.project, here)
       try shot("mate-side-row")
-      // The activity bar's folder turns only the sidebar, and its first icon brings the list back.
+      // The sidebar's folder icon turns only the sidebar, and its first icon brings the list back.
       click(264, 114)
       try shot("mate-side-folder")
       XCTAssertEqual(store.state.tree.leaves.map(\.id), panes)

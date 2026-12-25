@@ -332,8 +332,7 @@ struct PerformanceBudgetTests {
 
     // --- workspace state ----------------------------------------------------
     let persist = URL(fileURLWithPath: c.scratch).appending(path: "workspace.json")
-    var persisted = wideState
-    persisted.layouts["wide"] = persisted.layout
+    let persisted = wideState
     try persisted.save(to: persist)
     // Runs in `ClairWorkbenchStore.init`, inside the startup budget.
     ops.append(

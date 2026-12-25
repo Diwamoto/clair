@@ -17,7 +17,6 @@
       defer { try? FileManager.default.removeItem(atPath: (base as NSString).deletingLastPathComponent) }
       try "let a = 1\n".write(toFile: base + "/a.swift", atomically: true, encoding: .utf8)
       let store = ClairWorkbenchStore(persistAt: nil)
-      store.run("settings.choose", ["key": .string("projectLayout"), "value": .string("空")])  // no terminal to take the keyboard
       store.run("project.open", ["path": .string(base)])
       RunLoop.current.run(until: Date().addingTimeInterval(1.5))  // the file scan is async
       XCTAssertNoThrow(try store.run("tab.open", ["path": .string("a.swift")]).get())

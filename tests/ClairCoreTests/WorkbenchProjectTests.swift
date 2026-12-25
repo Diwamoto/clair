@@ -72,23 +72,45 @@ final class WorkbenchProjectTests: XCTestCase {
     XCTAssertEqual(s.projects.map(\.name), ["a", "a 2"])
   }
 
-  func testSwitchKeepsLayoutPerProject() throws {
+  // ADR-0046: what is chosen on the left is the file tree's, search's and Git's; the right does not move.
+  func testSwitchLeavesThePanesAlone() throws {
     var s = WorkbenchState()
-    let a = try folder("a", ["one.txt"])
+    let a = try folder("a", ["one.txt"]), b = try folder("b", ["two.txt"])
     open(a, &s)
     r.execute("tab.open", ["path": .string("one.txt")], state: &s)
     r.execute("pane.splitRight", state: &s)
-    let aTree = s.tree
-    open(try folder("b", ["two.txt"]), &s)
-    XCTAssertEqual(s.tree, .recommended); XCTAssertEqual(s.tabs, [])
-    s.panesClosed = true  // closing every pane in b must not blank a
+    guard case .pane(let shell)? = r.execute("terminal.new", state: &s).success else { return XCTFail() }
+    s.expanded = ["src"]
+    let before = s
+    open(b, &s)
+    XCTAssertEqual(s.files.map(\.path), ["two.txt"]); XCTAssertEqual(s.expanded, [])
+    XCTAssertEqual(s.tree, before.tree); XCTAssertEqual(s.tabs, [a + "/one.txt"]); XCTAssertEqual(s.active, before.active)
+    XCTAssertEqual(s.titlebarTabs, before.titlebarTabs); XCTAssertEqual(s.selectedTitlebarTab, before.selectedTitlebarTab)
+    XCTAssertEqual(s.terminalKey(pane: shell), a + "#\(shell)")  // the shell is still a's
+    r.execute("tab.open", ["path": .string("two.txt")], state: &s)
+    XCTAssertEqual(s.tabs, [a + "/one.txt", b + "/two.txt"])
+    guard case .pane(let other)? = r.execute("terminal.new", state: &s).success else { return XCTFail() }
+    XCTAssertEqual(s.terminalKey(pane: other), b + "#\(other)")
     r.execute("project.switch", ["name": .string("a")], state: &s)
-    XCTAssertEqual(s.tree, aTree); XCTAssertEqual(s.tabs, [a + "/one.txt"]); XCTAssertEqual(s.active, a + "/one.txt")
-    XCTAssertFalse(s.panesClosed)
-    r.execute("project.switch", ["name": .string("b")], state: &s)
-    XCTAssertTrue(s.panesClosed)
-    r.execute("project.switch", ["name": .string("a")], state: &s)
+    XCTAssertEqual(s.expanded, ["src"])
     XCTAssertEqual(r.execute("project.switch", ["name": .string("zzz")], state: &s).failure?.code, .preconditionFailed)
+  }
+
+  // A call from a terminal works in that terminal's folder and leaves the left as it is.
+  func testACallersFolderStandsInForTheOneOnTheLeft() throws {
+    var s = WorkbenchState()
+    let a = try folder("a", ["one.txt"]), b = try folder("b", ["two.txt"])
+    open(a, &s)
+    guard case .pane(let shell)? = r.execute("terminal.new", state: &s).success else { return XCTFail() }
+    open(b, &s)
+    XCTAssertEqual(s.terminalList.count, 0)
+    s.acting = "a"
+    XCTAssertEqual(s.terminalList.map(\.key), [a + "#\(shell)"])
+    XCTAssertEqual(r.execute("tab.open", ["path": .string("one.txt")], state: &s).success, .ok)
+    guard case .pane(let next)? = r.execute("terminal.new", state: &s).success else { return XCTFail() }
+    XCTAssertEqual(s.terminalKey(pane: next), a + "#\(next)")
+    s.acting = nil
+    XCTAssertEqual(s.project, "b"); XCTAssertEqual(s.active, a + "/one.txt"); XCTAssertEqual(s.files.map(\.path), ["two.txt"])
   }
 
   // `project.list`: the names every other project.* command takes, and which one is active.
@@ -192,28 +214,95 @@ final class WorkbenchProjectTests: XCTestCase {
   /// Before ADR-0046 a layout named its files relative to its Project; they open as the same files.
   func testRestoreReadsTheRelativePathsOfOlderLayouts() throws {
     let a = try folder("old-a", ["src/one.txt", "R.md"]), b = try folder("old-b", ["two.txt"]), loose = try folder("old-loose", ["n.txt"])
-    var s = WorkbenchState()
-    open(a, &s)
-    let preview = s.tree.split(s.tree.focused, .horizontal, kind: .preview)
-    let mate = s.tree.split(s.tree.focused, .horizontal, kind: .preview)
-    s.tabs = ["src/one.txt", "../old-loose/n.txt"]; s.active = "src/one.txt"; s.recent = ["src/one.txt"]
-    s.previews = [preview: "R.md", mate: loose + "/n.txt"]
-    s.diffTabs = [WorkbenchDiffTab(path: "src/one.txt", staged: false, untracked: false)]
-    open(b, &s)
-    s.tabs = ["two.txt"]; s.active = "two.txt"
-    let url = tmp.appending(path: "relative.json")
-    try s.save(to: url)
+    var old = WorkspaceLayout()
+    let preview = old.tree.split(1, .horizontal, kind: .preview), mate = old.tree.split(1, .horizontal, kind: .preview)
+    old.tabs = ["src/one.txt", "../old-loose/n.txt"]; old.active = "src/one.txt"; old.recent = ["src/one.txt"]
+    old.previews = [preview: "R.md", mate: loose + "/n.txt"]
+    old.diffTabs = [WorkbenchDiffTab(path: "src/one.txt", staged: false, untracked: false)]
     // Older files do not say which previews are a Mate's.
-    let text = try String(contentsOf: url, encoding: .utf8)
-    try text.replacingOccurrences(of: "\"artifacts\"", with: "\"unknown\"").write(to: url, atomically: true, encoding: .utf8)
+    let url = try older([("old-a", a, old), ("old-b", b, WorkspaceLayout())], shown: "old-a", without: ["artifacts"])
 
-    var got = try XCTUnwrap(WorkbenchState.restore(from: url))
-    XCTAssertEqual(got.tabs, [b + "/two.txt"]); XCTAssertEqual(got.active, b + "/two.txt")
-    r.execute("project.switch", ["name": .string("old-a")], state: &got)
+    let got = try XCTUnwrap(WorkbenchState.restore(from: url))
     XCTAssertEqual(got.tabs, [a + "/src/one.txt", loose + "/n.txt"]); XCTAssertEqual(got.active, a + "/src/one.txt")
     XCTAssertEqual(got.recent, [a + "/src/one.txt"])
     XCTAssertEqual(got.previews, [preview: a + "/R.md", mate: loose + "/n.txt"]); XCTAssertEqual(got.artifacts, [mate])
     XCTAssertEqual(got.diffTabs.map(\.root), [a])
+  }
+
+  /// A `workspace.json` as Clair wrote it before ADR-0046: a layout per Project, and no pane knowing its folder.
+  func older(_ projects: [(name: String, path: String, layout: WorkspaceLayout)], shown: String, without keys: [String] = []) throws -> URL {
+    let layouts = try projects.map { p in
+      var l = try JSONSerialization.jsonObject(with: JSONEncoder().encode(p.layout)) as! [String: Any]
+      for k in ["homes"] + keys { l[k] = nil }
+      return (p.name, l)
+    }
+    let json: [String: Any] = ["projects": projects.map { ["name": $0.name, "path": $0.path] }, "project": shown,
+                               "layouts": Dictionary(uniqueKeysWithValues: layouts), "toggles": ["restoreLayout": true]]
+    let url = tmp.appending(path: UUID().uuidString).appending(path: "workspace.json")
+    try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try JSONSerialization.data(withJSONObject: json).write(to: url)
+    return url
+  }
+
+  /// ADR-0046: every Project's panes become one set. The shown Project's stay as they are, the others' come behind them,
+  /// and no tab, terminal key, card or conversation is lost.
+  func testEveryProjectsPanesBecomeOneSet() throws {
+    let a = try folder("a", ["one.txt"]), b = try folder("b", ["two.txt", "R.md"])
+    var la = WorkspaceLayout(), lb = WorkspaceLayout()
+    la.tabs = ["one.txt"]; la.active = "one.txt"
+    let shell = la.tree.split(1, .horizontal, kind: .terminal)
+    lb.tabs = ["two.txt"]; lb.active = "two.txt"
+    let agent = lb.tree.split(1, .horizontal, kind: .terminal), chat = lb.tree.split(agent, .vertical, kind: .chat)
+    let preview = lb.tree.split(agent, .vertical, kind: .preview), mate = lb.tree.addBackground()
+    _ = lb.tree.split(1, .vertical, kind: .graph)
+    XCTAssertEqual(agent, shell, "the two Projects used the same ids")
+    var launch = AgentLaunch(profile: "claude", cwd: b); launch.card = "/t/x.md"
+    lb.launches = [agent: AgentLaunch(profile: "codex", cwd: b), mate: launch]
+    lb.chats = [chat: "c-1"]; lb.previews = [preview: "R.md"]; lb.fontZoom = [agent: 3]
+    lb.mateViews = ["/t/x.md": [.file("two.txt"), .terminal(agent), .preview(preview)]]
+    let url = try older([("a", a, la), ("b", b, lb)], shown: "a"), before = try Data(contentsOf: url)
+
+    var s = try XCTUnwrap(WorkbenchState.restore(from: url, scanFiles: false))
+    XCTAssertEqual(s.project, "a"); XCTAssertEqual(s.active, a + "/one.txt")
+    XCTAssertEqual(s.tabs, [a + "/one.txt", b + "/two.txt"])
+    // On screen: a's editor and terminal, where they were.
+    XCTAssertEqual(PaneTree.frames(s.tree.root).map(\.id).sorted(), PaneTree.frames(la.tree.root).map(\.id).sorted())
+    XCTAssertEqual(s.tree.focused, la.tree.focused)
+    let find = { (key: String) in s.homes.first { $0.value == key }?.key }
+    XCTAssertEqual(find("\(a)#\(shell)"), shell)
+    let codex = try XCTUnwrap(find("\(b)#\(agent)")), card = try XCTUnwrap(find("\(b)#\(mate)")), talk = try XCTUnwrap(find("\(b)#\(chat)"))
+    XCTAssertEqual(s.launches[codex]?.profile, "codex"); XCTAssertEqual(s.fontZoom[codex], 3)
+    XCTAssertEqual(s.launches[card]?.card, "/t/x.md"); XCTAssertTrue(s.tree.background.contains(card))
+    XCTAssertEqual(s.chats, [talk: "c-1"])
+    XCTAssertEqual(Array(s.previews.values), [b + "/R.md"])
+    XCTAssertEqual(s.mateViews["/t/x.md"], [.file(b + "/two.txt"), .terminal(codex), .preview(s.previews.keys.first!)])
+    XCTAssertFalse(s.tree.leaves.contains { $0.kind == .graph })
+    XCTAssertEqual(s.terminal("\(b)#\(agent)")?.pane, codex); XCTAssertEqual(s.homeName(ofPane: codex), "b")
+    XCTAssertEqual(s.projects.map(\.color), ["blue", "green"], "the colours they showed")
+    // A new terminal in b is none of the old ones.
+    r.execute("project.switch", ["name": .string("b")], state: &s)
+    let keys = Set(s.homes.values)
+    guard case .pane(let new)? = r.execute("terminal.new", state: &s).success else { return XCTFail() }
+    XCTAssertFalse(keys.contains(s.terminalKey(pane: new)))
+
+    // The older file is kept once, before the first write over it.
+    try s.save(to: url); try s.save(to: url)
+    let kept = try FileManager.default.contentsOfDirectory(atPath: url.deletingLastPathComponent().path).filter { $0.hasPrefix("workspace.before-") }
+    XCTAssertEqual(kept.count, 1)
+    XCTAssertEqual(try Data(contentsOf: url.deletingLastPathComponent().appending(path: kept[0])), before)
+    let again = try XCTUnwrap(WorkbenchState.restore(from: url, scanFiles: false))
+    XCTAssertEqual(again.tree, s.tree); XCTAssertEqual(again.homes, s.homes); XCTAssertEqual(again.tabs, s.tabs); XCTAssertNil(again.migrated)
+  }
+
+  func testTheOlderFileIsNotWrittenOverWithoutACopy() throws {
+    let a = try folder("a", ["one.txt"])
+    let url = try older([("a", a, WorkspaceLayout())], shown: "a"), before = try Data(contentsOf: url)
+    let s = try XCTUnwrap(WorkbenchState.restore(from: url, scanFiles: false))
+    let dir = url.deletingLastPathComponent().path
+    try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: dir)
+    defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: dir) }
+    XCTAssertThrowsError(try s.save(to: url))
+    XCTAssertEqual(try Data(contentsOf: url), before)
   }
 
   func testDeferredRestoreDoesNotScanBeforeFirstFrame() throws {
@@ -237,7 +326,6 @@ final class WorkbenchProjectTests: XCTestCase {
   func testInvalidTreeAndRestoreLayoutOff() throws {
     let a = try folder("a", ["f"])
     var s = WorkbenchState()
-    s.choices["projectLayout"] = "空"  // a single editor, so the JSON below has a `"focused":1` to corrupt
     open(a, &s)
     let url = tmp.appending(path: "ws.json")
     try s.save(to: url)
@@ -266,6 +354,10 @@ final class WorkbenchProjectTests: XCTestCase {
     try Data("y".utf8).write(to: URL(fileURLWithPath: a + "/tracked.txt"))
     try Data("n".utf8).write(to: URL(fileURLWithPath: a + "/new.txt"))
     try git("mv", "old.txt", "renamed.txt")
+    try git("switch", "-qc", "feat/x"); XCTAssertEqual(WorkbenchGit.headBranch(a), "feat/x")
+    let wt = tmp.appending(path: "g-wt").path
+    try git("worktree", "add", "-q", wt, "-b", "side"); XCTAssertEqual(WorkbenchGit.headBranch(wt), "side")
+    XCTAssertNil(WorkbenchGit.headBranch(tmp.path))
     let m = Dictionary(uniqueKeysWithValues: WorkbenchFiles.scan(a).map { ($0.path, $0.status) })
     XCTAssertEqual(m["tracked.txt"], "M"); XCTAssertEqual(m["new.txt"], "U"); XCTAssertEqual(m["renamed.txt"], "R")
   }
@@ -398,7 +490,7 @@ final class WorkbenchProjectTests: XCTestCase {
     var s = WorkbenchState()
     open(outer, &s); open(inner, &s); open(outer, &s)
     XCTAssertEqual(r.execute("file.open", ["path": .string(inner + "/b.txt")], state: &s).success, .ok)
-    XCTAssertEqual(s.project, "inner"); XCTAssertEqual(s.active, inner + "/b.txt")  // nested Project owns it, not outer
+    XCTAssertEqual(s.project, "outer"); XCTAssertEqual(s.active, inner + "/b.txt")  // the left stays
     r.execute("file.open", ["path": .string(outer + "/a.txt"), "line": .int(3)], state: &s)
     XCTAssertEqual(s.project, "outer"); XCTAssertEqual(s.active, outer + "/a.txt"); XCTAssertEqual(s.projects.count, 2)
 
@@ -425,9 +517,9 @@ final class WorkbenchProjectTests: XCTestCase {
     r.execute("file.open", ["path": .string(wt + "/y.txt")], state: &s)
     open(a, &s)
     XCTAssertEqual(s.projects.count, 2, "a worktree with a tab stays")
-    s.switchProject(to: s.projects[1]); s.tabs = []
+    s.switchProject(to: s.projects[1]); s.tabs = [a + "/x.txt"]
     open(a, &s)
-    XCTAssertEqual(s.projects.map(\.name), ["ia"]); XCTAssertNil(s.layouts["iwt"])
+    XCTAssertEqual(s.projects.map(\.name), ["ia"]); XCTAssertNil(s.explorers["iwt"])
   }
 
   // Ad-hoc: outside every open Project and Git repository → a tab at the end of the active Project.
@@ -483,26 +575,28 @@ final class WorkbenchProjectTests: XCTestCase {
 
 /// `project.close` removes a Project, moving off it first and never losing unsaved work.
 final class ProjectCloseTests: XCTestCase {
-  func testCloseSwitchesAwayAndGuardsUnsavedAndLast() throws {
+  func testCloseSwitchesAwayAndKeepsWhatIsOpen() throws {
     let r = CommandRegistry.workbench
     var s = WorkbenchState()
     s.openProject(WorkbenchProject(name: "a", path: "/tmp/a"), scanFiles: false)
     s.openProject(WorkbenchProject(name: "b", path: "/tmp/b"), scanFiles: false)
     XCTAssertEqual(s.project, "b")
-    s.dirty = ["x.go"]
-    XCTAssertThrowsError(try r.execute("project.close", ["name": .string("b")], state: &s).get())
-    s.dirty = []
+    s.tabs = ["/tmp/b/x.go"]; s.active = "/tmp/b/x.go"; s.dirty = ["/tmp/b/x.go"]
+    guard case .pane(let shell) = try r.execute("terminal.new", state: &s).get() else { return XCTFail() }
+    XCTAssertThrowsError(try r.execute("project.close", ["name": .string("b")], state: &s).get(), "its shell would be left without a folder")
+    try r.execute("pane.focus", ["id": .int(shell)], state: &s).get(); try r.execute("pane.close", state: &s).get()
     _ = try r.execute("project.close", ["name": .string("b")], state: &s).get()
     XCTAssertEqual(s.projects.map(\.name), ["a"])
     XCTAssertEqual(s.project, "a")
-    XCTAssertNil(s.layouts["b"])
+    XCTAssertNil(s.explorers["b"])
+    XCTAssertEqual(s.tabs, ["/tmp/b/x.go"]); XCTAssertEqual(s.dirty, ["/tmp/b/x.go"], "unsaved work stays open")
     XCTAssertThrowsError(try r.execute("project.close", ["name": .string("a")], state: &s).get())
   }
 }
 
-/// Tab-group rename / colour / order survive switching Projects and a restore.
-final class ProjectGroupChromeTests: XCTestCase {
-  func testRenameColorMovePersist() throws {
+/// A Project's name and colour survive switching and a restore.
+final class ProjectChromeTests: XCTestCase {
+  func testRenameColorPersist() throws {
     let r = CommandRegistry.workbench
     let tmp = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     let a = tmp.appending(path: "a").path, b = tmp.appending(path: "b").path
@@ -519,18 +613,16 @@ final class ProjectGroupChromeTests: XCTestCase {
     for _ in 0..<50 { XCTAssertNotNil(WorkbenchProject.randomColor().wholeMatch(of: /#[0-9a-f]{6}/)) }
     _ = try r.execute("project.setColor", ["name": .string("a"), "color": .string("#1a2B3c")], state: &s).get()
     _ = try r.execute("project.setColor", ["name": .string("a"), "color": .string("purple")], state: &s).get()
-    _ = try r.execute("project.move", ["name": .string("b"), "offset": .int(-1)], state: &s).get()
-    XCTAssertThrowsError(try r.execute("project.move", ["name": .string("b"), "offset": .int(-1)], state: &s).get())
     _ = try r.execute("project.switch", ["name": .string("a")], state: &s).get()
     _ = try r.execute("project.switch", ["name": .string("b")], state: &s).get()
     let url = tmp.appending(path: "ws.json")
     try s.save(to: url)
     let got = try XCTUnwrap(WorkbenchState.restore(from: url, scanFiles: false))
-    XCTAssertEqual(got.projects.map(\.name), ["b", "a"])
-    XCTAssertEqual(got.projects[1].displayName, "API")
-    XCTAssertEqual(got.projects[1].color, "purple")
+    XCTAssertEqual(got.projects.map(\.name), ["a", "b"])
+    XCTAssertEqual(got.projects[0].displayName, "API")
+    XCTAssertEqual(got.projects[0].color, "purple")
     _ = try r.execute("project.rename", ["name": .string("a"), "label": .string("")], state: &s).get()
-    XCTAssertEqual(s.projects[1].displayName, "a")
+    XCTAssertEqual(s.projects[0].displayName, "a")
   }
 }
 
@@ -562,6 +654,6 @@ final class ProjectFolderTests: XCTestCase {
     XCTAssertEqual(WorkbenchState.restore(from: url, scanFiles: true)?.projects[0].folders, [docs])
     _ = try r.execute("project.removeFolder", ["name": .string("app"), "path": .string(docs)], state: &s).get()
     XCTAssertEqual(s.files.map(\.path), ["main.go"])
-    XCTAssertEqual(s.tabs, [])
+    XCTAssertEqual(s.tabs, [docs + "/readme.md"], "an open file stays open")
   }
 }

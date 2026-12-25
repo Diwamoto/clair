@@ -1,5 +1,7 @@
 # FileTab
 
+**Not in the app since ADR-0046** (2026-12-25): tabs stand on their panes (PaneStackHeader). Kept for the older canvas screens.
+
 One tab in the titlebar or the vertical tab column: a 26 pt capsule, 200 pt wide.
 
 - From `ClairAppShell.swift` `FileTabButton`. Selected is `glass-capsule-selected` with `chrome-ink` text in `chrome-strong`. Hover is `glass-capsule-fill`. Unselected text is `text-tertiary`. A dirty file shows a 6 pt dot. Close shows on the selected or hovered tab only.

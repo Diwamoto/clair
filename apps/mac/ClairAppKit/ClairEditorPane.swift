@@ -511,6 +511,8 @@
     let buffers: EditorBuffers
     /// The folder a file works in (`WorkbenchState.home`): Git, its language server and the breadcrumb are of that one.
     var folder: (String) -> String?
+    /// Its name, first in the breadcrumb, when that is not the folder chosen on the left (ADR-0046).
+    var repository: (String) -> String? = { _ in nil }
     var path: String?
     var focused = false
     var onFocus: (() -> Void)? = nil
@@ -661,8 +663,9 @@
         // Hover washes the path; a click copies it and confirms with a toast.
         Button { copy(path); copiedAt = .now } label: {
           HStack(spacing: 4) {
+            if let name = repository(tab) { Text(name).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted).lineLimit(1) }
             ForEach(Array(parts.enumerated()), id: \.offset) { i, part in
-              if i > 0 { Text("›").font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted) }
+              if i > 0 || repository(tab) != nil { Text("›").font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted) }
               Text(part).font(Typography.font(i == parts.count - 1 ? Typography.chromeStrong : Typography.chrome))
                 .foregroundStyle(i == parts.count - 1 ? C.textSecondary : C.textMuted).lineLimit(1)
             }

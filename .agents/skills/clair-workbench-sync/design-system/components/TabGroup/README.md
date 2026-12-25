@@ -1,5 +1,7 @@
 # TabGroup
 
+**Not in the app since ADR-0046** (2026-12-25): a Project is a folder and groups nothing. Kept for the older canvas screens.
+
 A Project's tabs: a chip with the Project name, then its tabs, in one tinted capsule vessel.
 
 - From `ClairAppShell.swift` `projectGroup`. The vessel is 36 pt high, `group-*` at 16% fill and 50% edge when active, 7% and 24% otherwise. The chip is bare, in `chrome-strong`. Agents waiting on you badge the chip with a count in the group colour.

@@ -39,7 +39,7 @@ extension WorkbenchState {
   func cardAgent(_ key: String, path: String) -> Bool {
     if attachedCards[key] == path, terminal(key) != nil || chat(key) != nil { return true }  // ADR-0042: `todo.attach`
     guard let t = terminal(key) else { return false }
-    guard let l = withLayoutCopy(t.project).launches[t.pane] else { return false }
+    guard let l = launches[t.pane] else { return false }
     if l.card == path { return true }
     return l.opening?.split(separator: "\n", omittingEmptySubsequences: false).dropFirst(2).first == "カード: \(path)"
   }
@@ -65,7 +65,7 @@ extension WorkbenchState {
       closeTerminal(key)
     }
     guard let name = t.project else { throw CommandError(.preconditionFailed, "needsProject: the card has no project; set one with todo.update project=") }
-    let before = projects  // a launch that fails its preflight must not leave a Project it opened
+    let known = projects  // a launch that fails its preflight must not leave a Project it opened
     let launchProject: WorkbenchProject
     let specialist = Mate.Specialist.of(name, home: home)
     if name.hasPrefix(Mate.Specialist.prefix), specialist == nil {
@@ -88,33 +88,31 @@ extension WorkbenchState {
       input["resume"] = .string(session)
       if let message, !message.isEmpty { input["opening"] = .string(message) }
     } else {
-      let busy = withLayoutCopy(launchProject.name).launches.contains { pane, l in
+      let busy = launches.contains { pane, l in
         // A finished request keeps its agent until it is archived (2026-12-22), but no longer works in the repository.
-        guard let card = l.card, card != path, let s = agentSessions.first(where: { $0.project == launchProject.name && $0.pane == pane }), !s.status.isExited,
+        guard let card = l.card, card != path, self.home(ofPane: pane)?.path == launchProject.path, let s = agentSessions.first(where: { $0.project == launchProject.name && $0.pane == pane }), !s.status.isExited,
               let text = try? String(contentsOfFile: card, encoding: .utf8) else { return false }
         // One the owner called done may still be at it.
         return agentReports[s.id]?.state == .working || cardState(ClairTodo.parse(path: card, text: text), session: s, sheet: DecisionSheet.load(card: card)?.state == .pending) != .done
       }
       input["opening"] = .string(Self.cardPrompt(t, body: ClairTodo.split(text).body.trimmingCharacters(in: .whitespacesAndNewlines), busy: busy, specialist: specialist))
     }
-    if case .failure(let e) = CommandRegistry.workbench.preflight("agent.launch", input, self) { projects = before; throw e }
-    let tree = withLayoutCopy(launchProject.name).tree
+    if case .failure(let e) = CommandRegistry.workbench.preflight("agent.launch", input, self) { projects = known; throw e }
+    let before = (tree: tree, closed: panesClosed)
     let result = CommandRegistry.workbench.execute("agent.launch", input, confirmed: true, state: &self)
     guard case .success(.pane(let pane)) = result else {
-      projects = before
+      projects = known
       if case .failure(let e) = result { throw e }
       throw CommandError(.preconditionFailed, "agent.launch did not open a pane")
     }
-    withLayout(launchProject.name) { l in
-      // A Mate's agent runs in the background, with no pane or tab (owner, 2026-12-23): the panes stay as they were before
-      // agent.launch split one. 「ターミナルで開く」 (`pane.focus`) shows it.
-      l.tree = tree
-      let id = l.tree.addBackground()
-      assert(id == pane, "agent.launch takes the tree's next id")
-      l.launches[id]?.card = path
-    }
+    // A Mate's agent runs in the background, with no pane or tab (owner, 2026-12-23): the panes stay as they were before
+    // agent.launch split one. 「ターミナルで開く」 (`pane.focus`) shows it.
+    (tree, panesClosed) = before
+    let id = tree.addBackground()
+    assert(id == pane, "agent.launch takes the tree's next id")
+    launches[id]?.card = path
     if t.agent == nil { t.later = nil }  // a TODO begun is no longer put aside, and ages into 過去 once done like any request
-    t.agent = Self.terminalKey(launchProject.path, pane)
+    t.agent = terminalKey(pane: pane)
     t.done = false  // the owner's 完了 ends with their next words
     // A done request called back (its agent had exited) keeps its report: its `working` reads 作業中 meanwhile.
     if !(input["resume"] != nil && t.result == "ok") {

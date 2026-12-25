@@ -357,7 +357,7 @@ public enum AgentContext {
 }
 
 extension WorkbenchState {
-  /// The scrollback+screen text of a terminal pane in the active Project, installed by the GUI
+  /// The scrollback+screen text of a terminal pane, installed by the GUI
   /// (the PTY bytes live in the daemon; Ghostty holds the rendered text). nil when not mounted.
   nonisolated(unsafe) public static var screenText: (_ pane: Int) -> String? = { _ in nil }
   /// Types a line and Return into any kept terminal by key (`root#pane`), whichever Project it is in. Set by the app.
@@ -374,17 +374,38 @@ extension WorkbenchState {
   func paneOutput(_ key: String, lines: Int) throws(CommandError) -> String {
     if let l = try? delegated(key) { return AgentRun(id: l.run!).output(lines: lines) }
     guard let t = terminal(key) else { throw CommandError(.preconditionFailed, "\(key) is not a terminal") }
-    // ponytail: only the active Project's panes are mounted in Ghostty; read the daemon journal for the rest if needed.
-    guard t.project == project, let text = Self.screenText(t.pane) else {
-      throw CommandError(.preconditionFailed, "\(key) is not in the active Project")
-    }
+    guard t.project == here else { throw CommandError(.preconditionFailed, "\(key) is not in the active Project") }
+    // ponytail: only panes on screen are mounted in Ghostty; read the daemon journal for the rest if needed.
+    guard let text = Self.screenText(t.pane) else { throw CommandError(.preconditionFailed, "\(key) is not on screen") }
     // Trim first: the blank rows under the cursor would otherwise use up `lines`.
     return text.trimmingCharacters(in: .whitespacesAndNewlines)
       .split(separator: "\n", omittingEmptySubsequences: false).suffix(lines).joined(separator: "\n")
   }
 
-  /// Same key the GUI uses for the daemon shell behind a terminal pane (`ClairWorkbenchStore.terminalKey`).
+  /// The key of a terminal that starts in `root` as pane `pane`; `terminalKey(pane:)` is the one an open pane has.
   public static func terminalKey(_ root: String, _ pane: Int) -> String { "\(root)#\(pane)" }
+
+  /// What the daemon shell behind a terminal pane, a card's `agent:` and a caller call this pane.
+  public func terminalKey(pane: Int) -> String { homes[pane] ?? Self.terminalKey(root ?? project, pane) }
+
+  /// The Project whose folder a terminal or chat pane works in.
+  public func home(ofPane pane: Int) -> WorkbenchProject? {
+    let key = terminalKey(pane: pane)
+    guard let i = key.lastIndex(of: "#") else { return nil }
+    return projects.first { $0.path == key[..<i] }
+  }
+  /// `home(ofPane:)` by name, as notices and agent reports are kept.
+  public func homeName(ofPane pane: Int) -> String { home(ofPane: pane)?.name ?? project }
+
+  /// The panes with a process in a folder: every terminal, on screen or not, and the chats.
+  var sessionPanes: [Int] { tree.terminals + tree.leaves.filter { $0.kind == .chat }.map(\.id) }
+
+  /// Ties each terminal and chat to the folder it started in, before the choice on the left can move from under it.
+  mutating func settlePanes() {
+    guard root != nil else { return }
+    let settled = Dictionary(sessionPanes.map { ($0, terminalKey(pane: $0)) }, uniquingKeysWith: { a, _ in a })
+    if settled != homes { homes = settled }
+  }
 
   /// ADR-0042: a chat pane's caller key (`chat:<session>`), which asks and reports through a card like a terminal agent.
   public static func chatKey(_ session: String) -> String { "chat:\(session)" }
@@ -393,54 +414,42 @@ extension WorkbenchState {
   public func chat(_ key: String) -> (project: String, pane: Int)? {
     guard key.hasPrefix("chat:") else { return nil }
     let session = String(key.dropFirst(5))
-    for p in projects {
-      if let pane = withLayoutCopy(p.name).chats.first(where: { $0.value == session })?.key { return (p.name, pane) }
-    }
-    return nil
+    return chats.first { $0.value == session }.flatMap { pane, _ in home(ofPane: pane).map { ($0.name, pane) } }
   }
 
-  /// V16: the open Project and terminal pane behind `root#pane`, in any Project (not just the shown one).
+  /// V16: the terminal pane behind a key (`root#pane`) and the open Project it works in.
   public func terminal(_ key: String) -> (project: String, pane: Int)? {
-    guard let i = key.lastIndex(of: "#"), let pane = Int(key[key.index(after: i)...]),
-      let p = projects.first(where: { $0.path == String(key[..<i]) })
-    else { return nil }
-    let l = withLayoutCopy(p.name)
-    return l.tree.terminals.contains(pane) ? (p.name, pane) : nil
+    guard let pane = tree.terminals.first(where: { terminalKey(pane: $0) == key }), let p = home(ofPane: pane) else { return nil }
+    return (p.name, pane)
   }
 
   /// The process in the terminal behind `key` ended, so its pane closes by itself (owner, 2026-12-23). A delegated run's
-  /// exit and output stay readable by key (`agent.wait` / `agent.output`); any other pane of the shown Project comes back
+  /// exit and output stay readable by key (`agent.wait` / `agent.output`); any other pane comes back
   /// with ⌘⇧T, like one closed by hand.
   public mutating func terminalEnded(_ key: String) {
     guard let t = terminal(key) else { return }
-    let l = withLayoutCopy(t.project)
-    if let run = l.launches[t.pane], run.run != nil {
+    if let run = launches[t.pane], run.run != nil {
       endedRuns[key] = run
-    } else if t.project == project, !l.tree.background.contains(t.pane) {
+    } else if !tree.background.contains(t.pane) {
       recordClosed(.terminal(t.pane), agent: resumableAgent(t.pane))
     }
     closeTerminal(key)
   }
 
-  /// Removes the terminal pane behind `root#pane`, in any Project, with its launch.
+  /// Removes the terminal pane behind `key`, with its launch.
   public mutating func closeTerminal(_ key: String) {
     guard let t = terminal(key) else { return }
-    let equalize = toggles["autoEqualize"] == true
-    withLayout(t.project) { l in
-      if let name = l.launches[t.pane]?.sandbox { AgentRun.removeSandbox(name) }
-      l.tree.endBackground(t.pane)
-      // The tree keeps its last pane: an editor (the home screen with no file) takes its place, as in pane.close.
-      if l.tree.leaves.map(\.id) == [t.pane] { l.tree.ensureEditorAtLeft() }
-      l.tree.close(t.pane); l.launches[t.pane] = nil
-      if equalize { l.tree.equalize() }
-    }
+    if let name = launches[t.pane]?.sandbox { AgentRun.removeSandbox(name) }
+    tree.endBackground(t.pane)
+    // The tree keeps its last pane: an editor (the home screen with no file) takes its place, as in pane.close.
+    if tree.leaves.map(\.id) == [t.pane] { tree.ensureEditorAtLeft() }
+    tree.close(t.pane); launches[t.pane] = nil; homes[t.pane] = nil
+    autoEqualize()
     attachedCards[key] = nil
   }
 
-  /// #75: sandboxes of every open pane, in every Project.
-  var openSandboxes: Set<String> {
-    Set((Array(launches.values) + layouts.filter { $0.key != project }.values.flatMap(\.launches.values)).compactMap(\.sandbox))
-  }
+  /// #75: sandboxes of every open pane.
+  var openSandboxes: Set<String> { Set(launches.values.compactMap(\.sandbox)) }
 
   /// Drops the launches of closed panes; a closed sandboxed child takes its sandbox with it (#75).
   mutating func pruneLaunches() {
@@ -453,21 +462,14 @@ extension WorkbenchState {
   }
 
   /// A terminal running out of sight (a Mate's agent): no pane, no tab.
-  public func isHidden(_ project: String, _ pane: Int) -> Bool { withLayoutCopy(project).tree.isHidden(pane) }
+  public func isHidden(_ pane: Int) -> Bool { tree.isHidden(pane) }
 
   /// ⌘W on this pane only puts it out of sight: a background terminal whose agent still runs.
   public func closesToBackground(_ pane: Int) -> Bool {
-    tree.background.contains(pane) && agentSessions.first { $0.project == project && $0.pane == pane }?.status.isExited == false
+    tree.background.contains(pane) && agentSessions.first { $0.pane == pane }?.status.isExited == false
   }
 
-  mutating func withLayout<R>(_ name: String, _ body: (inout ProjectLayout) -> R) -> R {
-    if name == project { return body(&layout) }
-    var l = layouts[name] ?? ProjectLayout()
-    defer { layouts[name] = l }
-    return body(&l)
-  }
-
-  /// Where agent.launch opens: next to the calling terminal, else the focused pane of the shown Project.
+  /// Where agent.launch opens: next to the calling terminal, else beside the focused pane, in the folder chosen on the left.
   func launchHome(_ parent: String?) throws(CommandError) -> (project: WorkbenchProject, pane: Int?) {
     if let parent {
       guard let t = terminal(parent), let p = projects.first(where: { $0.name == t.project }) else {
@@ -475,40 +477,38 @@ extension WorkbenchState {
       }
       return (p, t.pane)
     }
-    guard let p = projects.first(where: { $0.name == project }) else { throw CommandError(.preconditionFailed, "no active project") }
+    guard let p = current else { throw CommandError(.preconditionFailed, "no active project") }
     return (p, nil)
   }
 
   /// A prompted agent launched by agent.launch: still open, or ended with its pane closed (`terminalEnded`).
   func delegated(_ key: String) throws(CommandError) -> AgentLaunch {
-    let open = terminal(key).map { withLayoutCopy($0.project).launches[$0.pane] }
+    let open = terminal(key).map { launches[$0.pane] }
     guard let l = open ?? endedRuns[key], l.run != nil else {
       throw CommandError(.preconditionFailed, "\(key) is not a delegated agent")
     }
     return l
   }
 
-  func withLayoutCopy(_ name: String) -> ProjectLayout { name == project ? layout : layouts[name] ?? ProjectLayout() }
-
   /// An agent started in a Clair terminal, either through a launch profile or detected in its shell.
   public func agentLaunch(in project: String, pane: Int) -> AgentLaunch? {
-    let known = project == self.project ? launches[pane] : layouts[project]?.launches[pane]
-    return known ?? detectedLaunches[project]?[pane]
+    launches[pane] ?? detectedLaunches[project]?[pane]
+  }
+
+  /// The launches by the Project each pane works in, with the agents detected in a shell.
+  private var launchesByProject: [String: [Int: AgentLaunch]] {
+    var all: [String: [Int: AgentLaunch]] = [:]
+    for (pane, launch) in launches { all[homeName(ofPane: pane), default: [:]][pane] = launch }
+    for (project, detected) in detectedLaunches { for (pane, launch) in detected where launches[pane] == nil { all[project, default: [:]][pane] = launch } }
+    return all
   }
 
   /// Every agent terminal across Projects; exit wins over bell, an unread bell means it wants you.
   public var agentSessions: [AgentSession] {
-    var all = layouts.mapValues(\.launches)
-    all[project] = launches
-    for (project, detected) in detectedLaunches {
-      for (pane, launch) in detected where all[project]?[pane] == nil {
-        all[project, default: [:]][pane] = launch
-      }
-    }
-    return all.sorted { $0.key < $1.key }.flatMap { p, ls in
+    launchesByProject.sorted { $0.key < $1.key }.flatMap { p, ls in
       ls.sorted { $0.key < $1.key }.map { pane, l in
         let mine = notices.items.filter { $0.project == p && $0.pane == pane }  // newest first
-        let discovered = detectedLaunches[p]?[pane] != nil && (p == project ? launches[pane] : layouts[p]?.launches[pane]) == nil
+        let discovered = launches[pane] == nil
         let reported: AgentSession.Status? = agentReports[NotificationLog.paneKey(p, pane)].map {
           switch $0.state {
           case .working: .running
@@ -527,15 +527,15 @@ extension WorkbenchState {
     }
   }
 
-  /// `terminal.list`: the active Project's terminal panes in layout order, plain shells included, so an agent can
+  /// `terminal.list`: the terminals in the caller's folder, in layout order, plain shells included, so an agent can
   /// find the neighbour whose output it wants (`agent.output`). `agent` is the profile when an agent runs there.
   public var terminalList: [TerminalPaneRow] {
-    guard let root = projects.first(where: { $0.name == project })?.path else { return [] }
-    return tree.terminals.map { pane in
+    guard let here = current else { return [] }
+    return tree.terminals.filter { home(ofPane: $0)?.path == here.path }.map { pane in
       TerminalPaneRow(
-        key: Self.terminalKey(root, pane), pane: pane,
-        title: paneTitles[NotificationLog.paneKey(project, pane)].flatMap { $0.isEmpty ? nil : $0 },
-        agent: agentLaunch(in: project, pane: pane)?.profile, focused: tree.focused == pane)
+        key: terminalKey(pane: pane), pane: pane,
+        title: paneTitles[NotificationLog.paneKey(here.name, pane)].flatMap { $0.isEmpty ? nil : $0 },
+        agent: agentLaunch(in: here.name, pane: pane)?.profile, focused: tree.focused == pane)
     }
   }
 
@@ -543,7 +543,7 @@ extension WorkbenchState {
   /// A delegated run's own exit file outranks the notice log, as in `agent.status`.
   public var agentList: [WorkbenchAgent] {
     agentSessions.compactMap { s in
-      guard let root = projects.first(where: { $0.name == s.project })?.path, let l = agentLaunch(in: s.project, pane: s.pane) else { return nil }
+      guard home(ofPane: s.pane) != nil, let l = agentLaunch(in: s.project, pane: s.pane) else { return nil }
       var status = "running", exitCode: Int? = nil
       let recorded = l.run.flatMap { AgentRun(id: $0).exitCode }.map { AgentSession.Status.exited($0) }
       switch recorded ?? s.status {
@@ -557,7 +557,7 @@ extension WorkbenchState {
       let session = l.session ?? l.resume
       let context = l.profile == "claude" ? session.map { AgentContext.claude(session: $0, cwd: s.cwd) } : nil
       return WorkbenchAgent(
-        key: Self.terminalKey(root, s.pane), project: s.project, pane: s.pane, profile: l.profile, cwd: s.cwd,
+        key: terminalKey(pane: s.pane), project: s.project, pane: s.pane, profile: l.profile, cwd: s.cwd,
         status: status, exitCode: exitCode, activity: s.activity, delegated: l.run != nil, parent: l.parent,
         contextTokens: context?.tokens, contextLimit: context?.limit,
         subagents: l.profile == "claude" ? session.map { ClaudeSubagents.list(session: $0) } ?? [] : [])
@@ -573,41 +573,28 @@ extension WorkbenchState {
   ) {
     var hand = handSessions
     defer { handSessions = hand }
-    for p in projects {
-      withLayout(p.name) { layout in
-        for (pane, l) in layout.launches {
-          guard let session = l.session, l.resume != session, l.run == nil,
-            AgentProfile.named(l.profile)?.resume != nil, !live(Self.terminalKey(p.path, pane))
-          else { continue }
-          layout.launches[pane]?.resume = session
-          layout.launches[pane]?.followUp = nil
-        }
-        for leaf in layout.tree.leaves where leaf.kind == .terminal && layout.launches[leaf.id] == nil {
-          let key = Self.terminalKey(p.path, leaf.id)
-          guard let session = hand[key], !live(key) else { continue }
-          var isDir: ObjCBool = false
-          let dir = cwd(session).flatMap { FileManager.default.fileExists(atPath: $0, isDirectory: &isDir) && isDir.boolValue ? $0 : nil }
-          layout.launches[leaf.id] = AgentLaunch(profile: "claude", cwd: dir ?? p.path, resume: session)
-          hand[key] = nil  // now a launch: its reports keep the session from here on
-        }
-      }
+    for (pane, l) in launches {
+      guard let session = l.session, l.resume != session, l.run == nil,
+        AgentProfile.named(l.profile)?.resume != nil, !live(terminalKey(pane: pane))
+      else { continue }
+      launches[pane]?.resume = session
+      launches[pane]?.followUp = nil
+    }
+    for leaf in tree.leaves where leaf.kind == .terminal && launches[leaf.id] == nil {
+      let key = terminalKey(pane: leaf.id)
+      guard let session = hand[key], !live(key), let p = home(ofPane: leaf.id) else { continue }
+      var isDir: ObjCBool = false
+      let dir = cwd(session).flatMap { FileManager.default.fileExists(atPath: $0, isDirectory: &isDir) && isDir.boolValue ? $0 : nil }
+      launches[leaf.id] = AgentLaunch(profile: "claude", cwd: dir ?? p.path, resume: session)
+      hand[key] = nil  // now a launch: its reports keep the session from here on
     }
   }
 
   /// Agent terminals that have not reported an exit (V08 fact) — the reason to keep the Mac awake (V09).
   public var runningAgents: Int {
-    var all = layouts.mapValues(\.launches)
-    all[project] = launches
-    for (project, detected) in detectedLaunches {
-      for (pane, launch) in detected where all[project]?[pane] == nil {
-        all[project, default: [:]][pane] = launch
-      }
-    }
-    return all.reduce(0) { n, e in
+    launchesByProject.reduce(0) { n, e in
       n + e.value.keys.filter { pane in
-        let discovered = detectedLaunches[e.key]?[pane] != nil
-          && (e.key == project ? launches[pane] : layouts[e.key]?.launches[pane]) == nil
-        return discovered || !notices.items.contains { $0.project == e.key && $0.pane == pane && $0.kind == .exited }
+        launches[pane] == nil || !notices.items.contains { $0.project == e.key && $0.pane == pane && $0.kind == .exited }
       }.count
     }
   }

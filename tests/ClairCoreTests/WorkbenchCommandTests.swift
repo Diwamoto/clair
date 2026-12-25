@@ -19,7 +19,7 @@ final class WorkbenchCommandTests: XCTestCase {
     XCTAssertEqual(s.tree.leaves.count, 3)
   }
 
-  /// The activity bar's panels and the HTML preview reload are commands (palette, keys, CLI).
+  /// The sidebar's panels and the HTML preview reload are commands (palette, keys, CLI).
   func testScreenPanelAndPreviewReloadAreCommands() throws {
     var s = WorkbenchState()
     for (id, name) in [("explorer.show", "explorer"), ("tool.showPanel", "tools"),
@@ -235,7 +235,7 @@ final class WorkbenchCommandTests: XCTestCase {
     _ = try r.execute("settings.choose", ["key": .string("editorFontSize"), "value": .string("20")], state: &state).get()
     XCTAssertEqual(state.fontSize(pane: 1, .editor), 21)
     // Saved with the Project's layout.
-    let layout = try JSONDecoder().decode(ProjectLayout.self, from: JSONEncoder().encode(state.layout))
+    let layout = try JSONDecoder().decode(WorkspaceLayout.self, from: JSONEncoder().encode(state.layout))
     XCTAssertEqual(layout.fontZoom, [1: 1])
     XCTAssertEqual(WorkbenchState.canonicalShortcut("⌘+"), "⌘+")
   }
@@ -293,40 +293,26 @@ final class WorkbenchCommandTests: XCTestCase {
     XCTAssertEqual(state.tree.focused, 1)
   }
 
-  func testTabCycleCrossesProjectGroups() throws {
-    var state = WorkbenchState()
-    state.projects = [WorkbenchProject(name: "A", path: "/a"), WorkbenchProject(name: "B", path: "/b")]
-    state.project = "A"
-    state.tabs = ["a.swift"]
-    state.active = "a.swift"
-    var b = ProjectLayout()
-    b.tabs = ["b1.swift", "b2.swift"]
-    b.active = "b2.swift"
-    b.tree.split(1, .horizontal, kind: .editor)
-    b.editorFiles = [1: "b1.swift"]
-    state.layouts["B"] = b
-    _ = try r.execute("tab.next", state: &state).get()
-    XCTAssertEqual(state.project, "B")
-    XCTAssertEqual(state.active, "b1.swift")
-    _ = try r.execute("tab.previous", state: &state).get()
-    XCTAssertEqual(state.project, "A")
-    _ = try r.execute("tab.previous", state: &state).get()
-    XCTAssertEqual(state.project, "B")
-    XCTAssertEqual(state.active, "b2.swift")
-  }
-
-  func testTabCycleSkipsFoldedGroups() throws {
-    var state = WorkbenchState()
-    state.projects = ["A", "B", "C"].map { WorkbenchProject(name: $0, path: "/" + $0) }
-    state.project = "A"
-    state.tabs = ["a.swift"]
-    state.active = "a.swift"
-    for name in ["B", "C"] { var l = ProjectLayout(); l.tabs = [name + ".swift"]; l.active = l.tabs[0]; state.layouts[name] = l }
-    state.collapsedGroups = ["B"]
-    _ = try r.execute("tab.next", state: &state).get()
-    XCTAssertEqual(state.project, "C")
-    _ = try r.execute("tab.previous", state: &state).get()
-    XCTAssertEqual(state.project, "A")
+  // ADR-0046: what stands on top of each frame. Every open tab is in one of them, wherever the editor is.
+  func testEveryOpenTabStandsOnSomePane() throws {
+    var s = WorkbenchState()
+    s.tree = PaneTree()  // editor 1 | terminals 2, 3
+    let diff = WorkbenchDiffTab(path: "d.swift", staged: false, untracked: false, root: "/r")
+    s.tabs = ["/r/a.swift", "/r/b.swift", "/r/c.swift"]; s.active = "/r/a.swift"; s.diffTabs = [diff]
+    let split = s.tree.split(1, .horizontal, kind: .editor)
+    s.editorFiles = [split: "/r/b.swift"]
+    XCTAssertEqual(s.paneTabs([1]), [.file("/r/a.swift"), .file("/r/c.swift"), .diff(diff)])
+    XCTAssertEqual(s.paneTabs([split]), [.file("/r/b.swift")])
+    XCTAssertEqual(s.paneTabs([2]), [.terminal(2)])
+    // A ⌘D copy keeps the file on top of both, one tab in the window's list.
+    s.editorFiles = [split: "/r/a.swift"]
+    XCTAssertEqual(s.paneTabs([split]), [.file("/r/a.swift")])
+    XCTAssertEqual(s.paneTabs([1]), [.file("/r/a.swift"), .file("/r/b.swift"), .file("/r/c.swift"), .diff(diff)])
+    XCTAssertEqual(s.titlebarTabs.filter { $0 == .file("/r/a.swift") }.count, 1)
+    // No editor left: the files stay in reach on the first pane.
+    s.tree.close(1); s.tree.close(split); s.editorFiles = [:]
+    XCTAssertEqual(s.paneTabs([2]), s.tabs.map(WorkbenchTab.file) + [.diff(diff), .terminal(2)])
+    XCTAssertEqual(s.paneTabs([3]), [.terminal(3)])
   }
 
   func testDiffIsOrderedSelectableAndClosableLikeOtherTabs() throws {
@@ -380,7 +366,7 @@ final class WorkbenchCommandTests: XCTestCase {
     oldLayout.removeValue(forKey: "diffTabs")
     oldLayout.removeValue(forKey: "activeDiff")
     oldLayout.removeValue(forKey: "previews")
-    let decoded = try JSONDecoder().decode(ProjectLayout.self, from: JSONSerialization.data(withJSONObject: oldLayout))
+    let decoded = try JSONDecoder().decode(WorkspaceLayout.self, from: JSONSerialization.data(withJSONObject: oldLayout))
     XCTAssertTrue(decoded.diffTabs.isEmpty)
     XCTAssertTrue(decoded.previews.isEmpty)
   }
@@ -417,9 +403,9 @@ final class WorkbenchCommandTests: XCTestCase {
     XCTAssertTrue(state.diffTabs.contains(diff))
   }
 
-  func testRecommendedLayoutIsOnlyTheStartClosingTheLastTabClosesTheEditorSlot() {
+  func testClosingTheLastTabClosesTheEditor() {
     var s = WorkbenchState()
-    s.openProject(WorkbenchProject(name: "p", path: "/tmp/p"), scanFiles: false)
+    s.tree = PaneTree(single: .editor); s.tree.split(1, .horizontal, kind: .terminal)
     s.tabs = ["a.txt"]; s.active = "a.txt"
     _ = try! r.execute("tab.close", state: &s).get()
     // No New File (it respawned as Untitled-1, -2, … on every close; owner, 2026-12-02) and no home screen.
@@ -430,7 +416,6 @@ final class WorkbenchCommandTests: XCTestCase {
 
   func testOpeningADiffBringsBackAnEditorPane() throws {
     var state = WorkbenchState()
-    state.choices["projectLayout"] = "空"
     state.tree = PaneTree(single: .terminal)
     state.tabs = []; state.active = nil
     let diff = WorkbenchDiffTab(path: "first.swift", staged: false, untracked: false)
@@ -469,7 +454,6 @@ final class WorkbenchCommandTests: XCTestCase {
 
   func testTerminalShortcutOpensOnlyOneAndSplitShortcutsKeepTheirDirections() throws {
     var state = WorkbenchState()
-    state.choices["projectLayout"] = "空"
     state.tree = PaneTree(single: .editor)
     state.panesClosed = true
 
@@ -602,9 +586,9 @@ final class WorkbenchCommandTests: XCTestCase {
     for f in ["a.swift", "b.swift", "c.swift"] { try Data().write(to: root.appending(path: f)) }
     func open(_ f: String) throws { try r.execute("file.open", ["path": .string(root.appending(path: f).path)], state: &s).get() }
     var s = WorkbenchState()
-    s.choices["projectLayout"] = "おすすめ"
     s.openProject(WorkbenchProject(name: "p", path: root.path), scanFiles: false)
-    let editor = s.tree.leaves[0].id, terminal = s.tree.focused
+    let editor = s.tree.focused, terminal = s.tree.split(editor, .horizontal, kind: .terminal)
+    s.tree.focus(terminal)
     let at = { (f: String) in root.path + "/" + f }
     try open("a.swift")  // the editor shows nothing yet: it just opens there
     XCTAssertEqual(s.tree.leaves.map(\.kind), [.editor, .terminal])
@@ -643,24 +627,8 @@ final class WorkbenchCommandTests: XCTestCase {
     XCTAssertTrue(s.tree.isValid)
   }
 
-  func testNewProjectOpensOnTheChosenLayout() throws {
-    var s = WorkbenchState()  // おすすめ by default: editor | terminal, the terminal focused
-    s.openProject(WorkbenchProject(name: "a", path: "/tmp/a"), scanFiles: false)
-    XCTAssertEqual(s.tree.leaves.map(\.kind), [.editor, .terminal])
-    XCTAssertEqual(s.tree.focused, s.tree.leaves.last?.id)
-    try r.execute("pane.focus", ["id": .int(s.tree.leaves[0].id)], state: &s).get()
-    XCTAssertEqual(s.tree.leaves.map(\.kind), [.editor, .terminal], "the empty editor stays beside the terminal")
-    s.openProject(WorkbenchProject(name: "w", path: "/tmp/w", origin: "/tmp/a"), scanFiles: false)
-    XCTAssertEqual(s.tree.leaves.map(\.kind), [.editor], "a managed worktree keeps closing itself when idle")
-
-    s.choices["projectLayout"] = "空"
-    s.openProject(WorkbenchProject(name: "b", path: "/tmp/b"), scanFiles: false)
-    XCTAssertEqual(s.tree.leaves.map(\.kind), [.editor])
-  }
-
   func testClosingEmptyEditorRemovesItOnlyBesideOtherPanes() throws {
     var s = WorkbenchState()
-    s.choices["projectLayout"] = "空"
     s.tree = PaneTree()  // editor | terminals
     let file = s.active!
     try r.execute("tab.close", state: &s).get()
@@ -676,7 +644,6 @@ final class WorkbenchCommandTests: XCTestCase {
 
   func testHomeScreenShowsOnlyWhenNothingElseIsOnScreen() throws {
     var s = WorkbenchState()
-    s.choices["projectLayout"] = "空"
     s.tree = PaneTree()  // editor 1 | terminals, one open file
     try r.execute("pane.splitRight", state: &s).get()
     XCTAssertEqual(s.tree.leaves.map(\.kind), [.editor, .editor, .terminal, .terminal])
@@ -689,14 +656,12 @@ final class WorkbenchCommandTests: XCTestCase {
 
     // Editors only: one empty editor stays as the home screen.
     var editors = WorkbenchState()
-    editors.choices["projectLayout"] = "空"
     try r.execute("pane.splitRight", state: &editors).get()
     try r.execute("tab.close", state: &editors).get()
     XCTAssertEqual(editors.tree.leaves.map(\.kind), [.editor])
 
     // A preview or graph beside the empty editor also replaces the home screen.
     var preview = WorkbenchState()
-    preview.choices["projectLayout"] = "空"
     preview.tree.split(preview.tree.focused, .horizontal, kind: .preview)
     preview.active = nil
     XCTAssertEqual(preview.tree.leaves.map(\.kind), [.preview])
@@ -952,12 +917,11 @@ final class WorkbenchCommandTests: XCTestCase {
     open("/t/c.md"); XCTAssertEqual(front, mixed); XCTAssertEqual(s.tree.focused, 2)
     s = before
 
-    // Kept per Project and across a restart; a Project switch moves no panes by itself.
+    // Kept whatever is chosen on the left, which moves no panes, and across a restart.
     s.switchProject(to: s.projects[0], scanFiles: false)
-    let one = s.tree
-    open("/t/a.md"); XCTAssertEqual(s.tree, one)
-    s.switchProject(to: s.projects[1], scanFiles: false)
     XCTAssertEqual(front, [.file(b)])
+    open("/t/a.md"); XCTAssertEqual(front, [plan])
+    open("/t/b.md"); XCTAssertEqual(front, [.file(b)])
     let file = dir.appending(path: "workspace.json")
     try s.save(to: file)
     s = try XCTUnwrap(WorkbenchState.restore(from: file, scanFiles: false))
@@ -996,14 +960,16 @@ final class WorkbenchCommandTests: XCTestCase {
     // Saved by a Clair whose conversations were panes: every Project and setting survives, the one shown moves to the column.
     var saved = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any])
     saved["mate"] = nil
-    var layouts = try XCTUnwrap(saved["layouts"] as? [String: Any]), two = try XCTUnwrap(layouts["two"] as? [String: Any])
+    saved["layout"] = nil
+    let empty = try JSONSerialization.jsonObject(with: JSONEncoder().encode(WorkspaceLayout()))
+    var two = try XCTUnwrap(empty as? [String: Any])
     var tree = PaneTree(single: .terminal)
     let talk = tree.openAtLeft(.graph)
     let old = String(decoding: try JSONEncoder().encode(tree), as: UTF8.self).replacingOccurrences(of: "\"graph\"", with: "\"mate\"")
     two["tree"] = try JSONSerialization.jsonObject(with: Data(old.utf8))
     two["mates"] = try JSONSerialization.jsonObject(with: JSONEncoder().encode([talk: card]))
     two["tabOrder"] = [["mate": ["_0": talk]], ["terminal": ["_0": 1]]]
-    layouts["two"] = two; saved["layouts"] = layouts
+    saved["layouts"] = ["one": empty, "two": two]
     try JSONSerialization.data(withJSONObject: saved).write(to: file)
     let back = try XCTUnwrap(WorkbenchState.restore(from: file, scanFiles: false, home: dir))
     XCTAssertEqual(back.projects.map(\.name), s.projects.map(\.name)); XCTAssertEqual(back.project, "two")

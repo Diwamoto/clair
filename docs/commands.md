@@ -138,12 +138,28 @@ Clair の操作はすべて Command Registry (ADR-0007) のコマンドです。
 | `project switch` | `project.switch` | Project: Switch | プロジェクトを切り替え |  | read | ✓ |  | `name`: string |
 | `project close` | `project.close` | Project: Close | プロジェクトを閉じる |  | write |  |  | `name`: string |
 | `project rename` | `project.rename` | Project: Rename | プロジェクト名を変更 |  | write |  |  | `name`: string<br>`label`: string |
-| `project set_color` | `project.setColor` | Project: Set Color | タブグループの色を変更 |  | write |  |  | `name`: string<br>`color`: string |
+| `project set_color` | `project.setColor` | Project: Set Color | プロジェクトの色を変更 |  | write |  |  | `name`: string<br>`color`: string |
 | `project add_folder` | `project.addFolder` | Project: Add Folder | プロジェクトにフォルダを追加 |  | additive |  |  | `name`: string<br>`path`: string |
 | `project remove_folder` | `project.removeFolder` | Project: Remove Folder | プロジェクトからフォルダを外す |  | write |  |  | `name`: string<br>`path`: string |
-| `project move` | `project.move` | Project: Move | タブグループを移動 |  | write |  |  | `name`: string<br>`offset`: int |
 | `project open` | `project.open` | Project: Open | フォルダをプロジェクトとして開く |  | additive |  |  | `path`: string |
 | `project choose` | `project.choose` | Project: Choose | フォルダを選んでプロジェクトを開く | ⌘⇧N | read |  | ✓ |  |
+
+## palette
+
+| コマンド | ID | English | 日本語 | ショートカット | リスク | AI | ⌘K | 引数 |
+|---|---|---|---|---|---|---|---|---|
+| `palette projects` | `palette.projects` | Palette: Projects | リポジトリを選ぶ |  | read |  | ✓ |  |
+| `palette commands` | `palette.commands` | Palette: Commands | コマンドパレット | ⌘K | read |  |  |  |
+| `palette commands_alt` | `palette.commandsAlt` | Palette: Commands Alt | コマンドパレット | ⌘⇧P | read |  |  |  |
+| `palette files` | `palette.files` | Palette: Files | ファイルへ移動 | ⌘P | read |  |  |  |
+| `palette search` | `palette.search` | Palette: Search | Project を検索 | ⌘⇧F | read |  |  |  |
+| `palette find` | `palette.find` | Palette: Find | 検索 | ⌘F | read |  |  |  |
+| `palette compare` | `palette.compare` | Palette: Compare | Compare With…（アクティブファイルと比較） |  | read |  | ✓ |  |
+| `palette recent` | `palette.recent` | Palette: Recent | Open Recent…（最近開いたファイル） |  | read |  | ✓ |  |
+| `palette close` | `palette.close` | Palette: Close | パレットを閉じる |  | read |  |  |  |
+| `palette symbols` | `palette.symbols` | Palette: Symbols | シンボルへ移動 | ⌘T | read |  |  |  |
+| `palette references` | `palette.references` | Palette: References | 参照一覧 |  | read |  |  |  |
+| `palette languages` | `palette.languages` | Palette: Languages | 言語モードを変更 |  | read |  | ✓ |  |
 
 ## tool
 
@@ -223,7 +239,7 @@ Clair の操作はすべて Command Registry (ADR-0007) のコマンドです。
 | `settings open` | `settings.open` | Settings: Open | 設定を開く | ⌘, | read | ✓ | ✓ | `section?`: string (9 種) |
 | `settings close` | `settings.close` | Settings: Close | 設定を閉じる |  | read | ✓ | ✓ |  |
 | `settings set` | `settings.set` | Settings: Set | 設定を変更 |  | write |  |  | `key`: string (37 種)<br>`value`: bool |
-| `settings choose` | `settings.choose` | Settings: Choose | 設定の選択肢を変更 |  | write |  |  | `key`: string (15 種)<br>`value`: string |
+| `settings choose` | `settings.choose` | Settings: Choose | 設定の選択肢を変更 |  | write |  |  | `key`: string (13 種)<br>`value`: string |
 | `settings font` | `settings.font` | Settings: Font | フォントを変更 |  | write |  |  | `key`: string (editor / terminal)<br>`value`: string |
 | `settings file_associations` | `settings.fileAssociations` | Settings: File Associations | 拡張子の言語を設定 |  | write |  |  | `value`: string |
 | `settings language_server` | `settings.languageServer` | Settings: Language Server | 言語サーバーを設定 |  | write |  |  | `language`: string<br>`value`: string |
@@ -274,22 +290,6 @@ Clair の操作はすべて Command Registry (ADR-0007) のコマンドです。
 |---|---|---|---|---|---|---|---|---|
 | `app restart` | `app.restart` | App: Restart | アプリを再起動 |  | external |  | ✓ |  |
 | `app investigate_crash` | `app.investigateCrash` | App: Investigate Crash | 前回のクラッシュを調査 |  | external |  | ✓ |  |
-
-## palette
-
-| コマンド | ID | English | 日本語 | ショートカット | リスク | AI | ⌘K | 引数 |
-|---|---|---|---|---|---|---|---|---|
-| `palette commands` | `palette.commands` | Palette: Commands | コマンドパレット | ⌘K | read |  |  |  |
-| `palette commands_alt` | `palette.commandsAlt` | Palette: Commands Alt | コマンドパレット | ⌘⇧P | read |  |  |  |
-| `palette files` | `palette.files` | Palette: Files | ファイルへ移動 | ⌘P | read |  |  |  |
-| `palette search` | `palette.search` | Palette: Search | Project を検索 | ⌘⇧F | read |  |  |  |
-| `palette find` | `palette.find` | Palette: Find | 検索 | ⌘F | read |  |  |  |
-| `palette compare` | `palette.compare` | Palette: Compare | Compare With…（アクティブファイルと比較） |  | read |  | ✓ |  |
-| `palette recent` | `palette.recent` | Palette: Recent | Open Recent…（最近開いたファイル） |  | read |  | ✓ |  |
-| `palette close` | `palette.close` | Palette: Close | パレットを閉じる |  | read |  |  |  |
-| `palette symbols` | `palette.symbols` | Palette: Symbols | シンボルへ移動 | ⌘T | read |  |  |  |
-| `palette references` | `palette.references` | Palette: References | 参照一覧 |  | read |  |  |  |
-| `palette languages` | `palette.languages` | Palette: Languages | 言語モードを変更 |  | read |  | ✓ |  |
 
 ## notice
 
@@ -435,7 +435,6 @@ Clair の操作はすべて Command Registry (ADR-0007) のコマンドです。
 
 | ⌘K | CLI の key | 設定 | value |
 |---|---|---|---|
-| `agent_tab_preview` | `agentTabPreview` | エージェントタブの画面 | `on_hover`, `always`, `never` |
 | `approval_policy` | `approvalPolicy` | 承認ポリシー | `ask_every_time`, `allow_for_session`, `auto_approve` |
 | `board.done_days` | `board.doneDays` | Done に出す日数 | `7`, `14`, `30`, `3` |
 | `default_agent` | `defaultAgent` | 既定のAgent | `claude`, `codex`, `opencode`, `gemini`, `cursor_agent`, `copilot`, `aider` |
@@ -445,7 +444,6 @@ Clair の操作はすべて Command Registry (ADR-0007) のコマンドです。
 | `focus_expand_ratio` | `focusExpandRatio` | 拡大したペインの割合 | `50`, `60`, `70`, `80`, `90` |
 | `language` | `language` | 言語 | `english`, `日本語` |
 | `preview_font_size` | `previewFontSize` | Markdown プレビューの文字サイズ | `11`, `12`, `13`, `14`, `16`, `18` |
-| `project_layout` | `projectLayout` | 新しい Project のレイアウト | `recommended`, `empty` |
 | `scrollback_lines` | `scrollbackLines` | スクロールバック | `10000`, `1000`, `5000`, `100000` |
 | `tab_width` | `tabWidth` | タブ幅 | `2`, `4`, `8` |
 | `terminal_cursor_style` | `terminalCursorStyle` | ターミナルのカーソルの形 | `block`, `bar`, `underline` |

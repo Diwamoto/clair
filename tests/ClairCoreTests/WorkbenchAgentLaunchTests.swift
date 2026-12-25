@@ -25,17 +25,16 @@ final class WorkbenchAgentLaunchTests: XCTestCase {
     XCTAssertEqual(s.notices.unread(s.project), 0)
   }
 
-  // An HTML preview from a terminal opens in that terminal's Project only (never the file's owner or the shown one),
-  // without switching the shown Project or moving focus; with no Clair caller it needs `project=`.
-  func testPreviewFromTerminalStaysInCallersProjectWithoutTakingFocus() throws {
+  // An HTML preview from a terminal opens beside that terminal, whatever is chosen on the left, without changing the
+  // choice or moving focus; with no Clair caller it needs `project=`.
+  func testPreviewFromTerminalOpensThereWithoutTakingFocus() throws {
     var (s, root) = try opened()
     let caller = s.project
     let other = URL.temporaryDirectory.appending(path: "clair-preview-other-\(UUID().uuidString)").resolvingSymlinksInPath()
     try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
     try r.execute("project.open", ["path": .string(other.path)], state: &s).get()
-    let shown = s.project, focused = s.tree.focused, homeFocused = s.layouts[caller]!.tree.focused
+    let shown = s.project, focused = s.tree.focused
     XCTAssertNotEqual(shown, caller)
-    // Owned by the shown Project: still opens in the caller's.
     let html = other.appending(path: "artifact.html")
     try "<h1>x</h1>".write(to: html, atomically: true, encoding: .utf8)
     let req = WorkbenchIPCRequest(command: "file.preview", input: ["path": .string(html.path)], caller: WorkbenchState.terminalKey(root, 2)).callerAsParent()
@@ -45,10 +44,7 @@ final class WorkbenchAgentLaunchTests: XCTestCase {
     XCTAssertEqual(try r.execute(req.command, req.input, state: &s).get(), .ok)
     XCTAssertEqual(s.project, shown)
     XCTAssertEqual(s.tree.focused, focused)
-    XCTAssertTrue(s.tree.leaves.allSatisfy { $0.kind != .preview })
-    let home = s.layouts[caller]!
-    XCTAssertEqual(home.tree.leaves.filter { $0.kind == .preview }.compactMap { home.previews[$0.id] }, [html.path])
-    XCTAssertEqual(home.tree.focused, homeFocused)
+    XCTAssertEqual(s.tree.leaves.filter { $0.kind == .preview }.compactMap { s.previews[$0.id] }, [html.path])
 
     // Outside any Clair terminal or chat: refused unless it names the Project.
     let outside = WorkbenchIPCRequest(command: "file.preview", input: ["path": .string(html.path)]).callerAsParent()
@@ -430,7 +426,7 @@ final class WorkbenchAgentLaunchTests: XCTestCase {
     XCTAssertNotNil(s.terminal(key))
     s.closeTerminal(key)
     XCTAssertNil(s.terminal(key))
-    XCTAssertNil(s.withLayoutCopy(URL(fileURLWithPath: root).lastPathComponent).launches[pane])
+    XCTAssertNil(s.launches[pane])
   }
 }
 

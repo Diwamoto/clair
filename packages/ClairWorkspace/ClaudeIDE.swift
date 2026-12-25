@@ -204,10 +204,6 @@ extension WorkbenchState {
   public mutating func dropProposalTabs() {
     diffTabs.removeAll { $0.proposal != nil }
     if activeDiff?.proposal != nil { activeDiff = nil; dropEmptyEditors() }
-    for name in layouts.keys {
-      layouts[name]?.diffTabs.removeAll { $0.proposal != nil }
-      if layouts[name]?.activeDiff?.proposal != nil { layouts[name]?.activeDiff = nil }
-    }
   }
 }
 

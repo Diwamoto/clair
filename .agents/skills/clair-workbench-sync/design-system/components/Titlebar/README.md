@@ -1,5 +1,7 @@
 # Titlebar (the tab column)
 
+**Not in the app since ADR-0046** (2026-12-25): tabs stand on their panes (PaneStackHeader). Kept for the older canvas screens.
+
 Since 2026-12-15 (`fa364cc2`) Clair has no titlebar strip: the Project tab groups live in the tab column, the only layout.
 `Clair.Titlebar` is kept as the name screens mount, and draws `Clair.TabColumn`.
 
