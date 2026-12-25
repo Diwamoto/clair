@@ -28,6 +28,20 @@
   }
 
   @MainActor final class EditorBuffersTests: XCTestCase {
+    /// A call that comes in while an alert of another is up works in its own folder, and the first goes on in its own.
+    func testEachCallActsInItsOwnFolder() {
+      let store = ClairWorkbenchStore(persistAt: nil)
+      store.state.projects = [WorkbenchProject(name: "a", path: "/a"), WorkbenchProject(name: "b", path: "/b"), WorkbenchProject(name: "c", path: "/c")]
+      store.state.project = "a"
+      store.acting(in: "b") {
+        XCTAssertEqual(store.actingRoot, "/b")
+        store.acting(in: nil) { XCTAssertNil(store.state.acting) }
+        store.acting(in: "c") { XCTAssertEqual(store.actingRoot, "/c") }
+        XCTAssertEqual(store.actingRoot, "/b")
+      }
+      XCTAssertNil(store.state.acting)
+    }
+
     func testWindowRestartKeepsWorkbenchOwnerAndEditorBuffers() throws {
       let store = ClairWorkbenchStore(persistAt: nil)
       let buffers = store.buffers

@@ -452,7 +452,8 @@ adapter は追加層である([ADR-0002](decisions/0002-layered-agent-remote-con
 - ADR-0046 より前の `workspace.json`(Project ごとの並び)は、最初に開いたときに 1 組にまとめる: 表示中だった Project の並びは
   そのまま、ほかのタブ・ターミナル・チャット・プレビューは同じ種類のペイン(無ければフォーカス中のペイン)の後ろに重ねる。
   key は変えず、動いている terminal は止めない。書き換える前に元のファイルを `workspace.before-<日時>.json` として同じ
-  フォルダに残し、残せないときは書き換えない
+  フォルダに残し、残せないときは書き換えない。読めない `workspace.json` は、新しく始める前に
+  `workspace.unreadable-<日時>.json` として残す(こちらは残せなくても起動は続ける)
 - Project にフォルダを追加すると([ADR-0017](decisions/0017-project-extra-folders.md))、explorer は root と追加フォルダを同列の section として出し、Clair が起動する Claude Code の agent には `--add-dir` で全フォルダを context として渡す(起動時点の構成で固定)
 - status bar のリポジトリ名の右クリックで、色、表示名、folder の追加、通知のミュートを変え、一覧から外せる
   (`project.close`。その Project のターミナルかチャットが開いている間と、最後の 1 つは外せない。開いているファイルは
