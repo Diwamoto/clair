@@ -39,8 +39,8 @@
             if mine.isEmpty {
               SidebarState(icon: "square.and.arrow.down", title: tr("マイツールはまだありません"), detail: tr("生成した HTML をここへドロップすると追加されます"))
             }
-          }.padding(.bottom, 8)
-        }.clairScroller()
+          }.padding(.bottom, 8).clairScroller()
+        }
         Text(tr(".html をドロップして追加")).font(SidebarStyle.detail).foregroundStyle(C.textMuted)
           .frame(maxWidth: .infinity).frame(height: 44)
           .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(L.strong, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
@@ -134,8 +134,8 @@
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), spacing: 16)], spacing: 16) {
               ForEach(shown, id: \.path) { card($0) }
             }
-            .padding(.horizontal, 24).padding(.top, 8).padding(.bottom, 24)
-          }.clairScroller()
+            .padding(.horizontal, 24).padding(.top, 8).padding(.bottom, 24).clairScroller()
+          }
         }
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity)

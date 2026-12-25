@@ -1223,8 +1223,8 @@
             }
           }
           .padding(.horizontal, 24).padding(.vertical, 24)
-          .frame(maxWidth: 760).frame(maxWidth: .infinity)
-        }.defaultScrollAnchor(.bottom).clairScroller()
+          .frame(maxWidth: 760).frame(maxWidth: .infinity).clairScroller()
+        }.defaultScrollAnchor(.bottom)
       }.frame(maxWidth: .infinity, maxHeight: .infinity).background(C.canvas)
         .task { transcript = await AgentHistoryStore.shared.transcript(history) }
     }
