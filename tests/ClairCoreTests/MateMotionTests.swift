@@ -67,6 +67,34 @@
       XCTAssertEqual(model.selected, c.todo.path)
     }
 
+    /// The search runs in the background: its hits take the list's place, and an emptied field brings the list back.
+    func testASearchNarrowsTheRequests() throws {
+      let model = Model(), cards = (1...2).map { i in
+        let c = card(i == 1 ? "first" : "second", .done)
+        return TodoBoardCard(todo: c.todo, project: "p", pane: nil, state: .done, doneAt: .now - Double(i) * 60)
+      }
+      let win = window(cards, model)
+      defer { win.close() }
+      func top(is c: TodoBoardCard) throws -> Bool {
+        for _ in 0..<30 {
+          model.selected = nil
+          try mouse(.leftMouseDown, 200, 97, win); spin(0.05); try mouse(.leftMouseUp, 200, 97, win); spin(0.05)
+          if model.selected == c.todo.path { return true }
+        }
+        return false
+      }
+      func field(_ v: NSView) -> NSTextField? { (v as? NSTextField).flatMap { $0.isEditable ? $0 : nil } ?? v.subviews.lazy.compactMap(field).first }
+      XCTAssertTrue(try top(is: cards[0]))
+      let box = try XCTUnwrap(win.contentView.flatMap(field))
+      win.makeFirstResponder(box)
+      try XCTUnwrap(box.currentEditor() as? NSTextView).insertText("second", replacementRange: NSRange(location: NSNotFound, length: 0))
+      XCTAssertTrue(try top(is: cards[1]), "only the match is left")
+      win.makeFirstResponder(box)
+      let editor = try XCTUnwrap(box.currentEditor() as? NSTextView)
+      editor.selectAll(nil); editor.deleteBackward(nil)
+      XCTAssertTrue(try top(is: cards[0]), "the whole list is back")
+    }
+
     /// A stopped request's row carries 再開する: its click runs that and does not open the thread.
     func testAButtonOnARowKeepsItsClick() throws {
       let model = Model(), c = card("b", .failed), win = window([c], model)
