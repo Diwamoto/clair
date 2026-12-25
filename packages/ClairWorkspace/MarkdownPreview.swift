@@ -103,7 +103,8 @@ public enum MarkdownPreview {
   public static func localImage(_ source: String, root: String, file: String) -> URL? {
     let src = source.removingPercentEncoding ?? source
     guard !src.isEmpty, !src.contains(":") else { return nil }
-    let base = src.hasPrefix("/") ? root : (root as NSString).appendingPathComponent((file as NSString).deletingLastPathComponent)
+    let folder = (file as NSString).deletingLastPathComponent
+    let base = src.hasPrefix("/") ? root : file.hasPrefix("/") ? folder : (root as NSString).appendingPathComponent(folder)
     let resolved = URL(fileURLWithPath: (base as NSString).appendingPathComponent(src)).standardizedFileURL.resolvingSymlinksInPath()
     let top = URL(fileURLWithPath: root).standardizedFileURL.resolvingSymlinksInPath().path
     return resolved.path.hasPrefix(top.hasSuffix("/") ? top : top + "/") ? resolved : nil

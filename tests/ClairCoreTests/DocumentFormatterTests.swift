@@ -109,7 +109,7 @@ final class DocumentFormatterTests: XCTestCase {
   func testLanguageCommandPinsAndClearsTheActiveFile() throws {
     var s = WorkbenchState()
     s.projects = [WorkbenchProject(name: "p", path: "/r")]; s.project = "p"
-    s.tabs = ["query"]; s.active = "query"
+    s.tabs = ["/r/query"]; s.active = "/r/query"
     XCTAssertNoThrow(try CommandRegistry.workbench.execute("editor.language", ["language": .string("sql")], state: &s).get())
     XCTAssertEqual(s.languageOverrides, ["/r/query": "sql"])
     XCTAssertNoThrow(try CommandRegistry.workbench.execute("editor.language", ["language": .string("")], state: &s).get())

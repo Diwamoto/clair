@@ -109,7 +109,7 @@ final class WorkbenchCommandTests: XCTestCase {
     let recent = r.paletteItems(.recent, query: "", state: s)
     XCTAssertEqual(recent.map(\.title), paths.dropLast().reversed())
     _ = try r.execute(recent[1].id, recent[1].input, state: &s).get()
-    XCTAssertEqual(s.active, paths.first)
+    XCTAssertEqual(s.active, paths.first.map { "/tmp/" + $0 })
   }
 
   // Every setting is reachable from ⌘K without opening the settings window.
@@ -160,17 +160,17 @@ final class WorkbenchCommandTests: XCTestCase {
     s.tree = PaneTree()  // editor | terminals
     s.untitled = []  // openProject opened one
     s.files = [WorkbenchFile(path: "src/a.swift", status: nil), WorkbenchFile(path: "src/Untitled-1", status: nil)]
-    s.tabs = ["src/a.swift"]; s.active = "src/a.swift"
+    s.tabs = ["/tmp/p/src/a.swift"]; s.active = "/tmp/p/src/a.swift"
     _ = try r.execute("pane.focus", ["id": .int(2)], state: &s).get()
     _ = try r.execute("file.new", state: &s).get()
-    XCTAssertEqual(s.active, "src/Untitled-2")  // Untitled-1 is taken on disk
-    XCTAssertEqual(s.untitled, ["src/Untitled-2"])
+    XCTAssertEqual(s.active, "/tmp/p/src/Untitled-2")  // Untitled-1 is taken on disk
+    XCTAssertEqual(s.untitled, ["/tmp/p/src/Untitled-2"])
     XCTAssertEqual(s.tree.focused, s.tree.stack(of: 1)?.last, "its own editor, stacked onto a.swift's")
-    XCTAssertEqual(s.selectedTitlebarTab, .file("src/Untitled-2"))
+    XCTAssertEqual(s.selectedTitlebarTab, .file("/tmp/p/src/Untitled-2"))
     _ = try r.execute("file.new", state: &s).get()
-    XCTAssertEqual(s.active, "src/Untitled-3")
+    XCTAssertEqual(s.active, "/tmp/p/src/Untitled-3")
     s.refreshStatus(reconcileOpenFiles: true)  // /tmp/p has no files: a.swift's tab goes, the unsaved ones stay
-    XCTAssertEqual(s.tabs, ["src/Untitled-2", "src/Untitled-3"])
+    XCTAssertEqual(s.tabs, ["/tmp/p/src/Untitled-2", "/tmp/p/src/Untitled-3"])
   }
 
   func testProjectSearchIsACommandWithTheAdvertisedShortcut() throws {
@@ -333,29 +333,29 @@ final class WorkbenchCommandTests: XCTestCase {
     var state = WorkbenchState()
     state.projects = [WorkbenchProject(name: "Sample", path: "/tmp")]
     state.project = "Sample"
-    state.tabs = ["first.swift", "second.swift"]
-    state.active = "first.swift"
-    let diff = WorkbenchDiffTab(path: "first.swift", staged: false, untracked: false)
+    state.tabs = ["/tmp/first.swift", "/tmp/second.swift"]
+    state.active = "/tmp/first.swift"
+    let diff = WorkbenchDiffTab(path: "first.swift", staged: false, untracked: false, root: "/tmp")
     let input: CommandInput = ["path": .string(diff.path), "staged": .bool(false), "untracked": .bool(false)]
     _ = try r.execute("diff.open", input, state: &state).get()
     XCTAssertEqual(state.selectedTitlebarTab, .diff(diff))
     XCTAssertEqual(state.titlebarTabs.filter { $0 == .diff(diff) }.count, 1)
     // It has no pane of its own: it follows its editor's file, and is dragged only among diffs.
-    XCTAssertEqual(state.titlebarTabs, [.file("first.swift"), .file("second.swift"), .diff(diff)])
-    let other = WorkbenchDiffTab(path: "second.swift", staged: false, untracked: false)
+    XCTAssertEqual(state.titlebarTabs, [.file("/tmp/first.swift"), .file("/tmp/second.swift"), .diff(diff)])
+    let other = WorkbenchDiffTab(path: "second.swift", staged: false, untracked: false, root: "/tmp")
     state.diffTabs.append(other)
-    _ = try r.execute("tab.reorder", ["source": .string(WorkbenchTab.diff(diff).dragID), "target": .string(WorkbenchTab.file("first.swift").dragID)], state: &state).get()
+    _ = try r.execute("tab.reorder", ["source": .string(WorkbenchTab.diff(diff).dragID), "target": .string(WorkbenchTab.file("/tmp/first.swift").dragID)], state: &state).get()
     XCTAssertEqual(state.diffTabs, [diff, other])
     _ = try r.execute("tab.reorder", ["source": .string(WorkbenchTab.diff(diff).dragID), "target": .string(WorkbenchTab.diff(other).dragID)], state: &state).get()
-    XCTAssertEqual(state.titlebarTabs, [.file("first.swift"), .file("second.swift"), .diff(other), .diff(diff)])
+    XCTAssertEqual(state.titlebarTabs, [.file("/tmp/first.swift"), .file("/tmp/second.swift"), .diff(other), .diff(diff)])
     state.diffTabs = [diff]
     _ = try r.execute("tab.next", state: &state).get()
-    XCTAssertEqual(state.selectedTitlebarTab, .file("first.swift"))
+    XCTAssertEqual(state.selectedTitlebarTab, .file("/tmp/first.swift"))
     _ = try r.execute("diff.activate", input, state: &state).get()
     _ = try r.execute("diff.close", input, state: &state).get()
     XCTAssertNil(state.activeDiff)
     XCTAssertFalse(state.titlebarTabs.contains(.diff(diff)))
-    XCTAssertEqual(state.selectedTitlebarTab, .file("second.swift"), "the tab before it")
+    XCTAssertEqual(state.selectedTitlebarTab, .file("/tmp/second.swift"), "the tab before it")
   }
 
   func testDiffTabsRestoreWithProjectAndOldLayoutStillDecodes() throws {
@@ -365,14 +365,14 @@ final class WorkbenchCommandTests: XCTestCase {
     let snapshot = folder.appending(path: "workspace.json")
     var state = WorkbenchState()
     state.openProject(WorkbenchProject(name: "Sample", path: folder.path), scanFiles: false)
-    let diff = WorkbenchDiffTab(path: "changed.swift", staged: false, untracked: false)
+    let diff = WorkbenchDiffTab(path: "changed.swift", staged: false, untracked: false, root: folder.path)
     state.openDiff(diff)
     let preview = state.tree.split(state.tree.focused, .horizontal, kind: .preview)
-    state.previews = [preview: "README.md"]
+    state.previews = [preview: folder.path + "/README.md"]
     try state.save(to: snapshot)
     let restored = try XCTUnwrap(WorkbenchState.restore(from: snapshot, scanFiles: false))
     XCTAssertEqual(restored.activeDiff, diff)
-    XCTAssertEqual(restored.previews, [preview: "README.md"])
+    XCTAssertEqual(restored.previews, [preview: folder.path + "/README.md"])
     XCTAssertEqual(restored.titlebarTabs, state.titlebarTabs)
 
     // Old persisted layouts omit every diff field; decoding must supply empty defaults.
@@ -605,13 +605,14 @@ final class WorkbenchCommandTests: XCTestCase {
     s.choices["projectLayout"] = "おすすめ"
     s.openProject(WorkbenchProject(name: "p", path: root.path), scanFiles: false)
     let editor = s.tree.leaves[0].id, terminal = s.tree.focused
+    let at = { (f: String) in root.path + "/" + f }
     try open("a.swift")  // the editor shows nothing yet: it just opens there
     XCTAssertEqual(s.tree.leaves.map(\.kind), [.editor, .terminal])
     try open("b.swift")
     let b = try XCTUnwrap(s.tree.stack(of: editor)?.last)
     XCTAssertEqual(s.tree.stack(of: editor), [editor, b])
-    XCTAssertEqual(s.editorFiles, [editor: "a.swift"])
-    XCTAssertEqual(s.active, "b.swift")
+    XCTAssertEqual(s.editorFiles, [editor: at("a.swift")])
+    XCTAssertEqual(s.active, at("b.swift"))
     XCTAssertEqual(s.tree.focused, terminal, "the agent's terminal keeps focus")
     XCTAssertEqual(s.tree.frame(of: b), .stack(selected: b, panes: [.leaf(id: editor, kind: .editor), .leaf(id: b, kind: .editor)]))
     try open("c.swift")
@@ -619,22 +620,22 @@ final class WorkbenchCommandTests: XCTestCase {
     // A file an editor already shows comes forward there, not in a fourth editor.
     try open("a.swift")
     XCTAssertEqual(s.tree.stack(of: editor)?.count, 3)
-    XCTAssertEqual(s.active, "a.swift")
+    XCTAssertEqual(s.active, at("a.swift"))
     XCTAssertNil(s.editorFiles[editor])
-    XCTAssertEqual(Set(s.editorFiles.values), ["b.swift", "c.swift"])
+    XCTAssertEqual(Set(s.editorFiles.values), [at("b.swift"), at("c.swift")])
     XCTAssertEqual(s.tree.focused, terminal)
     // Closing a tab closes its stacked editor; opening it again stacks it again.
     try r.execute("tab.close", ["path": .string("b.swift")], state: &s).get()
     XCTAssertEqual(s.tree.stack(of: editor)?.count, 2)
-    XCTAssertFalse(s.editorFiles.values.contains("b.swift"))
+    XCTAssertFalse(s.editorFiles.values.contains(at("b.swift")))
     try open("b.swift")
     XCTAssertEqual(s.tree.stack(of: editor)?.count, 3)
     // A tab whose file is on disk but outside the scan survives the first scan after a restart.
     s.files = []; s.filesCache = [:]
     s.applyDiskChange([], files: [])
-    XCTAssertEqual(Set(s.tabs), ["a.swift", "b.swift", "c.swift"])
+    XCTAssertEqual(Set(s.tabs), [at("a.swift"), at("b.swift"), at("c.swift")])
     // A stacked editor dragged to its own frame's edge splits beside its mates.
-    let c = try XCTUnwrap(s.editorFiles.first { $0.value == "c.swift" }?.key)
+    let c = try XCTUnwrap(s.editorFiles.first { $0.value == at("c.swift") }?.key)
     try r.execute("pane.move", ["id": .int(c), "target": .int(editor), "edge": .string("bottom")], state: &s).get()
     XCTAssertNil(s.tree.stack(of: c))
     XCTAssertEqual(s.tree.stack(of: editor)?.count, 2)
@@ -931,22 +932,23 @@ final class WorkbenchCommandTests: XCTestCase {
     open("/t/c.md")  // passed through: nothing of its own
     open("/t/b.md")
     XCTAssertEqual(front, [plan], "nothing of its own yet: the panes stay")
-    s.openTab("b.swift"); s.tree.focus(try XCTUnwrap(s.editorPane(showing: "b.swift"))); s.syncEditorFiles()
-    XCTAssertEqual(front, [.file("b.swift")])
+    let b = dir.path + "/two/b.swift"
+    s.openTab(b); s.tree.focus(try XCTUnwrap(s.editorPane(showing: b))); s.syncEditorFiles()
+    XCTAssertEqual(front, [.file(b)])
     open("/t/a.md"); XCTAssertEqual(front, [plan]); XCTAssertTrue(s.mateFocused)
-    open("/t/b.md"); XCTAssertEqual(front, [.file("b.swift")]); XCTAssertEqual(s.active, "b.swift")
+    open("/t/b.md"); XCTAssertEqual(front, [.file(b)]); XCTAssertEqual(s.active, b)
     // A click in the conversation opens the card already shown: what the owner went to stays.
     s.selectTab(plan); open("/t/b.md"); XCTAssertEqual(front, [plan])
-    s.selectTab(.file("b.swift")); open("/t/c.md"); XCTAssertEqual(front, [.file("b.swift")])
+    s.selectTab(.file(b)); open("/t/c.md"); XCTAssertEqual(front, [.file(b)])
 
     // A diff beside another editor and a terminal comes back as the diff.
-    let before = s, diff = WorkbenchDiffTab(path: "b.swift", staged: false, untracked: false)
-    s.tabs = ["b.swift", "c.swift"]; s.active = "c.swift"
-    s.tree = PaneTree(); s.editorFiles = [s.tree.split(1, .horizontal, kind: .editor): "b.swift"]
+    let before = s, diff = WorkbenchDiffTab(path: "b.swift", staged: false, untracked: false, root: dir.path + "/two"), c = dir.path + "/two/c.swift"
+    s.tabs = [b, c]; s.active = c
+    s.tree = PaneTree(); s.editorFiles = [s.tree.split(1, .horizontal, kind: .editor): b]
     s.openDiff(diff); s.tree.focus(2)
     let mixed = front
-    XCTAssertEqual(mixed, [.diff(diff), .file("b.swift"), .terminal(2), .terminal(3)])
-    open("/t/d.md"); s.selectTab(.file("c.swift")); XCTAssertEqual(front.first, .file("c.swift"))
+    XCTAssertEqual(mixed, [.diff(diff), .file(b), .terminal(2), .terminal(3)])
+    open("/t/d.md"); s.selectTab(.file(c)); XCTAssertEqual(front.first, .file(c))
     open("/t/c.md"); XCTAssertEqual(front, mixed); XCTAssertEqual(s.tree.focused, 2)
     s = before
 
@@ -955,7 +957,7 @@ final class WorkbenchCommandTests: XCTestCase {
     let one = s.tree
     open("/t/a.md"); XCTAssertEqual(s.tree, one)
     s.switchProject(to: s.projects[1], scanFiles: false)
-    XCTAssertEqual(front, [.file("b.swift")])
+    XCTAssertEqual(front, [.file(b)])
     let file = dir.appending(path: "workspace.json")
     try s.save(to: file)
     s = try XCTUnwrap(WorkbenchState.restore(from: file, scanFiles: false))
@@ -963,7 +965,7 @@ final class WorkbenchCommandTests: XCTestCase {
     // Closed since: it stays closed.
     guard case .preview(let pane) = plan else { return XCTFail("a preview") }
     open("/t/b.md"); s.tree.close(pane)
-    open("/t/a.md"); XCTAssertEqual(front, [.file("b.swift")])
+    open("/t/a.md"); XCTAssertEqual(front, [.file(b)])
   }
 
   /// ⌘⇧T brings the conversation back from any Project, and switching the Project leaves it.

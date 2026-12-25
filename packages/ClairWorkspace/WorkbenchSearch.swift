@@ -166,7 +166,7 @@ extension WorkbenchState {
       dirty.formIntersection(tabs)
       if active.map(tabs.contains) != true { active = tabs.last }
     }
-    dirty.subtract(paths)
+    dirty.subtract(paths.map(tabPath))
   }
 }
 

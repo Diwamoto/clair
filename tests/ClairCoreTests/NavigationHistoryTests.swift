@@ -36,9 +36,9 @@ final class NavigationHistoryTests: XCTestCase {
     for f in ["a.swift", "lib/b.swift"] { FileManager.default.createFile(atPath: root.appendingPathComponent(f).path, contents: Data()) }
     s.navigation.jump(from: loc(root.path + "/a.swift", 4), to: loc(root.path + "/lib/b.swift", 9))
     _ = try r.execute("editor.navigateBack", state: &s).get()
-    XCTAssertEqual(s.active, "a.swift")
+    XCTAssertEqual(s.active, root.path + "/a.swift")
     XCTAssertEqual(s.navigation.current?.line, 4)
     _ = try r.execute("editor.navigateForward", state: &s).get()
-    XCTAssertEqual(s.active, "lib/b.swift")
+    XCTAssertEqual(s.active, root.path + "/lib/b.swift")
   }
 }

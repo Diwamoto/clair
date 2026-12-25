@@ -111,12 +111,10 @@
           ],
         ])]))
       case "getOpenEditors":
-        let root = activeRoot ?? ""
-        let tabs: [[String: Any]] = state.tabs.map { rel in
-          let path = root + "/" + rel
-          return [
-            "uri": URL(fileURLWithPath: path).absoluteString, "isActive": rel == state.active, "label": (rel as NSString).lastPathComponent,
-            "languageId": EditorLanguageID.detect(path: path)?.lspLanguageID ?? "plaintext", "isDirty": state.dirty.contains(rel),
+        let tabs: [[String: Any]] = state.tabs.filter { $0.hasPrefix("/") }.map { path in
+          [
+            "uri": URL(fileURLWithPath: path).absoluteString, "isActive": path == state.active, "label": (path as NSString).lastPathComponent,
+            "languageId": EditorLanguageID.detect(path: path)?.lspLanguageID ?? "plaintext", "isDirty": state.dirty.contains(path),
           ]
         }
         done(.text([ClaudeIDE.json(["tabs": tabs])]))
@@ -126,17 +124,17 @@
       case "getDiagnostics":
         done(.text([ClaudeIDE.json(claudeDiagnostics(uri: string("uri")))]))
       case "checkDocumentDirty":
-        guard let rel = string("filePath").flatMap(openRelative) else {
+        guard let path = string("filePath").flatMap(openTab) else {
           return done(.text([ClaudeIDE.json(["success": false, "message": "Document not open"])]))
         }
-        done(.text([ClaudeIDE.json(["success": true, "filePath": absolute(rel), "isDirty": state.dirty.contains(rel), "isUntitled": false])]))
+        done(.text([ClaudeIDE.json(["success": true, "filePath": path, "isDirty": state.dirty.contains(path), "isUntitled": false])]))
       case "saveDocument":
-        guard let rel = string("filePath").flatMap(openRelative) else {
+        guard let path = string("filePath").flatMap(openTab) else {
           return done(.text([ClaudeIDE.json(["success": false, "message": "Document not open"])]))
         }
         Task {
-          let saved = await saveFile(rel)
-          done(.text([ClaudeIDE.json(["success": saved, "filePath": absolute(rel), "saved": saved])]))
+          let saved = await saveFile(path)
+          done(.text([ClaudeIDE.json(["success": saved, "filePath": path, "saved": saved])]))
         }
       case "close_tab":
         let name = string("tab_name") ?? ""
@@ -156,13 +154,10 @@
       return path.hasPrefix("/") ? path : (activeRoot ?? "") + "/" + path
     }
 
-    /// The active Project's relative path of `path` when it is open in an editor.
-    private func openRelative(_ path: String) -> String? {
-      guard let root = activeRoot else { return nil }
-      let abs = absolute(path)
-      guard abs.hasPrefix(root + "/") else { return nil }
-      let rel = String(abs.dropFirst(root.count + 1))
-      return state.tabs.contains(rel) ? rel : nil
+    /// The tab `path` is open in.
+    private func openTab(_ path: String) -> String? {
+      let path = absolute(path)
+      return state.tabs.contains(path) ? path : nil
     }
 
     private func claudeDiagnostics(uri: String?) -> [[String: Any]] {
@@ -203,9 +198,9 @@
       // A newer proposal for the same tab replaces the older one, which counts as rejected.
       for (key, p) in proposals where p.tabName == tabName { resolveProposal(key, accept: false) }
       if project.name != state.project { run("project.switch", ["name": .string(project.name)]) }
-      let tab = WorkbenchDiffTab(path: rel, staged: false, untracked: false, proposal: file.path)
+      let tab = WorkbenchDiffTab(path: rel, staged: false, untracked: false, proposal: file.path, root: project.path)
       proposals[file.path] = ClaudeProposal(root: project.path, path: rel, tabName: tabName, tab: tab, reply: done)
-      switch run("diff.open", ["path": .string(rel), "staged": .bool(false), "untracked": .bool(false), "proposal": .string(file.path)]) {
+      switch run("diff.open", ["path": .string(rel), "staged": .bool(false), "untracked": .bool(false), "proposal": .string(file.path), "root": .string(project.path)]) {
       case .success:
         NSApp?.activate(ignoringOtherApps: true)
       case .failure(let e):
@@ -239,7 +234,7 @@
           state.layouts[owner.name]?.diffTabs.removeAll { $0 == p.tab }
           if state.layouts[owner.name]?.activeDiff == p.tab { state.layouts[owner.name]?.activeDiff = nil }
         } else {
-          run("diff.close", ["path": .string(p.path), "staged": .bool(false), "untracked": .bool(false), "proposal": .string(key)])
+          run("diff.close", ["path": .string(p.path), "staged": .bool(false), "untracked": .bool(false), "proposal": .string(key), "root": .string(p.root)])
         }
       }
       try? FileManager.default.removeItem(at: URL(fileURLWithPath: key).deletingLastPathComponent())

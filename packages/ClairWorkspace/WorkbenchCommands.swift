@@ -210,7 +210,7 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
     case .terminal: return true
     case .preview:
       guard let path = previews[tree.focused] ?? active else { return false }
-      if path.hasPrefix("/"), !HTMLTools.isTool(path) { return false }  // a Mate's file, drawn without a find bar
+      if artifacts.contains(tree.focused) { return false }  // drawn without a find bar
       return HTMLTools.isHTML(path) || MarkdownPreview.isMarkdown(path) || TableFile.separator(path) != nil
     case .editor: return active.map { !FileBrowser.isVirtualTab($0) } ?? false
     default: return false
@@ -240,10 +240,10 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
   }
   /// ⌘N: an empty `Untitled-N` tab beside the active file (else at the Project root).
   mutating func openUntitled() {
-    let folder = active.flatMap { a in untitled.contains(a) || files.contains { $0.path == a } ? a : nil }
-      .map { ($0 as NSString).deletingLastPathComponent } ?? ""
+    let folder = active.flatMap { a in untitled.contains(a) || files.contains { $0.path == treePath(a) } ? a : nil }
+      .map { ($0 as NSString).deletingLastPathComponent } ?? root ?? ""
     let path = (1...).lazy.map { (folder as NSString).appendingPathComponent("Untitled-\($0)") }
-      .first { p in !untitled.contains(p) && !files.contains { $0.path == p } }!
+      .first { p in !untitled.contains(p) && !files.contains { $0.path == treePath(p) } }!
     untitled.insert(path)
     openTab(path)
   }
@@ -262,7 +262,7 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
     activeDiff = nil  // the editor that becomes current shows its own file, not the diff the previous one had
     active = file
   }
-  /// Recently opened files in this Project, newest first; persisted with the layout.
+  /// Recently opened files (tab paths), newest first; persisted with the layout.
   public var recent: [String] = []
   /// Current editor selection; never written to WorkspaceSnapshot.
   public var editorContext: EditorContext?
@@ -314,6 +314,8 @@ public struct WorkbenchState: Sendable, Codable, Equatable {
   }
   /// Preview pane id → the file it was opened for (CSV/TSV as a table, HTML rendered).
   public var previews: [Int: String] = [:]
+  /// Preview panes that show a Mate's file as it reads (`openMatePreview`), not the buffer of an open file or an HTML tool.
+  public var artifacts: Set<Int> = []
   /// Markdown tabs the editor shows as code; every other Markdown tab is drawn rendered in its editor (owner,
   /// 2026-12-17: one pane that switches, not a preview pane beside the code). ponytail: not persisted, so a restart
   /// shows them rendered again.
@@ -701,19 +703,19 @@ public struct CommandRegistry: Sendable {
       // Recently opened files first (newest first) so an empty query is the history and ties favour it.
       // ponytail: 200-row cap keeps per-keystroke ranking/diffing cheap on big trees; page if someone needs more.
       let candidates = state.files.filter { $0.status != "D" && $0.status != "!" }
-      return QuickOpen.rank(query, Self.byRecency(candidates, state.recent), limit: 200)
+      return QuickOpen.rank(query, Self.byRecency(candidates, state.recent.compactMap(state.treePath)), limit: 200)
         .map { PaletteItem(title: $0.path, hint: "", id: "tab.open", input: ["path": .string($0.path)]) }
     case .recent:
       // Reopen a recently opened file, newest first; files gone from the tree drop out.
       let live = Set(state.files.filter { $0.status != "D" }.map(\.path))
-      return QuickOpen.rank(query, state.recent.filter { live.contains($0) && $0 != state.active }.map { WorkbenchFile(path: $0, status: nil) })
+      return QuickOpen.rank(query, state.recent.filter { $0 != state.active }.compactMap(state.treePath).filter(live.contains).map { WorkbenchFile(path: $0, status: nil) })
         .map { PaletteItem(title: $0.path, hint: "", id: "tab.open", input: ["path": .string($0.path)]) }
     case .compare:
       // VS Code's "Compare Active File With…": the picked file is the left side, the active file the right.
-      guard let active = state.active else { return [] }
+      guard let active = state.active.flatMap(state.treePath) else { return [] }
       // Recently opened files first (newest first), then the rest in tree order; rank keeps that order on ties.
       let candidates = state.files.filter { $0.status != "D" && $0.path != active }
-      return QuickOpen.rank(query, Self.byRecency(candidates, state.recent), limit: 200)
+      return QuickOpen.rank(query, Self.byRecency(candidates, state.recent.compactMap(state.treePath)), limit: 200)
         .map { PaletteItem(title: $0.path, hint: "", id: "diff.open",
                            input: ["path": .string(active), "staged": .bool(false), "untracked": .bool(false), "against": .string($0.path)]) }
     case .search, .symbols, .references, .branches, .languages:
@@ -854,6 +856,7 @@ extension CommandRegistry {
   /// An HTML tool's pane (a `.preview` leaf on its absolute path): focus the one already showing it, else split
   /// the focused pane; with every pane closed it becomes the only pane.
   static func openToolPane(_ s: inout WorkbenchState, _ path: String) -> CommandResult {
+    defer { if !HTMLTools.isTool(path) { s.artifacts.insert(s.tree.focused) } }  // a Mate's file (`openMatePreview`)
     if !s.panesClosed, let pane = s.tree.leaves.first(where: { $0.kind == .preview && s.previews[$0.id] == path }) {
       if s.tree.maximized != nil { s.tree.toggleMaximize() }
       s.tree.focus(pane.id)
@@ -873,11 +876,10 @@ extension CommandRegistry {
   /// already in an editor stays there when the owner opens it again. Without `focus` the panes gain it, and all the owner
   /// is on stays: the pane, the file in it, what is maximized.
   static func openMateFile(_ s: inout WorkbenchState, _ path: String, edit: Bool = false, focus: Bool = true) -> CommandResult {
-    let file = WorkbenchFiles.relative(path, from: s.projects.first { $0.name == s.project }?.path ?? "")
     let was = s
     s.mateKeyboard = !focus && was.mateFocused
-    if focus, !edit, !s.panesClosed, let pane = s.editorPane(showing: file) { s.tree.focus(pane); return .pane(pane) }
-    let result = edit ? editMateFile(&s, path, as: file) : openMatePreview(&s, path)
+    if focus, !edit, !s.panesClosed, let pane = s.editorPane(showing: path) { s.tree.focus(pane); return .pane(pane) }
+    let result = edit ? editMateFile(&s, path) : openMatePreview(&s, path)
     guard !focus, !was.panesClosed else { return result }
     // With the keyboard in the conversation the file may come to the front of the panes.
     if !was.mateFocused {
@@ -895,14 +897,14 @@ extension CommandRegistry {
     HTMLTools.isHTML(path) || path.lowercased().hasSuffix(".svg") || !FileBrowser.isText(path)
   }
 
-  /// The file as a tab of the Project shown (`../…` when another one owns it), its preview pane given up for it.
-  private static func editMateFile(_ s: inout WorkbenchState, _ path: String, as file: String) -> CommandResult {
+  /// The file as a tab, its preview pane given up for it.
+  private static func editMateFile(_ s: inout WorkbenchState, _ path: String) -> CommandResult {
     let preview = s.tree.leaves.first { $0.kind == .preview && s.previews[$0.id] == path }?.id
     if s.tree.maximized != nil { s.tree.toggleMaximize() }
-    s.openTab(file)
-    s.showSource(file)
+    s.openTab(path)
+    s.showSource(path)
     if let preview { s.tree.close(preview); s.previews[preview] = nil }
-    if let pane = s.editorPane(showing: file) { s.tree.focus(pane) }
+    if let pane = s.editorPane(showing: path) { s.tree.focus(pane) }
     s.autoEqualize()
     return .pane(s.tree.focused)
   }
@@ -916,7 +918,7 @@ extension CommandRegistry {
     if beside.kind == .editor { s.pinEditors() }
     let id = s.tree.split(beside.id, .horizontal, kind: .preview)
     s.tree.stackLeaf(id, onto: beside.id)
-    s.previews[id] = path
+    s.previews[id] = path; s.artifacts.insert(id)
     s.tree.focus(id)
     return .pane(id)
   }
@@ -961,12 +963,12 @@ extension CommandRegistry {
     cmd("tab.split", "タブを分割して開く", .additive,
         params: [CommandParam("path", .string), CommandParam("target", .int), CommandParam("edge", .string)], palette: false,
         preflight: { s, i throws(CommandError) in
-          try require(s.tabs.contains(i["path"]!.string!), "no tab \(i["path"]!)")
+          try require(s.tabs.contains(s.tabPath(i["path"]!.string!)), "no tab \(i["path"]!)")
           try require(s.tree.leaves.contains { $0.id == i["target"]?.int && $0.kind == .editor }, "target must be an editor pane")
           try require(i["edge"]?.string.flatMap(PaneTree.Edge.init(rawValue:)) != nil, "edge must be left/right/top/bottom")
           return .additive
         }) { s, i in
-      let path = i["path"]!.string!, edge = PaneTree.Edge(rawValue: i["edge"]!.string!)!, target = i["target"]!.int!
+      let path = s.tabPath(i["path"]!.string!), edge = PaneTree.Edge(rawValue: i["edge"]!.string!)!, target = i["target"]!.int!
       // The file's own editor moves there, like a dragged pane (beside its stack mates when dropped on its own frame).
       if let pane = s.editorPane(showing: path) {
         if let to = pane != target ? target : s.tree.stack(of: pane)?.first(where: { $0 != pane }) { s.tree.moveLeaf(pane, to: to, edge) }
@@ -1067,6 +1069,7 @@ extension CommandRegistry {
       (s.launches[a], s.launches[b]) = (s.launches[b], s.launches[a])
       (s.editorFiles[a], s.editorFiles[b]) = (s.editorFiles[b], s.editorFiles[a])
       (s.previews[a], s.previews[b]) = (s.previews[b], s.previews[a])
+      if s.artifacts.contains(a) != s.artifacts.contains(b) { s.artifacts.formSymmetricDifference([a, b]) }
       (s.chats[a], s.chats[b]) = (s.chats[b], s.chats[a])
       (s.fontZoom[a], s.fontZoom[b]) = (s.fontZoom[b], s.fontZoom[a])
       return .ok
@@ -1306,7 +1309,8 @@ extension CommandRegistry {
     },
     cmd("tab.open", "ファイルを開く", .read, params: [CommandParam("path", .string)],
         preflight: { s, i throws(CommandError) in
-          try require(s.untitled.contains(i["path"]!.string!) || s.files.contains { $0.path == i["path"]?.string && $0.status != "D" },
+          let path = i["path"]!.string!, tree = s.treePath(path)
+          try require(s.untitled.contains(s.tabPath(path)) || s.files.contains { $0.path == tree && $0.status != "D" },
                       "no file \(i["path"]!)"); return .read
         }) { s, i in
       s.openTab(i["path"]!.string!); return .ok
@@ -1516,16 +1520,17 @@ extension CommandRegistry {
     },
     cmd("tab.activate", "タブを切り替え", .read, params: [CommandParam("path", .string)],
         preflight: { s, i throws(CommandError) in
-          try require(s.tabs.contains(i["path"]!.string!), "no tab \(i["path"]!)"); return .read
+          try require(s.tabs.contains(s.tabPath(i["path"]!.string!)), "no tab \(i["path"]!)"); return .read
         }) { s, i in
-      s.selectTab(.file(i["path"]!.string!))
+      s.selectTab(.file(s.tabPath(i["path"]!.string!)))
       return .ok
     },
     cmd("tab.next", "次のタブ", .read, shortcut: "⌃⌘→") { s, _ in s.cycleTab(1); return .ok },
     cmd("tab.previous", "前のタブ", .read, shortcut: "⌃⌘←") { s, _ in s.cycleTab(-1); return .ok },
     cmd("diff.open", "差分を開く", .read,
         params: [CommandParam("path", .string), CommandParam("staged", .bool), CommandParam("untracked", .bool),
-                 CommandParam("against", .string, required: false), CommandParam("proposal", .string, required: false)],
+                 CommandParam("against", .string, required: false), CommandParam("proposal", .string, required: false),
+                 CommandParam("root", .string, required: false)],
         palette: false,
         preflight: { s, i throws(CommandError) in
           for path in [i["path"]!.string!] + [i["against"]?.string].compactMap({ $0 }) {
@@ -1533,24 +1538,26 @@ extension CommandRegistry {
           }
           // A proposal's text only ever lives in Clair's own proposal folder (ADR-0022).
           if let proposal = i["proposal"]?.string { try require(ClaudeIDE.isProposal(proposal), "invalid proposal path") }
-          try require(s.projects.contains { $0.name == s.project }, "no active Project")
+          try require(s.projects.contains { $0.path == i["root"]?.string ?? s.root }, "no such Project")
           return .read
         }) { s, i in
-      s.openDiff(WorkbenchDiffTab.from(i))
+      s.openDiff(s.diffTab(i))
       return .ok
     },
     cmd("diff.activate", "差分タブを切り替え", .read,
         params: [CommandParam("path", .string), CommandParam("staged", .bool), CommandParam("untracked", .bool),
-                 CommandParam("against", .string, required: false), CommandParam("proposal", .string, required: false)],
+                 CommandParam("against", .string, required: false), CommandParam("proposal", .string, required: false),
+                 CommandParam("root", .string, required: false)],
         palette: false) { s, i in
-      s.selectTab(.diff(WorkbenchDiffTab.from(i)))
+      s.selectTab(.diff(s.diffTab(i)))
       return .ok
     },
     cmd("diff.close", "差分タブを閉じる", .write,
         params: [CommandParam("path", .string), CommandParam("staged", .bool), CommandParam("untracked", .bool),
-                 CommandParam("against", .string, required: false), CommandParam("proposal", .string, required: false)],
+                 CommandParam("against", .string, required: false), CommandParam("proposal", .string, required: false),
+                 CommandParam("root", .string, required: false)],
         palette: false) { s, i in
-      let target = WorkbenchDiffTab.from(i)
+      let target = s.diffTab(i)
       if s.diffTabs.contains(target) { s.recordClosed(.diff(target)) }
       s.closeDiff(target)
       return .ok
@@ -1564,7 +1571,7 @@ extension CommandRegistry {
         let entry = s.closedTabs.remove(at: i)
         func exists(_ path: String) -> Bool {
           s.keepsVirtualTab(path) || s.files.contains { $0.path == path && $0.status != "D" }
-            || (path.hasPrefix("/") && FileManager.default.fileExists(atPath: path))  // an HTML tool's absolute path
+            || (path.hasPrefix("/") && FileManager.default.fileExists(atPath: path))
         }
         s.panesClosed = false; s.mateKeyboard = false
         switch entry.tab {
@@ -1581,9 +1588,10 @@ extension CommandRegistry {
           s.tree.splitFocused(.horizontal, kind: .terminal); s.autoEqualize()
           if let agent = entry.agent { s.launches[s.tree.focused] = agent }
         case .graph: s.tree.splitFocused(.horizontal, kind: .graph); s.autoEqualize()
-        case .preview:
+        case .preview(let was):
           guard let file = entry.file, exists(file) else { continue }
           s.tree.splitFocused(.horizontal, kind: .preview); s.autoEqualize()
+          if s.artifacts.remove(was) != nil { s.artifacts.insert(s.tree.focused) }
           s.previews[s.tree.focused] = file
         case .chat:  // the GUI resumes its process when the person reopened it (`performFromUI`)
           guard let chat = entry.file else { continue }
@@ -1612,18 +1620,18 @@ extension CommandRegistry {
     // Drag-reorder: moves `path` into `target`'s slot.
     cmd("tab.move", "タブを移動", .read, params: [CommandParam("path", .string), CommandParam("target", .string)],
         preflight: { s, i throws(CommandError) in
-          try require(s.tabs.contains(i["path"]!.string!) && s.tabs.contains(i["target"]!.string!), "no tab"); return .read
+          try require([i["path"]!.string!, i["target"]!.string!].map(s.tabPath).allSatisfy(s.tabs.contains), "no tab"); return .read
         }) { s, i in
-      s.moveTab(.file(i["path"]!.string!), to: .file(i["target"]!.string!)); return .ok
+      s.moveTab(.file(s.tabPath(i["path"]!.string!)), to: .file(s.tabPath(i["target"]!.string!))); return .ok
     },
     // Omitted `path` means the active tab. A dirty tab discards its buffer → destructive.
     cmd("tab.close", "タブを閉じる", .write, params: [CommandParam("path", .string, required: false)],
         preflight: { s, i throws(CommandError) in
-          let p = i["path"]?.string ?? s.active
+          let p = i["path"]?.string.map(s.tabPath) ?? s.active
           try require(p.map(s.tabs.contains) ?? false, "no tab to close")
           return s.dirty.contains(p!) ? .destructive : .write
         }) { s, i in
-      s.closeFileTab(i["path"]?.string ?? s.active!)
+      s.closeFileTab(i["path"]?.string.map(s.tabPath) ?? s.active!)
       return .ok
     },
     cmd("file.save", "保存", .write, shortcut: "⌘S",
@@ -1699,9 +1707,9 @@ extension CommandRegistry {
         preflight: { s, i throws(CommandError) in
           let p = s.projects.first { $0.name == i["name"]!.string! }
           try require(p?.folders?.contains(i["path"]!.string!) == true, "not an added folder \(i["path"]!)")
-          let prefix = WorkbenchFiles.relative(i["path"]!.string!, from: p!.path) + "/"
+          let folder = i["path"]!.string! + "/"
           let dirty = p!.name == s.project ? s.dirty : s.layouts[p!.name]?.dirty ?? []
-          try require(!dirty.contains { $0.hasPrefix(prefix) }, tr("未保存の変更があります"))
+          try require(!dirty.contains { $0.hasPrefix(folder) }, tr("未保存の変更があります"))
           return .write
         }) { s, i in
       let idx = s.projects.firstIndex { $0.name == i["name"]!.string! }!
@@ -1710,8 +1718,9 @@ extension CommandRegistry {
       s.filesCache[p.name] = nil
       if p.name == s.project {
         s.files.removeAll { $0.path.hasPrefix(prefix) }
-        s.tabs.removeAll { $0.hasPrefix(prefix) }
-        if s.active.map({ $0.hasPrefix(prefix) }) == true { s.active = s.tabs.last }
+        let folder = i["path"]!.string! + "/"
+        s.tabs.removeAll { $0.hasPrefix(folder) }
+        if s.active.map({ $0.hasPrefix(folder) }) == true { s.active = s.tabs.last }
       }
       return .ok
     },
@@ -1788,15 +1797,12 @@ extension CommandRegistry {
       let path = WorkbenchProject.normalizedFile(i["path"]!.string!)!
       return try inPreviewHome(&s, i) { s in
         // Already previewing this file: only reload it — no tab open, no focus or layout change.
-        let root = s.projects.first(where: { $0.name == s.project })?.path ?? ""
-        if let open = s.tree.leaves.first(where: {
-          $0.kind == .preview && s.previews[$0.id].map { URL(fileURLWithPath: $0, relativeTo: URL(fileURLWithPath: root, isDirectory: true)).standardizedFileURL.path } == path
-        }) {
+        if let open = s.tree.leaves.first(where: { $0.kind == .preview && s.previews[$0.id] == path }) {
           s.previewReloads[open.id, default: 0] += 1
           return .ok
       }
-      // A tab of this Project even when another open Project owns the file (`../…`): never switch to its owner.
-      s.openTab(WorkbenchFiles.relative(path, from: root))
+      // A tab of this Project even when another open Project owns the file: never switch to its owner.
+      s.openTab(path)
       guard let active = s.active, let editor = s.tree.leaves.first(where: { $0.kind == .editor }) else { return .ok }
       if let preview = s.tree.leaves.first(where: { $0.kind == .preview && s.previews[$0.id] == active }) {
         if s.tree.maximized != nil { s.tree.toggleMaximize() }
@@ -2048,11 +2054,9 @@ extension CommandRegistry {
     },
     cmd("editor.context", "現在のファイルと選択範囲を取得", .read, palette: false,
         preflight: { s, _ throws(CommandError) in
-          guard let context = s.editorContext, let active = s.active,
-            let root = s.projects.first(where: { $0.name == s.project })?.path
+          guard let context = s.editorContext, let active = s.active, s.root != nil
           else { throw CommandError(.preconditionFailed, "no active editor context") }
-          let current = URL(fileURLWithPath: root).appending(path: active).standardizedFileURL.path
-          try require(context.path == current, "editor context is stale")
+          try require(context.path == active, "editor context is stale")
           return .read
         }) { s, _ in .editorContext(s.editorContext!) },
     // E17: the GUI reveals `navigation.current` after these succeed (the caret belongs to the editor).
@@ -2219,7 +2223,7 @@ extension CommandRegistry {
         preflight: { s, _ throws(CommandError) in
           try require(s.active != nil && s.projects.contains { $0.name == s.project }, tr("ファイルが開かれていません")); return .write
         }) { s, i in
-      let path = s.projects.first { $0.name == s.project }!.path + "/" + s.active!
+      let path = s.active!
       let language = i["language"]!.string!
       s.languageOverrides[path] = language.isEmpty ? nil : language
       return .ok

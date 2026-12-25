@@ -47,7 +47,7 @@ final class WorkbenchAgentLaunchTests: XCTestCase {
     XCTAssertEqual(s.tree.focused, focused)
     XCTAssertTrue(s.tree.leaves.allSatisfy { $0.kind != .preview })
     let home = s.layouts[caller]!
-    XCTAssertEqual(home.tree.leaves.filter { $0.kind == .preview }.compactMap { home.previews[$0.id] }, [WorkbenchFiles.relative(html.path, from: root)])
+    XCTAssertEqual(home.tree.leaves.filter { $0.kind == .preview }.compactMap { home.previews[$0.id] }, [html.path])
     XCTAssertEqual(home.tree.focused, homeFocused)
 
     // Outside any Clair terminal or chat: refused unless it names the Project.

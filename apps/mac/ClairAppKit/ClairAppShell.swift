@@ -151,18 +151,18 @@ import Observation
     public var pending: (id: String, input: CommandInput)?
     public var lastError: CommandError?
     public let registry = CommandRegistry.workbench
-    /// U05: open editor buffers of the active Project, keyed by relative path.
+    /// U05: open editor buffers, keyed by tab path.
     public let buffers = EditorBuffers()
     func editorSelectionChanged(_ path: String, _ selection: TextSelectionSet, in snapshot: TextSnapshot) {
       buffers.setCaret(path, selection, in: snapshot)
-      guard state.active == path, let root = activeRoot, let first = selection.selections.first,
+      guard state.active == path, path.hasPrefix("/"), let first = selection.selections.first,
         let start = try? snapshot.position(at: first.range.lowerBound, columnUnit: UTF16Unit.self),
         let end = try? snapshot.position(at: first.range.upperBound, columnUnit: UTF16Unit.self)
       else { return }
       let length = first.range.upperBound.value - first.range.lowerBound.value
       let text = first.isEmpty || length > 16_384 ? nil : try? snapshot.text(in: first.range)
       setUnobserved { $0.editorContext = EditorContext(
-        path: URL(fileURLWithPath: root).appending(path: path).standardizedFileURL.path,
+        path: path,
         startLine: start.line.value + 1, startColumn: start.column.value,
         endLine: end.line.value + 1, endColumn: end.column.value, selectedText: text) }
       broadcastSelection()
@@ -591,7 +591,7 @@ import Observation
         guard let self else { return }
         Task {
           guard await self.saveFile(path) else { return }
-          self.run("git.stage", ["path": .string(path)])
+          self.run("git.stage", ["path": .string(self.state.treePath(path) ?? path)])
           self.gitRevision += 1
         }
       }
@@ -720,7 +720,8 @@ import Observation
       let untitledBefore = state.untitled
       if id.hasPrefix("debug.") { syncDebugPhase() }
       // `file.save` from any caller (⌘S, CLI, MCP) writes the buffer first; a failed write keeps the dirty marker.
-      if id == "file.save", let p = state.active, let root = activeRoot, buffers.isOpen(p) {
+      if id == "file.save", let p = state.active, let root = home(of: p)?.root, buffers.isOpen(p) {
+        guard !reloadedFromDisk(p) else { return .failure(lastError!) }
         let formatting = state.toggles["formatOnSave"] == true && !savingFormatted.contains(p)
         let builtin = formatting && formatBuffer(p, explicit: false)
         do {
@@ -729,7 +730,7 @@ import Observation
           let e = CommandError(.preconditionFailed, tr("保存できません: %@", error.localizedDescription))
           lastError = e; return .failure(e)
         }
-        buffers.language.save(root + "/" + p, root: root)
+        buffers.language.save(EditorBuffers.file(p, root), root: root)
         // A language server formats asynchronously: save what it returns as a second write.
         if formatting, !builtin { formatWithServer(p, root: root, thenSave: true) }
       }
@@ -789,8 +790,8 @@ import Observation
         // is doing (2026-12-07 owner request). Finder / Dock opens are brought forward by macOS itself.
         // Disk wins on reopen: a clean buffer that no longer matches the file is read again. The watcher never sees a file
         // outside the Project (`../`) or in a hidden folder, and a closed tab stays cached, so its first read stuck forever.
-        if id == "file.open", let p = state.active, let root = activeRoot, !state.dirty.contains(p),
-          case .ready(let m)? = buffers.peek(p), let disk = FileManager.default.contents(atPath: root + "/" + p),
+        if id == "file.open", let p = state.active, !state.dirty.contains(p),
+          case .ready(let m)? = buffers.peek(p), let disk = FileManager.default.contents(atPath: p),
           disk != Data(m.buffer.snapshot.string().utf8)
         {
           buffers.drop([p]); state.editorContext = nil
@@ -827,7 +828,7 @@ import Observation
           restartLanguageServer(lang, replacing: old)
         }
         if id == "editor.format", let p = state.active {
-          if !formatBuffer(p, explicit: true), let root = activeRoot { formatWithServer(p, root: root, thenSave: false) }
+          if !formatBuffer(p, explicit: true), let root = home(of: p)?.root { formatWithServer(p, root: root, thenSave: false) }
         }
         if let p = state.active, let features = buffers.features(p) {
           switch id {
@@ -1042,10 +1043,9 @@ import Observation
 
     /// Definition jumps straight to the (first) target; references open as a palette list.
     private func navigate(references: Bool) {
-      guard let rel = state.active, let root = activeRoot, case .ready(let m)? = buffers.peek(rel),
+      guard let path = state.active, let root = home(of: path)?.root, case .ready(let m)? = buffers.peek(path),
         let caret = m.selection.selections.last?.head
       else { return }
-      let path = root + "/" + rel
       let at = try? m.buffer.snapshot.position(at: caret, columnUnit: UTF16Unit.self, rounding: .down)
       let from = EditorLocation(path: path, line: (at?.line.value ?? 0) + 1, column: at?.column.value ?? 0)
       guard EditorLanguageID.detect(path: path)?.languageServer != nil else {
@@ -1058,7 +1058,7 @@ import Observation
           references
           ? await buffers.language.references(path, root: root, at: caret)
           : await buffers.language.definition(path, root: root, at: caret)
-        guard activeRoot == root, state.active == rel else { return }
+        guard state.active == path else { return }
         guard let found, !found.isEmpty else {
           languageNotice =
             found == nil
@@ -1154,7 +1154,7 @@ import Observation
           let existing = Set(state.files.map(\.path))
           let currentTabs = state.tabs
           let dirty = state.dirty
-          state.tabs = currentTabs.filter { existing.contains($0) || dirty.contains($0) }
+          state.tabs = currentTabs.filter { state.keepsTab($0, scanned: existing) || dirty.contains($0) }
           if state.active.map(state.tabs.contains) != true { state.active = state.tabs.last }
         }
         persistState()
@@ -1168,21 +1168,42 @@ import Observation
       _ = await saveFile(path)
     }
 
+    /// Files changed on disk since their buffers were read: the disk wins and the buffer is read again (principle 8), as
+    /// for the folder `watchProject` follows.
+    func reloadChangedFiles() {
+      let changed = buffers.changedOnDisk()
+      guard !changed.isEmpty else { return }
+      buffers.drop(changed)
+      if !state.dirty.isDisjoint(with: changed) { state.dirty.subtract(changed) }
+      if let active = state.active, changed.contains(active) { state.editorContext = nil }
+    }
+
+    /// A save must not write over what another program wrote since the buffer was read: true when `path` was read again instead.
+    private func reloadedFromDisk(_ path: String) -> Bool {
+      guard buffers.changedOnDisk([path]).contains(path) else { return false }
+      reloadChangedFiles()
+      lastError = CommandError(.preconditionFailed, tr("%@ はディスク上で変わっていたため、保存せずに読み直しました。", (path as NSString).lastPathComponent))
+      languageNotice = lastError?.message
+      return true
+    }
+
     /// Save the file shown in a diff editor, which may differ from the active tab.
     func saveFile(_ path: String) async -> Bool {
-      guard let root = activeRoot, case .ready(let manager)? = buffers.peek(path) else {
+      guard let root = home(of: path)?.root, case .ready(let manager)? = buffers.peek(path) else {
         lastError = CommandError(.preconditionFailed, tr("保存できません: ファイルを開けません。"))
         return false
       }
+      guard !reloadedFromDisk(path) else { return false }
       let project = state.project
       let snapshot = manager.buffer.snapshot
       let result = await Task.detached(priority: .userInitiated) {
         Result<Void, Error> {
-          try snapshot.string().write(toFile: root + "/" + path, atomically: true, encoding: .utf8)
+          try snapshot.string().write(toFile: EditorBuffers.file(path, root), atomically: true, encoding: .utf8)
         }
       }.value
       switch result {
       case .success:
+        buffers.written(path, root: root)
         // An edit made while the snapshot was being written is still unsaved.
         if manager.buffer.snapshot.revision == snapshot.revision {
           if state.project == project { state.dirty.remove(path) }
@@ -1210,6 +1231,11 @@ import Observation
       return out
     }
 
+    /// `WorkbenchState.home(of:)`, depending on the Projects only.
+    func home(of path: String) -> (root: String, path: String)? {
+      path.hasPrefix("/") ? WorkbenchProject.home(of: path, in: read(\.projects)) : activeRoot.map { ($0, path) }
+    }
+
     var activeRoot: String? { let project = read(\.project); return read(\.projects).first { $0.name == project }?.path }
 
     /// U05: called by the editor surface on every committed edit.
@@ -1229,17 +1255,17 @@ import Observation
     /// `textDocument/formatting` into the buffer as one undo unit (through the view when it is live, so the server and
     /// highlighting see it like typing). With `thenSave` (format on save) a changed buffer is saved again.
     private func formatWithServer(_ path: String, root: String, thenSave: Bool) {
-      guard EditorLanguageID.detect(path: root + "/" + path)?.languageServer != nil else {
+      guard EditorLanguageID.detect(path: path)?.languageServer != nil else {
         if !thenSave { languageNotice = tr("このファイルの言語サーバーはありません") }
         return
       }
       let tab = Int(state.choices["tabWidth"] ?? "") ?? 4
       Task {
-        guard let (edits, snapshot) = await buffers.language.format(root + "/" + path, root: root, tabSize: tab, insertSpaces: true) else {
+        guard let (edits, snapshot) = await buffers.language.format(EditorBuffers.file(path, root), root: root, tabSize: tab, insertSpaces: true) else {
           if !thenSave { languageNotice = tr("言語サーバーはこのファイルを整形できません") }
           return
         }
-        guard !edits.isEmpty, activeRoot == root, case .ready(let m)? = buffers.peek(path), m.buffer.snapshot.revision == snapshot.revision
+        guard !edits.isEmpty, case .ready(let m)? = buffers.peek(path), m.buffer.snapshot.revision == snapshot.revision
         else { return }
         commit(edits, to: path, manager: m, label: tr("ドキュメントの整形"))
         guard thenSave, state.active == path else { return }
@@ -1261,20 +1287,17 @@ import Observation
       edited(path)
     }
 
-    /// Applies a language server's workspace edit (rename, a code action): open buffers of the active Project take it
+    /// Applies a language server's workspace edit (rename, a code action): open buffers take it
     /// as an unsaved transaction; every other file is rewritten on disk (the watcher then refreshes the tree).
     /// All-or-nothing per file; false when any file could not take its edits.
     func applyWorkspaceEdit(_ edit: LanguageServerWorkspaceEdit) -> Bool {
       guard !edit.unsupported else { return false }
       var ok = true
       for (absolute, changes) in edit.files where !changes.isEmpty {
-        if let root = activeRoot, absolute.hasPrefix(root + "/") {
-          let rel = String(absolute.dropFirst(root.count + 1))
-          if case .ready(let m)? = buffers.peek(rel) {
-            guard let edits = LanguageServerTextEdit.editorEdits(changes, in: m.buffer.snapshot) else { ok = false; continue }
-            commit(edits, to: rel, manager: m)
-            continue
-          }
+        if case .ready(let m)? = buffers.peek(absolute) {
+          guard let edits = LanguageServerTextEdit.editorEdits(changes, in: m.buffer.snapshot) else { ok = false; continue }
+          commit(edits, to: absolute, manager: m)
+          continue
         }
         guard let text = try? String(contentsOfFile: absolute, encoding: .utf8),
           let updated = LanguageServerTextEdit.apply(changes, to: text),
@@ -1329,7 +1352,7 @@ import Observation
 
     /// `agent.ask`: the editor selection as an `@file#Lstart-end` reference (the whole file without a selection).
     private func askAgentAboutSelection() {
-      guard let rel = state.active else { return }
+      guard let rel = state.active.map({ state.treePath($0) ?? $0 }) else { return }
       guard let c = state.editorContext, c.selectedText != nil else { return askAgent("@\(rel) ") }
       askAgent(c.startLine == c.endLine ? "@\(rel)#L\(c.startLine) " : "@\(rel)#L\(c.startLine)-\(c.endLine) ")
     }
@@ -1345,20 +1368,20 @@ import Observation
 
     /// ⌘⇧O: the active file's symbols in the list palette.
     private func showFileSymbols() {
-      guard let rel = state.active, let root = activeRoot else { return }
-      guard EditorLanguageID.detect(path: root + "/" + rel)?.languageServer != nil else {
+      guard let path = state.active, let (root, rel) = home(of: path) else { return }
+      guard EditorLanguageID.detect(path: path)?.languageServer != nil else {
         languageNotice = tr("このファイルの言語サーバーはありません")
         return
       }
       Task {
-        let symbols = await buffers.language.documentSymbols(root + "/" + rel, root: root)
-        guard activeRoot == root, state.active == rel else { return }
+        let symbols = await buffers.language.documentSymbols(path, root: root)
+        guard state.active == path else { return }
         guard !symbols.isEmpty else { languageNotice = tr("シンボルが見つかりません"); return }
         languageNotice = nil
         languageItems = symbols.map {
           PaletteItem(
             title: String(repeating: "  ", count: min($0.depth, 6)) + $0.name, hint: "\(rel):\($0.line + 1)", id: "file.open",
-            input: ["path": .string(root + "/" + rel), "line": .int($0.line + 1), "column": .int($0.character)], detail: $0.detail ?? "")
+            input: ["path": .string(path), "line": .int($0.line + 1), "column": .int($0.character)], detail: $0.detail ?? "")
         }
         run("palette.references")
       }
@@ -1393,8 +1416,8 @@ import Observation
 
     /// false when no built-in formatter (JSON/SQL) handles `path`'s language, so its language server should be asked.
     private func formatBuffer(_ path: String, explicit: Bool) -> Bool {
-      guard let root = activeRoot, case .ready(let m)? = buffers.peek(path) else { return false }
-      let language = EditorLanguageID.detect(path: root + "/" + path)?.rawValue
+      guard case .ready(let m)? = buffers.peek(path) else { return false }
+      let language = EditorLanguageID.detect(path: path)?.rawValue
       guard DocumentFormatter.isBuiltin(language) else { return false }
       let text = m.buffer.snapshot.string()
       guard let formatted = DocumentFormatter.format(language: language, text) else {
@@ -1515,9 +1538,10 @@ import Observation
           {
             // Our own ⌘S comes back as a watcher event; a buffer already equal to the disk is kept, so the
             // editor does not blank and reload. ponytail: reads each changed open file on main; hash off-main if slow.
-            let changed = (preserveDirty ? paths.subtracting(self.state.dirty) : paths).filter {
+            let files = files, tabs = Set(paths.map { WorkbenchState.absolute($0, in: root) })
+            let changed = (preserveDirty ? tabs.subtracting(self.state.dirty) : tabs).filter {
               guard case .ready(let m)? = self.buffers.peek($0), !self.state.dirty.contains($0) else { return true }
-              return FileManager.default.contents(atPath: root + "/" + $0) != Data(m.buffer.snapshot.string().utf8)
+              return FileManager.default.contents(atPath: $0) != Data(m.buffer.snapshot.string().utf8)
             }
             // Any `state` write re-renders the whole shell, so a rescan that found the same tree writes nothing.
             if files != self.state.files || !self.state.dirty.isDisjoint(with: changed) || self.state.files.isEmpty {
@@ -2279,18 +2303,18 @@ import Observation
       }
       .onChange(of: st.project) {
         ui.review = nil
-        ui.diff = st.activeDiff.map { DiffTarget(path: $0.path, staged: $0.staged, untracked: $0.untracked, against: $0.against, proposal: $0.proposal) }
+        ui.diff = st.activeDiff.map { DiffTarget($0) }
         ui.loadedDiff = nil; ui.gitMessage = nil; ui.gitFailed = false
         rebuildExplorer(); reloadChanges()
       }
       .onChange(of: st.files) { rebuildExplorer(); reloadChanges() }
       .onChange(of: st.expanded) { rebuildVisibleExplorer() }
       .onChange(of: st.activeDiff) {
-        ui.diff = st.activeDiff.map { DiffTarget(path: $0.path, staged: $0.staged, untracked: $0.untracked, against: $0.against, proposal: $0.proposal) }
+        ui.diff = st.activeDiff.map { DiffTarget($0) }
       }
       .onChange(of: ui.diff) { loadDiff() }
       .onAppear {
-        ui.diff = st.activeDiff.map { DiffTarget(path: $0.path, staged: $0.staged, untracked: $0.untracked, against: $0.against, proposal: $0.proposal) }
+        ui.diff = st.activeDiff.map { DiffTarget($0) }
         rebuildExplorer(); reloadChanges()
       }
       .task {
@@ -2298,6 +2322,8 @@ import Observation
           await store.refreshDetectedAgents()
           await store.closeEndedTerminals()
           await store.settleInterruptedAgents()
+          // ponytail: a stat per read file every 2 s; watch their folders if thousands stay open.
+          store.reloadChangedFiles()
           try? await Task.sleep(for: .seconds(2))
         }
       }
@@ -2697,11 +2723,12 @@ import Observation
       var input: CommandInput = ["path": .string(target.path), "staged": .bool(target.staged), "untracked": .bool(target.untracked)]
       if let against = target.against { input["against"] = .string(against) }
       if let proposal = target.proposal { input["proposal"] = .string(proposal) }
+      if let root = target.root { input["root"] = .string(root) }
       return input
     }
 
     private func openDiff(_ target: DiffTarget) {
-      store.run("diff.open", diffInput(WorkbenchDiffTab(path: target.path, staged: target.staged, untracked: target.untracked, against: target.against)))
+      store.run("diff.open", diffInput(target.tab))
     }
 
     private func closeDiff() {
@@ -2773,7 +2800,7 @@ import Observation
         // Reorder within the active group only; other groups' tabs live in saved layouts.
         icon: icon, providerIcon: chat?.provider.rawValue,
         onMove: projectActive ? { from in store.run("tab.reorder", ["source": .string(from), "target": .string(WorkbenchTab.file(path).dragID)]) } : nil,
-        fileURL: tabFileURL(path, project: project),
+        fileURL: tabFileURL(path),
         onDragStart: projectActive && !FileBrowser.isVirtualTab(path) ? { ui.draggingTab = path } : nil
       )
       .clairContextMenu(menus) { projectActive && !FileBrowser.isVirtualTab(path) ? fileMenu(path, tab: true) : ClairMenuSpec(entries: []) }
@@ -3177,7 +3204,7 @@ import Observation
           search: runSearch, replaceAll: runReplace, close: closeSearch,
           open: {
             closeSearch(); store.run("tab.open", ["path": .string($0.path)])
-            store.buffers.reveal($0.path, line: $0.line)
+            store.buffers.reveal(st.tabPath($0.path), line: $0.line)
           })
           .frame(width: 560).sheetSurface(palette: true)
           .transition(.scale(scale: 0.97).combined(with: .opacity))
@@ -3243,10 +3270,7 @@ import Observation
         openFile: { store.run("file.open", ["path": .string($0)]) },
         openPreview: { store.run("mate.preview", ["path": .string($0)]) },
         // The attachment on screen: in a preview, else the editor's file.
-        previewing: st.tree.leaves.first { $0.kind == .preview && st.previews[$0.id]?.hasPrefix("/") == true }.flatMap { st.previews[$0.id] }
-          ?? st.active.flatMap { file in
-            store.activeRoot.map { URL(fileURLWithPath: file, relativeTo: URL(fileURLWithPath: $0, isDirectory: true)).standardizedFileURL.path }
-          },
+        previewing: st.tree.leaves.first { st.artifacts.contains($0.id) }.flatMap { st.previews[$0.id] } ?? st.active,
         selected: Binding(get: { path }, set: { if $0 == nil { store.run("mate.close") } }),
         poll: ui.todosPolled,
         pane: .init(focused: focused, onFocus: { showMateThread(path) }),
@@ -3280,7 +3304,7 @@ import Observation
 
     private func mateAskOverlay(_ preset: String) -> some View {
       let root = st.projects.first { $0.name == st.project }?.path
-      let file = st.active.flatMap { a in root.map { URL(fileURLWithPath: $0).appending(path: a).standardizedFileURL.path } }
+      let file = st.active
       return ZStack {
         Color(red: 8 / 255, green: 10 / 255, blue: 12 / 255).opacity(0.5).onTapGesture(perform: closeMateAsk)
         Button("", action: closeMateAsk).keyboardShortcut(.cancelAction).opacity(0).frame(width: 0, height: 0)
@@ -3686,7 +3710,7 @@ import Observation
           Group {
             if let path = r.selected, let f = ui.reviewFile, f.path == path {
               if let lines = f.lines {
-                let buffer: EditorTransactionManager? = { if case .ready(let m)? = store.buffers.peek(path) { m } else { nil } }()
+                let buffer: EditorTransactionManager? = { if case .ready(let m)? = store.buffers.peek(root + "/" + path) { m } else { nil } }()
                 CodeReviewView(
                   lines: lines, highlighted: f.highlighted,
                   threads: store.reviews.threads(root: root, path, in: lines).mapValues { $0.filter(Self.ownOpen) }.filter { !$0.value.isEmpty },
@@ -3716,7 +3740,7 @@ import Observation
               return (lines, lines.map { CodeReviewView.highlight($0, path: path) } ?? [])
             }.value
             // Comments anchor to the editor buffer's snapshot, as in the diff.
-            if lines != nil { await store.buffers.prefetch(path, root: root) }
+            if lines != nil { await store.buffers.prefetch(root + "/" + path, root: root) }
             guard !Task.isCancelled, ui.review?.selected == path else { return }
             ui.reviewFile = ReviewFile(path: path, lines: lines, highlighted: highlighted)
           }
@@ -3828,9 +3852,9 @@ import Observation
         let snapshot = await (loadedChanges, loadedBranch, loadedBranches, loadedSync)
         guard !Task.isCancelled, store.activeRoot == root else { return }
         ui.changes = snapshot.0 ?? []; ui.changesLoaded = snapshot.0 != nil; ui.branch = snapshot.1; ui.branches = snapshot.2; ui.sync = snapshot.3
-        store.buffers.conflictedPaths = Set(ui.changes.filter(\.conflicted).map(\.path))
+        store.buffers.conflictedPaths = Set(ui.changes.filter(\.conflicted).map { root + "/" + $0.path })
         // A proposal (ADR-0022) is about a file that need not have changed yet; it stays until answered.
-        for target in st.diffTabs where target.proposal == nil && !ui.changes.contains(where: { $0.path == target.path }) {
+        for target in st.diffTabs where target.proposal == nil && target.root == root && !ui.changes.contains(where: { $0.path == target.path }) {
           store.run("diff.close", diffInput(target))
         }
         if ui.diff != nil { loadDiff() }
@@ -3887,6 +3911,9 @@ import Observation
       switch rank { case 1: C.success; case 2: C.attention; case 3: C.danger; default: nil }
     }
 
+    /// The unsaved files as the tree names them.
+    private var treeDirty: Set<String> { Set(st.dirty.compactMap(st.treePath)) }
+
     /// Folders derived from the file paths; click toggles, files open a tab.
     private var explorer: some View {
       return LazyVStack(alignment: .leading, spacing: 0) {
@@ -3904,17 +3931,17 @@ import Observation
             ClairMenuSpec(title: st.project, entries: [reviewMenu(tr("この Project をレビュー"), .project, disabled: !st.dirty.isEmpty)])
           }
           if !ui.rootFolded {
-            let ranks = ui.explorerRanks
+            let ranks = ui.explorerRanks, active = st.active.flatMap(st.treePath), dirty = treeDirty
             ForEach(ui.visibleExplorerRows) { r in
               if let f = r.file {
-                let on = st.active == f.path
+                let on = active == f.path
                 treeRow(depth: r.depth, selected: on || ui.explorerSel.contains(r.id), rootGuide: false, action: { explorerClick(r.id) { store.run("tab.open", ["path": .string(f.path)]) } }) {
                   Color.clear.frame(width: 10)  // chevron slot: a file lines up with its sibling folders
                   FileIcon.forPath(f.path).image(size: 10, ink: on ? C.textSecondary : C.textTertiary).frame(width: 16)
                   Text(r.label).font(Typography.font(on ? Typography.sidebarStrong : Typography.sidebar)).foregroundStyle(Self.changeColor(ranks[f.path]) ?? (r.ignored ? C.textMuted : on ? C.textPrimary : C.textSecondary)).lineLimit(1)
                   Spacer(minLength: 0)
                   if let tint = Self.changeColor(ranks[f.path]) {
-                    Text(st.dirty.contains(f.path) ? "M" : f.status ?? "M").font(Typography.font(Typography.chromeStrong)).foregroundStyle(tint)
+                    Text(dirty.contains(f.path) ? "M" : f.status ?? "M").font(Typography.font(Typography.chromeStrong)).foregroundStyle(tint)
                   }
                 }
                 .clairContextMenu(menus) { multiMenu(r.id) ?? fileMenu(f.path, tab: false) }
@@ -3950,7 +3977,7 @@ import Observation
                   } else {
                   ClairMenuSpec(title: r.label, sub: r.id, entries: [
                     .item(open ? tr("折りたたむ") : tr("開く")) { store.run("explorer.toggle", ["path": .string(r.id)]) },
-                    reviewMenu(tr("このフォルダをレビュー"), .folder(r.id), disabled: st.dirty.contains(where: { $0.hasPrefix(r.id + "/") })),
+                    reviewMenu(tr("このフォルダをレビュー"), .folder(r.id), disabled: dirty.contains(where: { $0.hasPrefix(r.id + "/") })),
                     .item(tr("ファイルブラウザで開く"), shortcut: "⌥⌘B") {
                       if let url = absolute(r.id) { store.run("finder.open", ["path": .string(url.path)]) }
                     },
@@ -3968,7 +3995,7 @@ import Observation
         explorerStep(press.key == .upArrow ? -1 : 1, extend: press.modifiers.contains(.shift)) ? .handled : .ignored
       }
       .onChange(of: st.active) { ui.explorerSel = [] }
-      .onChange(of: st.dirty) { ui.explorerRanks = Self.changeRanks(st.files, dirty: st.dirty) }
+      .onChange(of: st.dirty) { ui.explorerRanks = Self.changeRanks(st.files, dirty: treeDirty) }
       .alert(tr("レビューを開始できませんでした"), isPresented: Binding(get: { ui.reviewError != nil }, set: { if !$0 { ui.reviewError = nil } })) {
         Button("OK") {}
       } message: { Text(ui.reviewError ?? "") }
@@ -3985,7 +4012,7 @@ import Observation
 
     private func explorerStep(_ delta: Int, extend: Bool) -> Bool {
       let ids = ui.visibleExplorerRows.map(\.id)
-      let from = ui.explorerCursor ?? st.active
+      let from = ui.explorerCursor ?? st.active.flatMap(st.treePath)
       guard !ids.isEmpty else { return false }
       let i = from.flatMap { ids.firstIndex(of: $0) }.map { min(max($0 + delta, 0), ids.count - 1) } ?? 0
       (ui.explorerSel, ui.explorerAnchor) = Self.explorerSelect(ids, sel: ui.explorerSel, anchor: ui.explorerAnchor ?? from, target: ids[i], extend: extend, toggle: false)
@@ -4015,7 +4042,7 @@ import Observation
 
     private func rebuildExplorer() {
       ui.explorerTask?.cancel()
-      ui.explorerRanks = Self.changeRanks(st.files, dirty: st.dirty)
+      ui.explorerRanks = Self.changeRanks(st.files, dirty: treeDirty)
       let files = st.files, project = st.project, roots = currentProject?.folderPrefixes ?? []
       let rootName = currentProject.map { ($0.path as NSString).lastPathComponent }
       let capped = currentProject.map { WorkbenchFiles.cappedFolders(root: $0.path, folders: $0.folders ?? []) } ?? []
@@ -4091,7 +4118,9 @@ import Observation
 
     // MARK: context menus (checklist §3.6), drawn by ClairContextMenu.swift.
 
-    private func fileMenu(_ path: String, tab: Bool) -> ClairMenuSpec {
+    /// `path` is a tab's (`tabPath`) or a tree row's. Comparing and reviewing are the left folder's, so only for its files.
+    private func fileMenu(_ file: String, tab: Bool) -> ClairMenuSpec {
+      let tree = st.treePath(file), path = tree ?? file
       var e: [ClairMenuEntry] = tab
         ? [.item(tr("タブを閉じる"), shortcut: "⌘W") { store.run("tab.close", ["path": .string(path)]) },
            .item(tr("分割して開く")) { store.run("tab.activate", ["path": .string(path)]); store.run("pane.splitRight") }]
@@ -4100,11 +4129,11 @@ import Observation
       e.append(.item(tr("変更を確認"), disabled: change == nil) {
         if let c = change { openDiff(DiffTarget(path: c.path, staged: c.staged && !c.unstaged, untracked: c.untracked)) }
       })
-      e.append(.item(tr("比較対象として選択")) { ui.compareBase = path })
-      if let base = ui.compareBase, base != path {
+      e.append(.item(tr("比較対象として選択"), disabled: tree == nil) { ui.compareBase = path })
+      if tree != nil, let base = ui.compareBase, base != path {
         e.append(.item(tr("%@ と比較", name(base))) { openDiff(DiffTarget(path: path, staged: false, untracked: false, against: base)) })
       }
-      e.append(reviewMenu(tr("このファイルをレビュー"), .file(path), disabled: st.dirty.contains(path)))
+      e.append(reviewMenu(tr("このファイルをレビュー"), .file(path), disabled: tree == nil || st.dirty.contains(st.tabPath(path))))
       e.append(.separator)
       e.append(agentItems(path))
       e += pathItems(path)
@@ -4132,7 +4161,7 @@ import Observation
     }
 
     private func absolute(_ path: String) -> URL? {
-      store.activeRoot.map { URL(fileURLWithPath: ($0 as NSString).appendingPathComponent(path)) }
+      store.activeRoot.map { URL(fileURLWithPath: WorkbenchState.absolute(path, in: $0)) }
     }
 
     /// Name prompt. Rejects empty names and path separators so an item cannot escape its folder.
@@ -4207,7 +4236,8 @@ import Observation
     }
 
     /// Tabs under a moved/trashed path would point at nothing; close them (unsaved ones stay for the user).
-    private func closeTabs(under path: String) {
+    private func closeTabs(under item: String) {
+      let path = st.tabPath(item)
       for t in st.tabs where (t == path || t.hasPrefix(path + "/")) && !st.dirty.contains(t) {
         store.run("tab.close", ["path": .string(t)])
       }
@@ -4225,12 +4255,11 @@ import Observation
       })
     }
 
-    /// What a titlebar tab drags out as: its file (a Project path, or an ad-hoc `../` one), or a browser tab's folder.
+    /// What a titlebar tab drags out as: its file, or a browser tab's folder.
     /// Chats and proposals stand for no file.
-    private func tabFileURL(_ path: String, project: String) -> URL? {
+    private func tabFileURL(_ path: String) -> URL? {
       if FileBrowser.root(tab: path) != nil { return URL(fileURLWithPath: store.browser(path).root) }
-      guard !FileBrowser.isVirtualTab(path), let root = st.projects.first(where: { $0.name == project })?.path else { return nil }
-      return URL(fileURLWithPath: root).appending(path: path).standardizedFileURL
+      return path.hasPrefix("/") ? URL(fileURLWithPath: path) : nil
     }
 
     /// An explorer row drags out as its file URL: onto a terminal it is typed as an escaped path (ADR-0025),
@@ -4313,7 +4342,7 @@ import Observation
     }
 
     private func pathItems(_ path: String) -> [ClairMenuEntry] {
-      let full = store.activeRoot.map { ($0 as NSString).appendingPathComponent(path) }
+      let full = absolute(path)?.path
       return [
         .item(tr("パスをコピー")) { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(path, forType: .string) },
         .item(tr("Finder で表示"), disabled: full == nil) {
@@ -4497,8 +4526,8 @@ import Observation
         guard let pid = Int(ui.debugPID), pid > 0 else { return }
         _ = store.run("debug.attach", ["pid": .int(pid)], confirmed: true)
       } else {
-        guard let rel = st.active, rel.hasSuffix(".go"), let root = store.activeRoot else { return }
-        let program = ui.debugMode == "test" ? URL(fileURLWithPath: root + "/" + rel).deletingLastPathComponent().path : root + "/" + rel
+        guard let path = st.active, path.hasSuffix(".go") else { return }
+        let program = ui.debugMode == "test" ? URL(fileURLWithPath: path).deletingLastPathComponent().path : path
         _ = store.run("debug.launch", ["program": .string(program), "mode": .string(ui.debugMode)], confirmed: true)
       }
     }
@@ -4582,7 +4611,7 @@ import Observation
 
     private func loadDiff(clear: Bool = true) {
       ui.diffTask?.cancel(); if clear { ui.loadedDiff = nil }
-      guard let target = ui.diff, let root = store.activeRoot else { return }
+      guard let target = ui.diff, let root = target.root ?? store.activeRoot else { return }
       ui.diffTask = Task {
         async let rendered = Task.detached(priority: .userInitiated) {
           DiffView.model(
@@ -4593,15 +4622,15 @@ import Observation
           (try? String(contentsOfFile: root + "/" + target.path, encoding: .utf8))?
             .split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
         }.value
-        async let prefetched: Void = store.buffers.prefetch(target.path, root: root)
+        async let prefetched: Void = store.buffers.prefetch(root + "/" + target.path, root: root)
         let snapshot = await (rendered, lines, prefetched)
-        guard !Task.isCancelled, ui.diff == target, store.activeRoot == root else { return }
+        guard !Task.isCancelled, ui.diff == target else { return }
         // Syntax colours are a second pass (a 5,000-line diff takes about a second): a first open shows the
         // plain diff at once, a refresh keeps the old coloured one until the new colours are ready.
         if clear { ui.loadedDiff = LoadedDiff(target: target, root: root, model: snapshot.0, fileLines: snapshot.1) }
         let rows = snapshot.0.rows
         let colours = await Task.detached(priority: .userInitiated) { DiffView.highlight(rows, path: target.path) }.value
-        guard !Task.isCancelled, ui.diff == target, store.activeRoot == root else { return }
+        guard !Task.isCancelled, ui.diff == target else { return }
         var model = snapshot.0
         model.highlighted = colours
         ui.loadedDiff = LoadedDiff(target: target, root: root, model: model, fileLines: snapshot.1)
@@ -4610,11 +4639,11 @@ import Observation
 
     /// The active diff tab, drawn by the editor pane that hosts it (`WorkbenchState.diffPane`).
     @ViewBuilder private var diffContent: some View {
-        if let d = ui.diff, let root = store.activeRoot, let loaded = ui.loadedDiff,
+        if let d = ui.diff, let root = d.root ?? store.activeRoot, let loaded = ui.loadedDiff,
           loaded.target == d, loaded.root == root
         {
-          let fileLines = loaded.fileLines
-          let buffer: EditorTransactionManager? = { if case .ready(let m)? = store.buffers.peek(d.path) { m } else { nil } }()
+          let fileLines = loaded.fileLines, file = root + "/" + d.path
+          let buffer: EditorTransactionManager? = { if case .ready(let m)? = store.buffers.peek(file) { m } else { nil } }()
           if let proposal = d.proposal {
             ProposalBar(
               path: d.path, onAccept: { store.resolveProposal(proposal, accept: true) },
@@ -4639,7 +4668,7 @@ import Observation
             onApply: { id in
               guard let m = buffer else { return tr("ファイルを開けません。") }
               let e = store.reviews.apply(root: root, path: d.path, id: id, in: m)
-              if e == nil { store.buffers.refresh(d.path); store.edited(d.path) }
+              if e == nil { store.buffers.refresh(file); store.edited(file) }
               return e
             },
             onReject: { store.reviews.reject(root: root, path: d.path, id: $0) },
@@ -4652,14 +4681,14 @@ import Observation
             },
             onClose: { closeDiff() },
             editor: d.staged ? nil : EditorPane(
-              buffers: store.buffers, root: root, path: d.path, focused: !settingsHasKeys && st.focusedPane == st.diffPane,
+              buffers: store.buffers, folder: { _ in root }, path: file, focused: !settingsHasKeys && st.focusedPane == st.diffPane,
               softWrap: st.toggles["softWrap"] == true, style: editorStyle(pane: st.diffPane),
               onEdit: { store.edited($0) },
               onCaret: { store.editorSelectionChanged($0, $1, in: $2) }),
             onSave: d.staged ? nil : {
-              Task { if await store.saveFile(d.path) { loadDiff(clear: false) } }
+              Task { if await store.saveFile(file) { loadDiff(clear: false) } }
             },
-            isDirty: st.dirty.contains(d.path), keys: st.focusedPane == st.diffPane,
+            isDirty: st.dirty.contains(file), keys: st.focusedPane == st.diffPane,
             onStageBlock: d.untracked || d.against != nil ? nil : { patch, reverse in
               if case .success(.text(let message)) = store.run("git.stagePatch", ["patch": .string(patch), "reverse": .bool(reverse)]) {
                 store.languageNotice = message
@@ -4760,21 +4789,21 @@ import Observation
 
     /// The active Project's editor pane; its own property keeps the `PaneView` call within the type checker's budget.
     private func activeEditor() -> EditorPane {
-      EditorPane(buffers: store.buffers, root: store.activeRoot, path: st.active,
+      EditorPane(buffers: store.buffers, folder: { [store] in store.home(of: $0)?.root }, path: st.active,
         softWrap: st.toggles["softWrap"] == true, style: editorStyle,
         previewFontSize: Double(st.choices["previewFontSize"] ?? "") ?? 13,
         debugLine: store.debugSession?.frames.first(where: { $0.id == store.debugSession?.selectedFrame }).flatMap {
-          $0.path == store.activeRoot.map { $0 + "/" + (st.active ?? "") } ? $0.line : nil
+          $0.path == st.active ? $0.line : nil
         },
         // Requested breakpoints show before a session starts; the adapter's line wins once it answers.
         debugBreakpoints: activeBreakpoints,
         onToggleDebugBreakpoint: { line in
-          guard let root = store.activeRoot, let path = st.active else { return }
-          _ = store.run("debug.breakpoint", ["path": .string(root + "/" + path), "line": .int(line)])
+          guard let path = st.active else { return }
+          _ = store.run("debug.breakpoint", ["path": .string(path), "line": .int(line)])
         },
         onDefinition: { store.run("editor.definition") },
         onPreview: { store.run("editor.markdownPreview") }, markdownSource: st.markdownSource,
-        onEdit: { store.edited($0) }, onCaret: { store.editorSelectionChanged($0, $1, in: $2) }, previews: st.previews, previewReloads: st.previewReloads, editorFiles: st.editorFiles,
+        onEdit: { store.edited($0) }, onCaret: { store.editorSelectionChanged($0, $1, in: $2) }, previews: st.previews, artifacts: st.artifacts, previewReloads: st.previewReloads, editorFiles: st.editorFiles,
         paneFontSizes: paneFontSizes,
         home: homeShortcuts(), history: { AnyView(historyTab($0)) }, custom: { customTab($0) })
     }
@@ -4782,7 +4811,7 @@ import Observation
     /// Requested breakpoints of the active file; the adapter's line wins once it answers.
     private var activeBreakpoints: Set<Int> {
       guard let s = store.debugSession else { return [] }
-      let key = (store.activeRoot ?? "") + "/" + (st.active ?? "")
+      let key = st.active ?? ""
       return Set((s.breakpoints[key] ?? []).map { s.breakpointStatus[key]?[$0]?.line ?? $0 })
     }
 
@@ -5298,8 +5327,7 @@ import Observation
     /// The active file's language server as a menu: state, install (when missing and a recipe is known),
     /// restart, another server, back to the default.
     @ViewBuilder private var serverMenu: some View {
-      if let rel = st.active, let root = store.activeRoot, store.buffers.isOpen(rel) {
-        let path = root + "/" + rel
+      if let path = st.active, let root = store.home(of: path)?.root, store.buffers.isOpen(path) {
         if let lang = EditorLanguageID.detect(path: path), let command = lang.languageServer,
           let server = store.buffers.language.statusText(path, root: root),
           let state = store.buffers.language.stateLabel(path, root: root)
@@ -5335,8 +5363,7 @@ import Observation
 
     /// E12: the active file's diagnostic counts.
     @ViewBuilder private var languageStatus: some View {
-      if let rel = st.active, let root = store.activeRoot {
-        let path = root + "/" + rel
+      if let path = st.active {
         if let spans = store.buffers.language.diagnostics[path]?.spans, !spans.isEmpty {
           let errors = spans.filter { $0.severity == .error }.count
           let warnings = spans.filter { $0.severity == .warning }.count
@@ -5533,12 +5560,11 @@ import Observation
 
     /// The active file's server and its first diagnostics; a row jumps to its line.
     @ViewBuilder private var languageHover: some View {
-      if let rel = st.active, let root = store.activeRoot {
-        let path = root + "/" + rel
+      if let path = st.active, let root = store.home(of: path)?.root {
         let server = store.buffers.language.statusText(path, root: root)
         let state = store.buffers.language.stateLabel(path, root: root)
         let spans = (store.buffers.language.diagnostics[path]?.spans ?? []).sorted { ($0.severity == .error ? 0 : 1) < ($1.severity == .error ? 0 : 1) }
-        let snapshot = store.buffers.view(rel)?.snapshot
+        let snapshot = store.buffers.view(path)?.snapshot
         FooterCard(icon: "curlybraces",
           title: state?.running == true ? server?.text ?? "" : EditorLanguageID.detect(path: path)?.languageServer?.executable ?? tr("言語サーバー"),
           chip: state?.label, chipDot: state.map { $0.running ? C.success : $0.missing ? C.attention : C.textMuted },
@@ -5552,7 +5578,7 @@ import Observation
           }
           ForEach(Array(spans.prefix(8).enumerated()), id: \.offset) { _, span in
             let line = snapshot.flatMap { try? $0.position(at: span.range.lowerBound, columnUnit: GraphemeUnit.self, rounding: .down) }.map { $0.line.value + 1 }
-            Button { if let line { ui.footerHover = nil; store.buffers.reveal(rel, line: line) } } label: {
+            Button { if let line { ui.footerHover = nil; store.buffers.reveal(path, line: line) } } label: {
               HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Image(systemName: span.severity == .error ? "xmark.circle.fill" : "exclamationmark.triangle.fill")
                   .foregroundStyle(span.severity == .error ? C.danger : C.attention)
@@ -5686,8 +5712,7 @@ import Observation
           // ponytail: Clair opens UTF-8 only (other encodings are refused at load), so this is a label, not a switch.
           Text("UTF-8").footerItem().help(tr("文字コード — Clair は UTF-8 のファイルだけを開きます"))
         }
-        if let rel = st.active, let root = store.activeRoot, store.buffers.isOpen(rel) {
-          let path = root + "/" + rel
+        if let path = st.active, store.buffers.isOpen(path) {
           Button { store.run("palette.languages") } label: {
             Text(EditorLanguageID.detect(path: path)?.rawValue ?? tr("プレーンテキスト")).footerItem(pressable: true)
           }
@@ -5766,8 +5791,7 @@ import Observation
     /// The language palette (status bar's language button): "自動検出" while a pick overrides detection, then every
     /// language in one alphabetical list; the current one is marked and just closes the palette.
     private func languageModeItems(query: String) -> [PaletteItem] {
-      guard let rel = st.active, let root = store.activeRoot else { return [] }
-      let path = root + "/" + rel
+      guard let path = st.active, path.hasPrefix("/") else { return [] }
       let current = EditorLanguageID.detect(path: path)?.rawValue
       let auto = st.languageOverrides[path] == nil ? [] : [PaletteItem(title: tr("自動検出"), hint: "", id: "editor.language", input: ["language": .string("")])]
       let rows = EditorLanguageID.allCases.map(\.rawValue).sorted().map {
@@ -6677,12 +6701,12 @@ import Observation
             else if kind == .graph { CommitGraphPane(root: project) }
             else if kind == .chat { chat(id) }
             // A Mate's file (`mate.preview`): drawn as it reads. An HTML tool is also an absolute path.
-            else if kind == .preview, let path = editor.previews[id], path.hasPrefix("/"), !HTMLTools.isTool(path) {
+            else if kind == .preview, editor.artifacts.contains(id), let path = editor.previews[id] {
               MateArtifactView(path: path, openInEditor: { run("mate.preview", ["path": .string(path), "edit": .bool(true)]) }).id(path)
             }
             else if kind == .preview, let path = editor.previews[id] ?? editor.path, TableFile.separator(path) != nil { TablePane(buffers: editor.buffers, path: path, onEdit: editor.onEdit, pane: id) }
-            else if kind == .preview, let path = editor.previews[id] ?? editor.path, path.lowercased().hasSuffix(".html") || path.lowercased().hasSuffix(".htm") { HTMLPreviewPane(buffers: editor.buffers, root: editor.root, path: path, pane: id, reload: editor.previewReloads[id] ?? 0, onFocus: { if id != focused { onFocus(id) } }) }
-            else if kind == .preview { MarkdownPreviewPane(buffers: editor.buffers, root: editor.root, path: editor.previews[id] ?? editor.path,
+            else if kind == .preview, let path = editor.previews[id] ?? editor.path, path.lowercased().hasSuffix(".html") || path.lowercased().hasSuffix(".htm") { HTMLPreviewPane(buffers: editor.buffers, root: editor.folder(path), path: path, pane: id, reload: editor.previewReloads[id] ?? 0, onFocus: { if id != focused { onFocus(id) } }) }
+            else if kind == .preview { MarkdownPreviewPane(buffers: editor.buffers, root: (editor.previews[id] ?? editor.path).flatMap(editor.folder), path: editor.previews[id] ?? editor.path,
               fontSize: editor.previewFontSize, pane: id) }
             else if let diff, diff.pane == id { diff.view }
             else { editor.inPane(id, focused: id == focused, onFocus: { if id != focused { onFocus(id) } }) }

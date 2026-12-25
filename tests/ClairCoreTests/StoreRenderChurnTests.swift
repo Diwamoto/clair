@@ -19,7 +19,7 @@
 
     func testCaretAndRepeatedEditsDoNotNotifyStateReaders() throws {
       let store = ClairWorkbenchStore(persistAt: nil)
-      let path = store.state.active ?? "a.swift"
+      let path = "/p/a.swift"
       store.state.active = path
       let snapshot = try TextBuffer("let x = 5\n").snapshot
 

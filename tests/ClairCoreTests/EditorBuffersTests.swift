@@ -125,6 +125,42 @@
       XCTAssertFalse(store.state.dirty.contains("b.txt"))
     }
 
+    /// The watcher follows the folder chosen on the left only: a buffer of another repository must not be saved over what
+    /// an agent wrote there since.
+    func testASaveNeverWritesOverAChangeMadeInAnotherRepository() async throws {
+      let here = try root(["a.txt": Data("a".utf8)]), other = try root(["b.txt": Data("old".utf8)])
+      defer { try? FileManager.default.removeItem(atPath: here); try? FileManager.default.removeItem(atPath: other) }
+      let store = ClairWorkbenchStore(persistAt: nil)
+      store.state.openProject(WorkbenchProject(name: "here", path: here))
+      let b = other + "/b.txt"
+      store.state.openTab(b)
+      let edit = { (text: String) in
+        guard case .ready(let m) = store.buffers.load(b, root: other) else { return XCTFail("load") }
+        _ = try m.apply([TextEdit(range: TextUTF8Range(UTF8Offset(0), UTF8Offset(0)), replacement: text)])
+        store.edited(b)
+      }
+      try edit("my ")
+      let first = await store.saveFile(b)
+      XCTAssertTrue(first)
+      XCTAssertEqual(try String(contentsOfFile: b, encoding: .utf8), "my old")
+      try edit("again ")  // its own write is not a change of the disk
+      let second = await store.saveFile(b)
+      XCTAssertTrue(second)
+      XCTAssertEqual(try String(contentsOfFile: b, encoding: .utf8), "again my old")
+
+      try edit("stale ")
+      try Data("written by an agent".utf8).write(to: URL(fileURLWithPath: b))
+      let refused = await store.saveFile(b)
+      XCTAssertFalse(refused)
+      try edit("")
+      try Data("written by an agent, twice".utf8).write(to: URL(fileURLWithPath: b))
+      XCTAssertThrowsError(try store.run("file.save").get())
+      XCTAssertEqual(try String(contentsOfFile: b, encoding: .utf8), "written by an agent, twice")
+      guard case .ready(let m) = store.buffers.load(b, root: other) else { return XCTFail("load") }
+      XCTAssertEqual(m.buffer.snapshot.string(), "written by an agent, twice")
+      XCTAssertFalse(store.state.dirty.contains(b))
+    }
+
     func testCommandWClosesActiveFileAndSelectsAnother() throws {
       let path = try root(["a.txt": Data("a".utf8), "b.txt": Data("b".utf8)])
       let store = ClairWorkbenchStore(persistAt: nil)
@@ -134,8 +170,8 @@
       _ = try store.run("file.open", ["path": .string(path + "/b.txt")]).get()
       let editorID = store.state.tree.leaves.first!.id
       store.performFromUI("pane.close")
-      XCTAssertEqual(store.state.active, "a.txt")
-      XCTAssertEqual(store.state.tabs, ["a.txt"])
+      XCTAssertEqual(store.state.active, path + "/a.txt")
+      XCTAssertEqual(store.state.tabs, [path + "/a.txt"])
       XCTAssertEqual(store.state.tree.leaves.first?.id, editorID)
       XCTAssertEqual(store.state.tree.leaves.first?.kind, .editor)
     }

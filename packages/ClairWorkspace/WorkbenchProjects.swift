@@ -1,6 +1,7 @@
 import Foundation
 
 public struct WorkbenchDiffTab: Sendable, Codable, Hashable {
+  /// Relative to `root`.
   public let path: String
   public let staged: Bool
   public let untracked: Bool
@@ -9,13 +10,16 @@ public struct WorkbenchDiffTab: Sendable, Codable, Hashable {
   /// ADR-0022: an edit Claude Code proposes for `path`, as the absolute path of its proposed text under
   /// `ClaudeIDE.proposalDirectory`. The tab shows `path` (left) → the proposal (right) until the user accepts or rejects.
   public var proposal: String? = nil
+  /// The Project the diff is in: `path` and `against` are relative to it.
+  public var root: String? = nil
 
-  public init(path: String, staged: Bool, untracked: Bool, against: String? = nil, proposal: String? = nil) {
-    self.path = path; self.staged = staged; self.untracked = untracked; self.against = against; self.proposal = proposal
+  public init(path: String, staged: Bool, untracked: Bool, against: String? = nil, proposal: String? = nil, root: String? = nil) {
+    self.path = path; self.staged = staged; self.untracked = untracked; self.against = against; self.proposal = proposal; self.root = root
   }
 }
 
 public enum WorkbenchTab: Sendable, Codable, Hashable {
+  /// `WorkbenchState.tabPath`: the file's absolute path.
   case file(String)
   case terminal(Int)
   case graph(Int)
@@ -30,7 +34,7 @@ public enum WorkbenchTab: Sendable, Codable, Hashable {
     case .graph(let id): return "graph:\(id)"
     case .preview(let id): return "preview:\(id)"
     case .chat(let id): return "chat:\(id)"
-    case .diff(let target): return "diff:\(target.staged):\(target.untracked):\(target.path)" + (target.against.map { "<\($0)" } ?? "")
+    case .diff(let target): return "diff:\(target.staged):\(target.untracked):\(target.root.map { $0 + "/" } ?? "")\(target.path)" + (target.against.map { "<\($0)" } ?? "")
     }
   }
 }
@@ -97,6 +101,23 @@ public struct WorkbenchProject: Sendable, Codable, Equatable {
     return WorkbenchProject(name: dir.lastPathComponent, path: dir.path)
   }
 
+  static func owner(of file: String, in projects: [WorkbenchProject]) -> WorkbenchProject? {
+    projects.filter { file.hasPrefix($0.path + "/") }.max { $0.path.count < $1.path.count }
+  }
+
+  /// `WorkbenchState.home(of:)` for an absolute path.
+  public static func home(of path: String, in projects: [WorkbenchProject]) -> (root: String, path: String) {
+    let owner = owner(of: path, in: projects) ?? projects.first { ($0.folders ?? []).contains { path.hasPrefix($0 + "/") } }
+      ?? root(containing: path)
+    return (owner.path, WorkbenchFiles.relative(path, from: owner.path))
+  }
+
+  /// `WorkbenchState.treePath` in this Project's file tree, for an absolute path.
+  public func treePath(_ file: String) -> String? {
+    if file.hasPrefix(path + "/") { return String(file.dropFirst(path.count + 1)) }
+    return (folders ?? []).contains { file.hasPrefix($0 + "/") } ? WorkbenchFiles.relative(file, from: path) : nil
+  }
+
   static func gitRoot(containing file: String) -> URL? {
     var dir = URL(fileURLWithPath: file).deletingLastPathComponent()
     while dir.path != "/" {
@@ -123,6 +144,8 @@ public struct ProjectLayout: Sendable, Codable, Equatable {
   public var launches: [Int: AgentLaunch] = [:]
   /// Preview pane id → bound file, persisted so a restored preview keeps showing its own file.
   public var previews: [Int: String] = [:]
+  /// `WorkbenchState.artifacts`, persisted like `previews`.
+  public var artifacts: Set<Int> = []
   /// ADR-0036: chat pane id → its Claude Code session id, persisted so a restored chat pane can resume its conversation.
   public var chats: [Int: String] = [:]
   /// The conversation this layout had among its panes when saved before 2026-12-24; `restore` moves it to its column.
@@ -135,7 +158,7 @@ public struct ProjectLayout: Sendable, Codable, Equatable {
   public var mateViews: [String: [WorkbenchTab]] = [:]
   /// Every pane closed in this Project only; not persisted (restore reopens the layout).
   public var panesClosed = false
-  private enum CodingKeys: String, CodingKey { case tree, tabs, active, dirty, expanded, launches, diffTabs, activeDiff, recent, previews, chats, editorFiles, fontZoom, mateViews }
+  private enum CodingKeys: String, CodingKey { case tree, tabs, active, dirty, expanded, launches, diffTabs, activeDiff, recent, previews, artifacts, chats, editorFiles, fontZoom, mateViews }
   private enum OldKeys: String, CodingKey { case mates }
 
   public init() {}
@@ -179,6 +202,9 @@ public struct ProjectLayout: Sendable, Codable, Equatable {
     activeDiff = try c.decodeIfPresent(WorkbenchDiffTab.self, forKey: .activeDiff)
     recent = try c.decodeIfPresent([String].self, forKey: .recent) ?? []
     previews = try c.decodeIfPresent([Int: String].self, forKey: .previews) ?? [:]
+    // Before ADR-0046 only a Mate's file and an HTML tool had an absolute path.
+    artifacts = try c.decodeIfPresent(Set<Int>.self, forKey: .artifacts)
+      ?? Set(previews.filter { $0.value.hasPrefix("/") && !HTMLTools.isTool($0.value) }.keys)
     chats = try c.decodeIfPresent([Int: String].self, forKey: .chats) ?? [:]
     editorFiles = try c.decodeIfPresent([Int: String].self, forKey: .editorFiles) ?? [:]
     fontZoom = try c.decodeIfPresent([Int: Int].self, forKey: .fontZoom) ?? [:]
@@ -194,20 +220,55 @@ public struct ProjectLayout: Sendable, Codable, Equatable {
   }
 }
 
+extension ProjectLayout {
+  /// Saved before ADR-0046: the files were relative to the Project at `root`. Paths that are absolute already stay.
+  func absolute(from root: String) -> ProjectLayout {
+    func file(_ p: String) -> String { WorkbenchState.absolute(p, in: root) }
+    func diff(_ d: WorkbenchDiffTab) -> WorkbenchDiffTab { var d = d; d.root = d.root ?? root; return d }
+    var l = self
+    l.tabs = tabs.map(file); l.active = active.map(file); l.recent = recent.map(file)
+    l.editorFiles = editorFiles.mapValues(file); l.previews = previews.mapValues(file)
+    l.diffTabs = diffTabs.map(diff); l.activeDiff = activeDiff.map(diff)
+    l.mateViews = mateViews.mapValues { $0.map { switch $0 { case .file(let p): .file(file(p)); case .diff(let d): .diff(diff(d)); default: $0 } } }
+    return l
+  }
+}
+
 extension WorkbenchState {
+  /// The folder chosen on the left: the file tree, search and Git show it.
+  var root: String? { current?.path }
+
+  public static func absolute(_ path: String, in root: String) -> String {
+    path.hasPrefix("/") || FileBrowser.isVirtualTab(path) ? path
+      : URL(fileURLWithPath: path, relativeTo: URL(fileURLWithPath: root, isDirectory: true)).standardizedFileURL.path
+  }
+
+  /// A file's tab is its absolute path, so it means the same file whatever is chosen on the left (ADR-0046). A relative
+  /// path is one of the file tree's; what is no file (a browser, a chat, a proposal) keeps its own name.
+  public func tabPath(_ path: String) -> String { root.map { Self.absolute(path, in: $0) } ?? path }
+
+  /// What the file tree calls the file of a tab; nil when it is in neither the folder chosen on the left nor its added ones.
+  public func treePath(_ path: String) -> String? {
+    path.hasPrefix("/") ? current.map { $0.treePath(path) } ?? path : path
+  }
+
+  /// The folder a tab's file works in (Git, the language server, the breadcrumb) and its path there: its Project (as an
+  /// added folder's too), else the Git root or the folder around it.
+  public func home(of path: String) -> (root: String, path: String)? {
+    path.hasPrefix("/") ? WorkbenchProject.home(of: path, in: projects) : root.map { ($0, path) }
+  }
+
   var layout: ProjectLayout {
     get {
       var l = ProjectLayout(tree: tree, tabs: tabs, active: active, dirty: dirty, expanded: expanded, launches: launches, panesClosed: panesClosed, diffTabs: diffTabs, activeDiff: activeDiff)
-      l.previews = previews; l.chats = chats; l.editorFiles = editorFiles; l.fontZoom = fontZoom; l.mateViews = mateViews; l.recent = recent
+      l.previews = previews; l.artifacts = artifacts; l.chats = chats; l.editorFiles = editorFiles; l.fontZoom = fontZoom; l.mateViews = mateViews; l.recent = recent
       return l
     }
-    set { tree = newValue.tree; tabs = newValue.tabs; activeDiff = newValue.activeDiff; active = newValue.active; dirty = newValue.dirty; expanded = newValue.expanded; launches = newValue.launches; previews = newValue.previews; chats = newValue.chats; editorFiles = newValue.editorFiles; fontZoom = newValue.fontZoom; mateViews = newValue.mateViews; panesClosed = newValue.panesClosed; diffTabs = newValue.diffTabs; recent = newValue.recent }
+    set { tree = newValue.tree; tabs = newValue.tabs; activeDiff = newValue.activeDiff; active = newValue.active; dirty = newValue.dirty; expanded = newValue.expanded; launches = newValue.launches; previews = newValue.previews; artifacts = newValue.artifacts; chats = newValue.chats; editorFiles = newValue.editorFiles; fontZoom = newValue.fontZoom; mateViews = newValue.mateViews; panesClosed = newValue.panesClosed; diffTabs = newValue.diffTabs; recent = newValue.recent }
   }
 
   /// The open Project with the deepest root containing `file` (a nested Project wins over its parent).
-  func owner(of file: String) -> WorkbenchProject? {
-    projects.filter { file.hasPrefix($0.path + "/") }.max { $0.path.count < $1.path.count }
-  }
+  func owner(of file: String) -> WorkbenchProject? { WorkbenchProject.owner(of: file, in: projects) }
 
   /// Switches to the Project at `p.path`, adding it (under a unique name) if it is not open yet.
   public mutating func openProject(_ p: WorkbenchProject, scanFiles: Bool = true) {
@@ -228,26 +289,21 @@ extension WorkbenchState {
   /// Opens an absolute, normalized file path in its owning Project. The requested file opens immediately;
   /// the GUI fills the rest of a newly discovered Project in the background instead of blocking on a full walk.
   mutating func openFile(_ file: String) {
-    // Ad-hoc (outside every open Project, Git repository or not): a tab at the end of the active Project, relative to its
-    // root (`../..`), instead of turning the file's repository or folder into a Project — agents open files across many
-    // repositories and each new Project crowded the tab bar (2026-11-17 owner request). Not added to the explorer.
-    if owner(of: file) == nil,
-      let root = projects.first(where: { $0.name == project })?.path
-    {
-      openTab(WorkbenchFiles.relative(file, from: root)); return
-    }
+    // Ad-hoc (outside every open Project, Git repository or not): a tab at the end of the active Project, instead of
+    // turning the file's repository or folder into a Project — agents open files across many repositories and each new
+    // Project crowded the tab bar (2026-11-17 owner request). Not added to the explorer.
+    if owner(of: file) == nil, root != nil { openTab(file); return }
     let owner = owner(of: file) ?? WorkbenchProject.root(containing: file)
     openProject(owner, scanFiles: false)
     let rel = String(file.dropFirst(owner.path.count + 1))
     if !files.contains(where: { $0.path == rel }) { files.append(WorkbenchFile(path: rel, status: nil)) }  // outside the scan (skipped dir)
-    openTab(rel)
+    openTab(file)
   }
 
   /// `clair open --wait`: whether any open Project still has a tab on `file` (absolute, normalized).
   func isOpen(_ file: String) -> Bool {
     projects.contains { p in
-      let tabs = p.name == project ? tabs : layouts[p.name]?.tabs ?? []
-      return tabs.contains { URL(fileURLWithPath: $0, relativeTo: URL(fileURLWithPath: p.path, isDirectory: true)).standardizedFileURL.path == file }
+      (p.name == project ? tabs : layouts[p.name]?.tabs ?? []).contains(file)
     }
   }
 
@@ -255,10 +311,9 @@ extension WorkbenchState {
   /// as its (transient) proposal.
   /// A tab survives a rescan or restart while its file is on disk, even when the scan does not list it: an agent's file
   /// outside the Project (`../`), or one in a skipped or capped folder. Only a vanished file closes its tab.
-  func keepsTab(_ path: String, scanned: Set<String>) -> Bool {
-    if scanned.contains(path) || keepsVirtualTab(path) { return true }
-    guard let root = projects.first(where: { $0.name == project })?.path else { return false }
-    return FileManager.default.fileExists(atPath: URL(fileURLWithPath: path, relativeTo: URL(fileURLWithPath: root, isDirectory: true)).standardizedFileURL.path)
+  public func keepsTab(_ path: String, scanned: Set<String>) -> Bool {
+    treePath(path).map(scanned.contains) == true || keepsVirtualTab(path)
+      || (path.hasPrefix("/") && FileManager.default.fileExists(atPath: path))
   }
 
   func keepsVirtualTab(_ path: String) -> Bool {
@@ -269,6 +324,7 @@ extension WorkbenchState {
   /// the file brings it forward; else, when the current editor shows another file, the file gets its own editor stacked
   /// onto that one; with no editor it opens on the left edge. Focus stays where it was unless it was on an editor.
   mutating func openTab(_ path: String) {
+    let path = tabPath(path)
     let editors = tree.leaves.filter { $0.kind == .editor }.map(\.id)
     guard let current = editors.first(where: { editorFiles[$0] == nil }), let shown = active, shown != path, tabs.contains(shown),
       !panesClosed
@@ -461,6 +517,7 @@ extension WorkbenchState {
     if l.activeDiff != nil { l.tree.ensureEditorAtLeft() }  // layouts saved while a diff covered the whole pane area may have no editor
     l.launches = l.launches.filter { id, _ in l.tree.holds(id) }
     l.previews = l.previews.filter { id, _ in l.tree.leaves.contains { $0.id == id } }
+    l.artifacts.formIntersection(l.previews.keys)
     l.chats = l.chats.filter { id, _ in l.tree.leaves.contains { $0.id == id && $0.kind == .chat } }
     l.editorFiles = l.editorFiles.filter { id, file in l.tabs.contains(file) && l.tree.leaves.contains { $0.id == id && $0.kind == .editor } }
     l.fontZoom = l.fontZoom.filter { id, _ in l.tree.leaves.contains { $0.id == id } }
@@ -486,7 +543,7 @@ public enum WorkbenchFiles {
   // ponytail: name-only globs; a `a/b` path pattern never matches. Add path matching if someone asks for it.
   static func isHidden(_ name: String) -> Bool { name == ".git" || cappedLock.withLock { excluded }.contains { fnmatch($0, name, 0) == 0 } }
   /// `folder` relative to `root` (both normalized absolute), e.g. `../docs`.
-  static func relative(_ folder: String, from root: String) -> String {
+  public static func relative(_ folder: String, from root: String) -> String {
     let f = folder.split(separator: "/"), r = root.split(separator: "/")
     var common = 0
     while common < min(f.count, r.count), f[common] == r[common] { common += 1 }
@@ -739,7 +796,9 @@ extension WorkbenchState {
     guard let current = s.projects.first(where: { $0.name == snap.project }) ?? s.projects.first else { return s }
     if s.toggles["restoreLayout"] == true {
       // A dropped Project's layout goes with it: its agents would stay listed as running, with no pane to open.
-      s.layouts = snap.layouts.filter { name, _ in s.projects.contains { $0.name == name } }.mapValues { var l = $0; l.dirty = []; return l }
+      s.layouts = snap.layouts.filter { name, _ in s.projects.contains { $0.name == name } }.map { name, l in
+        var l = l.absolute(from: s.projects.first { $0.name == name }!.path); l.dirty = []; return (name, l)
+      }.reduce(into: [:]) { $0[$1.0] = $1.1 }
       s.mate = (snap.mate ?? s.layouts[current.name]?.oldMate).flatMap { ClairTodo.isTodoFile($0, home: home) ? $0 : nil }
     }
     s.switchProject(to: current, scanFiles: scanFiles)

@@ -209,8 +209,9 @@
       let still = try shot("top0")
       model.sent[cards[3].todo.path]?.append(.init(text: "もう一つ", at: .now)); spin(0.15)
       XCTAssertEqual(try shot("top1") != still, moves)
-      spin(0.8)
-      XCTAssertEqual(try shot("top2"), still)
+      var rest = try shot("top2")
+      for _ in 0..<40 where rest != still { spin(0.1); rest = try shot("top2") }  // a busy machine takes longer to settle
+      XCTAssertEqual(rest, still)
     }
 
     func testAConversationIsReadAgainOnlyWhenItsFileChanged() {

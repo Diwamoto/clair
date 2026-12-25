@@ -19,7 +19,7 @@ extension ClairWorkbenchStore {
     field(\.tabs), field(\.active), field(\.recent), field(\.editorContext), field(\.browserContext),
     field(\.browserReveal), field(\.browserNavigationGeneration), field(\.favorites), field(\.fileProposals),
     field(\.untitled), field(\.diffTabs), field(\.activeDiff), field(\.dirty), field(\.expanded),
-    field(\.collapsedGroups), field(\.launches), field(\.closedTabs), field(\.previews), field(\.mate), field(\.mateViews), field(\.mateKeyboard), field(\.editorFiles), field(\.fontZoom),
+    field(\.collapsedGroups), field(\.launches), field(\.closedTabs), field(\.previews), field(\.artifacts), field(\.mate), field(\.mateViews), field(\.mateKeyboard), field(\.editorFiles), field(\.fontZoom),
     field(\.detectedLaunches), field(\.paneTitles), field(\.agentReports), field(\.notices), field(\.settingsOpen),
     field(\.noticesOpen), field(\.decisionSheetVersion), field(\.debugNavigationGeneration), field(\.shellRequests), field(\.previewReloads), field(\.sidebarHidden),
     field(\.debugPhase), field(\.section), field(\.palette), field(\.navigation), field(\.toggles), field(\.choices),
@@ -97,6 +97,13 @@ extension ClairWorkbenchStore {
   subscript<T>(dynamicMember field: KeyPath<WorkbenchState, T>) -> T { store.read(field) }
   /// The panes of `project`, shown or not.
   func panes(of project: String) -> PaneTree? { project == store.read(\.project) ? store.read(\.tree) : store.read(\.layouts)[project]?.tree }
+  /// `WorkbenchState`'s of the same names, depending on the Projects only.
+  func treePath(_ path: String) -> String? {
+    let name = store.read(\.project)
+    return path.hasPrefix("/") ? store.read(\.projects).first { $0.name == name }.map { $0.treePath(path) } ?? path : path
+  }
+  func tabPath(_ path: String) -> String { store.activeRoot.map { WorkbenchState.absolute(path, in: $0) } ?? path }
+  func home(of path: String) -> (root: String, path: String)? { store.home(of: path) }
   /// The whole state, for a method call: depends on every field.
   var all: WorkbenchState { store.state }
 }

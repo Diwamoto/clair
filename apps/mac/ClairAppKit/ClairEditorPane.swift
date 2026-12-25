@@ -128,9 +128,13 @@
     }
   }
 
-  /// U05: open editor buffers of the active Project. Owned by the workbench store; the store drops a
+  /// U05: open editor buffers. Owned by the workbench store; the store drops a
   /// path when the disk changed under it (principle 8: the unsaved buffer is discarded, not merged).
+  /// Keyed by tab path (`WorkbenchState.tabPath`): a file's absolute path, so buffers of several Projects never mix.
   @MainActor @Observable public final class EditorBuffers {
+    /// The file behind `path`; a relative one is under `root`.
+    nonisolated static func file(_ path: String, _ root: String) -> String { path.hasPrefix("/") ? path : root + "/" + path }
+
     public enum Load: @unchecked Sendable { case ready(EditorTransactionManager), image(NSImage), failed(String) }
 
     private var loads: [String: Load] = [:]
@@ -229,7 +233,9 @@
 
     func load(_ path: String, root: String) -> Load {
       if let l = loads[path] { return l }
-      let l = Self.read(root + "/" + path)
+      let file = Self.file(path, root)
+      stamps[path] = Stamp(file)
+      let l = Self.read(file)
       loads[path] = l
       return l
     }
@@ -265,7 +271,7 @@
         pending?.task.cancel()
         if hadLoad || pending != nil { revisions[path, default: 0] += 1 }
         if let open = languagePaths.removeValue(forKey: path) { language.close(open.path, root: open.root) }
-        savedFolds[path] = nil
+        savedFolds[path] = nil; stamps[path] = nil
       }
       dropHighlights(paths)
     }
@@ -278,7 +284,7 @@
 
     /// Opens (or resyncs) the buffer on its language server and routes its diagnostics into `view`.
     func attachLanguage(_ path: String, root: String, snapshot: TextSnapshot, view: ClairEditorView) {
-      let absolute = root + "/" + path
+      let absolute = Self.file(path, root)
       languagePaths[path] = (absolute, root)
       language.attach(absolute, root: root, snapshot: snapshot) { [weak view] revision, spans in
         // `INV-REV-004`: diagnostics for any other revision are dropped; the view already rebased the old ones.
@@ -333,7 +339,7 @@
       highlightsLoading.insert(path)
       let snapshot = manager.buffer.snapshot
       let syntax = self.syntax
-      let language = EditorLanguageID.detect(path: root + "/" + path)
+      let language = EditorLanguageID.detect(path: path)
       highlightTasks[path] = Task { [weak self] in
         let result = await syntax.reset(path, language: language, snapshot: snapshot)
         guard !Task.isCancelled else { return }
@@ -415,9 +421,34 @@
       drop(Set(loads.keys).union(loading.keys).subtracting(preserved))
     }
 
+    /// Which version of a file on disk a buffer was read from or last written to.
+    struct Stamp: Equatable {
+      let file: String, modified: Date?, size: Int?
+      init(_ file: String) {
+        let v = try? URL(fileURLWithPath: file).resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
+        self.file = file; modified = v?.contentModificationDate; size = v?.fileSize
+      }
+    }
+    @ObservationIgnored private var stamps: [String: Stamp] = [:]
+
+    /// Buffers whose file changed on disk since they were read or saved. The file watcher sees only the folder chosen on
+    /// the left, and an agent may be writing in any other one.
+    func changedOnDisk(_ paths: [String]? = nil) -> Set<String> {
+      Set((paths ?? Array(loads.keys)).filter { path in
+        guard let was = stamps[path], case .ready(let m)? = loads[path] else { return false }
+        let now = Stamp(was.file)
+        guard now != was else { return false }
+        if FileManager.default.contents(atPath: was.file) == Data(m.buffer.snapshot.string().utf8) { stamps[path] = now; return false }
+        return true
+      })
+    }
+
+    /// `path` was just written from its buffer.
+    func written(_ path: String, root: String) { stamps[path] = Stamp(Self.file(path, root)) }
+
     private struct PendingLoad {
       let id: Int
-      let task: Task<Load?, Never>
+      let task: Task<(Load, Stamp)?, Never>
     }
     private var loading: [String: PendingLoad] = [:]
     private var loadID = 0
@@ -435,10 +466,12 @@
           pending = existing
         } else {
           loadID += 1
-          let worker = Task.detached(priority: .userInitiated) { () -> Load? in
+          let worker = Task.detached(priority: .userInitiated) { () -> (Load, Stamp)? in
             guard !Task.isCancelled else { return nil }
-            let load = Self.read(root + "/" + path)
-            return Task.isCancelled ? nil : load
+            let file = Self.file(path, root)
+            let stamp = Stamp(file)  // before the read, so a write during it counts as a change
+            let load = Self.read(file)
+            return Task.isCancelled ? nil : (load, stamp)
           }
           pending = PendingLoad(id: loadID, task: worker)
           loading[path] = pending
@@ -449,13 +482,14 @@
         if loading[path]?.id == pending.id { loading.removeValue(forKey: path) }
         guard !Task.isCancelled else { return }
         guard let load else { continue }
-        if revision(path) == rev, loads[path] == nil { loads[path] = load }
+        if revision(path) == rev, loads[path] == nil { loads[path] = load.0; stamps[path] = load.1 }
       }
     }
 
     func save(_ path: String, root: String) throws {
       guard case .ready(let m) = loads[path] else { return }
-      try m.buffer.snapshot.string().write(toFile: root + "/" + path, atomically: true, encoding: .utf8)
+      try m.buffer.snapshot.string().write(toFile: Self.file(path, root), atomically: true, encoding: .utf8)
+      written(path, root: root)
       dropBlame(path)
       startBlame(path, root: root, snapshot: m.buffer.snapshot)
     }
@@ -475,7 +509,8 @@
   /// The editor leaf of the pane tree: the active tab's file, or an explicit empty / error state.
   struct EditorPane: View {
     let buffers: EditorBuffers
-    var root: String?
+    /// The folder a file works in (`WorkbenchState.home`): Git, its language server and the breadcrumb are of that one.
+    var folder: (String) -> String?
     var path: String?
     var focused = false
     var onFocus: (() -> Void)? = nil
@@ -499,6 +534,8 @@
     let onCaret: (String, TextSelectionSet, TextSnapshot) -> Void
     /// Preview pane id → the file it shows (`WorkbenchState.previews`).
     var previews: [Int: String] = [:]
+    /// The previews that show a Mate's file (`WorkbenchState.artifacts`).
+    var artifacts: Set<Int> = []
     /// Preview pane id → reload count (`WorkbenchState.previewReloads`).
     var previewReloads: [Int: Int] = [:]
     /// Split editor pane id → the file it keeps showing (`WorkbenchState.editorFiles`); other editors show `path`.
@@ -524,17 +561,17 @@
         view
       } else if let path, let id = AgentHistory.id(tab: path), let history {
         history(id)
-      } else if let path, let root {
+      } else if let path, let root = folder(path) {
         switch buffers.peek(path) {
         case nil:
           // Instant feedback while the file is read and roped in the background.
           VStack(spacing: 0) {
-            breadcrumb(path)
+            breadcrumb(path, root)
             Text("Loading...").frame(maxWidth: .infinity, maxHeight: .infinity).background(C.canvas)
           }.task(id: path) { await buffers.prefetch(path, root: root) }
         case .ready(let m)?:
           VStack(spacing: 0) {
-            breadcrumb(path)
+            breadcrumb(path, root)
             if buffers.conflictedPaths.contains(path) {
               let _ = buffers.edits[path]  // re-read the conflicts after every edit
               ConflictBar(buffers: buffers, path: path, conflicts: buffers.conflicts(path))
@@ -580,7 +617,7 @@
           }
         case .image(let image)?:
           VStack(spacing: 0) {
-            breadcrumb(path)
+            breadcrumb(path, root)
             ImagePreview(image: image, label: path.split(separator: "/").last.map(String.init) ?? path, onFocus: onFocus).id(path)
           }
         case .failed(let message)?: note(message)
@@ -617,7 +654,8 @@
     }
 
     /// Mock `PathBreadcrumb`: 24px, directory parts quiet, the file name semibold.
-    private func breadcrumb(_ path: String) -> some View {
+    private func breadcrumb(_ tab: String, _ root: String) -> some View {
+      let path = tab.hasPrefix("/") ? WorkbenchFiles.relative(tab, from: root) : tab
       let parts = path.split(separator: "/").map(String.init)
       return HStack(spacing: 4) {
         // Hover washes the path; a click copies it and confirms with a toast.
@@ -805,11 +843,11 @@
       view.debugBreakpointColor = NSColor(C.danger)
       view.onToggleBreakpoint = onToggleDebugBreakpoint
       view.onFocus = onFocus
-      let completion = CompletionController(language: buffers.language, path: root + "/" + path, root: root)
+      let completion = CompletionController(language: buffers.language, path: EditorBuffers.file(path, root), root: root)
       completion.view = view
       context.coordinator.completion = completion
       let features = LanguageFeatures(
-        language: buffers.language, path: root + "/" + path, root: root, askAgent: { [buffers] in buffers.onAskAgent?($0) })
+        language: buffers.language, path: EditorBuffers.file(path, root), root: root, askAgent: { [buffers] in buffers.onAskAgent?($0) })
       features.view = view
       context.coordinator.features = features
       buffers.attachFeatures(path, features)
@@ -828,7 +866,7 @@
         buffers.edited(path)
         onEdit()
         // E12: the server sees the same incremental edit, in order, then the list refilters.
-        buffers.language.change(root + "/" + path, root: root, edits: edits, old: old, new: new)
+        buffers.language.change(EditorBuffers.file(path, root), root: root, edits: edits, old: old, new: new)
         completion?.didEdit(edits)
         features?.didEdit(edits)
         // E11: background differential reparse; never blocks this closure,
@@ -847,7 +885,7 @@
         buffers.edited(path)
         onEdit()
         onCaret(manager.selection)
-        buffers.language.change(root + "/" + path, root: root, edits: edits, old: old, new: new)
+        buffers.language.change(EditorBuffers.file(path, root), root: root, edits: edits, old: old, new: new)
         completion?.didEdit(edits)
         features?.didEdit(edits)
         buffers.updateHighlights(path, edits: edits, oldSnapshot: old, newSnapshot: new)
@@ -863,7 +901,7 @@
         view.onDefinitionHover = { [weak view, buffers, path, root] word in
           guard let word else { return }
           Task { @MainActor in
-            let found = await buffers.language.definition(root + "/" + path, root: root, at: word.lowerBound)
+            let found = await buffers.language.definition(EditorBuffers.file(path, root), root: root, at: word.lowerBound)
             guard let view, view.definitionHover == word, found?.isEmpty == false else { return }
             view.definitionLink = word
           }

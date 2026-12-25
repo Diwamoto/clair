@@ -117,7 +117,7 @@ final class WorkbenchMergeTests: XCTestCase {
     try CommandRegistry.workbench.execute("agent.editAgentsMd", state: &s).get()
     let file = root.appending(path: "AGENTS.md")
     XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
-    XCTAssertEqual(s.active, "AGENTS.md")
+    XCTAssertEqual(s.active, file.path)
     try "mine".write(to: file, atomically: true, encoding: .utf8)
     try CommandRegistry.workbench.execute("agent.editAgentsMd", state: &s).get()
     XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "mine")  // never overwritten

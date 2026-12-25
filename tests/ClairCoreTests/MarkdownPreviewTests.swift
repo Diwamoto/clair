@@ -146,6 +146,6 @@ final class MarkdownPreviewTests: XCTestCase {
     let second = state.tree.focused
     XCTAssertNotEqual(first, second)
     XCTAssertEqual(state.tree.stack(of: second), [first, second])
-    XCTAssertEqual(state.previews[second], "b.html")
+    XCTAssertEqual(state.previews[second], dir.path + "/b.html")
   }
 }

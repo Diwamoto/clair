@@ -74,7 +74,8 @@ final class WorkbenchProjectTests: XCTestCase {
 
   func testSwitchKeepsLayoutPerProject() throws {
     var s = WorkbenchState()
-    open(try folder("a", ["one.txt"]), &s)
+    let a = try folder("a", ["one.txt"])
+    open(a, &s)
     r.execute("tab.open", ["path": .string("one.txt")], state: &s)
     r.execute("pane.splitRight", state: &s)
     let aTree = s.tree
@@ -82,7 +83,7 @@ final class WorkbenchProjectTests: XCTestCase {
     XCTAssertEqual(s.tree, .recommended); XCTAssertEqual(s.tabs, [])
     s.panesClosed = true  // closing every pane in b must not blank a
     r.execute("project.switch", ["name": .string("a")], state: &s)
-    XCTAssertEqual(s.tree, aTree); XCTAssertEqual(s.tabs, ["one.txt"]); XCTAssertEqual(s.active, "one.txt")
+    XCTAssertEqual(s.tree, aTree); XCTAssertEqual(s.tabs, [a + "/one.txt"]); XCTAssertEqual(s.active, a + "/one.txt")
     XCTAssertFalse(s.panesClosed)
     r.execute("project.switch", ["name": .string("b")], state: &s)
     XCTAssertTrue(s.panesClosed)
@@ -109,14 +110,14 @@ final class WorkbenchProjectTests: XCTestCase {
     r.execute("project.switch", ["name": .string("a")], state: &s)
     r.execute("tab.open", ["path": .string("one.txt")], state: &s)
     r.execute("tab.open", ["path": .string("two.txt")], state: &s)
-    s.dirty = ["two.txt"]
+    s.dirty = [a + "/two.txt"]
     let url = tmp.appending(path: "ws.json")
     try s.save(to: url)
 
     try FileManager.default.removeItem(atPath: a + "/one.txt")  // stale tab
     let got = try XCTUnwrap(WorkbenchState.restore(from: url))
     XCTAssertEqual(got.project, "a")
-    XCTAssertEqual(got.tabs, ["two.txt"]); XCTAssertEqual(got.active, "two.txt")
+    XCTAssertEqual(got.tabs, [a + "/two.txt"]); XCTAssertEqual(got.active, a + "/two.txt")
     XCTAssertTrue(got.dirty.isEmpty, "unsaved markers are not restored")
     XCTAssertEqual(got.projects.count, 2)
 
@@ -188,6 +189,33 @@ final class WorkbenchProjectTests: XCTestCase {
     XCTAssertEqual(got.toggles[WorkbenchState.autoApproveKey("todo.update")], false)
   }
 
+  /// Before ADR-0046 a layout named its files relative to its Project; they open as the same files.
+  func testRestoreReadsTheRelativePathsOfOlderLayouts() throws {
+    let a = try folder("old-a", ["src/one.txt", "R.md"]), b = try folder("old-b", ["two.txt"]), loose = try folder("old-loose", ["n.txt"])
+    var s = WorkbenchState()
+    open(a, &s)
+    let preview = s.tree.split(s.tree.focused, .horizontal, kind: .preview)
+    let mate = s.tree.split(s.tree.focused, .horizontal, kind: .preview)
+    s.tabs = ["src/one.txt", "../old-loose/n.txt"]; s.active = "src/one.txt"; s.recent = ["src/one.txt"]
+    s.previews = [preview: "R.md", mate: loose + "/n.txt"]
+    s.diffTabs = [WorkbenchDiffTab(path: "src/one.txt", staged: false, untracked: false)]
+    open(b, &s)
+    s.tabs = ["two.txt"]; s.active = "two.txt"
+    let url = tmp.appending(path: "relative.json")
+    try s.save(to: url)
+    // Older files do not say which previews are a Mate's.
+    let text = try String(contentsOf: url, encoding: .utf8)
+    try text.replacingOccurrences(of: "\"artifacts\"", with: "\"unknown\"").write(to: url, atomically: true, encoding: .utf8)
+
+    var got = try XCTUnwrap(WorkbenchState.restore(from: url))
+    XCTAssertEqual(got.tabs, [b + "/two.txt"]); XCTAssertEqual(got.active, b + "/two.txt")
+    r.execute("project.switch", ["name": .string("old-a")], state: &got)
+    XCTAssertEqual(got.tabs, [a + "/src/one.txt", loose + "/n.txt"]); XCTAssertEqual(got.active, a + "/src/one.txt")
+    XCTAssertEqual(got.recent, [a + "/src/one.txt"])
+    XCTAssertEqual(got.previews, [preview: a + "/R.md", mate: loose + "/n.txt"]); XCTAssertEqual(got.artifacts, [mate])
+    XCTAssertEqual(got.diffTabs.map(\.root), [a])
+  }
+
   func testDeferredRestoreDoesNotScanBeforeFirstFrame() throws {
     let a = try folder("deferred", ["src/one.txt", "two.txt"])
     var s = WorkbenchState()
@@ -198,12 +226,12 @@ final class WorkbenchProjectTests: XCTestCase {
 
     var restored = try XCTUnwrap(WorkbenchState.restore(from: url, scanFiles: false))
     XCTAssertTrue(restored.files.isEmpty, "launch restore must not walk the Project or run git status")
-    XCTAssertEqual(restored.tabs, ["src/one.txt"], "tabs remain visible while the background scan starts")
+    XCTAssertEqual(restored.tabs, [a + "/src/one.txt"], "tabs remain visible while the background scan starts")
 
     restored.applyDiskChange([], files: WorkbenchFiles.scan(a))
     XCTAssertEqual(restored.files.map(\.path), ["src/one.txt", "two.txt"])
     XCTAssertEqual(restored.expanded, [], "folders start closed")
-    XCTAssertEqual(restored.active, "src/one.txt")
+    XCTAssertEqual(restored.active, a + "/src/one.txt")
   }
 
   func testInvalidTreeAndRestoreLayoutOff() throws {
@@ -333,7 +361,7 @@ final class WorkbenchProjectTests: XCTestCase {
 
     XCTAssertLessThan(elapsed, 1, "2,000 Project + pane focus transitions must stay far below one frame each")
     XCTAssertEqual(s.project, "rapid-b")
-    XCTAssertEqual(s.active, "lib/b0.txt")
+    XCTAssertEqual(s.active, b + "/lib/b0.txt")
     XCTAssertTrue(s.files.allSatisfy { $0.path.hasPrefix("lib/") }, "a stale Project tree must never cross into the active Project")
     XCTAssertTrue(s.tree.leaves.contains { $0.id == s.tree.focused })
   }
@@ -370,22 +398,22 @@ final class WorkbenchProjectTests: XCTestCase {
     var s = WorkbenchState()
     open(outer, &s); open(inner, &s); open(outer, &s)
     XCTAssertEqual(r.execute("file.open", ["path": .string(inner + "/b.txt")], state: &s).success, .ok)
-    XCTAssertEqual(s.project, "inner"); XCTAssertEqual(s.active, "b.txt")  // nested Project owns it, not outer
+    XCTAssertEqual(s.project, "inner"); XCTAssertEqual(s.active, inner + "/b.txt")  // nested Project owns it, not outer
     r.execute("file.open", ["path": .string(outer + "/a.txt"), "line": .int(3)], state: &s)
-    XCTAssertEqual(s.project, "outer"); XCTAssertEqual(s.active, "a.txt"); XCTAssertEqual(s.projects.count, 2)
+    XCTAssertEqual(s.project, "outer"); XCTAssertEqual(s.active, outer + "/a.txt"); XCTAssertEqual(s.projects.count, 2)
 
     let repo = try folder("repo", ["src/m.swift", ".git/HEAD"])
     r.execute("file.open", ["path": .string(repo + "/src/m.swift")], state: &s)
     XCTAssertEqual(s.projects.count, 2); XCTAssertEqual(s.project, "outer")  // another repo: an ad-hoc tab, no new Project
-    XCTAssertEqual(s.active, "../repo/src/m.swift")
+    XCTAssertEqual(s.active, repo + "/src/m.swift")
 
     let loose = try folder("loose/deep", ["n.txt"])
     r.execute("file.open", ["path": .string(loose + "/n.txt")], state: &s)
-    XCTAssertEqual(s.projects.count, 2); XCTAssertEqual(s.active, "../loose/deep/n.txt")
+    XCTAssertEqual(s.projects.count, 2); XCTAssertEqual(s.active, loose + "/n.txt")
 
     let skipped = try folder("outer/node_modules", ["p.js"])
     r.execute("file.open", ["path": .string(skipped + "/p.js")], state: &s)  // not in the scan, still opens
-    XCTAssertEqual(s.project, "outer"); XCTAssertEqual(s.active, "node_modules/p.js")
+    XCTAssertEqual(s.project, "outer"); XCTAssertEqual(s.active, skipped + "/p.js")
   }
 
   // An emptied managed worktree Project closes when the user switches away; one with a tab stays.
@@ -410,7 +438,7 @@ final class WorkbenchProjectTests: XCTestCase {
     r.execute("file.open", ["path": .string(owned + "/a.txt")], state: &s)
     XCTAssertEqual(r.execute("file.open", ["path": .string(loose + "/n.txt")], state: &s).success, .ok)
     XCTAssertEqual(s.projects.count, 1); XCTAssertEqual(s.project, "owned")
-    XCTAssertEqual(s.tabs, ["a.txt", "../aloose/deep/n.txt"]); XCTAssertEqual(s.active, "../aloose/deep/n.txt")
+    XCTAssertEqual(s.tabs, [owned + "/a.txt", loose + "/n.txt"]); XCTAssertEqual(s.active, loose + "/n.txt")
     XCTAssertFalse(s.files.contains { $0.path.hasPrefix("..") })
   }
 

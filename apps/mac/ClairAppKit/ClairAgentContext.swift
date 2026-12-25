@@ -36,9 +36,9 @@
       }.sorted()
       return paths.flatMap { p -> [WorkbenchDiagnostic] in
         // The live view carries spans rebased through every edit since the server answered (INV-REV-004).
-        if let view = buffers.view(p) { return Self.diagnostics(view.diagnostics, in: view.snapshot, path: root + "/" + p) }
+        if let view = buffers.view(root + "/" + p) { return Self.diagnostics(view.diagnostics, in: view.snapshot, path: root + "/" + p) }
         guard let published = buffers.language.diagnostics[root + "/" + p],
-          case .ready(let m)? = buffers.peek(p), m.buffer.snapshot.revision == published.revision
+          case .ready(let m)? = buffers.peek(root + "/" + p), m.buffer.snapshot.revision == published.revision
         else { return [] }
         return Self.diagnostics(published.spans, in: m.buffer.snapshot, path: root + "/" + p)
       }
@@ -55,10 +55,10 @@
       }.sorted { ($0.line, $0.column) < ($1.line, $1.column) }
     }
 
-    /// The file as the user sees it: the open buffer of the active Project, else the disk.
+    /// The file as the user sees it: the open buffer, else the disk.
     private func lines(root: String, _ path: String) -> [String]? {
       var text: String?
-      if root == activeRoot, case .ready(let m)? = buffers.peek(path) { text = m.buffer.snapshot.string() }
+      if case .ready(let m)? = buffers.peek(root + "/" + path) { text = m.buffer.snapshot.string() }
       else { text = try? String(contentsOfFile: root + "/" + path, encoding: .utf8) }
       return text?.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
     }
@@ -73,7 +73,7 @@
       let body: String? = if case .string(let b)? = input["body"] { b } else { nil }
       if id == "review.suggest" {
         // Bound to the open buffer's revision, so 適用 lands as one undo unit on exactly what was proposed against.
-        guard target.root == activeRoot, case .ready(let m) = buffers.load(target.path, root: target.root) else {
+        guard target.root == activeRoot, case .ready(let m) = buffers.load(target.root + "/" + target.path, root: target.root) else {
           return .failure(CommandError(.preconditionFailed, "\(target.path) cannot be opened as text in the active Project"))
         }
         guard case .string(let replacement)? = input["replacement"],
@@ -83,9 +83,9 @@
         return .success(.ok)
       }
       // A thread needs only the line's position and text, so a file that is not open is read from disk
-      // rather than cached as a buffer (buffers belong to the active Project's editors).
+      // rather than cached as a buffer.
       let snapshot: TextSnapshot
-      if target.root == activeRoot, case .ready(let m)? = buffers.peek(target.path) {
+      if case .ready(let m)? = buffers.peek(target.root + "/" + target.path) {
         snapshot = m.buffer.snapshot
       } else {
         guard let text = try? String(contentsOfFile: target.root + "/" + target.path, encoding: .utf8),

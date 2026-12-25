@@ -190,12 +190,12 @@ public enum ClaudeIDE {
   }
 }
 
-extension WorkbenchDiffTab {
-  /// The tab a `diff.*` command names.
-  static func from(_ i: CommandInput) -> WorkbenchDiffTab {
+extension WorkbenchState {
+  /// The tab a `diff.*` command names; without `root` it is in the folder chosen on the left.
+  func diffTab(_ i: CommandInput) -> WorkbenchDiffTab {
     WorkbenchDiffTab(
       path: i["path"]!.string!, staged: i["staged"]!.bool!, untracked: i["untracked"]!.bool!, against: i["against"]?.string,
-      proposal: i["proposal"]?.string)
+      proposal: i["proposal"]?.string, root: i["root"]?.string ?? root)
   }
 }
 

@@ -19,6 +19,17 @@
     var against: String? = nil
     /// ADR-0022: Claude Code's proposed text for `path` (`WorkbenchDiffTab.proposal`).
     var proposal: String? = nil
+    /// `WorkbenchDiffTab.root`; nil is the folder chosen on the left.
+    var root: String? = nil
+
+    init(path: String, staged: Bool, untracked: Bool, against: String? = nil, root: String? = nil) {
+      self.path = path; self.staged = staged; self.untracked = untracked; self.against = against; self.root = root
+    }
+    init(_ tab: WorkbenchDiffTab) {
+      self.init(path: tab.path, staged: tab.staged, untracked: tab.untracked, against: tab.against, root: tab.root)
+      proposal = tab.proposal
+    }
+    var tab: WorkbenchDiffTab { WorkbenchDiffTab(path: path, staged: staged, untracked: untracked, against: against, proposal: proposal, root: root) }
   }
 
   /// A suggestion as the diff shows it. `stale`: the buffer changed since it was made, so it can no longer apply.

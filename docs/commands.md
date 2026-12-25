@@ -116,9 +116,9 @@ Clair の操作はすべて Command Registry (ADR-0007) のコマンドです。
 
 | コマンド | ID | English | 日本語 | ショートカット | リスク | AI | ⌘K | 引数 |
 |---|---|---|---|---|---|---|---|---|
-| `diff open` | `diff.open` | Diff: Open | 差分を開く |  | read | ✓ |  | `path`: string<br>`staged`: bool<br>`untracked`: bool<br>`against?`: string<br>`proposal?`: string |
-| `diff activate` | `diff.activate` | Diff: Activate | 差分タブを切り替え |  | read | ✓ |  | `path`: string<br>`staged`: bool<br>`untracked`: bool<br>`against?`: string<br>`proposal?`: string |
-| `diff close` | `diff.close` | Diff: Close | 差分タブを閉じる |  | write | ✓ |  | `path`: string<br>`staged`: bool<br>`untracked`: bool<br>`against?`: string<br>`proposal?`: string |
+| `diff open` | `diff.open` | Diff: Open | 差分を開く |  | read | ✓ |  | `path`: string<br>`staged`: bool<br>`untracked`: bool<br>`against?`: string<br>`proposal?`: string<br>`root?`: string |
+| `diff activate` | `diff.activate` | Diff: Activate | 差分タブを切り替え |  | read | ✓ |  | `path`: string<br>`staged`: bool<br>`untracked`: bool<br>`against?`: string<br>`proposal?`: string<br>`root?`: string |
+| `diff close` | `diff.close` | Diff: Close | 差分タブを閉じる |  | write | ✓ |  | `path`: string<br>`staged`: bool<br>`untracked`: bool<br>`against?`: string<br>`proposal?`: string<br>`root?`: string |
 
 ## file
 

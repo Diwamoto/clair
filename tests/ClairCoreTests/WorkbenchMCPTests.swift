@@ -85,7 +85,7 @@ final class WorkbenchMCPTests: XCTestCase {
     }
     var project = WorkbenchState()
     let root = file.deletingLastPathComponent().path
-    project.openProject(WorkbenchProject(name: "fixture", path: root))
+    project.openProject(WorkbenchProject(name: "fixture", path: root), scanFiles: false)
     let inProject = gate("file.open", ["path": .string(file.path)], state: project)
     XCTAssertEqual(inProject.asked, 0); XCTAssertEqual(inProject.ran, 1)
     var removed = project
@@ -114,8 +114,8 @@ final class WorkbenchMCPTests: XCTestCase {
   func testEditorContextCannotReturnSelectionFromAnotherFile() throws {
     var state = WorkbenchState()
     let root = FileManager.default.temporaryDirectory.path
-    state.openProject(WorkbenchProject(name: "context", path: root))
-    state.active = "current.swift"
+    state.openProject(WorkbenchProject(name: "context", path: root), scanFiles: false)  // the shared temp folder can hold a great many files
+    state.active = root + "/current.swift"
     state.editorContext = EditorContext(path: root + "/old.swift", startLine: 1, startColumn: 0,
       endLine: 1, endColumn: 4, selectedText: "secret")
     XCTAssertEqual(gate("editor.context", state: state).ran, 0)

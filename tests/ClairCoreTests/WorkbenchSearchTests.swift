@@ -81,9 +81,9 @@ final class WorkbenchSearchTests: XCTestCase {
     try "x".write(toFile: root + "/a.txt", atomically: true, encoding: .utf8)
     var s = WorkbenchState()
     try CommandRegistry.workbench.execute("project.open", ["path": .string(root)], state: &s).get()
-    s.dirty = ["a.txt", "other"]
+    s.dirty = [root + "/a.txt", "other"]
     try "y".write(toFile: root + "/b.txt", atomically: true, encoding: .utf8)
-    s.applyDiskChange(["a.txt"], root: root)
+    s.applyDiskChange([root + "/a.txt"], root: root)
     XCTAssertEqual(s.dirty, ["other"])
     XCTAssertEqual(s.files.map(\.path), ["a.txt", "b.txt"])
   }
