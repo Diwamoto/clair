@@ -227,6 +227,23 @@ final class MateTests: XCTestCase {
     XCTAssertEqual(titles("clair", "日報"), [])
   }
 
+  func testSearchReadsNotesAndStopsWhenCancelled() async throws {
+    let note = FileManager.default.temporaryDirectory.appending(path: "mate-search-\(UUID().uuidString).md")
+    try "調べたこと".write(to: note, atomically: true, encoding: .utf8)
+    defer { try? FileManager.default.removeItem(at: note) }
+    func c(_ name: String, archived: Bool = false, artifacts: [String] = []) -> TodoBoardCard {
+      var t = ClairTodo(path: "/t/\(name).md", title: name); t.mate = true; t.archived = archived
+      return TodoBoardCard(todo: t, project: "clair", pane: nil, state: .done, artifacts: artifacts)
+    }
+    let cards = [c("a", archived: true, artifacts: [note.path]), c("b")]
+    let chats = ["調べたこと", "ほか"].map { AgentHistory(id: "Claude Code:\($0)", provider: .claude, title: $0, date: .now, messages: [], estimatedUSD: nil) }
+    let found = await Mate.search(cards, chats: chats, query: "調べた")
+    XCTAssertEqual(found?.cards, ["/t/a.md"])
+    XCTAssertEqual(found?.chats.map(\.title), ["調べたこと"])
+    let stopped = await Task { withUnsafeCurrentTask { $0?.cancel() }; return await Mate.search(cards, chats: chats, query: "調べた") }.value
+    XCTAssertNil(stopped)
+  }
+
   func testVisibleAndKeys() {
     func c(_ name: String, mate: Bool, archived: Bool = false) -> TodoBoardCard {
       var t = ClairTodo(path: "/t/\(name).md", title: name); t.mate = mate; t.archived = archived

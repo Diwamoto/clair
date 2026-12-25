@@ -496,7 +496,8 @@
     @State private var chats: [AgentHistory] = []
     @State private var chatsRead = false
     @State private var older = false
-    @State private var found: [AgentHistory] = []
+    /// The last finished search: it stays on screen until the next one is done.
+    @State private var found: Mate.Found?
     @AppStorage("clair.matePastGroup") private var pastGroup = Mate.ArchiveGrouping.day
     /// The search words.
     @State private var query = ""
@@ -615,7 +616,8 @@
 
     /// The requests in one list, the latest at the top (owner 2026-12-18). A search reaches archived ones too.
     private var requests: [TodoBoardCard] {
-      Mate.recent(Mate.filter(Mate.visible(cards + archived, query: query), project: nil, query: query), when: when)
+      let all = cards + archived
+      return Mate.recent(searching ? all.filter { found?.cards.contains($0.todo.path) == true } : Mate.visible(all, query: ""), when: when)
     }
 
     /// Since when 「後で見る」 holds the request, nil when it is in the list.
@@ -795,7 +797,11 @@
 
     // MARK: The sidebar's list (ADR-0045)
 
-    private var searching: Bool { !query.allSatisfy(\.isWhitespace) }
+    private var asked: Bool { !query.allSatisfy(\.isWhitespace) }
+    /// The list shows a search's result: from the first one done until the field is empty.
+    private var searching: Bool { asked && found != nil }
+    /// What a search depends on.
+    private struct SearchKey: Equatable { let query: String, chats: Int, cards: [TodoBoardCard], archived: [TodoBoardCard] }
     /// The Project of a past chat: the open one at its folder, else the folder's name.
     private func place(_ h: AgentHistory) -> String? {
       h.project.map { p in roots.first { $0.value == p }?.key ?? URL(filePath: p).lastPathComponent }
@@ -815,7 +821,7 @@
       }
     }
     private func matches(_ s: AgentSession) -> Bool {
-      let words = query.lowercased().split(whereSeparator: \.isWhitespace)
+      guard searching, let words = found?.query.lowercased().split(whereSeparator: \.isWhitespace) else { return true }
       let text = [s.title, s.activity, s.detail, s.project, s.cwd].compactMap { $0 }.joined(separator: "\n").lowercased()
       return words.allSatisfy { text.contains($0) }
     }
@@ -824,7 +830,7 @@
     /// 過去 pulled up from its foot. One search reaches the requests, the agents and the past chats at once.
     private func sideList(_ side: Side) -> some View {
       let (reqs, later) = split(requests)
-      let past = Mate.past(searching ? found : chats, cards: cards + archived, agents: side.agents)
+      let past = Mate.past(searching ? found?.chats ?? [] : chats, cards: cards + archived, agents: side.agents)
       let now = Mate.grouped(reqs.map(Mate.Entry.request) + (searching ? past.map(Mate.Entry.chat) : []),
                              by: .none, project: project, when: date).first ?? []
       let others = Mate.grouped(side.agents.filter(matches).map(Mate.Entry.agent), by: .none, project: project, when: date).first ?? []
@@ -883,12 +889,11 @@
       .task(id: Set(sessions)) { await MateTallies.shared.follow(sessions) }
       // Read again as 過去 opens: a chat that just ended is there.
       .task(id: [showArchived, older]) { await readChats(fresh: showArchived) }
-      .task(id: "\(query)\n\(chats.count)") {
-        guard searching else { found = []; return }
+      .task(id: SearchKey(query: query, chats: chats.count, cards: cards, archived: archived)) {
+        guard asked else { found = nil; return }
         try? await Task.sleep(for: .milliseconds(150))
-        guard !Task.isCancelled else { return }
-        let hits = await Task.detached(priority: .userInitiated) { [chats, query] in chats.filter { $0.matches(query) } }.value
-        if !Task.isCancelled { found = hits }
+        guard !Task.isCancelled, let hits = await Mate.search(cards + archived, chats: chats, query: query), !Task.isCancelled else { return }
+        found = hits
       }
       .onChange(of: replyCounts) { markOpenSeen() }
       .onChange(of: cards) { _, now in openLive(now); markOpenSeen() }

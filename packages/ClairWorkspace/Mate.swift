@@ -180,6 +180,28 @@ public enum Mate {
     }
   }
 
+  /// What the sidebar's search found for `query`: the requests, by card path, and the past chats.
+  public struct Found: Sendable {
+    public let query: String
+    public let cards: Set<String>
+    public let chats: [AgentHistory]
+  }
+
+  /// The sidebar's search over the requests, archived ones too, and the past chats. Never on the main thread: it reads
+  /// every card folder's notes. nil once cancelled, so a word typed meanwhile does not wait for this one.
+  @concurrent public static func search(_ cards: [TodoBoardCard], chats: [AgentHistory], query: String) async -> Found? {
+    var paths: Set<String> = [], hits: [AgentHistory] = []
+    for c in visible(cards, query: query) {
+      if Task.isCancelled { return nil }
+      if !filter([c], project: nil, query: query).isEmpty { paths.insert(c.todo.path) }
+    }
+    for h in chats {
+      if Task.isCancelled { return nil }
+      if h.matches(query) { hits.append(h) }
+    }
+    return Found(query: query, cards: paths, chats: hits)
+  }
+
   /// Slack's ⌥↑ / ⌥↓ over the list (top to bottom): the next path from `from` by `step` (±1) that is `wanted`, no wrap.
   /// With nothing open, ⌥↑ starts from the foot (the latest) and ⌥↓ from the top. nil when there is none that way.
   public static func step(_ order: [String], from: String?, by step: Int, where wanted: (String) -> Bool = { _ in true }) -> String? {
