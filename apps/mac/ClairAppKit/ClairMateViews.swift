@@ -331,9 +331,26 @@
   /// A wash while the pointer is on a thread's message, as in Slack.
   private struct HoverWash: ViewModifier {
     var radius: CGFloat = 0
+    /// A message's words: under the pointer a button copies them whole (canvas OneMate). A drag selects one paragraph at a time.
+    var copy: String?
     @State private var on = false
+    @State private var copied = false
     func body(content: Content) -> some View {
-      content.background(on ? W.faint : .clear, in: RoundedRectangle(cornerRadius: radius, style: .continuous)).onHover { on = $0 }
+      content.background(on ? W.faint : .clear, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+        .overlay(alignment: .topTrailing) {
+          if let copy, !copy.isEmpty {
+            let shape = RoundedRectangle(cornerRadius: Radius.control, style: .continuous), label = copied ? tr("コピーしました") : tr("コピー")
+            Button {
+              copyToPasteboard(copy); copied = true
+              DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copied = false }
+            } label: { Image(systemName: copied ? "checkmark" : "doc.on.doc").font(.system(size: 12)).frame(width: 28, height: 28) }
+              .buttonStyle(HoverWashStyle(radius: Radius.control)).foregroundStyle(C.textSecondary)
+              .background(C.panel, in: shape).overlay(shape.strokeBorder(L.strong).allowsHitTesting(false))
+              .help(label).accessibilityLabel(label)
+              .padding(.top, 6).padding(.trailing, 16).opacity(on ? 1 : 0)
+          }
+        }
+        .onHover { on = $0 }
         .animation(.easeOut(duration: Motion.overlayDuration), value: on)
     }
   }
@@ -1348,7 +1365,7 @@
 
     /// Slack's message: a 36pt avatar column, then the name and time; `head: false` continues the sender's run under it.
     /// `work` is what the Mate did to get here, folded into one quiet word beside the time.
-    private func message<Content: View>(mate: String?, face: Mate.Face, time: Date?, head: Bool = true, work: [AgentHistory.Message] = [],
+    private func message<Content: View>(mate: String?, face: Mate.Face, time: Date?, head: Bool = true, work: [AgentHistory.Message] = [], copy: String? = nil,
                                         @ViewBuilder _ content: () -> Content) -> some View {
       HStack(alignment: .top, spacing: 12) {
         Group {
@@ -1377,7 +1394,7 @@
         Spacer(minLength: 0)
       }
       .padding(.horizontal, 24).padding(.top, head ? 16 : 6).padding(.bottom, 8)
-      .modifier(HoverWash())
+      .modifier(HoverWash(copy: copy))
     }
 
     /// What someone wrote in the thread, as Markdown (headings, lists, `code`, tables), at the chat apps' 16pt (2026-12-24 owner).
@@ -1438,9 +1455,9 @@
       let last = rows.last { $0.files != nil }?.id
       ForEach(rows) { r in
         if let m = r.message, r.owner {
-          message(mate: nil, face: .idle, time: m.date, head: r.head) { markdown(m.text) }
+          message(mate: nil, face: .idle, time: m.date, head: r.head, copy: m.text) { markdown(m.text) }
         } else if r.message != nil || !r.work.isEmpty || r.files.map({ !files.round($0).isEmpty }) == true {
-          message(mate: c.project ?? "", face: .idle, time: r.message?.date ?? r.work.last?.date, head: r.head, work: r.work) {
+          message(mate: c.project ?? "", face: .idle, time: r.message?.date ?? r.work.last?.date, head: r.head, work: r.work, copy: r.message?.text) {
             if let m = r.message {
               if let reply = Mate.reply(m.text) { replyLines(reply, files) } else { markdown(m.text) }
             }
@@ -1455,7 +1472,7 @@
       let seen = log.compactMap { item -> AgentHistory.Message? in if case .message(let m) = item, m.role == "user" { m } else { nil } }
       let waiting = (sent[c.todo.path] ?? []).filter { s in !s.read && !seen.contains { $0.date >= s.at && s.isIn($0.text) } }
       ForEach(waiting.indices, id: \.self) { i in
-        message(mate: nil, face: .idle, time: waiting[i].at, head: i == 0 && !you) {
+        message(mate: nil, face: .idle, time: waiting[i].at, head: i == 0 && !you, copy: waiting[i].text) {
           words(waiting[i].text).opacity(0.7)
           HStack(spacing: 6) {
             ProgressView().controlSize(.mini)
@@ -1520,7 +1537,8 @@
     }
 
     private func ownerMessage(_ c: TodoBoardCard) -> some View {
-      message(mate: nil, face: .idle, time: created(c.todo.path)) { markdown(c.body.isEmpty ? c.todo.title : c.body) }
+      let text = c.body.isEmpty ? c.todo.title : c.body
+      return message(mate: nil, face: .idle, time: created(c.todo.path), copy: text) { markdown(text) }
     }
 
     /// When the Mate's report was made or it stopped to ask in its terminal: where it sits among the messages. nil while it
@@ -1582,7 +1600,10 @@
           made(c, files, round: rows.round, words: "")
         }
       case .done, .failed, .unreported:
-        message(mate: p, face: Mate.face(c.state), time: c.doneAt ?? modified(c.todo.path), head: head, work: rows.work) {
+        let t = c.todo
+        let lines = [(tr("確認"), t.checked), (tr("成果物"), t.output), (tr("残り"), t.pending == "なし" ? nil : t.pending)].compactMap { l in l.1.map { l.0 + ": " + $0 } }
+        message(mate: p, face: Mate.face(c.state), time: c.doneAt ?? modified(t.path), head: head, work: rows.work,
+                copy: ([c.note].compactMap { $0 } + lines).joined(separator: "\n")) {
           report(c, files, round: rows.round)
         }
       }
