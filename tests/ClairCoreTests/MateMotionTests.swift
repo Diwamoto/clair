@@ -214,6 +214,76 @@
       XCTAssertEqual(rest, still)
     }
 
+    struct ColumnHost: View {
+      let card: TodoBoardCard
+      @Bindable var model: Model
+      var body: some View {
+        MateScreen(
+          cards: [card], archived: [], agent: { _ in nil }, projects: ["p"], colors: [:], roots: [:],
+          run: { _, _ in .failure(CommandError(.denied, "test")) }, confirm: { _ in }, reload: {},
+          interrupt: { _ in false }, sent: model.sent, send: { _, _, _ in }, openAgent: { _ in }, openFile: { _ in }, openPreview: { _ in },
+          previewing: nil, selected: $model.selected, poll: 1, pane: .init(focused: true, onFocus: {}))
+          .equatable()
+      }
+    }
+
+    /// A conversation of 60 messages in its column, up to its first messages drawn.
+    private func longThread() throws -> (win: NSWindow, height: () -> CGFloat, below: () -> CGFloat, scroll: () -> NSScrollView) {
+      let c = card("long", .idle), model = Model(), path = c.todo.path
+      model.selected = path
+      MateLogs.shared.keep(path, session: "", at: nil, (0..<60).map { i in
+        .message(.init(id: "\(i)", role: i % 2 == 0 ? "assistant" : "user", text: String(repeating: "長さの違う発言です。\n\n- 項目\n\n", count: 1 + i * 7 % 11), date: Date(timeIntervalSince1970: Double(i))))
+      })
+      let win = KeyWindow(contentRect: NSRect(x: 0, y: 0, width: 700, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
+      win.isReleasedWhenClosed = false
+      win.contentView = NSHostingView(rootView: ColumnHost(card: c, model: model).frame(width: 700, height: 600))
+      win.orderBack(nil)
+      func scrolls(_ v: NSView) -> [NSScrollView] { (v as? NSScrollView).map { [$0] } ?? v.subviews.flatMap(scrolls) }
+      func thread() -> NSScrollView? { scrolls(win.contentView!).filter { $0.frame.height > 200 }.max { $0.frame.height < $1.frame.height } }
+      func height() -> CGFloat { thread()?.documentView?.frame.height ?? 0 }
+      for _ in 0..<400 where height() < 100 { spin(0.002) }
+      XCTAssertGreaterThan(height(), 100)
+      return (win, height, { height() - thread()!.contentView.bounds.maxY }, { thread()! })
+    }
+
+    /// The last messages are drawn first and the older ones added above: it stays at its foot meanwhile, and can then be
+    /// read up without a jump.
+    func testALongConversationOpensAtItsFootAndGrowsAboveIt() throws {
+      let (win, height, below, scroll) = try longThread()
+      defer { win.close(); MateLogs.shared.logs[card("long", .idle).todo.path] = nil }
+      let first = height()
+      var last = first, still = 0
+      for _ in 0..<200 where still < 10 {
+        XCTAssertEqual(below(), 0, accuracy: 1)
+        spin(0.05); still = height() == last ? still + 1 : 0; last = height()
+      }
+      XCTAssertLessThan(first, last / 2, "only the last messages come at once")
+      let clip = scroll().contentView
+      for i in 1...40 {
+        clip.scroll(to: NSPoint(x: 0, y: clip.bounds.minY - 100)); scroll().reflectScrolledClipView(clip)
+        spin(0.01)
+        XCTAssertEqual(below(), CGFloat(i * 100), accuracy: 1)
+      }
+    }
+
+    /// Scrolled while the older messages still come in, it has them all first: added above a thread being read, they threw
+    /// it to its start.
+    func testScrollingALongConversationDrawsTheRestFirst() throws {
+      let (win, height, below, _) = try longThread()
+      defer { win.close(); MateLogs.shared.logs[card("long", .idle).todo.path] = nil }
+      let first = height()
+      let cg = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: 0, wheel2: 0, wheel3: 0))
+      cg.setIntegerValueField(CGEventField(rawValue: 51)!, value: Int64(win.windowNumber))  // the window it is for
+      let wheel = try XCTUnwrap(NSEvent(cgEvent: cg))
+      XCTAssertIdentical(wheel.window, win)
+      NSApp.sendEvent(wheel)
+      let all = height()
+      XCTAssertGreaterThan(all, first * 2)
+      XCTAssertEqual(below(), 0, accuracy: 1)
+      spin(0.5)
+      XCTAssertEqual(height(), all, accuracy: 1, "nothing is added after it")
+    }
+
     func testAConversationIsReadAgainOnlyWhenItsFileChanged() {
       let logs = MateLogs(), at = Date(timeIntervalSince1970: 1)
       XCTAssertTrue(logs.stale("c", session: "s", at: at))

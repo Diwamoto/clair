@@ -578,10 +578,11 @@ public enum AgentHistoryReader {
         ? ["\"type\":\"session_meta\"", "\"type\":\"turn_context\"", "\"type\":\"token_usage_record\"", "\"type\":\"response_item\""]
         : ["\"type\":\"user\"", "\"type\":\"assistant\"", "\"type\":\"cost-state\""])
         .map { Data($0.utf8) }
+      let result = Data(#""tool_use_id""#.utf8)
       eachLine(file) { data in
         guard relevant.contains(where: { data.range(of: $0) != nil }) else { return }
         // Tool results ride on "user" rows, can be huge, and never carry prompt text.
-        if !full, data.range(of: Data(#""tool_use_id""#.utf8)) != nil { return }
+        if !full || provider == .claude, data.range(of: result) != nil { return }
         guard let row = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return }
         let type = row["type"] as? String ?? ""
         let payload = row["payload"] as? [String: Any] ?? [:]
@@ -795,7 +796,7 @@ public enum AgentHistoryReader {
     while let chunk = try? handle.read(upToCount: 1024 * 1024), !chunk.isEmpty {
       pending.append(chunk)
       var start = pending.startIndex
-      while let newline = pending[start...].firstIndex(of: 10) {
+      while let newline = newline(in: pending, from: start) {
         if newline - start <= 4 * 1024 * 1024 { visit(pending[start..<newline]) }
         start = newline + 1
       }
@@ -805,6 +806,15 @@ public enum AgentHistoryReader {
     }
     if partial, !pending.isEmpty { visit(pending) }
     return end
+  }
+
+  /// `firstIndex(of: 10)` steps through `Data` a byte at a time, which was most of reading a long session.
+  private static func newline(in data: Data, from start: Data.Index) -> Data.Index? {
+    data.withUnsafeBytes { bytes in
+      let from = start - data.startIndex
+      guard let base = bytes.baseAddress, from < bytes.count, let hit = memchr(base + from, 10, bytes.count - from) else { return nil }
+      return data.startIndex + (UnsafeRawPointer(hit) - base)
+    }
   }
 
   /// What the Mate list counts of one Claude Code session, kept between looks: a look reads only what the file gained.

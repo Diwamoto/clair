@@ -104,6 +104,21 @@ final class AgentHistoryTests: XCTestCase {
     XCTAssertEqual(AgentHistoryReader.toolLine(name: "Read", input: ["file_path": "/a/b/c.swift"]), "Read\tc.swift")
   }
 
+  /// A result longer than one read (1 MiB) is passed over, and the rows around it, the unfinished last line included, are not.
+  func testChatPassesOverALongToolResult() throws {
+    let file = URL.temporaryDirectory.appending(path: "clair-long-\(UUID().uuidString).jsonl")
+    defer { try? FileManager.default.removeItem(at: file) }
+    let rows = [
+      #"{"type":"user","timestamp":"2026-09-24T02:00:00Z","sessionId":"s","uuid":"u1","message":{"content":"直して"}}"#,
+      #"{"type":"assistant","timestamp":"2026-09-24T02:00:01Z","sessionId":"s","uuid":"a1","message":{"content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"ls"}}]}}"#,
+      #"{"type":"user","timestamp":"2026-09-24T02:00:02Z","sessionId":"s","uuid":"r1","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"\#(String(repeating: "x", count: 2_500_000))"}]}}"#,
+      "",
+      #"{"type":"assistant","timestamp":"2026-09-24T02:00:03Z","sessionId":"s","uuid":"a2","message":{"content":[{"type":"text","text":"直しました"}]}}"#,
+    ]
+    try rows.joined(separator: "\n").write(to: file, atomically: true, encoding: .utf8)
+    XCTAssertEqual(AgentHistoryReader.chat(file: file)?.messages.map(\.text), ["直して", "Bash\tls", "直しました"])
+  }
+
   func testChatFoldsProgressBeforeEachRunsReply() {
     let messages = ["user:Go", "thinking:t1", "assistant:Checking", "thinking:t2", "assistant:Done", "user:More", "thinking:t3", "user:Last", "assistant:Only"]
       .enumerated().map { i, s in

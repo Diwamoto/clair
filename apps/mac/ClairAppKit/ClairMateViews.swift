@@ -193,7 +193,8 @@
   private struct NextFrame: ViewModifier {
     @State private var on = false
     func body(content: Content) -> some View {
-      if on { content } else { Color.clear.task { on = true } }
+      // The sleep lets the run loop draw first: a task alone still ran inside the click's own frame.
+      if on { content } else { Color.clear.task { try? await Task.sleep(for: .milliseconds(1)); on = true } }
     }
   }
 
@@ -516,6 +517,10 @@
     private var log: [AgentHistory.ChatItem] { selected.flatMap { MateLogs.shared.logs[$0]?.items } ?? [] }
     /// The steps and the folded files the owner opened.
     @State private var unfolded: Set<String> = []
+    /// How many of the thread's rows are drawn, from its foot: laying out all of a long one at once held the window for up to
+    /// half a second on every opening, so the last ones come first and the rest a few a frame (`drawOlder`). Not a LazyVStack:
+    /// it guesses the heights out of sight, and the thread jumped as it was read or written in.
+    @State private var drawn = 3
     /// The header's 「ファイル N」 list is open.
     @State private var filesOpen = false
     /// The open thread's context sheet (canvas MateContext).
@@ -1193,16 +1198,19 @@
                   // The report sits where it happened, so what was said after it reads below it.
                   let status = (q == nil ? statusAt(c) : nil).map { d in log.firstIndex { $0.anchor.date > d } ?? log.count }
                   let rows = Mate.rows(log, status: status, reported: [.done, .failed, .unreported].contains(c.state), running: c.state == .running, asking: q != nil)
-                  ownerMessage(c)
+                  let above = rows.above.suffix(max(0, drawn - rows.below.count))
+                  if drawn > rows.above.count + rows.below.count { ownerMessage(c) }
                   // What the question points at (a query to run, a draft) is a file the Mate left: its words show it.
-                  conversation(c, rows.above, files, asking: [sheet?.background, q?.prompt, q?.context, q?.impact].compactMap { $0 }.joined(separator: " "))
+                  conversation(c, Array(above), files, asking: [sheet?.background, q?.prompt, q?.context, q?.impact].compactMap { $0 }.joined(separator: " "))
                   mateMessages(c, a, rows, files, asked: q != nil)
-                  conversation(c, rows.below, files)
+                  conversation(c, Array(rows.below.suffix(drawn)), files)
                   pending(c, live: a.map { !$0.session.status.isExited } ?? false, after: (rows.below.last ?? rows.above.last)?.owner ?? true && (status == nil || !rows.below.isEmpty))
                   if c.state == .running { working(c, rows, files) }
                   Color.clear.frame(height: 1).id("end")
                 }.padding(.vertical, 14).frame(maxWidth: .infinity, alignment: .leading).clairScroller()
               }.defaultScrollAnchor(.bottom)
+              .task { await drawOlder() }
+              .background { if drawn != .max { BeforeScroll { drawn = .max } } }
               .onChange(of: log.count) { toEnd(proxy) }
               .onChange(of: sent[c.todo.path]?.count) { toEnd(proxy) }
             }.modifier(Arrive(y: 10)).modifier(NextFrame())
@@ -1382,6 +1390,15 @@
 
     private func toEnd(_ proxy: ScrollViewProxy) {
       withAnimation(reduceMotion ? nil : .easeOut(duration: Motion.screenDuration)) { proxy.scrollTo("end", anchor: .bottom) }
+    }
+
+    private func drawOlder() async {
+      while drawn <= log.count {
+        do { try await Task.sleep(for: .milliseconds(16)) } catch { return }
+        if drawn == .max { return }  // a scroll drew the rest meanwhile
+        drawn += 3
+      }
+      drawn = .max
     }
 
     /// Re-reads the thread's transcript every 2 seconds while it changes. Claude Code writes it; Clair only reads. A
@@ -2738,6 +2755,30 @@
         .overlay(shape.strokeBorder(on ? L.ring : L.strong, lineWidth: on ? 1.5 : 1).animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: on))
         .task { if autofocus { on = true } }
     }
+  }
+
+  /// Does `finish` and lays it out before the first scroll in this window goes on: rows added above a thread already being
+  /// read would push it away.
+  private struct BeforeScroll: NSViewRepresentable {
+    let finish: () -> Void
+    final class Probe: NSView {
+      var finish: () -> Void = {}
+      private var monitor: Any?
+      override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = window == nil ? nil : NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] e in
+          if let self, let window, e.window === window {
+            finish()
+            window.contentView?.layoutSubtreeIfNeeded()
+          }
+          return e
+        }
+      }
+      override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+    func makeNSView(context: Context) -> Probe { Probe() }
+    func updateNSView(_ nsView: Probe, context: Context) { nsView.finish = finish }
   }
 
   /// Calls `focus` after a plain click inside this view's frame that left the keyboard where it was: not a drag or a
