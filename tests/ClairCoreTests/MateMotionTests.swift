@@ -167,7 +167,9 @@
     }
 
     /// The request the owner writes in goes up to the top, the back of the line, over a moment (owner, 2026-12-24).
+    /// With Reduce Motion, which GitHub's macOS runners turn on, it is there at once.
     func testARequestWrittenInMovesToTheBackOfTheLine() throws {
+      let moves = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
       let model = Model()
       let cards = (1...4).map { i in
         let c = card("q\(i)", .done)
@@ -199,14 +201,14 @@
       spin(0.8)
       let after = try shot("9")
       XCTAssertNotEqual(before, after)
-      XCTAssertTrue(frames.contains { $0 != before && $0 != after }, "it is seen on its way")
+      XCTAssertEqual(frames.contains { $0 != before && $0 != after }, moves, "it is seen on its way")
       model.selected = nil
       XCTAssertEqual(try top(), cards[3].todo.path)
       // Written in again there: it sinks and comes up in its place.
       spin(0.6)
       let still = try shot("top0")
       model.sent[cards[3].todo.path]?.append(.init(text: "もう一つ", at: .now)); spin(0.15)
-      XCTAssertNotEqual(try shot("top1"), still)
+      XCTAssertEqual(try shot("top1") != still, moves)
       spin(0.8)
       XCTAssertEqual(try shot("top2"), still)
     }
