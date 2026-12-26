@@ -6,6 +6,19 @@ All notable changes to Clair are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.103.0] - 2026-12-26
+
+### Added
+- Copy a whole message with one click: point at a request, a reply, a Mate's words or a completion report, and the button at its top right copies all of it as Markdown.
+- Rich text pasted into a request or reply, from a web page or a Mate's reply, keeps its headings, lists, bold, links, code and tables as Markdown. Copied code and anything pasted inside a code block stay plain text.
+
+### Changed
+- Long conversations open much faster and no longer hold up the window: the latest messages appear first and the older ones fill in above them.
+- The Mate list's search answers as you type, without stalling the window, also with chats older than a month included.
+
+### Fixed
+- The ⌘⇧I bar keeps the keyboard while it is open. Tab no longer moves to the search field or the editor behind it.
+
 ## [0.102.0] - 2026-12-25
 
 ### Added
@@ -1717,7 +1730,8 @@ First public release of Clair, a native macOS workbench for coding with AI agent
 - **Mobile companion (preview)**: iOS app that pairs with the Mac to follow agent conversations, review diffs and attach to terminal sessions.
 - **Updates**: installed apps check for signed updates and install them on restart.
 
-[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.102.0...HEAD
+[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.103.0...HEAD
+[0.103.0]: https://github.com/Diwamoto/clair/compare/v0.102.0...v0.103.0
 [0.102.0]: https://github.com/Diwamoto/clair/compare/v0.101.0...v0.102.0
 [0.101.0]: https://github.com/Diwamoto/clair/compare/v0.100.0...v0.101.0
 [0.100.0]: https://github.com/Diwamoto/clair/compare/v0.99.0...v0.100.0
