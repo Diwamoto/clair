@@ -6,6 +6,12 @@ All notable changes to Clair are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.104.0] - 2026-12-28
+
+### Changed
+- A Mate conversation's state, files, subagents, context size and terminal button now sit in one row right above the reply box, instead of at the top. The top keeps the title, its tags and the close button.
+- Switching the reply box to the Mate's terminal fades the terminal in instead of popping it up.
+
 ## [0.103.0] - 2026-12-26
 
 ### Added
@@ -1730,7 +1736,8 @@ First public release of Clair, a native macOS workbench for coding with AI agent
 - **Mobile companion (preview)**: iOS app that pairs with the Mac to follow agent conversations, review diffs and attach to terminal sessions.
 - **Updates**: installed apps check for signed updates and install them on restart.
 
-[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.103.0...HEAD
+[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.104.0...HEAD
+[0.104.0]: https://github.com/Diwamoto/clair/compare/v0.103.0...v0.104.0
 [0.103.0]: https://github.com/Diwamoto/clair/compare/v0.102.0...v0.103.0
 [0.102.0]: https://github.com/Diwamoto/clair/compare/v0.101.0...v0.102.0
 [0.101.0]: https://github.com/Diwamoto/clair/compare/v0.100.0...v0.101.0
