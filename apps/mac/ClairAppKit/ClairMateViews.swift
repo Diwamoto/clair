@@ -2724,6 +2724,7 @@
         }
         if inTerminal, let terminal {
           MateTerminalInput(mate: mate, key: terminal.key, cwd: terminal.cwd, shortcut: shortcut) { inTerminal = false }
+            .modifier(Arrive(y: 12))
         } else {
           MateBox(placeholder: placeholder, text: $text, images: $images, focus: focused, canSend: !empty, send: send, stop: stop,
                   terminal: terminal.map { t in { if ClairGhosttySurfaceView.canBorrow(key: t.key) { inTerminal = true } else { NSSound.beep() } } },
