@@ -539,7 +539,7 @@
     /// for up to half a second on every opening, so what fills the column comes first and the rest after it (`drawOlder`).
     /// Not a LazyVStack: it guesses the heights out of sight, and the thread jumped as it was read.
     @State private var drawn = 1600.0
-    /// The header's 「ファイル N」 list is open.
+    /// The 「ファイル N」 list is open.
     @State private var filesOpen = false
     /// The open thread's context sheet (canvas MateContext).
     @State private var contextOpen = false
@@ -1208,7 +1208,7 @@
         let files = Files(all: Mate.made(c.artifacts.compactMap { p in modified(p).map { (path: p, at: $0) } }), replies: Mate.replies(log))
         let sheet = c.state == .blocked && c.asking > 0 ? DecisionSheet.load(card: c.todo.path) : nil, q = sheet?.current
         VStack(alignment: .leading, spacing: 0) {
-          header(c, a, files)
+          header(c)
           Rectangle().fill(L.hairline).frame(height: 1)
           // The frame and the box show at once, the messages once they are read: they come in whole and at their end
           // instead of growing under the eye (owner, 2026-12-22).
@@ -1241,6 +1241,7 @@
             LateSpinner().frame(maxWidth: .infinity, maxHeight: .infinity)
           }
           if let sheet, let q { decision(c, sheet, q).layoutPriority(1) }
+          standing(c, a, files)
           composer(c, a)
         }.id(c.todo.path)
         // A click anywhere on the thread puts the cursor in its box, as opening it does (owner, 2026-12-17).
@@ -1257,19 +1258,12 @@
       }
     }
 
-    /// The buttons drop their words before the title and its chips are cut.
-    private func header(_ c: TodoBoardCard, _ a: BoardAgent?, _ files: Files) -> some View {
-      ViewThatFits(in: .horizontal) { header(c, a, files, narrow: false); header(c, a, files, narrow: true) }
+    /// The branch and the times go before the title is cut.
+    private func header(_ c: TodoBoardCard) -> some View {
+      ViewThatFits(in: .horizontal) { header(c, narrow: false); header(c, narrow: true) }
     }
 
-    private func header(_ c: TodoBoardCard, _ a: BoardAgent?, _ files: Files, narrow: Bool) -> some View {
-      let (label, tint): (String, Color) = switch c.state {
-      case .blocked: (tr("あなた待ち"), C.attention)
-      case .running: (tr("作業中"), C.success)
-      case .done: (tr("完了"), C.textSecondary)
-      case .failed, .unreported: (tr("止まった"), C.danger)
-      case .idle: (tr("未着手"), C.textMuted)
-      }
+    private func header(_ c: TodoBoardCard, narrow: Bool) -> some View {
       let sub = [mateTime(created(c.todo.path)).isEmpty ? nil : tr("%@ に依頼", mateTime(created(c.todo.path))),
                  c.state == .done ? tr("%@ に完了", mateTime(c.doneAt)) : nil].compactMap { $0 }.joined(separator: " · ")
       let ink = color(c.project) ?? C.debugBlue
@@ -1291,14 +1285,34 @@
           }.lineLimit(1)
         }.help([c.todo.title, c.todo.branch, sub].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n"))
         Spacer(minLength: 8)
-        MateStateChip(label: label, tint: tint)
+        Button { selected = nil } label: { Image(systemName: "xmark").font(Typography.font(Typography.chatNote)).frame(width: 32, height: 32) }
+          .buttonStyle(HoverWashStyle(radius: Radius.control)).foregroundStyle(C.textTertiary).help(tr("閉じる")).accessibilityLabel(tr("閉じる"))
+      }.padding(.leading, 24).padding(.trailing, narrow ? 12 : 16).frame(height: 72)
+    }
+
+    /// Where the request stands and what opens of it, in one row right on the box: the last reply and the box are what one
+    /// looks at, seldom the top (owner, 2026-12-28; canvas OneMate). The buttons drop their words in a narrow pane.
+    private func standing(_ c: TodoBoardCard, _ a: BoardAgent?, _ files: Files) -> some View {
+      ViewThatFits(in: .horizontal) { standing(c, a, files, narrow: false); standing(c, a, files, narrow: true) }
+    }
+
+    private func standing(_ c: TodoBoardCard, _ a: BoardAgent?, _ files: Files, narrow: Bool) -> some View {
+      let (label, tint): (String, Color) = switch c.state {
+      case .blocked: (tr("あなた待ち"), C.attention)
+      case .running: (tr("作業中"), C.success)
+      case .done: (tr("完了"), C.textSecondary)
+      case .failed, .unreported: (tr("止まった"), C.danger)
+      case .idle: (tr("未着手"), C.textMuted)
+      }
+      return HStack(spacing: 4) {
+        MateStateChip(label: label, tint: tint).padding(.trailing, 4)
         if !files.all.isEmpty {
           Button { filesOpen.toggle() } label: {
             let n = files.all.reduce(0) { $0 + $1.paths.count }
             Label(narrow ? "\(n)" : tr("ファイル %@", n), systemImage: "folder").fixedSize().accessibilityLabel(tr("ファイル %@", n))
               .padding(.horizontal, narrow ? 8 : 10).frame(height: RowHeight.control)
           }.buttonStyle(HoverWashStyle(radius: Radius.control)).font(Typography.font(Typography.chatNote)).foregroundStyle(C.textSecondary)
-            .help(tr("この依頼のファイル")).popover(isPresented: $filesOpen, arrowEdge: .bottom) { fileList(c, files) }
+            .help(tr("この依頼のファイル")).popover(isPresented: $filesOpen, arrowEdge: .top) { fileList(c, files) }
         }
         if let n = c.todo.session.flatMap({ subagents[$0]?.count }) {
           Menu { subagentItems(c.todo.session) } label: {
@@ -1307,6 +1321,7 @@
             .font(Typography.font(Typography.chatNote)).foregroundStyle(C.textSecondary)
             .help(tr("サブエージェント %@", n)).accessibilityLabel(tr("サブエージェント %@", n))
         }
+        Spacer(minLength: 0)
         contextButton(c, a)
         if a != nil || c.todo.session != nil {
           Button { openTerminal(c, a) } label: {
@@ -1315,9 +1330,7 @@
           }.buttonStyle(HoverWashStyle(radius: Radius.control)).font(Typography.font(Typography.chatNote)).foregroundStyle(C.textSecondary)
             .help(tr("ターミナルで開く")).accessibilityLabel(tr("ターミナルで開く"))
         }
-        Button { selected = nil } label: { Image(systemName: "xmark").font(Typography.font(Typography.chatNote)).frame(width: 32, height: 32) }
-          .buttonStyle(HoverWashStyle(radius: Radius.control)).foregroundStyle(C.textTertiary).help(tr("閉じる")).accessibilityLabel(tr("閉じる"))
-      }.padding(.leading, 24).padding(.trailing, narrow ? 12 : 16).frame(height: 72)
+      }.padding(.horizontal, 20).frame(height: RowHeight.control)
     }
 
     /// How much context the conversation holds (owner, 2026-12-24; canvas MateContext), and 「今すぐ要約する」 under it. In tokens:
@@ -1337,7 +1350,7 @@
           }.fixedSize().padding(.horizontal, 8).frame(height: RowHeight.control)
         }.buttonStyle(HoverWashStyle(radius: Radius.control)).font(Typography.font(Typography.chatNote)).foregroundStyle(tint)
           .help(tr("文脈")).accessibilityLabel(compacting ? tr("要約中") : tr("文脈 %@", count))
-          .popover(isPresented: $contextOpen, arrowEdge: .bottom) {
+          .popover(isPresented: $contextOpen, arrowEdge: .top) {
             VStack(alignment: .leading, spacing: 10) {
               HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(verbatim: count).font(.system(size: 20, weight: .semibold).monospacedDigit()).foregroundStyle(n >= 300_000 ? C.attention : C.textPrimary)
