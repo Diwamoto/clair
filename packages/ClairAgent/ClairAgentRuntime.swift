@@ -450,74 +450,27 @@ public struct ClairAgentLaunchSpec: Equatable, Sendable, CustomStringConvertible
     outputPolicy: ClairAgentOutputPolicy = .discard,
     limits: ClairAgentLaunchLimits = .standard
   ) throws {
-    guard executableURL.isFileURL,
-      executableURL.path.hasPrefix("/"),
-      !executableURL.path.contains("\0"),
-      executableURL.path.utf8.count <= ClairAgentLaunchLimits.hardMaximumExecutablePathBytes,
-      workingDirectoryURL.isFileURL,
-      workingDirectoryURL.path.hasPrefix("/"),
-      !workingDirectoryURL.path.contains("\0"),
-      workingDirectoryURL.path.utf8.count
-        <= ClairAgentLaunchLimits.hardMaximumWorkingDirectoryPathBytes,
-      arguments.count <= limits.maximumArguments
-    else {
-      throw ClairAgentError.invalidLaunchSpec
-    }
-
-    let argumentBytes = arguments.reduce(into: 0) { total, argument in
-      let bytes = argument.utf8.count
-      total = total > Int.max - bytes ? Int.max : total + bytes
-    }
-    guard argumentBytes <= limits.maximumArgumentTotalBytes,
-      arguments.allSatisfy({ argument in
-        argument.utf8.count <= limits.maximumArgumentBytes && !argument.contains("\0")
-      })
-    else {
-      throw ClairAgentError.invalidLaunchSpec
-    }
-
-    guard environment.count <= limits.maximumEnvironmentEntries else {
-      throw ClairAgentError.invalidEnvironment
-    }
-    let environmentBytes = environment.reduce(into: 0) { total, entry in
-      // Include the key/value separator and terminating byte that the child
-      // process receives, so the bound applies to the actual environment
-      // representation rather than only to the visible text.
-      let bytes = entry.key.utf8.count + entry.value.utf8.count + 2
-      total = total > Int.max - bytes ? Int.max : total + bytes
-    }
-    guard environmentBytes <= limits.maximumEnvironmentTotalBytes,
-      environment.allSatisfy({ key, value in
-        !key.isEmpty
-          && !key.contains("=")
-          && !key.contains("\0")
-          && !value.contains("\0")
-          && !Self.containsControlCharacter(key)
-          && !Self.containsControlCharacter(value)
-          && key.utf8.count <= limits.maximumEnvironmentKeyBytes
-          && value.utf8.count <= limits.maximumEnvironmentValueBytes
-      })
-    else {
-      throw ClairAgentError.invalidEnvironment
-    }
-
-    switch outputPolicy {
-    case .discard:
-      break
-    case .bounded(let maximumBytes):
-      guard maximumBytes > 0, maximumBytes <= limits.maximumOutputBytes else {
-        throw ClairAgentError.invalidLaunchSpec
-      }
-    }
-
-    self.executableURL = executableURL.standardizedFileURL
-    self.arguments = arguments
-    self.environment = environment
-    self.workingDirectoryURL = workingDirectoryURL.standardizedFileURL
-    self.outputPolicy = outputPolicy
-    self.workingDirectoryDescriptor = nil
-    self.workingDirectoryDevice = nil
-    self.workingDirectoryInode = nil
+    // The paths as given are what gets checked, before they are standardized.
+    try Self(
+      executableURL: executableURL,
+      arguments: arguments,
+      environment: environment,
+      workingDirectoryURL: workingDirectoryURL,
+      outputPolicy: outputPolicy,
+      workingDirectoryDescriptor: nil,
+      workingDirectoryDevice: nil,
+      workingDirectoryInode: nil
+    ).validate(limits: limits)
+    self.init(
+      executableURL: executableURL.standardizedFileURL,
+      arguments: arguments,
+      environment: environment,
+      workingDirectoryURL: workingDirectoryURL.standardizedFileURL,
+      outputPolicy: outputPolicy,
+      workingDirectoryDescriptor: nil,
+      workingDirectoryDevice: nil,
+      workingDirectoryInode: nil
+    )
   }
 
   public var description: String {
@@ -595,6 +548,9 @@ public struct ClairAgentLaunchSpec: Equatable, Sendable, CustomStringConvertible
       throw ClairAgentError.invalidEnvironment
     }
     let environmentBytes = environment.reduce(into: 0) { total, entry in
+      // Include the key/value separator and terminating byte that the child
+      // process receives, so the bound applies to the actual environment
+      // representation rather than only to the visible text.
       let bytes = Self.saturatingAdd(
         Self.saturatingAdd(entry.key.utf8.count, entry.value.utf8.count),
         2
@@ -794,10 +750,8 @@ public struct ClairOpenCodeProvider: ClairAgentProviderAdapter, CustomStringConv
     let credentialEnvironment: [String: String]
     do {
       credentialEnvironment = try credentials.environment(for: identity.providerID)
-    } catch let error as ClairAgentError {
-      throw error
     } catch {
-      throw ClairAgentError.credentialUnavailable
+      throw error as? ClairAgentError ?? .credentialUnavailable
     }
     launchEnvironment.merge(credentialEnvironment) { _, newValue in newValue }
     launchEnvironment["CLAIR_PROJECT_ID"] = session.projectID.rawValue
@@ -1307,20 +1261,6 @@ public struct ClairSystemAgentProcessFactory: ClairAgentProcessFactory {
         markInitialReapComplete()
         markInitialReapReady(shouldWait: initialObservation.shouldWait)
         return try startOutcomeAfterInitialReap()
-      } catch let error as ClairAgentError {
-        closeParentWriteEnds()
-        condition.lock()
-        let hasSpawnedProcess = processIDValue > 0
-        condition.unlock()
-        if hasSpawnedProcess {
-          markInitialReapReady(shouldWait: true)
-        }
-        condition.lock()
-        if processIDValue == 0 {
-          hasStarted = false
-        }
-        condition.unlock()
-        throw error
       } catch {
         closeParentWriteEnds()
         condition.lock()
@@ -1334,7 +1274,7 @@ public struct ClairSystemAgentProcessFactory: ClairAgentProcessFactory {
           hasStarted = false
         }
         condition.unlock()
-        throw ClairAgentError.processLaunchFailed
+        throw error as? ClairAgentError ?? .processLaunchFailed
       }
     }
 
@@ -1383,10 +1323,8 @@ public struct ClairSystemAgentProcessFactory: ClairAgentProcessFactory {
       var cleanupError: ClairAgentError?
       do {
         try cleanupProcessGroup()
-      } catch let error as ClairAgentError {
-        cleanupError = error
       } catch {
-        cleanupError = .processTerminationFailed
+        cleanupError = error as? ClairAgentError ?? .processTerminationFailed
       }
       if let completedExit = request.completedExit {
         if let cleanupError {
@@ -1992,25 +1930,8 @@ public struct ClairSystemAgentProcessFactory: ClairAgentProcessFactory {
       guard posix_spawn_file_actions_addclose(&fileActions, writeDescriptor) == 0 else {
         throw ClairAgentError.processGroupUnavailable
       }
-      let stdoutResult = "/dev/null".withCString { path in
-        posix_spawn_file_actions_addopen(
-          &fileActions,
-          STDOUT_FILENO,
-          path,
-          O_WRONLY,
-          0
-        )
-      }
-      let stderrResult = "/dev/null".withCString { path in
-        posix_spawn_file_actions_addopen(
-          &fileActions,
-          STDERR_FILENO,
-          path,
-          O_WRONLY,
-          0
-        )
-      }
-      guard stdoutResult == 0, stderrResult == 0 else {
+      guard discardOutput(STDOUT_FILENO, in: &fileActions), discardOutput(STDERR_FILENO, in: &fileActions)
+      else {
         throw ClairAgentError.processGroupUnavailable
       }
 
@@ -2122,6 +2043,13 @@ public struct ClairSystemAgentProcessFactory: ClairAgentProcessFactory {
       return claimed
     }
 
+    /// Opens `descriptor` on /dev/null in the child.
+    private func discardOutput(
+      _ descriptor: Int32, in fileActions: inout posix_spawn_file_actions_t?
+    ) -> Bool {
+      posix_spawn_file_actions_addopen(&fileActions, descriptor, "/dev/null", O_WRONLY, 0) == 0
+    }
+
     private func addOutputActions(
       to fileActions: inout posix_spawn_file_actions_t?
     ) throws {
@@ -2138,25 +2066,8 @@ public struct ClairSystemAgentProcessFactory: ClairAgentProcessFactory {
           to: &fileActions
         )
       case (nil, nil):
-        let stdoutResult = "/dev/null".withCString { path in
-          posix_spawn_file_actions_addopen(
-            &fileActions,
-            STDOUT_FILENO,
-            path,
-            O_WRONLY,
-            0
-          )
-        }
-        let stderrResult = "/dev/null".withCString { path in
-          posix_spawn_file_actions_addopen(
-            &fileActions,
-            STDERR_FILENO,
-            path,
-            O_WRONLY,
-            0
-          )
-        }
-        guard stdoutResult == 0, stderrResult == 0 else {
+        guard discardOutput(STDOUT_FILENO, in: &fileActions), discardOutput(STDERR_FILENO, in: &fileActions)
+        else {
           throw ClairAgentError.processLaunchFailed
         }
       default:
@@ -2704,10 +2615,8 @@ public actor ClairAgentRuntime {
     }
     do {
       try await process.send(signal: signal)
-    } catch let error as ClairAgentError {
-      throw error
     } catch {
-      throw ClairAgentError.signalFailed
+      throw error as? ClairAgentError ?? .signalFailed
     }
     return sessions[sessionID]?.snapshot() ?? session.snapshot()
   }
@@ -2909,18 +2818,10 @@ public actor ClairAgentRuntime {
       let directoryDescriptor: Int32
       do {
         directoryDescriptor = try workingDirectoryCapability.duplicateDescriptor()
-      } catch let error as ClairWorkspaceError {
-        let typedError = workingDirectoryError(from: error)
-        recordLaunchFailure(
-          identity: identity,
-          workingDirectoryURL: workingDirectoryURL,
-          error: typedError
-        )
-        throw typedError
       } catch {
-        let typedError = ClairAgentError.workingDirectoryDescriptorUnavailable(
-          workingDirectoryURL
-        )
+        let typedError =
+          (error as? ClairWorkspaceError).map(workingDirectoryError(from:))
+          ?? .workingDirectoryDescriptorUnavailable(workingDirectoryURL)
         recordLaunchFailure(
           identity: identity,
           workingDirectoryURL: workingDirectoryURL,
@@ -2938,38 +2839,16 @@ public actor ClairAgentRuntime {
         workingDirectoryURL: workingDirectoryURL,
         limits: limits
       )
-    } catch let error as ClairAgentError {
-      recordLaunchFailure(
-        identity: identity,
-        workingDirectoryURL: workingDirectoryURL,
-        error: error
-      )
-      throw error
-    } catch {
-      recordLaunchFailure(
-        identity: identity,
-        workingDirectoryURL: workingDirectoryURL,
-        error: .invalidLaunchSpec
-      )
-      throw ClairAgentError.invalidLaunchSpec
-    }
-    do {
       try spec.validate(limits: limits)
       try validateExecutable(at: spec.executableURL)
-    } catch let error as ClairAgentError {
-      recordLaunchFailure(
-        identity: identity,
-        workingDirectoryURL: workingDirectoryURL,
-        error: error
-      )
-      throw error
     } catch {
+      let failure = error as? ClairAgentError ?? .invalidLaunchSpec
       recordLaunchFailure(
         identity: identity,
         workingDirectoryURL: workingDirectoryURL,
-        error: .invalidLaunchSpec
+        error: failure
       )
-      throw ClairAgentError.invalidLaunchSpec
+      throw failure
     }
     guard normalizedURL(spec.workingDirectoryURL) == normalizedURL(workingDirectoryURL) else {
       let error = ClairAgentError.workingDirectoryMismatch(
@@ -3025,10 +2904,8 @@ public actor ClairAgentRuntime {
             }
           )
         }
-      } catch let error as ClairAgentError {
-        throw error
       } catch {
-        throw ClairAgentError.processCreationFailed
+        throw error as? ClairAgentError ?? .processCreationFailed
       }
       guard let current = sessions[identity.sessionID],
         current.processGeneration == processGeneration
@@ -3047,10 +2924,8 @@ public actor ClairAgentRuntime {
           guard !process.hasPendingCleanup else {
             throw ClairAgentError.processTerminationFailed
           }
-        } catch let error as ClairAgentError {
-          throw error
         } catch {
-          throw ClairAgentError.processTerminationFailed
+          throw error as? ClairAgentError ?? .processTerminationFailed
         }
         throw ClairAgentError.staleSession(identity.sessionID)
       }
@@ -3077,29 +2952,8 @@ public actor ClairAgentRuntime {
         sessions[identity.sessionID] = running
         return running.snapshot()
       }
-    } catch let originalError as ClairAgentError {
-      if let process = sessions[identity.sessionID]?.process {
-        do {
-          _ = try await process.forceTerminate()
-          guard !process.hasPendingCleanup else {
-            throw ClairAgentError.processTerminationFailed
-          }
-        } catch {
-          recordCleanupPending(
-            sessionID: identity.sessionID,
-            processGeneration: processGeneration,
-            process: process
-          )
-          throw originalError
-        }
-      }
-      recordLaunchFailure(
-        identity: identity,
-        workingDirectoryURL: workingDirectoryURL,
-        error: originalError
-      )
-      throw originalError
     } catch {
+      let failure = error as? ClairAgentError ?? .processLaunchFailed
       if let process = sessions[identity.sessionID]?.process {
         do {
           _ = try await process.forceTerminate()
@@ -3112,15 +2966,15 @@ public actor ClairAgentRuntime {
             processGeneration: processGeneration,
             process: process
           )
-          throw ClairAgentError.processLaunchFailed
+          throw failure
         }
       }
       recordLaunchFailure(
         identity: identity,
         workingDirectoryURL: workingDirectoryURL,
-        error: .processLaunchFailed
+        error: failure
       )
-      throw ClairAgentError.processLaunchFailed
+      throw failure
     }
   }
 
@@ -3155,29 +3009,8 @@ public actor ClairAgentRuntime {
         forRestart: forRestart,
         reservedLifecycle: reservedLifecycle
       )
-    } catch let originalError as ClairAgentError {
-      do {
-        let forcedExit = try await process.forceTerminate()
-        guard !process.hasPendingCleanup else {
-          throw ClairAgentError.processTerminationFailed
-        }
-        return try await finalizeTermination(
-          sessionID: sessionID,
-          processGeneration: generation,
-          process: process,
-          processExit: forcedExit,
-          forRestart: forRestart,
-          reservedLifecycle: reservedLifecycle
-        )
-      } catch {
-        recordCleanupPending(
-          sessionID: sessionID,
-          processGeneration: generation,
-          process: process
-        )
-        throw originalError
-      }
     } catch {
+      let failure = error as? ClairAgentError ?? .processTerminationFailed
       do {
         let forcedExit = try await process.forceTerminate()
         guard !process.hasPendingCleanup else {
@@ -3197,7 +3030,7 @@ public actor ClairAgentRuntime {
           processGeneration: generation,
           process: process
         )
-        throw ClairAgentError.processTerminationFailed
+        throw failure
       }
     }
   }
@@ -3271,20 +3104,13 @@ public actor ClairAgentRuntime {
         forRestart: false,
         reservedLifecycle: nil
       )
-    } catch let error as ClairAgentError {
-      recordCleanupPending(
-        sessionID: sessionID,
-        processGeneration: processGeneration,
-        process: process
-      )
-      throw error
     } catch {
       recordCleanupPending(
         sessionID: sessionID,
         processGeneration: processGeneration,
         process: process
       )
-      throw ClairAgentError.processTerminationFailed
+      throw error as? ClairAgentError ?? .processTerminationFailed
     }
   }
 
