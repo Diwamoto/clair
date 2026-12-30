@@ -1,6 +1,6 @@
 # DecisionSheet
 
-**Superseded by MateQuestion.** The app has no floating sheet any more: a question is a card above the reply box. This stays only for the older canvas screens that mount it (`Board`, `DecisionFlow`); do not use it on a new one.
+**Superseded by MateQuestion.** The app has no floating sheet any more: a question is a card above the reply box. No canvas screen mounts it any more; do not use it on a new one.
 
 An agent's questions about a card, one at a time (ADR-0041, which replaces ADR-0030's all-at-once sheet).
 

@@ -20,8 +20,6 @@ Clair's look is held in two claude.ai artifacts, both private to the owner:
   component, never by a screenshot or hand-drawn copy. `Main` is the whole
   window and takes props (`view`, `talk`, `folded`, `past`, `terminal`, …);
   most other screens `<dc-import>` it, so a change to `Main` shows through.
-  A proposal that ships replaces the screen it changes and its own frames are
-  removed, so the canvas only holds the app as it is and what is still open.
 
 The old single-file canvas (`https://claude.ai/code/artifact/8e7aded4-c0f1-46e4-af9c-4b9501ff4ce1`)
 is an archive since 2026-12-05. Its `使用状況` board is still the design for
