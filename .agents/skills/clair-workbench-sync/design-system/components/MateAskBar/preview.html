@@ -1,0 +1,16 @@
+<!-- @dsCard group="Mate" height=760 -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>MateAskBar</title><style>html,body,#root{height:100%;margin:0}</style></head>
+<body>
+<div id="root" class="cl-stage is-column"></div>
+<script>
+  var X = window.Clair, h = React.createElement;
+  var mates = [{ name: 'Sage', project: 'clair', color: 'blue' }, { name: 'Nell', project: 'life', color: 'purple' }, { name: 'Otto', project: 'work', color: 'amber' }];
+  ReactDOM.createRoot(document.getElementById('root')).render(h('div', { style: { display: 'flex', flexDirection: 'column', gap: 24 } },
+    h(X.MateAskBar, { mates: mates, recent: [{ title: '列の検索の広がり方', name: 'Sage', color: 'blue', state: 'blocked' }, { title: 'ステータスバーの CPU 表示', name: 'Sage', color: 'blue', state: 'running' }] }),
+    h(X.MateAskBar, { text: '@', picks: mates, selected: 1 }),
+    h(X.MateAskBar, { mate: mates[0], text: 'メモリの表示も 80% から黄色にして', along: [{ title: '選んだ 12〜13 行', detail: 'StatusBar.swift', on: true }, { title: '今のファイル', detail: 'StatusBar.swift' }] })));
+</script>
+</body>
+</html>

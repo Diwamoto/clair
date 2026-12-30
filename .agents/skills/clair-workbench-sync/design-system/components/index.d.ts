@@ -27,7 +27,9 @@ export interface ActivityBarProps { active: "folder" | "browser" | "tools" | "ch
 export interface StatusItemProps { capsule?: boolean; icon?: string; provider?: string; meter?: number; tone?: "attention" | "danger"; dot?: boolean; children?: ReactNode }
 export interface StatusBarProps { left?: (StatusItemProps & { text: string })[]; right?: (StatusItemProps & { text: string })[]; style?: CSSProperties }
 
-export interface SidebarPanelProps { title?: string; icon?: string; badge?: number; chip?: string; trailing?: ReactNode; foot?: ReactNode; width?: number; style?: CSSProperties; children?: ReactNode }
+export type SidebarView = "mate" | "files" | "search" | "changes" | "tools" | "more" | "settings";
+export interface SidebarViewsProps { on?: SidebarView; folded?: boolean; waiting?: boolean }
+export interface SidebarPanelProps { view?: SidebarView; folded?: boolean; waiting?: boolean; title?: string; icon?: string; badge?: number; chip?: string; trailing?: ReactNode; foot?: ReactNode; width?: number; style?: CSSProperties; children?: ReactNode }
 export interface SidebarRowProps { label: string; depth?: number; selected?: boolean; chevron?: boolean; icon?: string; file?: string; folder?: boolean; open?: boolean; ink?: string; iconInk?: string; strong?: boolean; detail?: string; trailing?: ReactNode; tall?: boolean; leaf?: boolean; avatar?: { name: string; color?: GroupColor } }
 export interface SidebarHeadingProps { title: string; count?: number; open?: boolean; accessory?: ReactNode }
 export interface SidebarStateProps { icon: string; tint?: string; title: string; detail?: string }
@@ -113,6 +115,10 @@ export interface MateQuestionProps { prompt: string; of?: string; folded?: boole
   thread?: { name: string; owner?: boolean; text: string }[]; waiting?: string; mode?: "consult" | "sendBack"; draft?: string; ready?: boolean; style?: CSSProperties }
 export interface MateStandingProps { state: RequestState; files?: number; subagents?: number; context?: number; terminal?: boolean; style?: CSSProperties }
 export interface MateReplyProps { text?: string; placeholder?: string; focused?: boolean; running?: boolean; terminal?: boolean; model?: string; effort?: string; style?: CSSProperties; children?: ReactNode }
+type AskMate = { name: string; project: string; color?: GroupColor; status?: string };
+export interface MateAskBarProps { mate?: AskMate; text?: string; mates?: AskMate[]; recent?: { title: string; name: string; color?: GroupColor; state?: RequestState }[]; picks?: AskMate[]; selected?: number;
+  along?: { title: string; detail: string; on?: boolean }[]; style?: CSSProperties }
+export interface MateSentToastProps { name: string; project: string; color?: GroupColor; title: string; style?: CSSProperties }
 
 // ---- Changes ----
 type ChangedFile = { path: string; badge?: "U" | "A" | "M" | "D"; selected?: boolean };

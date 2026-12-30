@@ -271,7 +271,7 @@ C.ActivityBar = function ActivityBar(p) {
 };
 
 // ---- Status bar ----------------------------------------------------------------------------------
-// footerItem: bare text for what you read, a 22 pt capsule for what you press.
+// footerItem: bare text. What you press has 8 pt sides and a wash while the pointer is on it; nothing is filled at rest.
 C.StatusItem = function StatusItem(p) {
   return h(p.capsule ? "button" : "span", { type: p.capsule ? "button" : undefined, className: cx("cl-status-item", p.capsule && "is-capsule"),
     style: p.tone ? { color: "var(--" + p.tone + ")" } : null },
@@ -330,6 +330,20 @@ C.SidebarState = function SidebarState(p) {
 C.SidebarAction = function SidebarAction(p) {
   return h(C.SidebarRow, { icon: p.icon, label: p.title, ink: "var(--text-primary)" });
 };
+// SidebarViews (sidebarTop): what stands over every panel. The traffic lights and the fold button share the first 48 pt; the views are one
+// row of 32 pt squares, 40 apart, over a rule. Folded, the fold button and the views stand as a column under the lights.
+var VIEWS = [["mate", "person.crop.rectangle.stack", "依頼の一覧"], ["files", "folder", "ファイル"], ["search", "magnifyingglass", "検索 ⌘⇧F"], ["changes", "branch", "変更"],
+  ["tools", "hammer", "HTML ツール"], ["more", "ellipsis", "ほか: ファイルブラウザ、実行とデバッグ"], ["settings", "gearshape", "設定 ⌘,"]];
+C.SidebarViews = function SidebarViews(p) {
+  function view(id, name, label, on, dot) {
+    return h("button", { key: id, type: "button", title: label, "aria-label": dot ? label + ", あなた待ち" : label, "aria-pressed": on, className: cx("cl-view-btn", on && "is-on") },
+      h(C.Icon, { name: name, size: 16, weight: name === "ellipsis" ? 3 : 1.8 }), dot ? h("i") : null);
+  }
+  var fold = view("fold", "sidebar.left", (p.folded ? "サイドバーを広げる" : "サイドバーをたたむ") + " ⌘B");
+  return h("nav", { className: cx("cl-views", p.folded && "is-folded"), "aria-label": "サイドバー" },
+    h("div", { className: "cl-views-top" }, h(TrafficLights), p.folded ? null : fold),
+    h("div", { className: "cl-views-row" }, p.folded ? fold : null, VIEWS.map(function (v) { return view(v[0], v[1], v[2], p.on === v[0], v[0] === "mate" && p.waiting && p.on !== "mate"); })));
+};
 // A sidebar panel: the glass panel, sidebar-width wide unless `width` or its slot on a canvas says otherwise. Its head is the Popover's head band (tile, title, badge,
 // chip or trailing control over a faint hairline); `foot` is the Popover's foot band under the list.
 C.SidebarPanel = function SidebarPanel(p) {
@@ -339,8 +353,8 @@ C.SidebarPanel = function SidebarPanel(p) {
     p.badge ? h("span", { className: "cl-count detail" }, p.badge) : null,
     h("span", { style: { flex: 1 } }),
     p.chip ? h("span", { className: "cl-popover-chip detail" }, p.chip) : null, p.trailing) : null;
-  return h(C.GlassPanel, { variant: "panel", className: "cl-sidebar", style: Object.assign(p.width ? { width: p.width } : {}, p.style) },
-    head, h("div", { className: "cl-sidebar-list" }, p.children), p.foot ? h("div", { className: "cl-sidebar-foot" }, p.foot) : null);
+  return h(C.GlassPanel, { variant: "panel", className: cx("cl-sidebar", p.folded && "is-folded"), style: Object.assign(p.width ? { width: p.width } : {}, p.style) },
+    p.view ? h(C.SidebarViews, { on: p.view, folded: p.folded, waiting: p.waiting }) : null, head, h("div", { className: "cl-sidebar-list" }, p.children), p.foot ? h("div", { className: "cl-sidebar-foot" }, p.foot) : null);
 };
 
 // ---- Panes ---------------------------------------------------------------------------------------
@@ -1248,6 +1262,36 @@ C.MateReply = function MateReply(p) {
     p.running ? h("button", { type: "button", className: "cl-mate-icon is-stop", "aria-label": "止める", title: "止める" }, h("i")) : null,
     h("button", { type: "button", className: cx("cl-mate-send", (p.text || p.children) && "is-ok"), disabled: !(p.text || p.children), "aria-label": "送る", title: "送る" }, h(C.Icon, { name: "arrow.up", size: 15, weight: 3 }))),
     p.text || p.children ? quiet("cl-mate-hint detail", "⇧↩ で改行") : null);
+};
+
+// MateAskBar (⌘⇧I, 640 wide): one bar over any screen to ask any Mate. Nobody chosen: the Mates as chips and the recent requests. `picks`: the
+// names that match what is typed. `mate`: chosen, with what goes `along`. mates, picks: {name, project, color, status}; recent: {title, name, color, state}.
+C.MateAskBar = function MateAskBar(p) {
+  var sel = p.selected || 0, to = p.mate;
+  function keys(list) { return h("div", { className: "cl-ask-foot detail" }, list.map(function (k) { return h(React.Fragment, { key: k[0] }, h("kbd", null, k[0]), h("span", null, k[1])); })); }
+  function head(title, note) { return h("div", { className: "cl-ask-head detail" }, title, note ? h("span", null, note) : null); }
+  function face(m, size, state) { return h(C.MateAvatar, { name: m.name, color: m.color, state: state || "idle", size: size }); }
+  return h(C.GlassPanel, { variant: "palette", className: "cl-ask", style: p.style },
+    h("div", { className: "cl-ask-field" }, to ? h("span", { className: "cl-ask-to detail-strong" }, face(to, 16), "@" + to.name) : null,
+      h("div", { className: "cl-ask-text body", style: { color: p.text ? "var(--text-primary)" : "var(--text-quiet)" } }, p.text || (to ? "頼むことを書く" : "@ で相手を選んで、頼むことを書く"))),
+    p.picks ? h("div", { className: "cl-ask-list" }, head("Mate"), p.picks.map(function (m, i) {
+      return h("div", { key: m.project, className: cx("cl-ask-row", i === sel && "is-on") }, face(m, 20), h("span", { className: "label-strong" }, m.name),
+        h("span", { className: "detail cl-msg-quiet", style: { flex: 1 } }, [m.project, m.status].filter(Boolean).join(" · ")), i === sel ? h("kbd", null, "↩") : null); }))
+    : to ? (p.along || []).length ? h("div", { className: "cl-ask-list" }, head("添える"), p.along.map(function (a) {
+      return h("div", { key: a.title, role: "checkbox", "aria-checked": !!a.on, className: "cl-ask-row" }, h("span", { style: { color: a.on ? "var(--text-primary)" : "var(--text-quiet)" } }, h(C.Icon, { name: a.on ? "checkmark.square.fill" : "square", size: 14 })),
+        h("span", { className: "label-strong" }, a.title), h("span", { className: "detail cl-msg-quiet" }, a.detail)); })) : null
+    : h("div", { className: "cl-ask-list" }, head("相手", "開いている Project の Mate が先頭"),
+      h("div", { className: "cl-ask-chips" }, (p.mates || []).map(function (m, i) { return h("span", { key: m.project, className: cx("cl-ask-chip detail-strong", !i && "is-on") }, face(m, 18), "@" + m.name, h("span", { className: "detail cl-msg-quiet" }, m.project)); })),
+      (p.recent || []).length ? head("最近の依頼") : null, (p.recent || []).map(function (r) {
+        return h("div", { key: r.title, className: "cl-ask-row" }, face(r, 18, r.state), h("span", { className: "label-strong" }, r.title), h("span", { className: "detail cl-msg-quiet" }, r.name)); })),
+    keys(p.picks ? [["↑↓", "選ぶ"], ["↩", "決める"], ["esc", "戻る"]] : to ? [["/", "skill"], ["⌘V", "画像を貼る"], ["↩", "頼む"], ["⇧↩", "改行"], ["⌘⇧↩", "頼んでスレッドを開く"]] : [["@", "相手を選ぶ"], ["↩", "頼む"], ["esc", "閉じる"]]));
+};
+// MateSentToast: 340 wide at the bottom right for 8 s after a request is sent from the bar.
+C.MateSentToast = function MateSentToast(p) {
+  return h(C.GlassPanel, { variant: "sheet", className: "cl-ask-sent", style: p.style }, h(C.MateAvatar, { name: p.name, color: p.color, state: "running", size: 26 }),
+    h("div", null, h("div", { className: "cl-row-gap" }, h("span", { className: "cl-dot", style: { background: "var(--success)" } }), h("span", { className: "detail-strong", style: { flex: 1 } }, p.name + " が受けました"), h("span", { className: "detail cl-msg-quiet" }, "いま")),
+      h("div", { className: "detail cl-msg-quiet cl-ellipsis" }, p.project + " · " + p.title + " · 新しいセッション"),
+      h("div", { className: "cl-row-gap" }, h(C.Button, { className: "is-strong" }, "Mate で見る"), h(C.Button, null, "取り消す"))));
 };
 
 // ---- Changes (ClairReviewViews.swift ChangesList, CommitBox) -------------------------------------

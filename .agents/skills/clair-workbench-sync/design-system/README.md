@@ -63,11 +63,11 @@ Clair is a native macOS workbench for running coding agents beside an editor and
 
 ## Building screens
 
-- Put a screen on `Clair.Wallpaper`: a `Clair.SidebarPanel` with the row of screen icons at its head (canvas `RefineMain`), the pane cards (`Clair.Pane`) inset by 8, then the `Clair.StatusBar` (26). The older screens have a `Clair.Titlebar` column and a `Clair.ActivityBar` in place of that row.
+- Put a screen on `Clair.Wallpaper`: a `Clair.SidebarPanel` with its `view` set (that draws the lights and the row of view icons), the pane cards (`Clair.Pane`) inset by 8, then the `Clair.StatusBar` (26). The canvas screen `Main` is the example.
 - Open each sidebar panel with its head (`SidebarPanel` `title`/`icon`), and build it from `SidebarHeading`, `SidebarRow`, `SidebarState`, `SidebarNote` and `SidebarAction`. They share one geometry: an 8 pt inset, 24 pt rows, text at 16 pt, 16 pt per level.
 - The Mate screen: the request list on the left, the open request in the middle. The list is `MateRow`s under `SidebarHeading`s. The thread is a `MateThreadHeader`, then `MessageRow`s (with `MateReport`, `MateApproval` and `MateFile` inside them) and a `MateWorking`; at its foot a `MateQuestion` when something is asked, then `MateStanding` and `MateReply`. Colour is on the word that says the state (`MateState`); the only filled row is the open one.
 - The 変更 panel is a `ChangesList` in a `SidebarPanel`.
-- `DecisionSheet`, `BoardColumn`, `BoardCard`, `BoardChip`, `ScreenSwitch`, `ActivityBar`, `Titlebar`, `TabGroup` and `SettingsModeBadge` draw parts the app has retired. They stay so the older canvas screens still open; do not start a screen from them.
+- `DecisionSheet`, `BoardColumn`, `BoardCard`, `BoardChip`, `ScreenSwitch`, `ActivityBar`, `Titlebar`, `TabGroup` and `SettingsModeBadge` draw parts the app has retired. No canvas screen uses them any more; do not start one from them.
 
 ## Consuming this system
 

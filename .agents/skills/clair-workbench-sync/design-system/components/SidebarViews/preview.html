@@ -1,0 +1,14 @@
+<!-- @dsCard group="Sidebar" height=420 -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>SidebarViews</title><style>html,body,#root{height:100%;margin:0}</style></head>
+<body>
+<div id="root" class="cl-stage "></div>
+<script>
+  var X = window.Clair, h = React.createElement;
+  ReactDOM.createRoot(document.getElementById('root')).render(h('div', { style: { display: 'flex', gap: 24 } },
+    h(X.SidebarPanel, { view: 'mate', style: { height: 380 } }), h(X.SidebarPanel, { view: 'changes', waiting: true, title: '変更', icon: 'branch', badge: 3, chip: 'main', style: { height: 380 } }),
+    h(X.SidebarPanel, { view: 'mate', folded: true, style: { height: 380 } })));
+</script>
+</body>
+</html>

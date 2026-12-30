@@ -14,12 +14,14 @@ Clair's look is held in two claude.ai artifacts, both private to the owner:
   what colour means, type, space, shape, motion. Read it before deciding
   anything a screen does not literally draw.
 - **Clair UI** (Design canvas) — `https://claude.ai/artifact/34xrfsdrHsbJLCVEVXWA3q`.
-  1440 × 900 Mac screens composed from those components, in rows: IDE,
-  エージェント, Git とファイル, 設定とシステム. A screen draws an element by
-  mounting its component, never by a screenshot or hand-drawn copy. Overlay
-  screens (`Editing`, `Palette`, `Settings`, `System`, `Windows`, `QuickLook`)
-  `<dc-import>` the screen under them, so a change to `Main` or `Board` shows
-  through.
+  1440 × 900 Mac screens composed from those components, in rows: 依頼と会話,
+  どこからでも頼む(⌘⇧I), ファイルとエディタ, Git, 設定とシステム, plus iPhone
+  proposals and 数値の決まり. A screen draws an element by mounting its
+  component, never by a screenshot or hand-drawn copy. `Main` is the whole
+  window and takes props (`view`, `talk`, `folded`, `past`, `terminal`, …);
+  most other screens `<dc-import>` it, so a change to `Main` shows through.
+  A proposal that ships replaces the screen it changes and its own frames are
+  removed, so the canvas only holds the app as it is and what is still open.
 
 The old single-file canvas (`https://claude.ai/code/artifact/8e7aded4-c0f1-46e4-af9c-4b9501ff4ce1`)
 is an archive since 2026-12-05. Its `使用状況` board is still the design for
@@ -85,7 +87,7 @@ screen sits, the row titles, the `designSystems` record) and one
 - A screen loads, after the `support.js` line, `ds/clair/tokens.css`,
   `ds/clair/components/bundle.css` and `ds/clair/components/bundle.js`, then
   mounts components with
-  `<x-import component-from-global-scope="Clair.Titlebar" groups="{{groups}}">`.
+  `<x-import component-from-global-scope="Clair.SidebarViews" on="{{view}}">`.
   Attributes are props (kebab-case → camelCase); arrays and objects come from
   `renderVals()` through `{{ }}`; element content is `children`.
 - Screen composition rules are in the design system README (Consuming this
