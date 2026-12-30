@@ -189,6 +189,7 @@ import Testing
       #expect(bar.knobProportion < 0.5)
       #expect(bar.doubleValue == 1)  // following output: the knob sits at the bottom
       bar.isHidden = false
+      try await wait { bar.layer?.superlayer != nil }  // AppKit attaches it on the next display pass
       #expect(bar.layer?.superlayer === view.layer)  // composited above libghostty's own layer
       let image = try #require(bar.bitmapImageRepForCachingDisplay(in: bar.bounds))
       bar.cacheDisplay(in: bar.bounds, to: image)

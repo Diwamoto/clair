@@ -760,13 +760,14 @@
     override func drawKnob() {
       let k = rect(for: .knob), b = bounds, pad = Self.endPad
       // A slim pill held `endPad` off each end: shifted (not clipped) so its length still reads as the proportion.
+      // Across the bar it goes by our own width: macOS 27 lays the knob out for AppKit's full one, half outside the bar.
       var r: CGRect
       if k.height > k.width {
-        r = k.insetBy(dx: 2, dy: 0)
+        r = CGRect(x: b.minX + 2, y: k.minY, width: b.width - 4, height: k.height)
         r.size.height = min(r.height, b.height - 2 * pad)
         r.origin.y = min(max(r.minY, b.minY + pad), b.maxY - pad - r.height)
       } else {
-        r = k.insetBy(dx: 0, dy: 2)
+        r = CGRect(x: k.minX, y: b.minY + 2, width: k.width, height: b.height - 4)
         r.size.width = min(r.width, b.width - 2 * pad)
         r.origin.x = min(max(r.minX, b.minX + pad), b.maxX - pad - r.width)
       }
