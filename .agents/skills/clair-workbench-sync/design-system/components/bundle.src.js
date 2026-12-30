@@ -52,6 +52,7 @@ var GLYPH = {
   "plusminus": "M12 4v8M8 8h8M7 18h10",
   "arrow.triangle.2.circlepath": "M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3M18 3v4h-4M6 21v-4h4",
   "sidebar.left": "M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM9 4v16",
+  "clock": "M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16zM12 8v4l3 2",
   "bell": "M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0",
   "bell.slash": "M6 16V11a6 6 0 0 1 9.5-4.9M18 11v5l1.5 2H8M10 20.5a2 2 0 0 0 4 0M4 4l16 16",
   "checkmark.circle": "M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16zM8.5 12.2l2.4 2.4 4.6-4.8",
@@ -388,7 +389,7 @@ C.SettingsRow = function SettingsRow(p) {
 };
 // SettingsSectionIcon: a rounded square (size / 4) in a GROUP colour, or surface-active, with a white glyph (panel-deep on green / amber).
 var SECTION_ICON = { "一般": ["gearshape"], "エディタ": ["chevron.left.forwardslash.chevron.right", "blue"], "ターミナル": ["terminal"],
-  "AIプロバイダー": ["sparkles", "purple"], "通知": ["bell", "red"], "モバイル": ["iphone", "blue"], "使用状況": ["chart.bar", "green"],
+  "AIプロバイダー": ["sparkles", "purple"], "通知": ["bell", "red"], "スケジュール": ["clock"], "モバイル": ["iphone", "blue"], "使用状況": ["chart.bar", "green"],
   "アップデート": ["arrow.down.circle", "amber"] };
 C.SettingsSectionIcon = function SettingsSectionIcon(p) {
   var g = SECTION_ICON[p.section] || ["gearshape"], size = p.size || 24, light = g[1] === "green" || g[1] === "amber";
@@ -396,18 +397,19 @@ C.SettingsSectionIcon = function SettingsSectionIcon(p) {
     background: g[1] ? "var(--group-" + g[1] + ")" : "var(--surface-active)", color: light ? "var(--panel-deep)" : "#fff" } },
     h(C.Icon, { name: g[0], size: size * 0.5, weight: 2.2 }));
 };
-// The settings inspector (ADR-0040): a 400 pt palette sheet floating right, 20 pt in, from under the titlebar to above the status bar.
+// Settings. `panel`: as the app has it now, inside the sidebar at 400 wide, with no sheet and no ✕. Without it, the floating
+// inspector of ADR-0040, for the older canvas screens.
 // Header 44 (‹ and the section's icon inside a section, the title, ✕), the 30 pt pill search well, then the section list
 // (groups of 44 pt rows in glass-card-fill boxes) or the section's cards (children).
-var SETTINGS_GROUPS = [["一般", "エディタ", "ターミナル"], ["AIプロバイダー", "通知", "モバイル"], ["使用状況", "アップデート"]];
+var SETTINGS_GROUPS = [["一般", "エディタ", "ターミナル"], ["AIプロバイダー", "通知", "スケジュール", "モバイル"], ["使用状況", "アップデート"]];
 C.SettingsInspector = function SettingsInspector(p) {
   var section = p.section;
-  return h("aside", { className: "cl-glass cl-glass-palette cl-inspector", style: p.style },
+  return h("aside", { className: p.panel ? "cl-inspector is-panel" : "cl-glass cl-glass-palette cl-inspector", style: p.style },
     h("div", { className: "cl-inspector-head" },
       section ? [h("span", { key: "b", className: "cl-inspector-back" }, h(C.Icon, { name: "chevron.left", size: 12, weight: 2.4 })),
         h(C.SettingsSectionIcon, { key: "i", section: section, size: 20 })] : null,
       h("span", { className: "label-strong", style: { flex: 1, color: "var(--text-primary)" } }, section || "設定"),
-      h("span", { className: "cl-inspector-close" }, h(C.Icon, { name: "xmark", size: 14 }))),
+      p.panel ? null : h("span", { className: "cl-inspector-close" }, h(C.Icon, { name: "xmark", size: 14 }))),
     h("div", { className: "cl-inspector-search detail" }, h(C.Icon, { name: "magnifyingglass", size: 12 }),
       h("span", { style: { color: p.query ? "var(--text-primary)" : "var(--text-quiet)" } }, p.query || "設定を検索")),
     h("div", { className: "cl-inspector-body" }, section || p.children ? p.children : SETTINGS_GROUPS.map(function (g, i) {
@@ -1248,7 +1250,7 @@ C.MateReply = function MateReply(p) {
     p.text || p.children ? quiet("cl-mate-hint detail", "⇧↩ で改行") : null);
 };
 
-// ---- Changes (ClairReviewViews.swift ReviewSidebar, CommitBox) -------------------------------------
+// ---- Changes (ClairReviewViews.swift ChangesList, CommitBox) -------------------------------------
 // Two lists, what the next commit takes and what it leaves. A file is one line with its folder beside the name.
 // files: {path, badge: "U" | "A" | "M" | "D", selected}.
 C.ChangesList = function ChangesList(p) {

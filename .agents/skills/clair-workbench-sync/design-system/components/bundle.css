@@ -143,7 +143,7 @@
 .cl-pane-body { flex: 1; min-height: 0; }
 .cl-pane-header { position: relative; box-sizing: border-box; height: 34px; padding: 0 8px 0 12px; display: flex; align-items: center; gap: 8px;
   background: var(--canvas); box-shadow: inset 0 -1px 0 var(--line-separator); flex-shrink: 0; }
-.cl-pane-header.is-stack { padding: 0 6px; gap: 2px; }
+.cl-pane-header.is-stack { padding: 0 8px; gap: 4px; }
 .cl-pane-grip { position: absolute; top: 4px; left: 50%; margin-left: -14px; width: 28px; height: 3px; border-radius: 999px; background: var(--line-edge); transition: opacity var(--duration-overlay) ease-out; }
 .cl-pane-icon { width: 14px; display: inline-flex; justify-content: center; flex-shrink: 0; }
 .cl-pane-label { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -161,12 +161,13 @@
 .cl-settings-control { flex-shrink: 0; display: inline-flex; align-items: center; gap: 8px; }
 .cl-section-icon { flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; }
 .cl-inspector { width: 400px; display: flex; flex-direction: column; box-shadow: inset 0 0 0 1px var(--line-edge), inset 0 1px 0 var(--glass-rim), var(--shadow-overlay); overflow: hidden; font-family: var(--font-sans); }
+.cl-inspector.is-panel { box-shadow: none; }
 .cl-inspector-head { height: 48px; flex-shrink: 0; padding: 0 8px 0 16px; display: flex; align-items: center; gap: 8px; }
 .cl-inspector-back { width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; color: var(--text-quiet); margin-left: -4px; }
 .cl-inspector-close { width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; color: var(--text-quiet); }
 .cl-inspector-search { height: 32px; flex-shrink: 0; margin: 0 8px 8px; padding: 0 8px; display: flex; align-items: center; gap: 8px; border-radius: var(--radius-control);
   background: var(--glass-well-fill); box-shadow: inset 0 0 0 1px var(--line-separator); color: var(--text-quiet); }
-.cl-inspector-body { flex: 1; min-height: 0; overflow: hidden; padding: 4px 12px 16px; display: flex; flex-direction: column; gap: 16px; }
+.cl-inspector-body { flex: 1; min-height: 0; overflow: hidden; padding: 4px 8px 16px; display: flex; flex-direction: column; gap: 16px; }
 .cl-settings-box.is-list { padding: 0; }
 .cl-inspector-section { min-height: 44px; padding: 0 12px; display: flex; align-items: center; gap: 8px; position: relative; }
 .cl-mode-badge { height: 32px; padding: 0 16px; display: inline-flex; align-items: center; gap: 8px; border-radius: 999px; white-space: nowrap; font-family: var(--font-sans);
@@ -551,7 +552,7 @@ button.cl-mate-word.cl-mate-word { height: var(--row-control); padding: 0 8px; b
 button.cl-mate-send.cl-mate-send { width: 32px; height: 32px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 999px; background: var(--wash-soft); color: var(--text-quiet); } button.cl-mate-send.is-ok { background: var(--text-primary); color: var(--chrome-raised); }
 .cl-mate-hint { position: absolute; right: 32px; bottom: 0; color: var(--text-quiet); }
 
-/* Changes list — ClairReviewViews.swift ReviewSidebar */
+/* Changes list — ClairReviewViews.swift ChangesList */
 .cl-changes { height: 100%; display: flex; flex-direction: column; font-family: var(--font-sans); }
 .cl-changes-commit { padding: 8px; display: flex; flex-direction: column; gap: 8px; } .cl-changes-commit .cl-btn { justify-content: center; } .cl-changes-commit .cl-field { padding: 8px; font-size: 14px; }
 .cl-changes-list { flex: 1; min-height: 0; overflow: auto; } .cl-row.cl-change { height: var(--row-control); padding-left: 8px; } .cl-change-name { white-space: nowrap; }
