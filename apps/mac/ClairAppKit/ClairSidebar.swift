@@ -4,21 +4,21 @@ import ClairDesignSystem
 
 /// The sidebar's one design system: every panel (explorer, changes, file browser, sessions, HTML tools, debug)
 /// opens with a `SidebarPanelHead` and builds its rows, headings and empty states from these, so geometry and type match.
-/// Geometry: an 8pt inset, a rounded 26pt row with 8pt inner padding (text starts at 16pt), 12pt per level.
+/// Geometry: an 8pt inset, a rounded 24pt row with 8pt inner padding (text starts at 16pt), 16pt per level.
 enum SidebarStyle {
-  static let rowHeight: CGFloat = RowHeight.default
+  static let rowHeight: CGFloat = RowHeight.compact
   static let inset: CGFloat = 8
-  static let indent: CGFloat = 12
+  static let indent: CGFloat = 16
   /// Where a row's text (and every heading) starts: inset + inner padding.
   static let lead: CGFloat = 16
-  static var title: Font { Typography.font(Typography.sidebar) }
-  static var titleStrong: Font { Typography.font(Typography.sidebarStrong) }
-  static var detail: Font { Typography.font(Typography.chrome) }
+  static var title: Font { Typography.font(Typography.label) }
+  static var titleStrong: Font { Typography.font(Typography.labelStrong) }
+  static var detail: Font { Typography.font(Typography.detail) }
   /// A section heading: the micro step, semibold and tracked, in secondary ink, so it reads
   /// apart from both the glass and the muted notes under it (2026-12-05 owner, pattern A).
-  static var heading: Font { .system(size: Typography.micro.size, weight: .semibold) }
+  static var heading: Font { Typography.font(Typography.detailStrong) }
   static let headingTracking: CGFloat = 0.6
-  static var headingInk: Color { DesignTokens.Color.textSecondary }
+  static var headingInk: Color { DesignTokens.Color.textQuiet }
 }
 
 /// A row: inset, rounded, hover wash, selection. `trailing` sits over the row (not inside the
@@ -47,7 +47,7 @@ struct SidebarRow<Content: View, Trailing: View>: View {
           .font(SidebarStyle.title)
           .padding(.leading, SidebarStyle.lead - SidebarStyle.inset + CGFloat(depth) * SidebarStyle.indent)
           .padding(.trailing, SidebarStyle.lead - SidebarStyle.inset)
-          .padding(.vertical, height == nil ? 6 : 0)
+          .padding(.vertical, height == nil ? 8 : 0)
           .frame(height: height)
           .frame(maxWidth: .infinity, alignment: .leading)
           .sidebarSelection(selected)
@@ -60,7 +60,7 @@ struct SidebarRow<Content: View, Trailing: View>: View {
     .background(alignment: .leading) {
       if depth > 0 {
         HStack(spacing: SidebarStyle.indent - 1) {
-          ForEach(0..<depth, id: \.self) { i in Rectangle().fill(DesignTokens.Glass.guide).frame(width: 1).opacity(i == 0 && !rootGuide ? 0 : 1) }
+          ForEach(0..<depth, id: \.self) { i in Rectangle().fill(DesignTokens.Line.separator).frame(width: 1).opacity(i == 0 && !rootGuide ? 0 : 1) }
         }.padding(.leading, SidebarStyle.lead + 5)
       }
     }
@@ -73,7 +73,7 @@ struct SidebarChevron: View {
   let open: Bool
   init(open: Bool) { self.open = open }
   var body: some View {
-    Image(systemName: "chevron.right").font(.system(size: Typography.micro.size, weight: .semibold)).foregroundStyle(DesignTokens.Color.textTertiary)
+    Image(systemName: "chevron.right").font(.system(size: Typography.glyph, weight: .semibold)).foregroundStyle(DesignTokens.Color.textQuiet)
       .rotationEffect(.degrees(open ? 90 : 0)).frame(width: 10)
   }
 }
@@ -92,15 +92,15 @@ struct SidebarPanelHead<Trailing: View>: View {
   var body: some View {
     let head = HStack(spacing: 8) {
       FooterTile(icon: icon, mark: mark)
-      Text(title).font(Typography.font(Typography.title)).foregroundStyle(DesignTokens.Color.textPrimary).lineLimit(1).truncationMode(.middle)
-      if let badge, badge > 0 { FooterBadge(count: badge) }
+      Text(title).font(Typography.font(Typography.labelStrong)).foregroundStyle(DesignTokens.Color.textPrimary).lineLimit(1).truncationMode(.middle)
+      if let badge, badge > 0 { Text(verbatim: "\(badge)").font(SidebarStyle.detail).monospacedDigit().foregroundStyle(DesignTokens.Color.textQuiet) }
       Spacer(minLength: 8)
-      HStack(spacing: 6) { trailing() }.font(SidebarStyle.detail).foregroundStyle(DesignTokens.Color.textTertiary)
+      HStack(spacing: 8) { trailing() }.font(SidebarStyle.detail).foregroundStyle(DesignTokens.Color.textQuiet)
     }
-    .padding(.horizontal, SidebarStyle.lead - 4).padding(.vertical, 10).contentShape(Rectangle())
+    .padding(.horizontal, SidebarStyle.lead - 4).padding(.vertical, 8).contentShape(Rectangle())
     VStack(spacing: 0) {
       if let action { Button(action: action) { head }.buttonStyle(.plain) } else { head }
-      Rectangle().fill(DesignTokens.Line.hairlineFaint).frame(height: 1)
+      Rectangle().fill(DesignTokens.Line.separator).frame(height: 1)
     }
     .padding(.bottom, 4)
     .accessibilityElement(children: .contain).accessibilityAddTraits(.isHeader)
@@ -118,8 +118,8 @@ struct SidebarChip: View {
   let text: String
   init(_ text: String) { self.text = text }
   var body: some View {
-    Text(text).font(SidebarStyle.detail).foregroundStyle(DesignTokens.Color.textTertiary).lineLimit(1).truncationMode(.middle)
-      .padding(.horizontal, 8).padding(.vertical, 2).controlFill(on: false)
+    Text(text).font(SidebarStyle.detail).foregroundStyle(DesignTokens.Color.textQuiet).lineLimit(1).truncationMode(.middle)
+      .padding(.horizontal, 8).padding(.vertical, 4).controlFill(on: false)
   }
 }
 
@@ -135,8 +135,8 @@ struct SidebarState: View {
     FooterState(icon: icon, tint: tint, title: title, detail: detail)
       .font(SidebarStyle.detail)
       .frame(maxWidth: .infinity, alignment: .leading)
-      .background(DesignTokens.Wash.faint, in: shape)
-      .overlay(shape.strokeBorder(DesignTokens.Line.hairlineFaint))
+      .background(DesignTokens.Wash.soft, in: shape)
+      .overlay(shape.strokeBorder(DesignTokens.Line.separator))
       .padding(.horizontal, SidebarStyle.inset).padding(.vertical, 4)
   }
 }
@@ -153,19 +153,19 @@ struct SidebarHeading<Accessory: View>: View {
     self.title = title; self.count = count; self.open = open; self.accessory = accessory()
   }
   var body: some View {
-    let label = HStack(spacing: 6) {
+    let label = HStack(spacing: 8) {
       if let open { SidebarChevron(open: open.wrappedValue) }
       Text(title).font(open == nil ? SidebarStyle.heading : SidebarStyle.titleStrong).tracking(open == nil ? SidebarStyle.headingTracking : 0).foregroundStyle(SidebarStyle.headingInk).lineLimit(1)
-      if let count, count > 0 { FooterBadge(count: count) }
+      if let count, count > 0 { Text(verbatim: "\(count)").font(SidebarStyle.detail).monospacedDigit().foregroundStyle(SidebarStyle.headingInk) }
       Spacer(minLength: 0)
     }.contentShape(Rectangle())
-    return HStack(spacing: 6) {
+    return HStack(spacing: 8) {
       // Only a folding heading is a button: a disabled one would dim the title to near the glass.
       if let open { Button { open.wrappedValue.toggle() } label: { label }.buttonStyle(.plain) } else { label }
-      accessory.font(SidebarStyle.detail).foregroundStyle(DesignTokens.Color.textMuted)
+      accessory.font(SidebarStyle.detail).foregroundStyle(DesignTokens.Color.textQuiet)
     }
     .padding(.horizontal, SidebarStyle.lead)
-    .padding(.top, 14).padding(.bottom, 4)
+    .padding(.top, 16).padding(.bottom, 4)
     .accessibilityAddTraits(.isHeader)
   }
 }
@@ -178,9 +178,9 @@ extension View {
 
   /// The panel's foot: the status bar card's foot band (a faint hairline over wash-faint) under the scrolling list.
   func sidebarFoot() -> some View {
-    padding(.horizontal, 12).padding(.vertical, 10).frame(maxWidth: .infinity)
-      .background(DesignTokens.Wash.faint)
-      .overlay(alignment: .top) { Rectangle().fill(DesignTokens.Line.hairlineFaint).frame(height: 1) }
+    padding(.horizontal, 12).padding(.vertical, 8).frame(maxWidth: .infinity)
+      .background(DesignTokens.Wash.soft)
+      .overlay(alignment: .top) { Rectangle().fill(DesignTokens.Line.separator).frame(height: 1) }
   }
 }
 
@@ -189,10 +189,10 @@ struct SidebarNote: View {
   let text: String
   init(_ text: String) { self.text = text }
   var body: some View {
-    Text(text).font(SidebarStyle.detail).foregroundStyle(DesignTokens.Color.textMuted).lineSpacing(2)
+    Text(text).font(SidebarStyle.detail).foregroundStyle(DesignTokens.Color.textQuiet).lineSpacing(2)
       .fixedSize(horizontal: false, vertical: true)
       .frame(maxWidth: .infinity, alignment: .leading)
-      .padding(.horizontal, SidebarStyle.lead).padding(.vertical, 6)
+      .padding(.horizontal, SidebarStyle.lead).padding(.vertical, 8)
   }
 }
 #endif

@@ -1205,15 +1205,15 @@ import Foundation
     let action: String
     let onTap: () -> Void
     var body: some View {
-      HStack(spacing: 10) {
+      HStack(spacing: 8) {
         Image(systemName: "bolt.horizontal.circle").foregroundStyle(C.attention)
         Text(tr("ターミナルとの接続が切れました")).foregroundStyle(C.textPrimary)
         Button(action, action: onTap)
       }
-      .font(Typography.font(Typography.chrome))
+      .font(Typography.font(Typography.detail))
       .padding(.horizontal, 12).padding(.vertical, 8)
-      .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Radius.overlay))
-      .overlay(RoundedRectangle(cornerRadius: Radius.overlay).stroke(C.divider))
+      .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Radius.card))
+      .overlay(RoundedRectangle(cornerRadius: Radius.card).stroke(C.divider))
       .accessibilityElement(children: .contain)
     }
   }

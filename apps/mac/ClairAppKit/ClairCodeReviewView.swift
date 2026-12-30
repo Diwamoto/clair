@@ -72,19 +72,19 @@
       ScrollView([.vertical, .horizontal]) {
         LazyVStack(alignment: .leading, spacing: 0) {
           if let stale = threads[0] {
-            Text(tr("行が変更されたため位置を特定できないコメント")).font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textTertiary)
-              .padding(.horizontal, 12).padding(.vertical, 6)
+            Text(tr("行が変更されたため位置を特定できないコメント")).font(Typography.font(Typography.detailStrong)).foregroundStyle(C.textQuiet)
+              .padding(.horizontal, 12).padding(.vertical, 8)
             ForEach(stale) { thread($0) }
           }
           ForEach(highlighted.indices, id: \.self) { i in
             let n = i + 1
             HStack(spacing: 0) {
-              Text("\(n)").font(font).foregroundStyle(selected == n ? C.textSecondary : C.lineNumber)
+              Text("\(n)").font(font).foregroundStyle(selected == n ? C.textPrimary : C.lineNumber)
                 .padding(.trailing, 8).frame(width: gutter, alignment: .trailing)
               Text(highlighted[i]).font(font).foregroundStyle(C.code).fixedSize().padding(.leading, 12).padding(.trailing, 24)
             }
             .frame(maxWidth: .infinity, minHeight: style.lineHeight, maxHeight: style.lineHeight, alignment: .leading)
-            .background(selected == n ? C.surfaceActive : .clear)
+            .background(selected == n ? DesignTokens.Wash.medium : .clear)
             .contentShape(Rectangle())
             // A click opens the composer; clicking its line again folds it back to the "+".
             .onTapGesture { if composing == n { composing = nil } else { selected = n; composing = n; draft = "" } }
@@ -92,10 +92,10 @@
             ForEach(threads[n] ?? []) { thread($0) }
           }
           if lines.count > Self.maxLines {
-            Text(tr("ファイルが長いため %@ 行で打ち切りました。", Self.maxLines)).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary).padding(12)
+            Text(tr("ファイルが長いため %@ 行で打ち切りました。", Self.maxLines)).font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet).padding(12)
           }
         }
-        .padding(.vertical, 4).padding(.bottom, 56)  // room under the last line for the floating send button
+        .padding(.vertical, 4).padding(.bottom, 48)  // room under the last line for the floating send button
         .frame(minWidth: viewport.size.width, minHeight: viewport.size.height, alignment: .topLeading)
         .clairScroller()
       }
@@ -106,21 +106,21 @@
     private func thread(_ t: ReviewThread) -> some View {
       VStack(alignment: .leading, spacing: 4) {
         ForEach(t.comments) { c in
-          Text(c.body).font(Typography.font(Typography.chrome)).foregroundStyle(C.textSecondary).textSelection(.enabled)
+          Text(c.body).font(Typography.font(Typography.detail)).foregroundStyle(C.textPrimary).textSelection(.enabled)
         }
-        Button(tr("解決する")) { onResolve(t.id) }.buttonStyle(.hoverWash).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
+        Button(tr("解決する")) { onResolve(t.id) }.buttonStyle(.hoverWash).font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet)
       }
       .padding(8).frame(maxWidth: 520, alignment: .leading).background(C.chromeRaised, in: RoundedRectangle(cornerRadius: Radius.card))
-      .padding(.leading, 28).padding(.vertical, 4)
+      .padding(.leading, 24).padding(.vertical, 4)
     }
 
     private func addButton(_ n: Int, indent: CGFloat) -> some View {
       Button { composing = n; draft = "" } label: {
         HStack(spacing: 4) {
-          Image(systemName: "plus").font(Typography.font(Typography.chromeStrong))
-          Text(tr("コメント")).font(Typography.font(Typography.chrome))
+          Image(systemName: "plus").font(Typography.font(Typography.detailStrong))
+          Text(tr("コメント")).font(Typography.font(Typography.detail))
         }
-        .foregroundStyle(C.textSecondary).padding(.horizontal, 8).frame(height: RowHeight.compact)
+        .foregroundStyle(C.textQuiet).padding(.horizontal, 8).frame(height: RowHeight.compact)
         .background(C.chromeRaised, in: RoundedRectangle(cornerRadius: Radius.control))
       }
       .buttonStyle(.hoverWash).accessibilityLabel(tr("%@ 行目にコメント", n))
@@ -133,13 +133,13 @@
         composing = nil
       }
       return HStack(spacing: 8) {
-        TextField(tr("コメント"), text: $draft).textFieldStyle(.plain).font(Typography.font(Typography.chrome)).frame(width: 360)
+        TextField(tr("コメント"), text: $draft).textFieldStyle(.plain).font(Typography.font(Typography.detail)).frame(width: 360)
           .focused($field).onSubmit(submit)
           .task { await focusField { field = true } }
-        Button(tr("追加"), action: submit).buttonStyle(.hoverWash).foregroundStyle(C.textSecondary)
-        Button(tr("キャンセル")) { composing = nil }.buttonStyle(.hoverWash).foregroundStyle(C.textTertiary)
+        Button(tr("追加"), action: submit).buttonStyle(.hoverWash).foregroundStyle(C.textPrimary)
+        Button(tr("キャンセル")) { composing = nil }.buttonStyle(.hoverWash).foregroundStyle(C.textQuiet)
       }
-      .padding(8).background(C.chromeRaised, in: RoundedRectangle(cornerRadius: Radius.card)).padding(.leading, 28).padding(.vertical, 4)
+      .padding(8).background(C.chromeRaised, in: RoundedRectangle(cornerRadius: Radius.card)).padding(.leading, 24).padding(.vertical, 4)
     }
   }
 #endif

@@ -663,20 +663,20 @@
         // Hover washes the path; a click copies it and confirms with a toast.
         Button { copy(path); copiedAt = .now } label: {
           HStack(spacing: 4) {
-            if let name = repository(tab) { Text(name).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted).lineLimit(1) }
+            if let name = repository(tab) { Text(name).font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet).lineLimit(1) }
             ForEach(Array(parts.enumerated()), id: \.offset) { i, part in
-              if i > 0 || repository(tab) != nil { Text("›").font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted) }
-              Text(part).font(Typography.font(i == parts.count - 1 ? Typography.chromeStrong : Typography.chrome))
-                .foregroundStyle(i == parts.count - 1 ? C.textSecondary : C.textMuted).lineLimit(1)
+              if i > 0 || repository(tab) != nil { Text("›").font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet) }
+              Text(part).font(Typography.font(i == parts.count - 1 ? Typography.detailStrong : Typography.detail))
+                .foregroundStyle(i == parts.count - 1 ? C.textPrimary : C.textQuiet).lineLimit(1)
             }
-          }.padding(.horizontal, 4).padding(.vertical, 2)
+          }.padding(.horizontal, 4).padding(.vertical, 2)  // off the scale
         }
         .buttonStyle(.hoverWash).padding(.leading, -4)
         .help(tr("クリックで相対パスをコピー")).accessibilityLabel(tr("相対パスをコピー"))
         Spacer(minLength: 0)
         if let onPreview, TableFile.separator(path) != nil {
-          Button(action: onPreview) { Image(systemName: "tablecells").font(Typography.font(Typography.chrome)) }
-            .buttonStyle(.borderless).foregroundStyle(C.textSecondary)
+          Button(action: onPreview) { Image(systemName: "tablecells").font(Typography.font(Typography.detail)) }
+            .buttonStyle(.borderless).foregroundStyle(C.textQuiet)
             .help(tr("表で編集 (⌘⇧V)")).accessibilityLabel(tr("表エディタを開く"))
         }
       }.padding(.horizontal, 12).frame(height: 24).background(C.canvas)
@@ -685,8 +685,8 @@
     /// The breadcrumb's "copied" toast, under the 24px row; fades after 1.5s.
     @ViewBuilder private var copiedToast: some View {
       if copiedAt != nil {
-        Text(tr("パスをコピーしました")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textPrimary)
-          .padding(.horizontal, 10).padding(.vertical, 4)
+        Text(tr("パスをコピーしました")).font(Typography.font(Typography.detail)).foregroundStyle(C.textPrimary)
+          .padding(.horizontal, 8).padding(.vertical, 4)
           .sheetSurface()
           .padding(.top, 32).transition(.opacity)
           .task(id: copiedAt) {
@@ -702,7 +702,7 @@
     }
 
     private func note(_ s: String) -> some View {
-      Text(s).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
+      Text(s).font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet)
     }
   }
 
@@ -734,12 +734,12 @@
             Button(action: s.run) {
               HStack(spacing: 24) {
                 Text(s.title).frame(width: 150, alignment: .trailing)
-                Text(s.keys).frame(width: 60, alignment: .leading).foregroundStyle(C.textTertiary)
+                Text(s.keys).frame(width: 60, alignment: .leading).foregroundStyle(C.textQuiet)
               }.padding(.horizontal, 12).padding(.vertical, 4)
             }.buttonStyle(.hoverWash)
           }
         }
-        .font(Typography.font(Typography.chrome)).foregroundStyle(C.textSecondary)
+        .font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet)
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity)
       .background(C.canvas)
@@ -772,7 +772,7 @@
       }
       guard r.width > 0, r.height > 0 else { return }
       let radius = min(r.width, r.height) / 2
-      NSColor(hitPart == .knob ? C.textSecondary : C.textTertiary).withAlphaComponent(hitPart == .knob ? 0.7 : 0.4).setFill()
+      NSColor(hitPart == .knob ? C.textPrimary : C.textQuiet).withAlphaComponent(hitPart == .knob ? 0.7 : 0.4).setFill()
       NSBezierPath(roundedRect: r, xRadius: radius, yRadius: radius).fill()
     }
   }
@@ -844,8 +844,8 @@
       view.caretColor = resolved { NSColor(C.textPrimary).blended(withFraction: 0.9, of: NSColor(C.debugBlue)) ?? NSColor(C.textPrimary) }
       view.selectionColor = resolved { NSColor(C.debugBlue).withAlphaComponent(0.3) }
       view.gutterWidth = style.gutterWidth; view.showsLineNumbers = style.lineNumbers; view.showsWhitespace = style.showWhitespace
-      view.lineNumberColor = NSColor(C.lineNumber); view.currentLineNumberColor = NSColor(C.textTertiary)
-      view.blameAnnotation = blame; view.blameColor = NSColor(C.textMuted)
+      view.lineNumberColor = NSColor(C.lineNumber); view.currentLineNumberColor = NSColor(C.textQuiet)
+      view.blameAnnotation = blame; view.blameColor = NSColor(C.textQuiet)
       view.debugStoppedLine = debugLine; view.debugBreakpoints = debugBreakpoints
       view.debugLineColor = NSColor(C.debugBlue).withAlphaComponent(0.14)
       view.debugBreakpointColor = NSColor(C.danger)
@@ -982,14 +982,14 @@
 
     var body: some View {
       HStack(spacing: 8) {
-        Image(systemName: "arrow.triangle.merge").font(Typography.font(Typography.chrome)).foregroundStyle(C.attention)
+        Image(systemName: "arrow.triangle.merge").font(Typography.font(Typography.detail)).foregroundStyle(C.attention)
         if conflicts.isEmpty {
-          Text(tr("競合はすべて解決されました")).foregroundStyle(C.textSecondary)
+          Text(tr("競合はすべて解決されました")).foregroundStyle(C.textQuiet)
         } else {
-          Text(tr("競合 %@ 件", conflicts.count)).foregroundStyle(C.textSecondary)
+          Text(tr("競合 %@ 件", conflicts.count)).foregroundStyle(C.textQuiet)
           ForEach([-1, 1], id: \.self) { d in
             Button { step(d) } label: { Image(systemName: d < 0 ? "chevron.up" : "chevron.down") }
-              .buttonStyle(.hoverWash).foregroundStyle(C.textTertiary).help(d < 0 ? tr("前の競合") : tr("次の競合"))
+              .buttonStyle(.hoverWash).foregroundStyle(C.textQuiet).help(d < 0 ? tr("前の競合") : tr("次の競合"))
           }
           if let i = current {
             let c = conflicts[i]
@@ -1001,16 +1001,16 @@
         Spacer(minLength: 8)
         if !conflicts.isEmpty {
           Button(tr("Agent で解決")) { buffers.onAskAgent?(tr("@%@ の merge conflict を解決してください。", path)) }
-            .buttonStyle(.hoverWash).foregroundStyle(C.textSecondary)
+            .buttonStyle(.hoverWash).foregroundStyle(C.textQuiet)
         }
         Button(tr("解決済みにする")) { buffers.onMarkResolved?(path) }
-          .buttonStyle(.hoverWash).foregroundStyle(conflicts.isEmpty ? C.textPrimary : C.textMuted)
+          .buttonStyle(.hoverWash).foregroundStyle(conflicts.isEmpty ? C.textPrimary : C.textQuiet)
           .disabled(!conflicts.isEmpty).help(tr("保存して git add します"))
       }
-      .font(Typography.font(Typography.chrome)).lineLimit(1)
+      .font(Typography.font(Typography.detail)).lineLimit(1)
       .padding(.horizontal, 12).frame(height: RowHeight.control)
       .background(C.attention.opacity(0.08))
-      .overlay(alignment: .bottom) { Rectangle().fill(DesignTokens.Line.hairline).frame(height: 1) }
+      .overlay(alignment: .bottom) { Rectangle().fill(DesignTokens.Line.separator).frame(height: 1) }
       .accessibilityElement(children: .contain).accessibilityLabel(tr("マージ競合"))
     }
 

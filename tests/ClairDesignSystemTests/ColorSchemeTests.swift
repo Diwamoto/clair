@@ -22,11 +22,11 @@ final class ColorSchemeTests: XCTestCase {
   func testBodyTextContrast() {
     let C = DesignTokens.Color.self
     for light in [false, true] {
-      for (name, ink) in [("code", C.code), ("textPrimary", C.textPrimary), ("textSecondary", C.textSecondary), ("textTertiary", C.textTertiary)] {
+      for (name, ink) in [("code", C.code), ("textPrimary", C.textPrimary), ("textQuiet", C.textQuiet), ("attention", C.attention), ("danger", C.danger)] {
         let ratio = contrast(ink, C.canvas, light: light)
         XCTAssertGreaterThanOrEqual(ratio, 4.5, "\(name) light=\(light): \(ratio)")
       }
-      XCTAssertGreaterThanOrEqual(contrast(C.chromeInk, C.chrome, light: light), 4.5, "chromeInk light=\(light)")
+      XCTAssertGreaterThanOrEqual(contrast(C.textQuiet, C.chrome, light: light), 4.5, "textQuiet on chrome light=\(light)")
     }
   }
 

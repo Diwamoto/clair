@@ -8,26 +8,18 @@
   @testable import ClairWorkspace
 
   @MainActor final class ReviewViewsTests: XCTestCase {
-    func testChangesListFlattensSectionsIntoATreeAndHidesCollapsedFolders() {
+    func testChangesListIsWhatTheCommitTakesAndWhatItLeaves() {
       let changes = [
-        GitChange(path: "a/b/x.swift", index: "M", worktree: "M"),
-        GitChange(path: "a/b/y.swift", index: " ", worktree: "M"),
-        GitChange(path: "a/z.swift", index: " ", worktree: "M"),
         GitChange(path: "new.txt", index: "?", worktree: "?"),
+        GitChange(path: "a/b/x.swift", index: "M", worktree: "M"),
+        GitChange(path: "a/z.swift", index: " ", worktree: "M"),
       ]
-      let ids = { (collapsed: Set<String>) in ChangesList.entries(changes, collapsed: collapsed).map(\.id) }
+      let entries = ChangesList.entries(changes)
       // x.swift is both staged and changed: one row in each section, ids kept distinct.
-      XCTAssertEqual(ids([]), [
-        "staged#", "staged/d/a", "staged/d/a/b", "staged/f/a/b/x.swift",
-        "changes#", "changes/d/a", "changes/d/a/b", "changes/f/a/b/x.swift", "changes/f/a/b/y.swift", "changes/f/a/z.swift",
-        "untracked#", "untracked/f/new.txt",
-      ])
-      XCTAssertEqual(ids(["a/b"]), [
-        "staged#", "staged/d/a", "staged/d/a/b",
-        "changes#", "changes/d/a", "changes/d/a/b", "changes/f/a/z.swift",
-        "untracked#", "untracked/f/new.txt",
-      ])
-      XCTAssertEqual(ids(["a"]), ["staged#", "staged/d/a", "changes#", "changes/d/a", "untracked#", "untracked/f/new.txt"])
+      XCTAssertEqual(entries.map(\.id), ["staged#", "staged/f/a/b/x.swift", "changes#", "changes/f/a/b/x.swift", "changes/f/a/z.swift", "changes/f/new.txt"])
+      let targets = entries.compactMap { if case .file(_, _, let t) = $0 { t } else { nil } }
+      XCTAssertEqual(targets.map(\.staged), [true, false, false, false])
+      XCTAssertEqual(targets.map(\.untracked), [false, false, false, true], "a new file's diff is read from the file")
     }
 
     func testDiffRowsNumberNewSideOnly() {
@@ -114,9 +106,9 @@
     func testTwentyThousandChangeListModelStaysWithinInteractionBudget() {
       let changes = (0..<20_000).map { GitChange(path: "Sources/G\($0 % 100)/file\($0).swift", index: " ", worktree: "M") }
       let start = Date()
-      let rows = ChangesList.entries(changes, collapsed: [])
+      let rows = ChangesList.entries(changes)
       let elapsed = Date().timeIntervalSince(start)
-      XCTAssertEqual(rows.count, 1 + 1 + 100 + changes.count)  // header, Sources, G0…G99, files
+      XCTAssertEqual(rows.count, 1 + changes.count)
       XCTAssertLessThan(elapsed, 0.5, "20,000-change list model took \(elapsed)s")
     }
 

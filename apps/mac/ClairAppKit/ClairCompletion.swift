@@ -195,15 +195,15 @@
           LazyVStack(spacing: 0) {
             ForEach(Array(controller.shown.enumerated()), id: \.offset) { i, item in
               HStack(spacing: 8) {
-                Text(item.label).font(Typography.font(Typography.chrome, family: .mono)).lineLimit(1)
-                  .foregroundStyle(i == controller.selected ? C.textPrimary : C.textSecondary)
+                Text(item.label).font(Typography.font(Typography.detail, family: .mono)).lineLimit(1)
+                  .foregroundStyle(C.textPrimary)
                 Spacer(minLength: 0)
                 if let detail = item.detail {
-                  Text(detail).font(Typography.font(Typography.chrome)).lineLimit(1).truncationMode(.tail).foregroundStyle(C.textMuted)
+                  Text(detail).font(Typography.font(Typography.detail)).lineLimit(1).truncationMode(.tail).foregroundStyle(C.textQuiet)
                 }
               }
               .padding(.horizontal, 8).frame(height: Self.row)
-              .background(i == controller.selected ? C.surfaceActive : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
+              .background(i == controller.selected ? DesignTokens.Wash.medium : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
               .contentShape(Rectangle())
               .onTapGesture { controller.accept(i) }
               .id(i)
@@ -213,7 +213,7 @@
         .onChange(of: controller.selected) { proxy.scrollTo(controller.selected) }
       }
       .background(C.chromeRaised, in: RoundedRectangle(cornerRadius: Radius.card))
-      .overlay(RoundedRectangle(cornerRadius: Radius.card).stroke(L.strong))
+      .overlay(RoundedRectangle(cornerRadius: Radius.card).stroke(L.edge))
       .accessibilityElement(children: .contain).accessibilityLabel(tr("補完候補"))
     }
   }

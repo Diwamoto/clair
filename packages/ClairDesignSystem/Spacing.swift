@@ -1,26 +1,26 @@
 import CoreGraphics
 
-/// Desktop corner radius — 3 steps, 8 / 10 / 13 (canvas Tokens `GLASS の中身`, 2026-11-10): a glass panel
-/// is 18, so what sits inside it is its radius minus the padding.
+/// Desktop corner radius — 3 steps and a capsule (ADR-0047): a control or a row, a card or an overlay, a panel. What sits
+/// inside a shape takes the outer radius minus the padding between them.
 public enum Radius {
   public static let control: CGFloat = 8
-  public static let card: CGFloat = 10
-  public static let overlay: CGFloat = 13
+  public static let card: CGFloat = 12
+  public static let panel: CGFloat = 16
   /// A pressable control's corner: a capsule (a rounded rectangle clamps to one).
   public static let pill: CGFloat = 999
 }
 
-/// Desktop spacing scale — 8 steps (`space` in `tokens.ts` / checklist
-/// §2.3; 10 added 2026-11-11).
+/// Desktop spacing scale (ADR-0047): every gap and padding is one of these. 4 inside a control, 8 between things that
+/// belong together, 12 inside a card, 16 a panel's gutter, 24 and up between groups.
 public enum Spacing {
-  public static let scale: [CGFloat] = [2, 4, 6, 8, 10, 12, 16, 24]
+  public static let scale: [CGFloat] = [4, 8, 12, 16, 24, 32, 48]
 }
 
 /// Row and control heights — the only three a list row or control may take.
 public enum RowHeight {
-  public static let compact: CGFloat = 22
-  public static let `default`: CGFloat = 26
+  public static let compact: CGFloat = 24
   public static let control: CGFloat = 32
+  public static let large: CGFloat = 48
 }
 
 /// Vertical chrome budget shared by every Mac IDE screen: titlebar + status

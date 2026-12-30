@@ -27,7 +27,7 @@ import Foundation
 
     public var body: some View {
       VStack(alignment: .leading, spacing: 12) {
-        Text("Pair a device").font(Typography.font(Typography.title))
+        Text("Pair a device").font(Typography.font(Typography.labelStrong))
         Button(issuance == nil ? "Pair a device" : "Issue a new code") {
           issue()
         }
@@ -36,7 +36,7 @@ import Foundation
         if let errorMessage {
           Text(errorMessage)
             .foregroundStyle(DesignTokens.Color.danger)
-            .font(Typography.font(Typography.chrome))
+            .font(Typography.font(Typography.detail))
         }
 
         if let issuance {
@@ -48,16 +48,16 @@ import Foundation
               .frame(width: 180, height: 180)
           }
           Text(issuance.code)
-            .font(Typography.font(Typography.chrome, family: .mono))
+            .font(Typography.font(Typography.detail, family: .mono))
             .textSelection(.enabled)
           Text("Fingerprint: \(issuance.fingerprint.description.prefix(16))…")
-            .font(Typography.font(Typography.chrome, family: .mono))
+            .font(Typography.font(Typography.detail, family: .mono))
             .foregroundStyle(.secondary)
           Text("Expires \(issuance.expiresAt.formatted(date: .omitted, time: .standard))")
-            .font(Typography.font(Typography.chrome))
+            .font(Typography.font(Typography.detail))
             .foregroundStyle(.secondary)
           Text("Confirm this fingerprint matches the pairing device before trusting it.")
-            .font(Typography.font(Typography.chrome))
+            .font(Typography.font(Typography.detail))
             .foregroundStyle(.secondary)
         }
       }

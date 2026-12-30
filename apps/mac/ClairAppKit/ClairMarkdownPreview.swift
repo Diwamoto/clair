@@ -41,7 +41,7 @@
         }
         ScrollViewReader { proxy in
           ScrollView {
-            LazyVStack(alignment: .leading, spacing: 10) {
+            LazyVStack(alignment: .leading, spacing: 8) {
               ForEach(Array(blocks.enumerated()), id: \.offset) { i, b in
                 MarkdownBlockView(block: b.block, root: root, path: path, scale: fontSize / 13,
                                   find: query, current: current.flatMap { $0.block == i ? ($0.seg, $0.k) : nil }).id(i)
@@ -66,7 +66,7 @@
         .environment(\.colorScheme, .dark)  // dark only for now (owner, 2026-12-06)
       } else {
         Text(tr("Markdown ファイルを開くとプレビューを表示します。"))
-          .font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
+          .font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet)
           .frame(maxWidth: .infinity, maxHeight: .infinity).background(C.canvas)
       }
     }
@@ -77,8 +77,8 @@
     let root: String
     let path: String
     let scale: Double
-    /// Body text colour: the preview's quieter `textSecondary`; chat replies read in `textPrimary` (canvas `ChatTurn`).
-    var ink: Color = C.textSecondary
+    /// Body text colour: read, so in `textPrimary`.
+    var ink: Color = C.textPrimary
     /// ⌘F: every occurrence is marked; `current` (text `seg` of `texts(of:)`, its `k`th occurrence) is the selected one.
     var find = ""
     var current: (seg: Int, k: Int)? = nil
@@ -92,9 +92,9 @@
       case .paragraph(let text):
         inline(text).font(.system(size: 13 * scale)).foregroundStyle(ink)
       case .listItem(let marker, let depth, let text, let checked):
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-          if let checked { Image(systemName: checked ? "checkmark.square" : "square").foregroundStyle(C.textTertiary) }
-          else { Text(marker).foregroundStyle(C.textTertiary) }
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+          if let checked { Image(systemName: checked ? "checkmark.square" : "square").foregroundStyle(C.textQuiet) }
+          else { Text(marker).foregroundStyle(C.textQuiet) }
           inline(text)
         }
         .font(.system(size: 13 * scale)).foregroundStyle(ink).padding(.leading, CGFloat(depth) * 18 * scale)
@@ -102,12 +102,12 @@
         MermaidView(diagram: MermaidDiagram.parse(text)!)
       case .code(_, let text):
         ScrollView(.horizontal, showsIndicators: false) {
-          Text(marked(AttributedString(text), seg: 0)).font(.system(size: 12 * scale, design: .monospaced)).foregroundStyle(C.code).padding(10)
+          Text(marked(AttributedString(text), seg: 0)).font(.system(size: 12 * scale, design: .monospaced)).foregroundStyle(C.code).padding(12)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(C.panel, in: RoundedRectangle(cornerRadius: Radius.card))
       case .quote(let text):
-        inline(text).font(.system(size: 13 * scale)).foregroundStyle(C.textTertiary)
+        inline(text).font(.system(size: 13 * scale)).foregroundStyle(C.textQuiet)
           .padding(.leading, 12).overlay(alignment: .leading) { Rectangle().fill(C.divider).frame(width: 3) }
       case .table(let header, let rows):
         Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
@@ -122,11 +122,11 @@
       case .image(let alt, let source):
         if let url = MarkdownPreview.localImage(source, root: root, file: path) {
           AsyncImage(url: url) { image in image.resizable().scaledToFit().frame(maxWidth: 640, alignment: .leading) }
-            placeholder: { Text(alt).foregroundStyle(C.textMuted) }
+            placeholder: { Text(alt).foregroundStyle(C.textQuiet) }
             .accessibilityLabel(alt)
         } else {
           // Remote images are never fetched; show what they are instead.
-          Label(alt.isEmpty ? source : alt, systemImage: "photo").font(.system(size: 12 * scale)).foregroundStyle(C.textMuted)
+          Label(alt.isEmpty ? source : alt, systemImage: "photo").font(.system(size: 12 * scale)).foregroundStyle(C.textQuiet)
         }
       case .rule:
         Rectangle().fill(C.divider).frame(height: 1)
@@ -244,13 +244,13 @@
           }
           Divider()
           HStack(spacing: 12) {
-            Text(cell.map { "\(TableFile.columnName($0.c))\($0.r + 1)" } ?? "—").monospacedDigit().foregroundStyle(C.textSecondary)
-            Text(tr("%@ 行 × %@ 列", rows.count, width)).foregroundStyle(C.textTertiary)
+            Text(cell.map { "\(TableFile.columnName($0.c))\($0.r + 1)" } ?? "—").monospacedDigit().foregroundStyle(C.textQuiet)
+            Text(tr("%@ 行 × %@ 列", rows.count, width)).foregroundStyle(C.textQuiet)
             Spacer()
             Button(tr("行を追加")) { mutate(m, sep) { $0.append(Array(repeating: "", count: width)) } }
             Button(tr("列を追加")) { mutate(m, sep) { rs in for i in rs.indices { rs[i].append("") } } }
           }
-          .buttonStyle(.borderless).font(Typography.font(Typography.chrome)).padding(.horizontal, 10).padding(.vertical, 4).background(C.chrome)
+          .buttonStyle(.borderless).font(Typography.font(Typography.detail)).padding(.horizontal, 8).padding(.vertical, 4).background(C.chrome)
         }
         .defaultScrollAnchor(.topLeading)
         .background(C.canvas)
@@ -260,7 +260,7 @@
         .onChange(of: editing) { _, now in if now == nil { commit(m, sep) } }  // focus left the pane or the row scrolled away
       } else {
         Text(tr("CSV / TSV ファイルを開くと表で編集できます。"))
-          .font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
+          .font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet)
           .frame(maxWidth: .infinity, maxHeight: .infinity).background(C.canvas)
       }
     }
@@ -270,8 +270,8 @@
 
     /// Row/column header cell: grey band like a spreadsheet, highlighted on the selected row/column.
     private func gutter(_ label: String, width: CGFloat, active: Bool) -> some View {
-      Text(label).font(Typography.font(active ? Typography.chromeStrong : Typography.chrome).monospacedDigit())
-        .foregroundStyle(active ? C.debugBlueText : C.textTertiary)
+      Text(label).font(Typography.font(active ? Typography.detailStrong : Typography.detail).monospacedDigit())
+        .foregroundStyle(active ? C.debugBlueText : C.textQuiet)
         .frame(width: width, height: RowHeight.compact).background(active ? C.surfaceActive : C.chrome)
         .overlay(alignment: .trailing) { C.divider.frame(width: 0.5) }
         .overlay(alignment: .bottom) { C.divider.frame(height: 0.5) }
@@ -289,7 +289,7 @@
       let selected = cell == Cell(r: r, c: c)
       let value = binding(r, c)
       let numeric = r > 0 && Double(value.wrappedValue.trimmingCharacters(in: .whitespaces)) != nil
-      let font = Typography.font(r == 0 ? Typography.chromeStrong : Typography.chrome).monospacedDigit()
+      let font = Typography.font(r == 0 ? Typography.detailStrong : Typography.detail).monospacedDigit()
       return Group {
         if selected {
           TextField("", text: value)
@@ -309,7 +309,7 @@
             .accessibilityAddTraits(.isButton).accessibilityAction { select(r, c) }
         }
       }
-        .padding(.horizontal, 6).frame(width: Self.colWidth, height: RowHeight.compact)
+        .padding(.horizontal, 8).frame(width: Self.colWidth, height: RowHeight.compact)
         .background(found ? Color(nsColor: .findHighlightColor).opacity(0.35) : r == 0 ? C.surfaceActive : r % 2 == 0 ? C.surfaceHover : C.canvas)
         .overlay(alignment: .trailing) { C.divider.opacity(0.6).frame(width: 0.5) }
         .overlay(alignment: .bottom) { C.divider.opacity(0.6).frame(height: 0.5) }

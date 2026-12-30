@@ -39,7 +39,7 @@
     }
 
     private var zoomControls: some View {
-      HStack(spacing: 2) {
+      HStack(spacing: 4) {
         Button { setZoom(zoom / 1.25) } label: { Image(systemName: "minus.magnifyingglass") }
           .help(tr("縮小")).accessibilityLabel(tr("縮小")).disabled(zoom <= Self.zoomRange.lowerBound)
         Text("\(Int((scale * 100).rounded()))%").monospacedDigit().frame(minWidth: 36)
@@ -48,8 +48,8 @@
         Button { zoom = 1; pan = .zero } label: { Image(systemName: "arrow.counterclockwise") }
           .help(tr("元のサイズに戻す")).accessibilityLabel(tr("元のサイズに戻す")).disabled(zoom == 1)
       }
-      .buttonStyle(.borderless).font(Typography.font(Typography.chrome)).foregroundStyle(C.textSecondary)
-      .padding(.horizontal, 6).padding(.vertical, 4)
+      .buttonStyle(.borderless).font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet)
+      .padding(.horizontal, 8).padding(.vertical, 4)
       .background(C.panel, in: RoundedRectangle(cornerRadius: Radius.control))
       .overlay(RoundedRectangle(cornerRadius: Radius.control).stroke(C.divider))
     }
@@ -117,7 +117,7 @@
         for n in l.nodes {
           let path = shape(n.node.shape, n.frame)
           ctx.fill(path, with: .color(C.panel))
-          ctx.stroke(path, with: .color(C.textTertiary), lineWidth: 1)
+          ctx.stroke(path, with: .color(C.textQuiet), lineWidth: 1)
           ctx.draw(text(n.node.label, C.textPrimary), at: CGPoint(x: n.frame.midX, y: n.frame.midY))
         }
       }
@@ -127,7 +127,7 @@
     private func shape(_ s: MermaidDiagram.Shape, _ r: CGRect) -> Path {
       switch s {
       case .rect: Path(r)
-      case .round: Path(roundedRect: r, cornerRadius: 8)
+      case .round: Path(roundedRect: r, cornerRadius: Radius.control)
       case .stadium: Path(roundedRect: r, cornerRadius: r.height / 2)
       case .circle: Path(ellipseIn: r)
       case .diamond:
@@ -148,8 +148,8 @@
           let x = l.x[i]
           line(&ctx, CGPoint(x: x, y: l.boxHeight), CGPoint(x: x, y: l.height), dashed: true, width: 1, arrow: false)
           let r = CGRect(x: x - l.boxWidth[i] / 2, y: 0, width: l.boxWidth[i], height: l.boxHeight)
-          ctx.fill(Path(roundedRect: r, cornerRadius: 4), with: .color(C.panel))
-          ctx.stroke(Path(roundedRect: r, cornerRadius: 4), with: .color(C.textTertiary), lineWidth: 1)
+          ctx.fill(Path(roundedRect: r, cornerRadius: Radius.control), with: .color(C.panel))
+          ctx.stroke(Path(roundedRect: r, cornerRadius: Radius.control), with: .color(C.textQuiet), lineWidth: 1)
           ctx.draw(text(p.label, C.textPrimary), at: CGPoint(x: r.midX, y: r.midY))
         }
         for row in l.rows {
@@ -160,17 +160,17 @@
               var p = Path()
               p.move(to: CGPoint(x: a, y: row.y)); p.addLine(to: CGPoint(x: a + 30, y: row.y))
               p.addLine(to: CGPoint(x: a + 30, y: row.y + 14))
-              ctx.stroke(p, with: .color(C.textSecondary), style: StrokeStyle(lineWidth: 1.2, dash: dashed ? [4, 3] : []))
+              ctx.stroke(p, with: .color(C.textQuiet), style: StrokeStyle(lineWidth: 1.2, dash: dashed ? [4, 3] : []))
               line(&ctx, CGPoint(x: a + 30, y: row.y + 14), CGPoint(x: a, y: row.y + 14), dashed: dashed, width: 1.2, arrow: arrow)
-              ctx.draw(text(t, C.textSecondary), at: CGPoint(x: a + 36, y: row.y + 7), anchor: .leading)
+              ctx.draw(text(t, C.textPrimary), at: CGPoint(x: a + 36, y: row.y + 7), anchor: .leading)
             } else {
               line(&ctx, CGPoint(x: a, y: row.y), CGPoint(x: b, y: row.y), dashed: dashed, width: 1.2, arrow: arrow)
-              ctx.draw(text(t, C.textSecondary), at: CGPoint(x: (a + b) / 2, y: row.y - 3), anchor: .bottom)
+              ctx.draw(text(t, C.textPrimary), at: CGPoint(x: (a + b) / 2, y: row.y - 3), anchor: .bottom)
             }
           case .note(let over, _, let t):
             let r = l.noteFrame(over: over, row: row, size: Self.measure(t))
             ctx.fill(Path(r), with: .color(C.surfaceActive))
-            ctx.stroke(Path(r), with: .color(C.textTertiary), lineWidth: 1)
+            ctx.stroke(Path(r), with: .color(C.textQuiet), lineWidth: 1)
             ctx.draw(text(t, C.textPrimary), at: CGPoint(x: r.midX, y: r.midY))
           }
         }
@@ -181,21 +181,21 @@
     // MARK: Drawing helpers
 
     private func text(_ s: String, _ color: Color) -> Text {
-      Text(s).font(.system(size: 12)).foregroundColor(color)
+      Text(s).font(.system(size: 13)).foregroundColor(color)
     }
 
     private func label(_ ctx: inout GraphicsContext, _ s: String, at p: CGPoint) {
       let size = Self.measure(s)
       ctx.fill(Path(roundedRect: CGRect(x: p.x - size.width / 2 - 4, y: p.y - size.height / 2 - 1, width: size.width + 8, height: size.height + 2),
                     cornerRadius: 3), with: .color(C.canvas))
-      ctx.draw(text(s, C.textSecondary), at: p)
+      ctx.draw(text(s, C.textPrimary), at: p)
     }
 
     private func line(_ ctx: inout GraphicsContext, _ a: CGPoint, _ b: CGPoint, via c: CGPoint? = nil, dashed: Bool, width: CGFloat, arrow: Bool) {
       var p = Path()
       p.move(to: a)
       if let c { p.addQuadCurve(to: b, control: c) } else { p.addLine(to: b) }
-      ctx.stroke(p, with: .color(C.textSecondary), style: StrokeStyle(lineWidth: width, dash: dashed ? [4, 3] : []))
+      ctx.stroke(p, with: .color(C.textQuiet), style: StrokeStyle(lineWidth: width, dash: dashed ? [4, 3] : []))
       guard arrow else { return }
       let from = c ?? a, angle = atan2(b.y - from.y, b.x - from.x), len: CGFloat = 8
       var head = Path()
@@ -203,7 +203,7 @@
       head.addLine(to: CGPoint(x: b.x - len * cos(angle - .pi / 7), y: b.y - len * sin(angle - .pi / 7)))
       head.addLine(to: CGPoint(x: b.x - len * cos(angle + .pi / 7), y: b.y - len * sin(angle + .pi / 7)))
       head.closeSubpath()
-      ctx.fill(head, with: .color(C.textSecondary))
+      ctx.fill(head, with: .color(C.textPrimary))
     }
   }
 

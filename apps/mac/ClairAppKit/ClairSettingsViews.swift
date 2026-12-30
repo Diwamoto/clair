@@ -12,12 +12,12 @@
     let title: String
     @ViewBuilder var content: Content
     var body: some View {
-      VStack(alignment: .leading, spacing: 6) {
+      VStack(alignment: .leading, spacing: 8) {
         Text(title).font(SidebarStyle.heading).tracking(SidebarStyle.headingTracking).foregroundStyle(SidebarStyle.headingInk)
-          .padding(.horizontal, 4)
+          .padding(.horizontal, 8)
         VStack(spacing: 0) { content }
           .padding(.horizontal, 12)
-          .background(DesignTokens.Glass.cardFill, in: RoundedRectangle(cornerRadius: DesignTokens.Glass.cardRadius, style: .continuous))
+          .background(DesignTokens.Wash.soft, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
       }
       .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -31,24 +31,24 @@
     @ViewBuilder var control: Control
     @Environment(\.settingsInspectHover) private var hover
     var body: some View {
-      let label = VStack(alignment: .leading, spacing: 1) {
-        Text(title).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textPrimary).fixedSize(horizontal: false, vertical: true)
-        if let note { Text(note).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted).fixedSize(horizontal: false, vertical: true) }
+      let label = VStack(alignment: .leading, spacing: 0) {
+        Text(title).font(Typography.font(Typography.label)).foregroundStyle(C.textPrimary).fixedSize(horizontal: false, vertical: true)
+        if let note { Text(note).font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet).fixedSize(horizontal: false, vertical: true) }
       }
       // A control too wide to leave the label 150 pt (a three-option segmented) goes under the label; side by side it
       // squeezed the label to one character per line and the row ran off the card.
       ViewThatFits(in: .horizontal) {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
           label.frame(minWidth: 150, idealWidth: 150, maxWidth: .infinity, alignment: .leading)
           control
         }
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
           label.frame(maxWidth: .infinity, alignment: .leading)
           control
         }
       }
-      .frame(minHeight: 36).padding(.vertical, 6)
-      .overlay(alignment: .top) { Rectangle().fill(DesignTokens.Glass.guide).frame(height: 1) }
+      .frame(minHeight: 36).padding(.vertical, 8)
+      .overlay(alignment: .top) { Rectangle().fill(DesignTokens.Line.separator).frame(height: 1) }
       .contentShape(Rectangle())
       .onHover { inside in if let inspect { hover(inside ? inspect : nil) } }
     }
@@ -93,8 +93,8 @@
     @Environment(\.settingsInspect) private var target
     var body: some View {
       if target == kind || target == .panes {
-        RoundedRectangle(cornerRadius: DesignTokens.Glass.panelRadius + 2, style: .continuous)
-          .strokeBorder(DesignTokens.GroupColor.blue.color, lineWidth: 2).padding(-2).allowsHitTesting(false)
+        RoundedRectangle(cornerRadius: Radius.panel + 4, style: .continuous)
+          .strokeBorder(DesignTokens.GroupColor.blue.color, lineWidth: 2).padding(-4).allowsHitTesting(false)
       }
     }
   }
@@ -131,18 +131,18 @@
         ForEach(options, id: \.self) { o in
           let on = o == value
           Button { onChange(o) } label: {
-            Text(tr(o)).font(Typography.font(on ? Typography.sidebarStrong : Typography.sidebar))
-              .foregroundStyle(on ? C.textPrimary : C.textSecondary)
-              .padding(.horizontal, 12).frame(height: RowHeight.default)
+            Text(tr(o)).font(Typography.font(on ? Typography.labelStrong : Typography.label))
+              .foregroundStyle(on ? C.textPrimary : C.textQuiet)
+              .padding(.horizontal, 12).frame(height: RowHeight.compact)
               // A capsule thumb that glides between options inside a capsule track.
               .background {
-                if on { Capsule().fill(DesignTokens.Glass.capsuleSelected).matchedGeometryEffect(id: "thumb", in: thumb) }
+                if on { Capsule().fill(DesignTokens.Wash.medium).matchedGeometryEffect(id: "thumb", in: thumb) }
               }
           }.buttonStyle(HoverWashStyle(radius: Radius.pill))
         }
       }
       .padding(4)
-      .background(DesignTokens.Glass.capsuleFill)
+      .background(DesignTokens.Wash.soft)
       .clipShape(Capsule())
       .animation(reduceMotion ? nil : .easeOut(duration: Motion.screenDuration), value: value)
     }
@@ -153,9 +153,9 @@
     let onChange: (Bool) -> Void
     var body: some View {
       Button { onChange(!on) } label: {
-        Capsule().fill(on ? DesignTokens.GroupColor.blue.color : DesignTokens.Glass.capsuleSelected).frame(width: 32, height: 19)
+        Capsule().fill(on ? DesignTokens.GroupColor.blue.color : DesignTokens.Wash.medium).frame(width: 32, height: 19)
           .overlay(alignment: on ? .trailing : .leading) {
-            Circle().fill(Color.white).frame(width: 15, height: 15).padding(2).shadow(color: .black.opacity(0.4), radius: 1, y: 1)
+            Circle().fill(Color.white).frame(width: 15, height: 15).padding(4).shadow(color: .black.opacity(0.4), radius: 1, y: 1)
           }
           .animation(.easeOut(duration: 0.12), value: on)
       }
@@ -167,10 +167,10 @@
   struct SettingsField: View {
     let text: String
     var body: some View {
-      Text(text).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textSecondary).lineLimit(1)
+      Text(text).font(Typography.font(Typography.label)).foregroundStyle(C.textPrimary).lineLimit(1)
         .padding(.horizontal, 8).frame(minHeight: RowHeight.control)
         .background(C.chrome, in: RoundedRectangle(cornerRadius: Radius.control))
-        .overlay(RoundedRectangle(cornerRadius: Radius.control).stroke(L.hairline))
+        .overlay(RoundedRectangle(cornerRadius: Radius.control).stroke(L.separator))
     }
   }
 #endif

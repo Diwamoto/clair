@@ -58,19 +58,19 @@ struct AgentUsageView: View {
     VStack(spacing: 0) {
       HStack(spacing: 8) {
         SettingsSectionIcon(section: WorkbenchState.usageSection, size: 20)
-        Text(tr(WorkbenchState.usageSection)).font(Typography.font(Typography.title)).foregroundStyle(C.textPrimary)
+        Text(tr(WorkbenchState.usageSection)).font(Typography.font(Typography.labelStrong)).foregroundStyle(C.textPrimary)
           .accessibilityAddTraits(.isHeader)
         Spacer(minLength: 0)
         if let at = loaded?.at {
-          Text(tr("%@ に集計", at.formatted(date: .omitted, time: .shortened))).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textTertiary)
+          Text(tr("%@ に集計", at.formatted(date: .omitted, time: .shortened))).font(Typography.font(Typography.label)).foregroundStyle(C.textQuiet)
         }
         FooterButton(title: tr("再集計")) { Task { await reload(refresh: true) } }.controlFill(on: false)
         Button(action: onClose) {
-          Image(systemName: "xmark").font(.system(size: Typography.title.size, weight: .medium)).foregroundStyle(C.textMuted)
-            .frame(width: RowHeight.default, height: RowHeight.default)
+          Image(systemName: "xmark").font(.system(size: Typography.labelStrong.size, weight: .semibold)).foregroundStyle(C.textQuiet)
+            .frame(width: RowHeight.compact, height: RowHeight.compact)
         }.buttonStyle(.hoverWash).keyboardShortcut(.cancelAction).help(tr("閉じる")).accessibilityLabel(tr("閉じる"))
       }
-      .padding(.leading, 14).padding(.trailing, 8).frame(height: 44)
+      .padding(.leading, 16).padding(.trailing, 8).frame(height: 44)
       ScrollView { cards.padding(.horizontal, 24).padding(.top, 4).padding(.bottom, 24) }
     }
     .task {
@@ -83,9 +83,9 @@ struct AgentUsageView: View {
     VStack(alignment: .leading, spacing: 12) {
       if let summary, summary.histories.isEmpty {
         Text(tr("まだ依頼がありません。ターミナルで Claude Code・Codex・OpenCode を使うと、ここに集計されます。"))
-          .font(Typography.font(Typography.sidebar)).foregroundStyle(C.textTertiary).multilineTextAlignment(.center)
+          .font(Typography.font(Typography.label)).foregroundStyle(C.textQuiet).multilineTextAlignment(.center)
           .frame(maxWidth: .infinity).padding(24)
-          .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(L.strong, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+          .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(L.edge, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
       } else {
         // Three groups, each its own builder block: a ViewBuilder takes at most ten children.
         VStack(alignment: .leading, spacing: 12) {
@@ -123,17 +123,17 @@ struct AgentUsageView: View {
   }
 
   private func group(_ title: String) -> some View {
-    Text(title).font(Typography.font(Typography.sidebarStrong)).foregroundStyle(C.textTertiary).padding(.top, 8)
+    Text(title).font(Typography.font(Typography.labelStrong)).foregroundStyle(C.textQuiet).padding(.top, 8)
   }
 
   private func placeholder(_ text: String) -> some View {
-    Text(text).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textTertiary).multilineTextAlignment(.center)
+    Text(text).font(Typography.font(Typography.label)).foregroundStyle(C.textQuiet).multilineTextAlignment(.center)
       .frame(maxWidth: .infinity).padding(16)
-      .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(L.strong, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+      .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(L.edge, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
   }
 
   private func note(_ text: String) -> some View {
-    Text(text).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textTertiary).fixedSize(horizontal: false, vertical: true)
+    Text(text).font(Typography.font(Typography.label)).foregroundStyle(C.textQuiet).fixedSize(horizontal: false, vertical: true)
   }
 
   // MARK: ① 概要
@@ -143,12 +143,12 @@ struct AgentUsageView: View {
     var change: Int?
     if let f, f.previousWeek > 0 { change = Int((Double(f.week - f.previousWeek) / Double(f.previousWeek) * 100).rounded()) }
     let hours = f?.busiestHours ?? []
-    return HStack(alignment: .top, spacing: 10) {
+    return HStack(alignment: .top, spacing: 8) {
       UsageTile(title: "⚡ " + tr("今日"), value: f.map { "\($0.today)" } ?? "—", unit: tr("件"), sub: f.map { tr("昨日 %@ 件", $0.yesterday) },
                 accent: Ink.blue)
       UsageTile(title: "📈 " + tr("直近7日"), value: f.map { "\($0.week)" } ?? "—", unit: tr("件"),
                 sub: change.map { ($0 >= 0 ? "▲ " : "▼ ") + tr("前週比 %@%", ($0 >= 0 ? "+" : "") + "\($0)") },
-                subTint: change.map { $0 >= 0 ? Ink.green : C.textTertiary }, accent: Ink.purple) {
+                subTint: change.map { $0 >= 0 ? Ink.green : C.textQuiet }, accent: Ink.purple) {
         if let spark = f?.spark, spark.contains(where: { $0 > 0 }) {
           Chart(Array(spark.enumerated()), id: \.offset) { point in
             LineMark(x: .value("日", point.offset), y: .value("件", point.element))
@@ -184,7 +184,7 @@ struct AgentUsageView: View {
 
   /// One line per weekday, Sunday red and Saturday blue as on a Japanese calendar, weekends dashed so they stay apart from
   /// the weekday hues that share a light-mode tone (canvas: SettingsUsage).
-  private static let weekdayInks = [C.danger, C.codeString, C.codeKeyword, C.codeFunc, C.attention, C.textTertiary, C.debugBlue]
+  private static let weekdayInks = [C.danger, C.codeString, C.codeKeyword, C.codeFunc, C.attention, C.textQuiet, C.debugBlue]
 
   private struct WeekdayHour: Identifiable {
     let day: String
@@ -210,14 +210,14 @@ struct AgentUsageView: View {
         let hour = value.as(Int.self) ?? 0
         // The edge hours sit on the plot's edges; anchor them inward so 23時 is not clipped.
         AxisValueLabel(anchor: hour == 0 ? .topLeading : hour == 23 ? .topTrailing : .top) {
-          Text(tr("%@時", hour)).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
+          Text(tr("%@時", hour)).font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet)
         }
       }
     }
     .chartYAxis {
       AxisMarks(position: .leading, values: .automatic(desiredCount: 3)) { _ in
-        AxisGridLine().foregroundStyle(L.hairlineSoft)
-        AxisValueLabel().font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
+        AxisGridLine().foregroundStyle(L.separator)
+        AxisValueLabel().font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet)
       }
     }
     .chartLegend(position: .bottom, alignment: .leading)
@@ -255,24 +255,24 @@ struct AgentUsageView: View {
         if let now, let then {
           let diff = now - then
           Text(tr("今日まで %@(先月同日 %@)", format(now), (diff >= 0 ? "+" : "−") + format(abs(diff))))
-            .font(Typography.font(Typography.sidebar).weight(.semibold)).foregroundStyle(diff >= 0 ? Ink.green : C.textSecondary).monospacedDigit()
+            .font(Typography.font(Typography.label).weight(.semibold)).foregroundStyle(diff >= 0 ? Ink.green : C.textPrimary).monospacedDigit()
         }
       }
       Chart(points) { point in
         LineMark(x: .value(tr("日"), point.day), y: .value(cost ? "USD" : tr("件"), point.value), series: .value(tr("月"), point.month))
-          .foregroundStyle(point.month == thisName ? Ink.blue : C.textTertiary)
+          .foregroundStyle(point.month == thisName ? Ink.blue : C.textQuiet)
           .lineStyle(point.month == thisName ? StrokeStyle(lineWidth: 2.5) : StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
       }
       .chartXScale(domain: 1...31)
       .chartXAxis {
         AxisMarks(values: [1, 10, 20, 31]) { value in
-          AxisValueLabel { Text(tr("%@日", value.as(Int.self) ?? 0)).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary) }
+          AxisValueLabel { Text(tr("%@日", value.as(Int.self) ?? 0)).font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet) }
         }
       }
       .chartYAxis {
         AxisMarks(position: .leading) { _ in
-          AxisGridLine().foregroundStyle(L.hairlineSoft)
-          AxisValueLabel().font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
+          AxisGridLine().foregroundStyle(L.separator)
+          AxisValueLabel().font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet)
         }
       }
       .frame(height: 170)
@@ -285,11 +285,11 @@ struct AgentUsageView: View {
   }
 
   private func legendLine(_ title: String, dashed: Bool) -> some View {
-    HStack(spacing: 6) {
+    HStack(spacing: 8) {
       Path { $0.move(to: .init(x: 0, y: 1)); $0.addLine(to: .init(x: 16, y: 1)) }
-        .stroke(dashed ? C.textTertiary : Ink.blue, style: StrokeStyle(lineWidth: 2, dash: dashed ? [4, 3] : []))
+        .stroke(dashed ? C.textQuiet : Ink.blue, style: StrokeStyle(lineWidth: 2, dash: dashed ? [4, 3] : []))
         .frame(width: 16, height: 2)
-      Text(title).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textSecondary)
+      Text(title).font(Typography.font(Typography.label)).foregroundStyle(C.textPrimary)
     }
   }
 
@@ -306,7 +306,7 @@ struct AgentUsageView: View {
         Button(project.label ?? project.name) { commitProject = project.name }
       }
     }
-    .menuStyle(.borderlessButton).fixedSize().font(Typography.font(Typography.sidebar)).disabled(projects.isEmpty)
+    .menuStyle(.borderlessButton).fixedSize().font(Typography.font(Typography.label)).disabled(projects.isEmpty)
   }
 
   private struct DayCount: Identifiable {
@@ -327,7 +327,7 @@ struct AgentUsageView: View {
         }
       }
     }
-    return VStack(alignment: .leading, spacing: 10) {
+    return VStack(alignment: .leading, spacing: 8) {
       if root == nil {
         placeholder(tr("Project を開くと、依頼とコミットを並べて表示します。"))
       } else {
@@ -353,7 +353,7 @@ struct AgentUsageView: View {
 
   private func dayBars(_ title: String, _ values: [DayCount], ink: Color, start: Date) -> some View {
     VStack(alignment: .leading, spacing: 4) {
-      Text(title).font(Typography.font(Typography.sidebarStrong)).foregroundStyle(C.textSecondary)
+      Text(title).font(Typography.font(Typography.labelStrong)).foregroundStyle(C.textPrimary)
       Chart(values) { value in
         BarMark(x: .value(tr("日"), value.date, unit: .day), y: .value(tr("件"), value.count))
           .foregroundStyle(ink).cornerRadius(2)
@@ -361,13 +361,13 @@ struct AgentUsageView: View {
       .chartXScale(domain: start...(calendar.date(byAdding: .day, value: 1, to: today) ?? today))
       .chartXAxis {
         AxisMarks(values: .stride(by: .day, count: 7)) { _ in
-          AxisValueLabel(format: .dateTime.month(.defaultDigits).day()).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
+          AxisValueLabel(format: .dateTime.month(.defaultDigits).day()).font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet)
         }
       }
       .chartYAxis {
         AxisMarks(position: .leading, values: .automatic(desiredCount: 2)) { _ in
-          AxisGridLine().foregroundStyle(L.hairlineSoft)
-          AxisValueLabel().font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
+          AxisGridLine().foregroundStyle(L.separator)
+          AxisValueLabel().font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet)
         }
       }
       .frame(height: 80)
@@ -396,7 +396,7 @@ struct AgentUsageView: View {
       if waits.isEmpty {
         placeholder(tr("直近 7 日に返答のあった依頼がありません。"))
       } else {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: 8) {
           UsageTile(title: tr("待った時間の合計"), value: Self.duration(waits.map(\.seconds).reduce(0, +)), sub: tr("依頼 %@ 件", waits.count))
           UsageTile(title: tr("中央値"), value: AgentUsageSummary.median(waits.map(\.seconds)).map(Self.duration) ?? "—",
                     sub: byProvider.joined(separator: " · "))
@@ -407,12 +407,12 @@ struct AgentUsageView: View {
         }
         .chartXScale(domain: Self.binTitles.map { tr($0) })
         .chartXAxis {
-          AxisMarks { _ in AxisValueLabel().font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary) }
+          AxisMarks { _ in AxisValueLabel().font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet) }
         }
         .chartYAxis {
           AxisMarks(position: .leading) { _ in
-            AxisGridLine().foregroundStyle(L.hairlineSoft)
-            AxisValueLabel().font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
+            AxisGridLine().foregroundStyle(L.separator)
+            AxisValueLabel().font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet)
           }
         }
         .frame(height: 150)
@@ -456,13 +456,13 @@ struct AgentUsageView: View {
         .chartYScale(domain: 0...max(ceil(peak?.value ?? 1), 1))
         .chartXAxis {
           AxisMarks(values: [0.0, 6, 12, 18, 24]) { value in
-            AxisValueLabel { Text(tr("%@時", Int(value.as(Double.self) ?? 0))).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary) }
+            AxisValueLabel { Text(tr("%@時", Int(value.as(Double.self) ?? 0))).font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet) }
           }
         }
         .chartYAxis {
           AxisMarks(position: .leading) { _ in
-            AxisGridLine().foregroundStyle(L.hairlineSoft)
-            AxisValueLabel().font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
+            AxisGridLine().foregroundStyle(L.separator)
+            AxisValueLabel().font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet)
           }
         }
         .frame(height: 140)
@@ -480,18 +480,18 @@ struct AgentUsageView: View {
   // MARK: ⑧–⑩ ランキング
 
   private var agents: some View {
-    HStack(spacing: 10) {
+    HStack(spacing: 8) {
       ForEach(summary?.providers ?? []) { item in
         VStack(alignment: .leading, spacing: 4) {
-          HStack(spacing: 6) {
+          HStack(spacing: 8) {
             ProviderBrandIcon(provider: item.provider.rawValue, size: 16)
-            Text(item.provider.rawValue).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textSecondary)
+            Text(item.provider.rawValue).font(Typography.font(Typography.label)).foregroundStyle(C.textPrimary)
           }
-          Text(tr("%@ 件", item.prompts)).font(Typography.font(Typography.title)).foregroundStyle(C.textPrimary).monospacedDigit()
+          Text(tr("%@ 件", item.prompts)).font(Typography.font(Typography.labelStrong)).foregroundStyle(C.textPrimary).monospacedDigit()
           Text(item.sessionsWithoutCost > 0
             ? tr("推定 %@ · 費用不明 %@ セッション", String(format: "$%.2f", item.estimatedUSD), item.sessionsWithoutCost)
             : tr("推定 %@", String(format: "$%.2f", item.estimatedUSD)))
-            .font(Typography.font(Typography.sidebar)).foregroundStyle(C.textTertiary)
+            .font(Typography.font(Typography.label)).foregroundStyle(C.textQuiet)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
@@ -517,21 +517,21 @@ struct AgentUsageView: View {
             Text("#"); Text(tr("モデル")); Text(tr("セッション")).gridColumnAlignment(.trailing)
             Text(tr("推定費用")).gridColumnAlignment(.trailing); Text(tr("割合"))
           }
-          .font(Typography.font(Typography.sidebar)).foregroundStyle(C.textTertiary)
+          .font(Typography.font(Typography.label)).foregroundStyle(C.textQuiet)
           ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-            Divider().overlay(L.hairlineSoft)
+            Divider().overlay(L.separator)
             GridRow {
-              Text(row.usd == nil ? "—" : "\(index + 1)").foregroundStyle(C.textTertiary)
-              HStack(spacing: 6) {
+              Text(row.usd == nil ? "—" : "\(index + 1)").foregroundStyle(C.textQuiet)
+              HStack(spacing: 8) {
                 ProviderBrandIcon(provider: row.provider.rawValue, size: 14)
-                Text(row.name).font(Typography.font(Typography.sidebar, family: .mono)).lineLimit(1).truncationMode(.middle)
+                Text(row.name).font(Typography.font(Typography.label, family: .mono)).lineLimit(1).truncationMode(.middle)
               }
               Text("\(row.sessions)").monospacedDigit()
               Text(row.usd.map { String(format: "$%.2f", $0) } ?? tr("算出不可"))
-                .foregroundStyle(row.usd == nil ? C.textTertiary : C.textPrimary).monospacedDigit()
+                .foregroundStyle(row.usd == nil ? C.textQuiet : C.textPrimary).monospacedDigit()
               shareBar(row.usd.map { total > 0 ? $0 / total : 0 })
             }
-            .font(Typography.font(Typography.sidebar))
+            .font(Typography.font(Typography.label))
           }
         }
       }
@@ -566,27 +566,27 @@ struct AgentUsageView: View {
             Text("#"); Text(tr("セッション")); Text("Project")
             Text(tr("依頼")).gridColumnAlignment(.trailing); Text(tr("推定")).gridColumnAlignment(.trailing); Text("")
           }
-          .font(Typography.font(Typography.sidebar)).foregroundStyle(C.textTertiary)
+          .font(Typography.font(Typography.label)).foregroundStyle(C.textQuiet)
           ForEach(Array(rows.enumerated()), id: \.element.id) { index, history in
             let resumable = projects.contains { $0.path == history.project }
-            Divider().overlay(L.hairlineSoft)
+            Divider().overlay(L.separator)
             GridRow {
               // Gold, silver, bronze for the top three.
-              Text("\(index + 1)").foregroundStyle([Ink.amber, C.textSecondary, Ink.orange].dropFirst(index).first ?? C.textTertiary)
+              Text("\(index + 1)").foregroundStyle([Ink.amber, C.textQuiet, Ink.orange].dropFirst(index).first ?? C.textQuiet)
                 .fontWeight(index < 3 ? .bold : .regular)
-              HStack(spacing: 6) {
+              HStack(spacing: 8) {
                 ProviderBrandIcon(provider: history.provider.rawValue, size: 14)
                 Text(history.title).lineLimit(1).truncationMode(.tail)
               }
-              Text(history.project.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "—").foregroundStyle(C.textTertiary).lineLimit(1)
+              Text(history.project.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "—").foregroundStyle(C.textQuiet).lineLimit(1)
               Text("\(history.promptCount)").monospacedDigit()
               Text(String(format: "$%.2f", history.estimatedUSD ?? 0)).monospacedDigit()
               Button(tr("再開")) { onResume(history) }
-                .font(Typography.font(Typography.sidebar)).disabled(!resumable)
+                .font(Typography.font(Typography.label)).disabled(!resumable)
                 .help(resumable ? tr("%@ をターミナルで開き、このチャットを再開", history.provider.rawValue)
                   : tr("このチャットのディレクトリを Project に追加すると再開できます"))
             }
-            .font(Typography.font(Typography.sidebar))
+            .font(Typography.font(Typography.label))
           }
         }
       }
@@ -633,12 +633,12 @@ private struct ActivityCalendar: View {
     let heat = UsageHeat(columns.joined().compactMap { $0.map(count(on:)) })
     return VStack(alignment: .leading, spacing: 8) {
       ScrollView(.horizontal, showsIndicators: false) {
-        HStack(alignment: .top, spacing: 2) {
+        HStack(alignment: .top, spacing: 4) {
           ForEach(columns.indices, id: \.self) { index in
-            VStack(spacing: 2) {
+            VStack(spacing: 4) {
               let firstOfMonth = columns[index].compactMap { $0 }.first { calendar.component(.day, from: $0) == 1 }
               Text(firstOfMonth.map { AgentUsageView.monthName(calendar.component(.month, from: $0)) } ?? " ")
-                .font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary).fixedSize().frame(width: 10, height: 14, alignment: .leading)
+                .font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet).fixedSize().frame(width: 10, height: 14, alignment: .leading)
               ForEach(0..<7, id: \.self) { row in
                 if row < columns[index].count, let date = columns[index][row] {
                   RoundedRectangle(cornerRadius: 2)
@@ -662,7 +662,7 @@ private struct ActivityCalendar: View {
             }
           }
         }
-        .padding(.top, 2)
+        .padding(.top, 4)
       }
       .defaultScrollAnchor(.trailing)
       // An overlay, not a popover: a popover window covers the neighbouring cells and eats their hover.
@@ -671,10 +671,10 @@ private struct ActivityCalendar: View {
           if let anchor, let hoveredDate {
             let cell = proxy[anchor]
             Text(detail(for: hoveredDate))
-              .font(Typography.font(Typography.sidebar))
+              .font(Typography.font(Typography.label))
               .padding(12)
               .frame(minWidth: 190, alignment: .leading)
-              .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Radius.overlay))
+              .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Radius.card))
               .overlayShadow()
               .fixedSize()
               .frame(width: 1, height: 1, alignment: .bottom)  // grows upward from the point below
@@ -690,7 +690,7 @@ private struct ActivityCalendar: View {
         ForEach(0...UsageHeat.steps, id: \.self) { RoundedRectangle(cornerRadius: 2).fill(UsageHeat.fill($0)).frame(width: 10, height: 10) }
         Text(tr("多"))
       }
-      .font(Typography.font(Typography.sidebar)).foregroundStyle(C.textTertiary)
+      .font(Typography.font(Typography.label)).foregroundStyle(C.textQuiet)
     }
   }
 }
@@ -756,9 +756,9 @@ private struct UsageCard<Accessory: View, Content: View>: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
       HStack(alignment: .center, spacing: 12) {
-        Text(title).font(Typography.font(Typography.title)).foregroundStyle(C.textPrimary)
+        Text(title).font(Typography.font(Typography.labelStrong)).foregroundStyle(C.textPrimary)
         Spacer(minLength: 0)
-        if let note { Text(note).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textTertiary).lineLimit(1) }
+        if let note { Text(note).font(Typography.font(Typography.label)).foregroundStyle(C.textQuiet).lineLimit(1) }
         accessory
       }
       content
@@ -786,16 +786,16 @@ private struct UsageTile<Extra: View>: View {
   @ViewBuilder var extra: Extra
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 6) {
-      Text(title).font(.system(size: Typography.sidebar.size, weight: accent == nil ? .medium : .semibold)).foregroundStyle(C.textTertiary)
+    VStack(alignment: .leading, spacing: 8) {
+      Text(title).font(.system(size: Typography.label.size, weight: .semibold)).foregroundStyle(C.textQuiet)
       HStack(alignment: .firstTextBaseline, spacing: 4) {
         Text(value).font(.system(size: 28, weight: .semibold, design: .rounded)).foregroundStyle(accent ?? C.textPrimary)
           .monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
-        if let unit { Text(unit).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textTertiary) }
+        if let unit { Text(unit).font(Typography.font(Typography.label)).foregroundStyle(C.textQuiet) }
       }
       if let sub {
-        Text(sub).font(Typography.font(Typography.sidebar).weight(subTint == nil ? .regular : .semibold))
-          .foregroundStyle(subTint ?? C.textTertiary).monospacedDigit()
+        Text(sub).font(Typography.font(Typography.label).weight(subTint == nil ? .regular : .semibold))
+          .foregroundStyle(subTint ?? C.textQuiet).monospacedDigit()
       }
       extra
     }

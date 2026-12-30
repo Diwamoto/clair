@@ -19,20 +19,16 @@ final class ColorTokenTests: XCTestCase {
     ("chromeRaised", DesignTokens.Color.chromeRaised, "#1e2227"),
     ("surfaceHover", DesignTokens.Color.surfaceHover, "#2e333c"),
     ("surfaceActive", DesignTokens.Color.surfaceActive, "#383d47"),
-    // Chrome ink
-    ("chromeInk", DesignTokens.Color.chromeInk, "#b7bac1"),
-    // Text
+    // Ink
     ("textPrimary", DesignTokens.Color.textPrimary, "#f1f2f6"),
-    ("textSecondary", DesignTokens.Color.textSecondary, "#caccd2"),
-    ("textTertiary", DesignTokens.Color.textTertiary, "#9b9fa6"),
-    ("textMuted", DesignTokens.Color.textMuted, "#81858d"),
+    ("textQuiet", DesignTokens.Color.textQuiet, "#b0b3ba"),
     // Line/rule
     ("lineNumber", DesignTokens.Color.lineNumber, "#5f636d"),
     ("divider", DesignTokens.Color.divider, "#494d56"),
     // Meaning
     ("success", DesignTokens.Color.success, "#8acb94"),
     ("attention", DesignTokens.Color.attention, "#e5c07b"),
-    ("danger", DesignTokens.Color.danger, "#e27b83"),
+    ("danger", DesignTokens.Color.danger, "#f0a0a6"),
     // Debug
     ("debugBlue", DesignTokens.Color.debugBlue, "#5b88f7"),
     ("debugBlueText", DesignTokens.Color.debugBlueText, "#8fb0fa"),
@@ -42,8 +38,6 @@ final class ColorTokenTests: XCTestCase {
     ("overlayGround", DesignTokens.Color.overlayGround, "#0c0e10"),
     // Editor (One Dark)
     ("code", DesignTokens.Color.code, "#abb2bf"),
-    ("codeBright", DesignTokens.Color.codeBright, "#d0d4cf"),
-    ("codeComment", DesignTokens.Color.codeComment, "#5c6370"),
     ("codeKeyword", DesignTokens.Color.codeKeyword, "#c678dd"),
     ("codeType", DesignTokens.Color.codeType, "#e5c07b"),
     ("codeFunc", DesignTokens.Color.codeFunc, "#61afef"),
@@ -51,7 +45,6 @@ final class ColorTokenTests: XCTestCase {
     ("codeNumber", DesignTokens.Color.codeNumber, "#d19a66"),
     // Traffic lights
     ("close", DesignTokens.Color.close, "#ff5f57"),
-    ("minimize", DesignTokens.Color.minimize, "#febc2e"),
     ("zoom", DesignTokens.Color.zoom, "#28c840"),
   ]
 
@@ -63,9 +56,9 @@ final class ColorTokenTests: XCTestCase {
 
   func testAllChecklistColorNamesAreCovered() {
     // Guards against silently losing coverage if a case above is deleted
-    // without noticing — the checklist table has 32 color entries (textQuaternary and chromeInkMuted merged into textMuted 2026-11-11).
-    XCTAssertEqual(Self.cases.count, 32)
-    XCTAssertEqual(Set(Self.cases.map(\.name)).count, 32, "duplicate token name in test table")
+    // without noticing — the checklist table has 26 color entries (two inks since ADR-0047).
+    XCTAssertEqual(Self.cases.count, 26)
+    XCTAssertEqual(Set(Self.cases.map(\.name)).count, 26, "duplicate token name in test table")
   }
 
   // MARK: - Generic hex -> Color conversion

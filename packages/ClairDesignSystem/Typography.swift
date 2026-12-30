@@ -15,25 +15,21 @@ public struct TypeSpec: Sendable, Equatable {
 /// `mono` and checklist §2.2. Only two font families exist — there is no
 /// third "display" family or arbitrary custom font.
 public enum Typography {
-  // Every step is the size it is drawn at, one up from the first scale's 13 / 12 / 10 (owner, 2026-12-24).
-  public static let title = TypeSpec(size: 14, weight: .semibold, numericWeight: 600)
-  public static let chromeStrong = TypeSpec(size: 13, weight: .semibold, numericWeight: 600)
-  public static let chrome = TypeSpec(size: 13, weight: .regular, numericWeight: 400)
-  public static let micro = TypeSpec(size: 11, weight: .medium, numericWeight: 500)
-  /// The sidebar's own two sizes, shared by every panel: 14 for a row's text, 13 for what annotates it.
-  public static let sidebarStrong = TypeSpec(size: 14, weight: .semibold, numericWeight: 600)
-  public static let sidebar = TypeSpec(size: 14, weight: .regular, numericWeight: 400)
-  public static let sidebarMicro = TypeSpec(size: 13, weight: .medium, numericWeight: 500)
-
-  /// A conversation (a Mate's thread, the chat pane) is read, not glanced at like chrome, so it has its own steps, those of
-  /// the chat apps (owner, 2026-12-24): 16 for what is said, 14 for detail and buttons, 13 for times and hints.
-  public static let chat = TypeSpec(size: 16, weight: .regular, numericWeight: 400)
-  public static let chatStrong = TypeSpec(size: 16, weight: .semibold, numericWeight: 600)
-  public static let chatDetail = TypeSpec(size: 14, weight: .regular, numericWeight: 400)
-  public static let chatDetailStrong = TypeSpec(size: 14, weight: .semibold, numericWeight: 600)
-  public static let chatNote = TypeSpec(size: 13, weight: .regular, numericWeight: 400)
-  /// Between the lines of `chat` text of `size`: 16 sits on about 26.
-  public static func chatLeading(_ size: CGFloat) -> CGFloat { (size * 0.4).rounded() }
+  // Four sizes, two weights (ADR-0047). 13 is the smallest thing drawn; what needs less emphasis takes `Color.textQuiet`.
+  /// A page's or a conversation's own name.
+  public static let title = TypeSpec(size: 16, weight: .semibold, numericWeight: 600)
+  /// What is read: a conversation's text.
+  public static let body = TypeSpec(size: 16, weight: .regular, numericWeight: 400)
+  /// What names a thing: rows, buttons, section titles.
+  public static let label = TypeSpec(size: 14, weight: .regular, numericWeight: 400)
+  public static let labelStrong = TypeSpec(size: 14, weight: .semibold, numericWeight: 600)
+  /// What annotates it: times, counts, hints, the status bar.
+  public static let detail = TypeSpec(size: 13, weight: .regular, numericWeight: 400)
+  public static let detailStrong = TypeSpec(size: 13, weight: .semibold, numericWeight: 600)
+  /// A chevron, a small × — a mark beside text, not text.
+  public static let glyph: CGFloat = 11
+  /// Between the lines of `body` text of `size`: 16 sits on about 28.
+  public static func bodyLeading(_ size: CGFloat) -> CGFloat { (size * 0.5).rounded() }
 
   /// The two font families the canvas defines. The mock's CSS stacks
   /// (`-apple-system, ..., 'SF Pro Text', system-ui, sans-serif` and

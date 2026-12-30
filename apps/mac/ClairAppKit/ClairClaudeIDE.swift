@@ -244,19 +244,19 @@
 
     var body: some View {
       HStack(spacing: 8) {
-        Image(systemName: "sparkles").font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
-        Text(tr("Claude Code が %@ の変更を提案しています", path)).font(Typography.font(Typography.chrome)).foregroundStyle(C.textSecondary)
+        Image(systemName: "sparkles").font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet)
+        Text(tr("Claude Code が %@ の変更を提案しています", path)).font(Typography.font(Typography.detail)).foregroundStyle(C.textPrimary)
           .lineLimit(1).truncationMode(.middle)
         Spacer(minLength: 8)
-        Button(tr("却下"), action: onReject).buttonStyle(.hoverWash).foregroundStyle(C.textTertiary)
+        Button(tr("却下"), action: onReject).buttonStyle(.hoverWash).foregroundStyle(C.textQuiet)
           .keyboardShortcut(.escape, modifiers: [.command])
         Button(tr("承認"), action: onAccept).buttonStyle(.hoverWash).foregroundStyle(C.textPrimary)
           .keyboardShortcut(.return, modifiers: [.command])
       }
-      .font(Typography.font(Typography.chrome))
+      .font(Typography.font(Typography.detail))
       .padding(.horizontal, 12).frame(height: RowHeight.control)
       .background(C.chromeRaised)
-      .overlay(alignment: .bottom) { Rectangle().fill(L.hairline).frame(height: 1) }
+      .overlay(alignment: .bottom) { Rectangle().fill(L.separator).frame(height: 1) }
       .accessibilityElement(children: .contain).accessibilityLabel(tr("Claude Code の提案"))
     }
   }

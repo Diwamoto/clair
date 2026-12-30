@@ -37,7 +37,7 @@
   struct MateTextView: NSViewRepresentable {
     @Binding var text: String
     let placeholder: String
-    var size: CGFloat = Typography.chat.size
+    var size: CGFloat = Typography.body.size
     /// Grows with the words from the first to the last of these, then scrolls.
     let lines: ClosedRange<Int>
     /// Set for a box over a live workbench: while it says so, the keyboard comes back here from whatever is under the box.
@@ -375,12 +375,12 @@
           indent(8, 8, r)
         case .link: words.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: r)
         case .quote:
-          words.addAttributes([.foregroundColor: NSColor(C.textSecondary), Self.block: "quote"], range: (string as NSString).paragraphRange(for: r))
+          words.addAttributes([.foregroundColor: NSColor(C.textQuiet), Self.block: "quote"], range: (string as NSString).paragraphRange(for: r))
           indent(12, 12, r)
         case .mark: words.removeAttribute(Self.block, range: r); words.addAttribute(.font, value: font14, range: r)
         case .lead: break
-        case .reveal, .fence, .sign: words.addAttribute(.foregroundColor, value: NSColor(C.textMuted), range: r)
-        case .bullet: words.addAttributes([.foregroundColor: NSColor(C.textTertiary), Self.bullet: true], range: r)
+        case .reveal, .fence, .sign: words.addAttribute(.foregroundColor, value: NSColor(C.textQuiet), range: r)
+        case .bullet: words.addAttributes([.foregroundColor: NSColor(C.textQuiet), Self.bullet: true], range: r)
         case .item(let prefix):
           indent(0, words.attributedSubstring(from: NSRange(location: r.location, length: min(prefix, r.length))).size().width, r)
         }
@@ -418,7 +418,7 @@
             layout.enumerateEnclosingRects(forGlyphRange: glyphs, withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0), in: container) { box, _ in
               let at = layout.glyphIndex(for: NSPoint(x: box.midX, y: box.midY), in: container)
               let base = layout.lineFragmentRect(forGlyphAt: at, effectiveRange: nil).minY + layout.location(forGlyphAt: at).y
-              NSColor(DesignTokens.Wash.medium).setFill()
+              NSColor(DesignTokens.Wash.soft).setFill()
               NSBezierPath(roundedRect: NSRect(x: box.minX, y: base - self.mono.ascender, width: box.width, height: self.mono.ascender - self.mono.descender), xRadius: 4, yRadius: 4).fill()
             }
             return
@@ -427,7 +427,7 @@
           layout.enumerateLineFragments(forGlyphRange: layout.glyphRange(forCharacterRange: r, actualCharacterRange: nil)) { line, _, _, _, _ in box = box.union(line) }
           guard !box.isNull else { return }
           if kind == "quote" {
-            NSColor(L.strong).setFill()
+            NSColor(L.edge).setFill()
             NSBezierPath(roundedRect: NSRect(x: 0, y: box.minY, width: 3, height: box.height), xRadius: 1.5, yRadius: 1.5).fill()
           } else {
             NSColor(DesignTokens.Wash.soft).setFill()
@@ -441,7 +441,7 @@
         super.draw(dirtyRect)
         guard string.isEmpty else { return }
         let p = NSMutableParagraphStyle(); p.lineBreakMode = bounds.height < lineHeight * 2 ? .byTruncatingTail : .byWordWrapping
-        (placeholder as NSString).draw(in: bounds, withAttributes: [.font: font14, .foregroundColor: NSColor(C.textMuted), .paragraphStyle: p])
+        (placeholder as NSString).draw(in: bounds, withAttributes: [.font: font14, .foregroundColor: NSColor(C.textQuiet), .paragraphStyle: p])
       }
     }
   }

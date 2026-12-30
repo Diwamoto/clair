@@ -191,7 +191,8 @@ extension LocalizedStrings {
     "GitHub の CHANGELOG.md をブラウザで開きます。": "Opens CHANGELOG.md on GitHub in your browser.", "ブラウザで開く": "Open in Browser",
     "設定を検索": "Search settings",
     "一致する設定はありません": "No matching settings",
-    "サイドバーを広げる": "Expand Sidebar", "サイドバーをたたむ": "Fold Sidebar", "ほか: ファイルブラウザ、実行とデバッグ": "More: File Browser, Run and Debug", "依頼の一覧": "Requests",
+    "サイドバーを広げる": "Expand Sidebar", "サイドバーをたたむ": "Fold Sidebar", "質問する": "Ask", "任せる・突き返す・見送る": "Leave It, Send Back, Set Aside", "%@ 件をコミット": "Commit %@", "コマンドを探す": "Find a Command",
+    "ほか: ファイルブラウザ、実行とデバッグ": "More: File Browser, Run and Debug", "依頼の一覧": "Requests",
     "設定": "Settings",
 
     // Commands (registry titles)

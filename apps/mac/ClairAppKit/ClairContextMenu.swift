@@ -9,7 +9,7 @@
 
   // Clair's own context menu, ported from the Workbench (`contextMenu.tsx`, ContextMenu
   // artboard): the CONTROLS card says "nativeを混ぜない", so no NSMenu. Overlay material
-  // without a scrim, 26pt rows inside 4pt padding, hover = surfaceActive, destructive last
+  // without a scrim, 26pt rows inside 4pt padding, hover = Wash.medium, destructive last
   // in semibold (never red), opens in 90ms from the corner nearest the pointer.
   // ponytail: keyboard nav covers the top panel only, and the right-clicked row wears no ring.
 
@@ -221,10 +221,10 @@
     var body: some View {
       VStack(alignment: .leading, spacing: 0) {
         if let title = spec.title {
-          VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textPrimary)
+          VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(Typography.font(Typography.detailStrong)).foregroundStyle(C.textPrimary)
             if let s = spec.sub {
-              Text(s).font(Typography.font(Typography.chrome)).truncationMode(.head).foregroundStyle(C.textMuted)
+              Text(s).font(Typography.font(Typography.detail)).truncationMode(.head).foregroundStyle(C.textQuiet)
             }
           }
           .lineLimit(1).padding(.horizontal, 8).padding(.vertical, 4)
@@ -245,29 +245,30 @@
       .onHover { if !$0, sub == nil { active = nil } }
     }
 
-    private var rule: some View { Rectangle().fill(L.hairline).frame(height: 1).padding(.horizontal, 8).padding(.vertical, 4) }
+    private var rule: some View { Rectangle().fill(L.separator).frame(height: 1).padding(.horizontal, 8).padding(.vertical, 4) }
 
     private func swatchRow(_ value: String, _ pick: @escaping (String) -> Void) -> some View {
       HSBPicker(initial: DesignTokens.GroupColor.resolve(value) ?? .gray, pick: pick)
-        .padding(6)
+        .padding(8)
         .onHover { if $0 { active = nil; sub = nil } }
     }
 
     private func row(_ i: Int, _ it: ClairMenuItem) -> some View {
       let on = active == i && !it.disabled
-      let quiet = it.disabled ? C.textMuted : on ? C.textSecondary : C.textMuted
+      let quiet = C.textQuiet
       return HStack(spacing: 8) {
-        Text(it.label).font(Typography.font(it.destructive ? Typography.chromeStrong : Typography.chrome))
-          .foregroundStyle(it.disabled ? C.textMuted : on || it.destructive ? C.textPrimary : C.textSecondary)
+        Text(it.label).font(Typography.font(it.destructive ? Typography.detailStrong : Typography.detail))
+          .foregroundStyle(C.textPrimary)
           .lineLimit(1)
         Spacer(minLength: 0)
-        if let s = it.shortcut { Text(s).font(Typography.font(Typography.chrome).monospacedDigit()).foregroundStyle(quiet).padding(.leading, 12) }
+        if let s = it.shortcut { Text(s).font(Typography.font(Typography.detail).monospacedDigit()).foregroundStyle(quiet).padding(.leading, 12) }
         if it.submenu != nil {
-          Image(systemName: "chevron.right").font(.system(size: Typography.micro.size, weight: .semibold)).foregroundStyle(quiet).padding(.leading, 12)
+          Image(systemName: "chevron.right").font(.system(size: Typography.glyph, weight: .semibold)).foregroundStyle(quiet).padding(.leading, 12)
         }
       }
-      .padding(.horizontal, 8).frame(height: RowHeight.default)
-      .background(on ? C.surfaceActive : .clear, in: RoundedRectangle(cornerRadius: Radius.card))
+      .opacity(it.disabled ? 0.4 : 1)
+      .padding(.horizontal, 8).frame(height: RowHeight.compact)
+      .background(on ? DesignTokens.Wash.medium : .clear, in: RoundedRectangle(cornerRadius: Radius.card))
       .contentShape(Rectangle())
       .onTapGesture {
         guard !it.disabled, it.submenu == nil else { return }
@@ -300,25 +301,25 @@
       ZStack {
         Color.black.opacity(0.32).contentShape(Rectangle()).onTapGesture(perform: dismiss)
         VStack(alignment: .leading, spacing: 12) {
-          Text(dialog.title).font(Typography.font(Typography.title)).foregroundStyle(C.textPrimary)
-          if let m = dialog.message { Text(m).font(Typography.font(Typography.chrome)).foregroundStyle(C.textSecondary) }
+          Text(dialog.title).font(Typography.font(Typography.labelStrong)).foregroundStyle(C.textPrimary)
+          if let m = dialog.message { Text(m).font(Typography.font(Typography.detail)).foregroundStyle(C.textPrimary) }
           if dialog.initial != nil {
-            TextField("", text: $text).textFieldStyle(.plain).font(Typography.font(Typography.chrome))
+            TextField("", text: $text).textFieldStyle(.plain).font(Typography.font(Typography.detail))
               .foregroundStyle(C.textPrimary)
-              .padding(.horizontal, 8).frame(height: RowHeight.default)
+              .padding(.horizontal, 8).frame(height: RowHeight.compact)
               .background(C.chrome, in: RoundedRectangle(cornerRadius: Radius.control))
-              .overlay(RoundedRectangle(cornerRadius: Radius.control).stroke(fieldFocused ? L.ring : L.hairline))
+              .overlay(RoundedRectangle(cornerRadius: Radius.control).stroke(fieldFocused ? L.focus : L.separator))
               .focused($fieldFocused)
               .onSubmit(confirm)
           }
           HStack(spacing: 8) {
             Spacer(minLength: 0)
             Button(action: dismiss) {
-              Text(tr("キャンセル")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textSecondary).padding(.horizontal, 12).frame(height: RowHeight.default)
+              Text(tr("キャンセル")).font(Typography.font(Typography.detail)).foregroundStyle(C.textPrimary).padding(.horizontal, 12).frame(height: RowHeight.compact)
             }.buttonStyle(.hoverWash).keyboardShortcut(.cancelAction)
             Button(action: confirm) {
-              Text(dialog.confirm).font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textPrimary)
-                .padding(.horizontal, 12).frame(height: RowHeight.default)
+              Text(dialog.confirm).font(Typography.font(Typography.detailStrong)).foregroundStyle(C.textPrimary)
+                .padding(.horizontal, 12).frame(height: RowHeight.compact)
                 .controlFill()
             }.buttonStyle(.hoverWash).keyboardShortcut(dialog.initial == nil ? .defaultAction : nil)
           }
@@ -359,9 +360,9 @@
         Button { open.toggle() } label: {
           HStack(spacing: 8) {
             RoundedRectangle(cornerRadius: Radius.control).fill(Color(hue: h, saturation: s, brightness: b)).frame(width: 18, height: 12)
-            Text(tr("色を変更")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textSecondary)
+            Text(tr("色を変更")).font(Typography.font(Typography.detail)).foregroundStyle(C.textPrimary)
             Spacer(minLength: 0)
-            Image(systemName: open ? "chevron.up" : "chevron.down").font(.system(size: Typography.micro.size, weight: .semibold)).foregroundStyle(C.textMuted)
+            Image(systemName: open ? "chevron.up" : "chevron.down").font(.system(size: Typography.glyph, weight: .semibold)).foregroundStyle(C.textQuiet)
           }
           .contentShape(Rectangle())
         }

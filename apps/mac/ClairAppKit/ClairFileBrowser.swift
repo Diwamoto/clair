@@ -11,8 +11,8 @@
 
   // ADR-0025: the file browser (Finder artboard). Finder's column view as an editor tab (`finder:<folder>`):
   // columns flow left to right, a folder is listed one level at a time when its column appears, a single file gets a
-  // preview column. Rows are the explorer's (24pt, radius.control); the selection is surfaceActive and the trail (a
-  // folder whose column is open to the right) keeps surfaceHover. Its places live in the sidebar (`FileBrowserSidebar`).
+  // preview column. Rows are the explorer's (24pt, radius.control); the selection is Wash.medium and the trail (a
+  // folder whose column is open to the right) keeps Wash.soft. Its places live in the sidebar (`FileBrowserSidebar`).
 
   /// One tab's columns, selection and history. Owned by the shell per tab, so switching tabs keeps them.
   @MainActor @Observable final class FileBrowserModel {
@@ -115,9 +115,9 @@
     var body: some View {
       VStack(spacing: 0) {
         toolbar
-        Rectangle().fill(L.hairlineFaint).frame(height: 1)
+        Rectangle().fill(L.separator).frame(height: 1)
         columnsArea
-        Rectangle().fill(L.hairlineFaint).frame(height: 1)
+        Rectangle().fill(L.separator).frame(height: 1)
         footer
       }
       .background(C.canvas)
@@ -138,12 +138,12 @@
           HStack(spacing: 0) {
             ForEach(Array(model.location.columns.enumerated()), id: \.element) { index, folder in
               column(folder, index: index)
-              Rectangle().fill(L.hairlineFaint).frame(width: 1)
+              Rectangle().fill(L.separator).frame(width: 1)
             }
             if let p = model.picked, !p.isDirectory {
               FileBrowserPreview(entry: p, open: { open(p) }, openElsewhere: { openWithDefault(p) }).id("preview")
             } else if model.location.selection.count > 1 {
-              Text(tr("%@ 項目を選択", model.location.selection.count)).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
+              Text(tr("%@ 項目を選択", model.location.selection.count)).font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet)
                 .frame(width: 240).frame(maxHeight: .infinity).id("preview")
             }
             Color.clear.frame(width: 1).id("end")
@@ -163,24 +163,24 @@
         // Path bar: `/`, then each folder down to what is selected; a segment starts the columns there.
         HStack(spacing: 4) {
           ForEach(Array(crumbs.enumerated()), id: \.offset) { i, c in
-            if i > 0 { Text("›").foregroundStyle(C.textMuted) }
+            if i > 0 { Text("›").foregroundStyle(C.textQuiet) }
             Button { if FileBrowser.isFolder(c.path) { model.go(.init(columns: [c.path], selection: [])); model.load() } } label: {
               Text(c.label).fontWeight(i == crumbs.count - 1 ? .semibold : .regular)
-                .foregroundStyle(i == crumbs.count - 1 ? C.textSecondary : C.textMuted).lineLimit(1)
-                .padding(.horizontal, 4).padding(.vertical, 1)
+                .foregroundStyle(i == crumbs.count - 1 ? C.textPrimary : C.textQuiet).lineLimit(1)
+                .padding(.horizontal, 4).padding(.vertical, 0)
             }.buttonStyle(HoverWashStyle(radius: Radius.control))
           }
-        }.font(Typography.font(Typography.chrome, family: .mono)).padding(.leading, 4)
+        }.font(Typography.font(Typography.detail, family: .mono)).padding(.leading, 4)
         Spacer(minLength: 0)
         Button { menus.open(sortMenu, at: CGPoint(x: sortFrame.minX, y: sortFrame.maxY + 4)) } label: {
           HStack(spacing: 4) {
-            Image(systemName: "arrow.up.arrow.down").font(.system(size: Typography.chrome.size, weight: .semibold))
-            Text(sortLabel(model.sort)).font(Typography.font(Typography.chrome))
-          }.foregroundStyle(C.textTertiary).padding(.horizontal, 6).frame(height: RowHeight.compact)
+            Image(systemName: "arrow.up.arrow.down").font(.system(size: Typography.detail.size, weight: .semibold))
+            Text(sortLabel(model.sort)).font(Typography.font(Typography.detail))
+          }.foregroundStyle(C.textQuiet).padding(.horizontal, 8).frame(height: RowHeight.compact)
         }
         .buttonStyle(HoverWashStyle(radius: Radius.control)).help(tr("並べ替え"))
         .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { sortFrame = $0 }
-      }.padding(.horizontal, 8).frame(height: RowHeight.default)
+      }.padding(.horizontal, 8).frame(height: RowHeight.compact)
     }
 
     private func sortLabel(_ sort: FileBrowser.Sort) -> String {
@@ -210,8 +210,8 @@
 
     private func navButton(_ symbol: String, _ label: String, enabled: Bool, _ action: @escaping () -> Void) -> some View {
       Button(action: action) {
-        Image(systemName: symbol).font(.system(size: Typography.chrome.size, weight: .semibold)).frame(width: RowHeight.compact, height: RowHeight.compact)
-          .foregroundStyle(enabled ? C.textTertiary : C.textMuted)
+        Image(systemName: symbol).font(.system(size: Typography.detail.size, weight: .semibold)).frame(width: RowHeight.compact, height: RowHeight.compact)
+          .foregroundStyle(C.textQuiet).opacity(enabled ? 1 : 0.4)
       }.buttonStyle(HoverWashStyle(radius: Radius.control)).disabled(!enabled).opacity(enabled ? 1 : 0.5).help(label)
     }
 
@@ -227,7 +227,7 @@
       let text = model.notice
         ?? [tr("%@ 項目", count), selected > 0 ? tr("%@ 項目を選択", selected) : nil, model.showHidden ? tr("隠しファイルを表示中") : nil]
           .compactMap { $0 }.joined(separator: " · ")
-      return Text(text).font(Typography.font(Typography.chrome)).foregroundStyle(model.notice == nil ? C.textMuted : C.textSecondary)
+      return Text(text).font(Typography.font(Typography.detail)).foregroundStyle(model.notice == nil ? C.textQuiet : C.textPrimary)
         .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12).frame(height: RowHeight.compact)
     }
 
@@ -257,29 +257,29 @@
     }
 
     private func note(_ text: String) -> some View {
-      Text(text).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary).padding(.horizontal, 16).frame(height: RowHeight.default)
+      Text(text).font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet).padding(.horizontal, 16).frame(height: RowHeight.compact)
     }
 
     private func row(_ e: FileBrowser.Entry, column: Int) -> some View {
       let selected = model.location.selection.contains(e.path)
       let trail = !selected && model.location.columns.dropFirst(column + 1).first == e.path
       return HStack(spacing: 8) {
-        (e.isDirectory ? FileIcon.folder(open: false) : FileIcon.forPath(e.name)).image(size: 11, ink: C.textTertiary).frame(width: 14)
-        Text(e.name).font(Typography.font(Typography.sidebar)).lineLimit(1).truncationMode(.middle)
-          .foregroundStyle(e.isHidden ? C.textMuted : selected || trail ? C.textPrimary : C.textSecondary)
+        (e.isDirectory ? FileIcon.folder(open: false) : FileIcon.forPath(e.name)).image(size: 11, ink: C.textQuiet).frame(width: 14)
+        Text(e.name).font(Typography.font(Typography.label)).lineLimit(1).truncationMode(.middle)
+          .foregroundStyle(e.isHidden ? C.textQuiet : C.textPrimary)
         Spacer(minLength: 4)
         if let m = e.modified {
-          Text(Self.shortDate(m)).font(Typography.font(Typography.chrome)).monospacedDigit().foregroundStyle(C.textMuted).lineLimit(1)
+          Text(Self.shortDate(m)).font(Typography.font(Typography.detail)).monospacedDigit().foregroundStyle(C.textQuiet).lineLimit(1)
         }
-        Image(systemName: "chevron.right").font(.system(size: Typography.micro.size, weight: .semibold)).foregroundStyle(C.textMuted)
+        Image(systemName: "chevron.right").font(.system(size: Typography.glyph, weight: .semibold)).foregroundStyle(C.textQuiet)
           .opacity(e.isDirectory ? 1 : 0)
       }
-      .padding(.horizontal, 8).frame(height: RowHeight.default)
-      .background(selected ? C.surfaceActive : trail ? C.surfaceHover : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
+      .padding(.horizontal, 8).frame(height: RowHeight.compact)
+      .background(selected ? DesignTokens.Wash.medium : trail ? DesignTokens.Wash.soft : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
       .rowHover(radius: Radius.control)
       .contentShape(Rectangle())
       .help(e.modified.map { "\(e.path)\n\(tr("変更 %@", $0.formatted(date: .abbreviated, time: .shortened)))" } ?? e.path)
-      .padding(.horizontal, 6)
+      .padding(.horizontal, 8)
       .onTapGesture {
         model.select(e, column: column, toggle: NSEvent.modifierFlags.contains(.command))
         focused = true
@@ -516,20 +516,20 @@
     var body: some View {
       VStack(alignment: .leading, spacing: 8) {
         HStack(spacing: 8) {
-          FileIcon.forPath(entry.name).image(size: 13, ink: C.textTertiary)
-          Text(entry.name).font(Typography.font(Typography.title)).foregroundStyle(C.textPrimary).lineLimit(2)
+          FileIcon.forPath(entry.name).image(size: 13, ink: C.textQuiet)
+          Text(entry.name).font(Typography.font(Typography.labelStrong)).foregroundStyle(C.textPrimary).lineLimit(2)
         }
-        Text(details).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary).lineSpacing(2).textSelection(.enabled)
+        Text(details).font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet).lineSpacing(2).textSelection(.enabled)
         Group {
           if let head {
-            Text(head).font(Typography.font(Typography.chrome, family: .mono)).foregroundStyle(C.code)
+            Text(head).font(Typography.font(Typography.detail, family: .mono)).foregroundStyle(C.code)
               .frame(maxWidth: .infinity, alignment: .topLeading).lineLimit(14)
           } else {
-            Text(tr("Clair ではプレビューできません")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
+            Text(tr("Clair ではプレビューできません")).font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet)
               .frame(maxWidth: .infinity, minHeight: 100)
           }
         }
-        .padding(.horizontal, 10).padding(.vertical, 8)
+        .padding(.horizontal, 8).padding(.vertical, 8)
         .background(C.panel, in: RoundedRectangle(cornerRadius: Radius.card))
         HStack(spacing: 4) {
           if text { button(tr("Clair で開く"), primary: true, open) }
@@ -555,11 +555,11 @@
 
     private func button(_ label: String, primary: Bool, _ action: @escaping () -> Void) -> some View {
       Button(action: action) {
-        Text(label).font(Typography.font(primary ? Typography.chromeStrong : Typography.chrome))
-          .foregroundStyle(primary ? C.canvas : C.textSecondary)
-          .padding(.horizontal, 10).frame(height: RowHeight.default)
+        Text(label).font(Typography.font(primary ? Typography.detailStrong : Typography.detail))
+          .foregroundStyle(primary ? C.canvas : C.textPrimary)
+          .padding(.horizontal, 8).frame(height: RowHeight.compact)
           .background(primary ? C.textPrimary : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
-          .overlay(RoundedRectangle(cornerRadius: Radius.control).stroke(primary ? .clear : L.strong))
+          .overlay(RoundedRectangle(cornerRadius: Radius.control).stroke(primary ? .clear : L.edge))
       }.buttonStyle(.plain)
     }
   }
@@ -617,7 +617,7 @@
             detail: tr("フォルダやファイルをここへドラッグするか、右クリックの「よく使う項目に追加」で登録"))
         }
       }
-      .overlay(RoundedRectangle(cornerRadius: Radius.card).stroke(favoriteDrop ? L.ring : .clear, lineWidth: 1).padding(.horizontal, 4))
+      .overlay(RoundedRectangle(cornerRadius: Radius.card).stroke(favoriteDrop ? L.focus : .clear, lineWidth: 1).padding(.horizontal, 4))
       .dropDestination(for: URL.self) { urls, _ in
         let paths = urls.filter(\.isFileURL).map(\.path)
         guard !paths.isEmpty else { return false }
@@ -682,9 +682,9 @@
 
     private func row(icon: String, label: String, mono: Bool, on: Bool, _ action: @escaping () -> Void) -> some View {
       SidebarRow(selected: on, action: action) {
-        Image(systemName: icon).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary).frame(width: 16)
-        Text(label).font(Typography.font(mono ? (on ? Typography.chromeStrong : Typography.chrome) : (on ? Typography.sidebarStrong : Typography.sidebar), family: mono ? .mono : .sans))
-          .foregroundStyle(on ? C.textPrimary : C.textSecondary).lineLimit(1).truncationMode(.head)
+        Image(systemName: icon).font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet).frame(width: 16)
+        Text(label).font(Typography.font(mono ? (on ? Typography.detailStrong : Typography.detail) : (on ? Typography.labelStrong : Typography.label), family: mono ? .mono : .sans))
+          .foregroundStyle(C.textPrimary).lineLimit(1).truncationMode(.head)
         Spacer(minLength: 0)
       }
     }
@@ -706,7 +706,7 @@
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     func body(content: Content) -> some View {
       content
-        .overlay(hovered ? DesignTokens.Wash.selected : .clear, in: RoundedRectangle(cornerRadius: radius))
+        .overlay(hovered ? DesignTokens.Wash.soft : .clear, in: RoundedRectangle(cornerRadius: radius))
         .onHover { hovered = $0 }
         .animation(reduceMotion ? nil : .easeOut(duration: Motion.overlayDuration), value: hovered)
     }
@@ -732,27 +732,27 @@
       VStack(alignment: .leading, spacing: 0) {
         VStack(alignment: .leading, spacing: 4) {
           HStack(spacing: 8) {
-            Image(systemName: "sparkles").font(Typography.font(Typography.sidebar)).foregroundStyle(C.textTertiary)
-            Text(tr("整理の提案")).font(Typography.font(Typography.title)).foregroundStyle(C.textPrimary)
-            Text(short(proposal.folder)).font(Typography.font(Typography.chrome, family: .mono)).foregroundStyle(C.textTertiary)
+            Image(systemName: "sparkles").font(Typography.font(Typography.label)).foregroundStyle(C.textQuiet)
+            Text(tr("整理の提案")).font(Typography.font(Typography.labelStrong)).foregroundStyle(C.textPrimary)
+            Text(short(proposal.folder)).font(Typography.font(Typography.detail, family: .mono)).foregroundStyle(C.textQuiet)
           }
           Text(tr("Agent から · %@ 件の操作。適用するまでディスクは変わりません。", proposal.ops.count))
-            .font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
+            .font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet)
         }.padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 12)
-        Rectangle().fill(L.hairlineFaint).frame(height: 1)
+        Rectangle().fill(L.separator).frame(height: 1)
         ScrollView {
           LazyVStack(alignment: .leading, spacing: 0) {
             ForEach(proposal.ops.indices, id: \.self) { opRow($0) }
-          }.padding(.vertical, 6).clairScroller()
+          }.padding(.vertical, 8).clairScroller()
         }
-        Rectangle().fill(L.hairlineFaint).frame(height: 1)
+        Rectangle().fill(L.separator).frame(height: 1)
         HStack(spacing: 8) {
           if pending {
             button(tr("選択した %@ 件を適用", checked.count), primary: true, enabled: !checked.isEmpty) { apply(checked.sorted()) }
             button(tr("却下"), primary: false) { reject() }
-            Text(tr("結果は Agent に返ります")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
+            Text(tr("結果は Agent に返ります")).font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet)
           } else {
-            Text(outcome).font(Typography.font(Typography.chrome)).foregroundStyle(proposal.state == .failed ? C.danger : C.textSecondary).lineLimit(2)
+            Text(outcome).font(Typography.font(Typography.detail)).foregroundStyle(proposal.state == .failed ? C.danger : C.textPrimary).lineLimit(2)
             button(tr("ファイルブラウザで表示"), primary: false) { reveal() }
           }
           Spacer(minLength: 0)
@@ -789,14 +789,14 @@
         if on { checked.remove(i) } else { checked.insert(i) }
       } label: {
         HStack(spacing: 12) {
-          Image(systemName: on ? "checkmark.square.fill" : "square").font(Typography.font(Typography.sidebar))
-            .foregroundStyle(on ? C.textPrimary : C.textTertiary)
-          Text(verb).font(Typography.font(Typography.chromeStrong)).foregroundStyle(tint).frame(width: 96, alignment: .leading)
-          Text(target).font(Typography.font(Typography.chrome, family: .mono)).foregroundStyle(C.textSecondary).lineLimit(1).truncationMode(.middle)
+          Image(systemName: on ? "checkmark.square.fill" : "square").font(Typography.font(Typography.label))
+            .foregroundStyle(on ? C.textPrimary : C.textQuiet)
+          Text(verb).font(Typography.font(Typography.detailStrong)).foregroundStyle(tint).frame(width: 96, alignment: .leading)
+          Text(target).font(Typography.font(Typography.detail, family: .mono)).foregroundStyle(C.textQuiet).lineLimit(1).truncationMode(.middle)
           Spacer(minLength: 8)
-          if let why = op.why { Text(why).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted).lineLimit(1) }
+          if let why = op.why { Text(why).font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet).lineLimit(1) }
         }
-        .padding(.horizontal, 12).frame(minHeight: RowHeight.default).contentShape(Rectangle())
+        .padding(.horizontal, 12).frame(minHeight: RowHeight.compact).contentShape(Rectangle())
         .opacity(!pending && !proposal.applied.contains(i) ? 0.5 : 1)
       }
       .buttonStyle(HoverWashStyle(radius: Radius.control)).disabled(!pending).padding(.horizontal, 4)
@@ -810,11 +810,11 @@
 
     private func button(_ label: String, primary: Bool, enabled: Bool = true, _ action: @escaping () -> Void) -> some View {
       Button(action: action) {
-        Text(label).font(Typography.font(primary ? Typography.chromeStrong : Typography.chrome))
-          .foregroundStyle(primary ? C.canvas : C.textSecondary)
-          .padding(.horizontal, 12).frame(height: RowHeight.default)
+        Text(label).font(Typography.font(primary ? Typography.detailStrong : Typography.detail))
+          .foregroundStyle(primary ? C.canvas : C.textPrimary)
+          .padding(.horizontal, 12).frame(height: RowHeight.compact)
           .background(primary ? C.textPrimary : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
-          .overlay(RoundedRectangle(cornerRadius: Radius.control).stroke(primary ? .clear : L.strong))
+          .overlay(RoundedRectangle(cornerRadius: Radius.control).stroke(primary ? .clear : L.edge))
       }.buttonStyle(.plain).disabled(!enabled).opacity(enabled ? 1 : 0.4)
     }
   }

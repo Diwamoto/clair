@@ -33,7 +33,7 @@
       HStack(alignment: .top, spacing: 4) {
         if replacement != nil {
           Button { showReplace.toggle() } label: { Image(systemName: showReplace ? "chevron.down" : "chevron.right") }
-            .buttonStyle(.hoverWash).foregroundStyle(C.textTertiary).frame(width: 16, height: RowHeight.default)
+            .buttonStyle(.hoverWash).foregroundStyle(C.textQuiet).frame(width: 16, height: RowHeight.compact)
             .help(tr("置換の切り替え")).accessibilityLabel(tr("置換の切り替え"))
         }
         VStack(alignment: .leading, spacing: 4) {
@@ -43,27 +43,27 @@
               toggle("Aa", tr("大文字と小文字を区別"), options.caseSensitive)
               toggle(".*", tr("正規表現"), options.regex)
             }
-            Text(status).foregroundStyle(C.textTertiary).monospacedDigit().frame(minWidth: 56)
-            Button { step(-1) } label: { Image(systemName: "chevron.up") }.buttonStyle(.hoverWash).foregroundStyle(C.textSecondary)
+            Text(status).foregroundStyle(C.textQuiet).monospacedDigit().frame(minWidth: 56)
+            Button { step(-1) } label: { Image(systemName: "chevron.up") }.buttonStyle(.hoverWash).foregroundStyle(C.textQuiet)
               .help(tr("前を検索 (⇧Return)")).accessibilityLabel(tr("前を検索"))
-            Button { step(1) } label: { Image(systemName: "chevron.down") }.buttonStyle(.hoverWash).foregroundStyle(C.textSecondary)
+            Button { step(1) } label: { Image(systemName: "chevron.down") }.buttonStyle(.hoverWash).foregroundStyle(C.textQuiet)
               .help(tr("次を検索 (Return)")).accessibilityLabel(tr("次を検索"))
-            Button(action: close) { Image(systemName: "xmark") }.buttonStyle(.hoverWash).foregroundStyle(C.textSecondary)
+            Button(action: close) { Image(systemName: "xmark") }.buttonStyle(.hoverWash).foregroundStyle(C.textQuiet)
               .help(tr("閉じる (Esc)")).accessibilityLabel(tr("閉じる"))
           }
           if let replacement, showReplace, let replace {
             HStack(spacing: 4) {
               input(tr("置換"), replacement, .replace).onSubmit { replace(false) }
-              Button(tr("置換")) { replace(false) }.buttonStyle(.hoverWash).foregroundStyle(C.textSecondary)
-              Button(tr("すべて置換")) { replace(true) }.buttonStyle(.hoverWash).foregroundStyle(C.textSecondary)
+              Button(tr("置換")) { replace(false) }.buttonStyle(.hoverWash).foregroundStyle(C.textPrimary)
+              Button(tr("すべて置換")) { replace(true) }.buttonStyle(.hoverWash).foregroundStyle(C.textPrimary)
             }
           }
         }
       }
-      .font(Typography.font(Typography.chrome)).lineLimit(1)
-      .padding(6)
+      .font(Typography.font(Typography.detail)).lineLimit(1)
+      .padding(8)
       .background(C.chromeRaised, in: RoundedRectangle(cornerRadius: Radius.card))
-      .overlay(RoundedRectangle(cornerRadius: Radius.card).stroke(L.strong))
+      .overlay(RoundedRectangle(cornerRadius: Radius.card).stroke(L.edge))
       .padding(8)
       .onExitCommand(perform: close)
       .accessibilityElement(children: .contain).accessibilityLabel(tr("検索"))
@@ -76,16 +76,16 @@
 
     private func input(_ label: String, _ text: Binding<String>, _ f: Field) -> some View {
       TextField(label, text: text).textFieldStyle(.plain).foregroundStyle(C.textPrimary)
-        .focused($field, equals: f).frame(width: 200, height: RowHeight.default).padding(.horizontal, 6)
+        .focused($field, equals: f).frame(width: 200, height: RowHeight.compact).padding(.horizontal, 8)
         .background(C.canvas, in: RoundedRectangle(cornerRadius: Radius.control))
-        .overlay(RoundedRectangle(cornerRadius: Radius.control).stroke(field == f ? L.ring : L.strong))
+        .overlay(RoundedRectangle(cornerRadius: Radius.control).stroke(field == f ? L.focus : L.edge))
         .accessibilityLabel(label)
     }
 
     private func toggle(_ glyph: String, _ help: String, _ on: Binding<Bool>) -> some View {
-      Button { on.wrappedValue.toggle() } label: { Text(glyph).font(Typography.font(Typography.chromeStrong, family: .mono)) }
-        .buttonStyle(.hoverWash).foregroundStyle(on.wrappedValue ? C.textPrimary : C.textMuted)
-        .background(on.wrappedValue ? C.surfaceActive : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
+      Button { on.wrappedValue.toggle() } label: { Text(glyph).font(Typography.font(Typography.detailStrong, family: .mono)) }
+        .buttonStyle(.hoverWash).foregroundStyle(on.wrappedValue ? C.textPrimary : C.textQuiet)
+        .background(on.wrappedValue ? DesignTokens.Wash.medium : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
         .help(help).accessibilityLabel(help).accessibilityAddTraits(on.wrappedValue ? .isSelected : [])
     }
   }

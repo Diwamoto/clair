@@ -128,32 +128,32 @@ struct ClairResourceMeter: View {
 
   var body: some View {
     let memory = Self.bytes(sample.totalFootprint)
-    HStack(spacing: 6) {
-      Image(systemName: "gauge.with.dots.needle.33percent").font(Typography.font(Typography.chrome))
+    HStack(spacing: 8) {
+      Image(systemName: "gauge.with.dots.needle.33percent").font(Typography.font(Typography.detail))
       Text("CPU \(Int(cpu.rounded()))% · \(memory)")
     }
-    .font(Typography.font(Typography.chrome)).monospacedDigit()  // same step as the quota meter beside it
-    .foregroundStyle(C.textTertiary)
+    .font(Typography.font(Typography.detail)).monospacedDigit()  // same step as the quota meter beside it
+    .foregroundStyle(C.textQuiet)
     .footerItem()
     .footerPopover("resource", $hover, trailing: true) {
       let app = sample.footprintBytes[getpid()] ?? 0
       FooterCard(icon: "gauge.with.dots.needle.33percent", title: tr("Clair 全体"), chip: tr("プロセス %@", sample.footprintBytes.count),
         meta: tr("アプリ本体 %@ · 子プロセス %@", Self.bytes(app), Self.bytes(sample.totalFootprint - app)))
       {
-        HStack(spacing: 6) {
+        HStack(spacing: 8) {
           metric("CPU", String(format: "%.1f%%", cpu)) { spark(history.map(\.cpu), tint: C.debugBlue) }
           metric(tr("メモリ"), memory) { spark(history.map { Double($0.bytes) }, tint: C.success) }
         }
-        .padding(.horizontal, 6).padding(.vertical, 4)
+        .padding(.horizontal, 8).padding(.vertical, 4)
         FooterSection(label: tr("上位プロセス"))
         ForEach(ProcessSample.top(sample, cpu: perProcess), id: \.pid) { p in
-          HStack(spacing: 6) {
+          HStack(spacing: 8) {
             Text(p.pid == getpid() ? "Clair" : p.name).foregroundStyle(C.textPrimary).lineLimit(1).truncationMode(.middle)
-            if let where_ = owner(p.pid) { Text(where_).foregroundStyle(C.textMuted).lineLimit(1).truncationMode(.middle) }
+            if let where_ = owner(p.pid) { Text(where_).foregroundStyle(C.textQuiet).lineLimit(1).truncationMode(.middle) }
             Spacer(minLength: 8)
-            Text(String(format: "%.1f%%", p.cpu) + " · " + Self.bytes(p.bytes)).foregroundStyle(C.textTertiary).layoutPriority(1)
+            Text(String(format: "%.1f%%", p.cpu) + " · " + Self.bytes(p.bytes)).foregroundStyle(C.textQuiet).layoutPriority(1)
           }
-          .padding(.horizontal, 6).padding(.vertical, 4).help("pid \(p.pid)")
+          .padding(.horizontal, 8).padding(.vertical, 4).help("pid \(p.pid)")
         }
       }
     }
@@ -195,11 +195,11 @@ struct ClairResourceMeter: View {
   /// A figure on a capsule-fill tile: its label, the value, and the last two minutes under it.
   private func metric(_ label: String, _ value: String, @ViewBuilder chart: () -> some View) -> some View {
     VStack(alignment: .leading, spacing: 4) {
-      Text(label).font(Typography.font(Typography.micro)).foregroundStyle(C.textMuted)
-      Text(value).font(Typography.font(Typography.title)).foregroundStyle(C.textPrimary)
+      Text(label).font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet)
+      Text(value).font(Typography.font(Typography.labelStrong)).foregroundStyle(C.textPrimary)
       chart().frame(height: 30)
     }
-    .padding(.horizontal, 10).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
-    .background(DesignTokens.Glass.capsuleFill, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+    .padding(.horizontal, 8).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
+    .background(DesignTokens.Wash.soft, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
   }
 }

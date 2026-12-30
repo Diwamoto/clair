@@ -17,8 +17,8 @@
     case .attention: (tr("入力待ち"), C.attention)
     case .blocked: (tr("承認・回答待ち"), C.attention)
     case .done: (tr("完了"), C.success)
-    case .idle: (tr("待機中"), C.textMuted)
-    case .exited(let c): (tr("終了 %@", c.map(String.init) ?? "?"), c == 0 ? C.textMuted : C.danger)
+    case .idle: (tr("待機中"), C.textQuiet)
+    case .exited(let c): (tr("終了 %@", c.map(String.init) ?? "?"), c == 0 ? C.textQuiet : C.danger)
     }
   }
 
@@ -41,14 +41,14 @@
       switch block {
       case .heading(let level, let text):
         Text(inline(text)).font(.system(size: size * [1.33, 1.2, 1.07, 1, 1, 1][level - 1], weight: .semibold))
-          .foregroundStyle(C.textPrimary).padding(.top, 6)
+          .foregroundStyle(C.textPrimary).padding(.top, 8)
       case .code(let language, let text) where !(language.lowercased() == "mermaid" && MermaidDiagram.parse(text) != nil):
         CodeCard(language: language, text: text, size: size - 2)
       case .image(let alt, let source):
         // The chat has no Project file to resolve against, so images stay what they are.
-        Label(alt.isEmpty ? source : alt, systemImage: "photo").font(.system(size: size - 2)).foregroundStyle(C.textMuted)
+        Label(alt.isEmpty ? source : alt, systemImage: "photo").font(.system(size: size - 2)).foregroundStyle(C.textQuiet)
       default:
-        MarkdownBlockView(block: block, root: "", path: "", scale: size / 13, ink: C.textPrimary).lineSpacing(Typography.chatLeading(size))
+        MarkdownBlockView(block: block, root: "", path: "", scale: size / 13, ink: C.textPrimary).lineSpacing(Typography.bodyLeading(size))
       }
     }
   }
@@ -63,33 +63,33 @@
     var body: some View {
       VStack(alignment: .leading, spacing: 0) {
         HStack {
-          Text(verbatim: language.isEmpty ? "code" : language).font(Typography.font(Typography.chrome, family: .mono)).foregroundStyle(C.textTertiary)
+          Text(verbatim: language.isEmpty ? "code" : language).font(Typography.font(Typography.detail, family: .mono)).foregroundStyle(C.textQuiet)
           Spacer(minLength: 0)
           Button {
             copyToPasteboard(text); copied = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { copied = false }
           } label: {
             Label(copied ? tr("コピーしました") : tr("コピー"), systemImage: copied ? "checkmark" : "doc.on.doc")
-              .padding(.horizontal, 6).frame(height: 22)
-          }.buttonStyle(.hoverWash).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
+              .padding(.horizontal, 8).frame(height: 22)
+          }.buttonStyle(.hoverWash).font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet)
         }
-        .padding(.leading, 12).padding(.trailing, 6).frame(height: RowHeight.control).background(W.soft)
-        Rectangle().fill(L.hairline).frame(height: 1)
+        .padding(.leading, 12).padding(.trailing, 8).frame(height: RowHeight.control).background(W.soft)
+        Rectangle().fill(L.separator).frame(height: 1)
         // Long lines wrap so a command is never cut off at the card's edge (2026-12-21 owner).
         Text(verbatim: text).font(.system(size: size, design: .monospaced)).lineSpacing(3).foregroundStyle(C.code)
           .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
           .padding(.horizontal, 12).padding(.vertical, 12)
       }
       .background(C.panel)
-      .clipShape(RoundedRectangle(cornerRadius: Radius.overlay, style: .continuous))
-      .overlay(RoundedRectangle(cornerRadius: Radius.overlay, style: .continuous).strokeBorder(L.hairline))
+      .clipShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+      .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(L.separator))
     }
   }
 
   /// A hairline box: the board's one surface (cards, chips, action buttons). Flat, no shadow, no tint.
   private struct Boxed: ViewModifier {
     var fill: Color = .clear
-    var line: Color = L.strong
+    var line: Color = L.edge
     var radius: CGFloat = Radius.card
     func body(content: Content) -> some View {
       content
@@ -170,21 +170,21 @@
         .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.suffix(12)
       VStack(alignment: .leading, spacing: 8) {
         HStack(spacing: 8) {
-          Text(tr("入力待ち")).font(Typography.font(Typography.title)).foregroundStyle(C.attention)
-          Text("\(project) · \(title)").font(Typography.font(Typography.chrome)).foregroundStyle(C.textSecondary).lineLimit(1)
+          Text(tr("入力待ち")).font(Typography.font(Typography.labelStrong)).foregroundStyle(C.attention)
+          Text("\(project) · \(title)").font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet).lineLimit(1)
           Spacer(minLength: 0)
-          Button(action: dismiss) { Image(systemName: "xmark").font(Typography.font(Typography.chrome)) }
-            .buttonStyle(.hoverWash).foregroundStyle(C.textMuted).help(tr("閉じる")).accessibilityLabel(tr("閉じる"))
+          Button(action: dismiss) { Image(systemName: "xmark").font(Typography.font(Typography.detail)) }
+            .buttonStyle(.hoverWash).foregroundStyle(C.textQuiet).help(tr("閉じる")).accessibilityLabel(tr("閉じる"))
         }
         Text(lines.isEmpty ? tr("画面を読めませんでした。カードを開いて確認してください。") : lines.joined(separator: "\n"))
-          .font(Typography.font(Typography.chrome, family: .mono)).foregroundStyle(C.textPrimary)
+          .font(Typography.font(Typography.detail, family: .mono)).foregroundStyle(C.textPrimary)
           .frame(maxWidth: .infinity, alignment: .leading).padding(8)
           .background(C.canvas, in: RoundedRectangle(cornerRadius: Radius.card))
-        Text(tr("もう一度 ⌥⌘Y で許可、⌥⌘N で拒否")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
+        Text(tr("もう一度 ⌥⌘Y で許可、⌥⌘N で拒否")).font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet)
       }
       .padding(12).frame(width: 420)
-      .background(W.faint).background(C.canvas, in: RoundedRectangle(cornerRadius: Radius.card))
-      .overlay(RoundedRectangle(cornerRadius: Radius.card).stroke(L.stronger))
+      .background(W.soft).background(C.canvas, in: RoundedRectangle(cornerRadius: Radius.card))
+      .overlay(RoundedRectangle(cornerRadius: Radius.card).stroke(L.edge))
       .task { try? await Task.sleep(for: .seconds(15)); dismiss() }
     }
   }

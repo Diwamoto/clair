@@ -27,7 +27,7 @@
 
     var body: some View {
       if !FileManager.default.fileExists(atPath: root + "/.git") {
-        Text(tr("Git リポジトリではありません。")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
+        Text(tr("Git リポジトリではありません。")).font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet)
           .frame(maxWidth: .infinity, maxHeight: .infinity).background(C.canvas)
       } else {
         GeometryReader { geo in
@@ -36,7 +36,7 @@
               // The diff side keeps at least 320 pt; the graph at least 240.
               list.frame(width: max(240, min(graphWidth, geo.size.width - 320)))
                 .overlay(alignment: .trailing) {
-                  Rectangle().fill(DesignTokens.Line.hairline).frame(width: 1)
+                  Rectangle().fill(DesignTokens.Line.separator).frame(width: 1)
                     .overlay { SplitHandle(horizontal: true, ratio: graphWidth, total: 1, limits: 240...1400, onRatio: { graphWidth = $0 }).frame(width: 6) }
                 }
               detailView(selected)
@@ -61,7 +61,7 @@
               .onAppear { if i == graph.rows.count - 1 { Task { await loadMore() } } }
           }
           if loading { ProgressView().controlSize(.small).padding(8) }
-          if graph.rows.isEmpty, exhausted { Text(tr("コミットがありません")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary).padding(12) }
+          if graph.rows.isEmpty, exhausted { Text(tr("コミットがありません")).font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet).padding(12) }
         }.clairScroller()
       }
     }
@@ -70,22 +70,22 @@
       let c = row.commit
       let on = c.id == selected
       return Button { open(c.id) } label: {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
           lanes(row).frame(width: CGFloat(row.width) * Self.laneWidth, height: Self.rowHeight)
-          Text(c.id.prefix(8)).font(Typography.font(Typography.chrome, family: .mono)).foregroundStyle(C.textMuted)
+          Text(c.id.prefix(8)).font(Typography.font(Typography.detail, family: .mono)).foregroundStyle(C.textQuiet)
           ForEach(c.refs, id: \.self) { ref in
-            Text(ref).font(Typography.font(Typography.chromeStrong)).lineLimit(1)
+            Text(ref).font(Typography.font(Typography.detailStrong)).lineLimit(1)
               .foregroundStyle(ref.hasPrefix("tag: ") ? C.codeType : C.textPrimary)
-              .padding(.horizontal, 6).padding(.vertical, 2)
+              .padding(.horizontal, 8).padding(.vertical, 4)
               .background(C.surfaceActive, in: RoundedRectangle(cornerRadius: Radius.control))
           }
-          Text(c.subject).font(Typography.font(c.isHead ? Typography.chromeStrong : Typography.chrome)).lineLimit(1)
-            .foregroundStyle(on ? C.textPrimary : C.textSecondary)
+          Text(c.subject).font(Typography.font(c.isHead ? Typography.detailStrong : Typography.detail)).lineLimit(1)
+            .foregroundStyle(C.textPrimary)
           Spacer(minLength: 8)
-          Text("\(c.author) · \(c.date)").font(Typography.font(Typography.chrome)).lineLimit(1).foregroundStyle(C.textMuted)
+          Text("\(c.author) · \(c.date)").font(Typography.font(Typography.detail)).lineLimit(1).foregroundStyle(C.textQuiet)
         }
         .padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: Self.rowHeight, maxHeight: Self.rowHeight)
-        .background(on ? C.surfaceActive : .clear)
+        .background(on ? DesignTokens.Wash.medium : .clear)
       }
       .help(c.subject)
       .buttonStyle(HoverWashStyle(radius: 0))
@@ -121,20 +121,20 @@
       // The commit's subject and close button stay fixed above the scrolling diffs.
       return VStack(alignment: .leading, spacing: 0) {
         HStack(alignment: .top) {
-          Text(subject).font(Typography.font(Typography.title)).foregroundStyle(C.textPrimary)
+          Text(subject).font(Typography.font(Typography.labelStrong)).foregroundStyle(C.textPrimary)
             .lineLimit(3).help(subject).textSelection(.enabled)
           Spacer(minLength: 8)
           Button { selected = nil } label: { Image(systemName: "xmark") }
             .accessibilityLabel(tr("閉じる")).help(tr("閉じる"))
-            .foregroundStyle(C.textSecondary).buttonStyle(.hoverWash)
+            .foregroundStyle(C.textQuiet).buttonStyle(.hoverWash)
         }
-        .padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 10)
+        .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 8)
       ScrollView {
         LazyVStack(alignment: .leading, spacing: 0, pinnedViews: .sectionHeaders) {
           if loadingFiles {
             ProgressView().frame(maxWidth: .infinity).padding(24)
           } else if files.isEmpty {
-            Text(tr("差分はありません。")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary).frame(maxWidth: .infinity).padding(24)
+            Text(tr("差分はありません。")).font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet).frame(maxWidth: .infinity).padding(24)
           }
           // Every file of the commit stacked; each DiffView gets its full height (19px rows) so only the outer
           // view scrolls vertically, and each file's header stays pinned until the next one pushes it off.
@@ -146,7 +146,7 @@
                 onResolve: { _ in }, onApply: { _ in nil }, onReject: { _ in }, onSend: nil,
                 onClose: { selected = nil }, editor: nil, onSave: nil, isDirty: false,
                 label: String(id.prefix(8)), commentable: false, showsHeader: false)
-              .frame(height: 19 * CGFloat(max(f.model.rows.count, 1)) + 24)
+              .frame(height: 20 * CGFloat(max(f.model.rows.count, 1)) + 24)
             } header: { fileHeader(f.path, f.model) }
           }
         }.clairScroller()
@@ -156,17 +156,17 @@
 
     private func fileHeader(_ path: String, _ m: DiffView.Model) -> some View {
       HStack {
-        Text(path).font(Typography.font(Typography.chrome)).foregroundStyle(C.textSecondary)
-        Text("+\(m.added)").font(Typography.font(Typography.chrome)).foregroundStyle(C.success)
-        Text("−\(m.removed)").font(Typography.font(Typography.chrome)).foregroundStyle(C.danger)
+        Text(path).font(Typography.font(Typography.detail)).foregroundStyle(C.textPrimary)
+        Text("+\(m.added)").font(Typography.font(Typography.detail)).foregroundStyle(C.success)
+        Text("−\(m.removed)").font(Typography.font(Typography.detail)).foregroundStyle(C.danger)
         Spacer()
         Button { split.toggle() } label: { Image(systemName: split ? "rectangle" : "rectangle.split.2x1") }
           .accessibilityLabel(split ? tr("インライン") : tr("並べて表示"))
-          .foregroundStyle(C.textSecondary).buttonStyle(.hoverWash)
+          .foregroundStyle(C.textQuiet).buttonStyle(.hoverWash)
           .help(split ? tr("差分を 1 列で表示") : tr("変更前と変更後を左右に並べて表示"))
       }
       .padding(.horizontal, 16).frame(height: RowHeight.control).background(C.canvas)
-      .overlay(alignment: .bottom) { Rectangle().fill(DesignTokens.Line.hairline).frame(height: 1) }
+      .overlay(alignment: .bottom) { Rectangle().fill(DesignTokens.Line.separator).frame(height: 1) }
     }
 
     private func loadMore() async {

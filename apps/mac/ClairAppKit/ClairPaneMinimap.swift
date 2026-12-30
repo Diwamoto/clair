@@ -102,12 +102,12 @@
         open = true; hot = false
         closeLater(.milliseconds(1500))  // opened and never visited: do not stay out
       } label: {
-        Image(systemName: "rectangle.split.3x1").font(.system(size: 13)).foregroundStyle(DesignTokens.Color.textSecondary)
+        Image(systemName: "rectangle.split.3x1").font(.system(size: 13)).foregroundStyle(DesignTokens.Color.textQuiet)
           .frame(width: 30, height: RowHeight.control).contentShape(shape)
       }
       .buttonStyle(.plain)
       .background(DesignTokens.Glass.sheetFill, in: shape).background(.ultraThinMaterial, in: shape)
-      .overlay(shape.strokeBorder(DesignTokens.Glass.edge))
+      .overlay(shape.strokeBorder(DesignTokens.Line.edge))
       .onHover(perform: hover)
       .help(tr("ペインの全体を見る")).accessibilityLabel(tr("ペインの全体を見る"))
     }
@@ -118,21 +118,21 @@
       return ZStack(alignment: .topLeading) {
         ForEach(PaneTree.frames(node), id: \.id) { p in
           let r = CGRect(x: p.frame.minX * w, y: p.frame.minY * h, width: p.frame.width * w, height: p.frame.height * h).insetBy(dx: 2, dy: 2)
-          RoundedRectangle(cornerRadius: 6, style: .continuous).fill(DesignTokens.Color.canvas)
-            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(p.id == focused ? DesignTokens.Glass.rim : DesignTokens.Glass.edge))
-            .overlay(Image(systemName: Self.icon(p.kind)).font(.system(size: 11))
-              .foregroundStyle(p.id == focused ? DesignTokens.Color.textSecondary : DesignTokens.Color.textMuted))
+          RoundedRectangle(cornerRadius: Radius.control, style: .continuous).fill(DesignTokens.Color.canvas)
+            .overlay(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).strokeBorder(p.id == focused ? DesignTokens.Glass.rim : DesignTokens.Line.edge))
+            .overlay(Image(systemName: Self.icon(p.kind)).font(.system(size: 13))
+              .foregroundStyle(p.id == focused ? DesignTokens.Color.textPrimary : DesignTokens.Color.textQuiet))
             .frame(width: r.width, height: r.height).offset(x: r.minX, y: r.minY)
         }
-        RoundedRectangle(cornerRadius: 8, style: .continuous).fill(DesignTokens.Wash.selected)
-          .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(DesignTokens.Color.textSecondary, lineWidth: 1.5))
+        RoundedRectangle(cornerRadius: Radius.control, style: .continuous).fill(DesignTokens.Wash.soft)
+          .overlay(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).strokeBorder(DesignTokens.Color.textQuiet, lineWidth: 1.5))
           .frame(width: scroll.viewport / content * w, height: h + 6).offset(x: scroll.x / content * w, y: -3)
       }
       .frame(width: w, height: h, alignment: .topLeading)
       .overlay(MapInput(onPoint: { f in scroll.scroll(to: f * scroll.content - scroll.viewport / 2) },
                         onWheel: { d in scroll.scroll(to: scroll.x - d) },
                         onEnd: { closeLater(.milliseconds(500)) }))
-      .padding(10)
+      .padding(12)
       .sheetSurface()
       .overlayShadow()
       .onHover { inside in if inside { close?.cancel() } else { closeLater(.milliseconds(300)) } }

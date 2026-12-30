@@ -353,23 +353,23 @@
         case .none: EmptyView()
         case .info(let text):
           ScrollView {
-            Text(Self.hoverMarkdown(text)).font(Typography.font(Typography.chrome, family: .mono)).foregroundStyle(C.textSecondary)
+            Text(Self.hoverMarkdown(text)).font(Typography.font(Typography.detail, family: .mono)).foregroundStyle(C.textPrimary)
               .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(8)
           }.accessibilityLabel(tr("ホバー情報"))
         case .signature(let s): signature(s)
         case .actions(let actions): list(actions)
         case .rename:
           TextField("", text: Binding(get: { features.name }, set: { features.name = $0 }))
-            .textFieldStyle(.plain).font(Typography.font(Typography.chrome, family: .mono)).foregroundStyle(C.textPrimary)
+            .textFieldStyle(.plain).font(Typography.font(Typography.detail, family: .mono)).foregroundStyle(C.textPrimary)
             .focused($fieldFocused).onAppear { fieldFocused = true }
             .onSubmit { features.submitRename() }
             .onExitCommand { features.close() }
-            .padding(.horizontal, 10).frame(maxHeight: .infinity)
+            .padding(.horizontal, 8).frame(maxHeight: .infinity)
             .accessibilityLabel(tr("新しい名前"))
         }
       }
       .background(C.chromeRaised, in: RoundedRectangle(cornerRadius: Radius.card))
-      .overlay(RoundedRectangle(cornerRadius: Radius.card).stroke(L.strong))
+      .overlay(RoundedRectangle(cornerRadius: Radius.card).stroke(L.edge))
     }
 
     private func signature(_ s: LanguageServerSignature) -> some View {
@@ -378,14 +378,14 @@
       let head = String(label[..<(active?.lowerBound ?? label.count)])
       let param = active.map { String(label[$0]) } ?? ""
       let tail = active.map { String(label[$0.upperBound...]) } ?? ""
-      return VStack(alignment: .leading, spacing: 2) {
-        (Text(head).foregroundStyle(C.textSecondary) + Text(param).foregroundStyle(C.textPrimary).fontWeight(.semibold) + Text(tail).foregroundStyle(C.textSecondary))
-          .font(Typography.font(Typography.chrome, family: .mono)).lineLimit(1)
+      return VStack(alignment: .leading, spacing: 4) {
+        (Text(head).foregroundStyle(C.textQuiet) + Text(param).foregroundStyle(C.textPrimary).fontWeight(.semibold) + Text(tail).foregroundStyle(C.textQuiet))
+          .font(Typography.font(Typography.detail, family: .mono)).lineLimit(1)
         if let doc = s.documentation {
-          Text(doc).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted).lineLimit(4)
+          Text(doc).font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet).lineLimit(4)
         }
       }
-      .padding(.horizontal, 10).padding(.vertical, 6).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+      .padding(.horizontal, 8).padding(.vertical, 8).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
       .accessibilityElement(children: .combine).accessibilityLabel(tr("引数のヒント"))
     }
 
@@ -396,13 +396,13 @@
             ForEach(Array(actions.enumerated()), id: \.offset) { i, action in
               HStack(spacing: 8) {
                 Image(systemName: action.kind?.hasPrefix("quickfix") == true ? "wrench.adjustable" : "lightbulb")
-                  .font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary).frame(width: 14)
-                Text(action.title).font(Typography.font(Typography.chrome)).lineLimit(1)
-                  .foregroundStyle(i == features.selected ? C.textPrimary : C.textSecondary)
+                  .font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet).frame(width: 14)
+                Text(action.title).font(Typography.font(Typography.detail)).lineLimit(1)
+                  .foregroundStyle(C.textPrimary)
                 Spacer(minLength: 0)
               }
               .padding(.horizontal, 8).frame(height: Self.row)
-              .background(i == features.selected ? C.surfaceActive : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
+              .background(i == features.selected ? DesignTokens.Wash.medium : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
               .contentShape(Rectangle())
               .onTapGesture { features.choose(i) }
               .id(i)
@@ -410,13 +410,13 @@
             if features.agentPrompt != nil {
               let i = actions.count
               HStack(spacing: 8) {
-                Image(systemName: "sparkles").font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary).frame(width: 14)
-                Text(tr("Agent で直す")).font(Typography.font(Typography.chrome)).lineLimit(1)
-                  .foregroundStyle(i == features.selected ? C.textPrimary : C.textSecondary)
+                Image(systemName: "sparkles").font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet).frame(width: 14)
+                Text(tr("Agent で直す")).font(Typography.font(Typography.detail)).lineLimit(1)
+                  .foregroundStyle(C.textPrimary)
                 Spacer(minLength: 0)
               }
               .padding(.horizontal, 8).frame(height: Self.row)
-              .background(i == features.selected ? C.surfaceActive : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
+              .background(i == features.selected ? DesignTokens.Wash.medium : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
               .contentShape(Rectangle())
               .onTapGesture { features.choose(i) }
               .id(i)

@@ -43,7 +43,7 @@
           .modifier(MilestoneShine(delay: 0.2))
           .shadow(color: ClairMilestone.gold.opacity(0.35), radius: size / 5)
         Text(tr("v0.1.0 から %@ 回のリリース", ClairMilestone.releases)).foregroundStyle(DesignTokens.Color.textPrimary)
-        Text(tr("2026-09-26 に v0.1.0 を公開")).foregroundStyle(DesignTokens.Color.textTertiary)
+        Text(tr("2026-09-26 に v0.1.0 を公開")).foregroundStyle(DesignTokens.Color.textQuiet)
       }
       .frame(maxWidth: .infinity).accessibilityElement(children: .combine)
     }
@@ -64,7 +64,7 @@
           Color(red: 8 / 255, green: 10 / 255, blue: 12 / 255).opacity(0.92).contentShape(Rectangle()).onTapGesture { visible = false }
             .accessibilityHidden(true)
           Button("") { visible = false }.keyboardShortcut(.cancelAction).opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
-          MilestoneFigure(size: 168).font(Typography.font(Typography.chat)).allowsHitTesting(false)
+          MilestoneFigure(size: 168).font(Typography.font(Typography.body)).allowsHitTesting(false)
             .transition(reduceMotion ? .identity : .scale(scale: Motion.overlayOpenScale).combined(with: .opacity))
         }
       }

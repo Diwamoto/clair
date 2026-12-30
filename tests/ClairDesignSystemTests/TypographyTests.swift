@@ -12,18 +12,12 @@ final class TypographyTests: XCTestCase {
   }
 
   private static let cases: [(name: String, spec: TypeSpec, expected: Expected)] = [
-    ("title", Typography.title, Expected(size: 14, numericWeight: 600, weight: .semibold)),
-    ("chromeStrong", Typography.chromeStrong, Expected(size: 13, numericWeight: 600, weight: .semibold)),
-    ("chrome", Typography.chrome, Expected(size: 13, numericWeight: 400, weight: .regular)),
-    ("micro", Typography.micro, Expected(size: 11, numericWeight: 500, weight: .medium)),
-    ("sidebarStrong", Typography.sidebarStrong, Expected(size: 14, numericWeight: 600, weight: .semibold)),
-    ("sidebar", Typography.sidebar, Expected(size: 14, numericWeight: 400, weight: .regular)),
-    ("sidebarMicro", Typography.sidebarMicro, Expected(size: 13, numericWeight: 500, weight: .medium)),
-    ("chat", Typography.chat, Expected(size: 16, numericWeight: 400, weight: .regular)),
-    ("chatStrong", Typography.chatStrong, Expected(size: 16, numericWeight: 600, weight: .semibold)),
-    ("chatDetail", Typography.chatDetail, Expected(size: 14, numericWeight: 400, weight: .regular)),
-    ("chatDetailStrong", Typography.chatDetailStrong, Expected(size: 14, numericWeight: 600, weight: .semibold)),
-    ("chatNote", Typography.chatNote, Expected(size: 13, numericWeight: 400, weight: .regular)),
+    ("title", Typography.title, Expected(size: 16, numericWeight: 600, weight: .semibold)),
+    ("body", Typography.body, Expected(size: 16, numericWeight: 400, weight: .regular)),
+    ("label", Typography.label, Expected(size: 14, numericWeight: 400, weight: .regular)),
+    ("labelStrong", Typography.labelStrong, Expected(size: 14, numericWeight: 600, weight: .semibold)),
+    ("detail", Typography.detail, Expected(size: 13, numericWeight: 400, weight: .regular)),
+    ("detailStrong", Typography.detailStrong, Expected(size: 13, numericWeight: 600, weight: .semibold)),
   ]
 
   func testTypeScaleMatchesChecklistValues() {

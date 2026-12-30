@@ -35,7 +35,7 @@
         web(html)
       } else {
         Text(tr("HTML ファイルを開くとプレビューを表示します。"))
-          .font(Typography.font(Typography.chrome)).foregroundStyle(DesignTokens.Color.textTertiary)
+          .font(Typography.font(Typography.detail)).foregroundStyle(DesignTokens.Color.textQuiet)
           .frame(maxWidth: .infinity, maxHeight: .infinity)
           .background(DesignTokens.Color.canvas)
       }
@@ -57,8 +57,8 @@
         .overlay {
           if let flash {
             Text("\(Int(flash.width.rounded())) × \(Int(flash.height.rounded()))")
-              .font(Typography.font(Typography.chrome).monospacedDigit()).foregroundStyle(DesignTokens.Color.textPrimary)
-              .padding(.horizontal, 10).padding(.vertical, 4)
+              .font(Typography.font(Typography.detail).monospacedDigit()).foregroundStyle(DesignTokens.Color.textPrimary)
+              .padding(.horizontal, 8).padding(.vertical, 4)
               .background(DesignTokens.Color.overlayGround.opacity(0.8), in: Capsule())
               .allowsHitTesting(false).accessibilityHidden(true)
               .transition(.opacity)

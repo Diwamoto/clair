@@ -19,7 +19,7 @@ import Observation
 
   /// Plain button plus the Workbench hover wash, so every chrome control answers the pointer.
   struct HoverWashStyle: ButtonStyle {
-    var radius: CGFloat = Radius.card
+    var radius: CGFloat = Radius.control
     func makeBody(configuration: Configuration) -> some View { HoverBody(configuration: configuration, radius: radius) }
     private struct HoverBody: View {
       let configuration: ButtonStyleConfiguration
@@ -30,7 +30,7 @@ import Observation
       var body: some View {
         configuration.label
           // Pressed is a deeper wash plus a slight sink, so a click reads distinctly from a hover.
-          .overlay(configuration.isPressed ? DesignTokens.Wash.strongest : (hovered && enabled) ? DesignTokens.Wash.selected : .clear, in: RoundedRectangle(cornerRadius: radius))
+          .overlay(configuration.isPressed ? DesignTokens.Wash.strong : (hovered && enabled) ? DesignTokens.Wash.soft : .clear, in: RoundedRectangle(cornerRadius: radius))
           .scaleEffect(configuration.isPressed && !reduceMotion ? CGFloat(Motion.pressScale) : 1)
           .contentShape(Rectangle())
           .onHover { hovered = $0 }
@@ -2164,7 +2164,7 @@ import Observation
     private var settingsHasKeys: Bool { st.settingsOpen && (ui.settingsKeys || !settingsShown) }
     /// An agent somewhere waits on the owner: the amber dot on the way to it.
     private var agentWaits: Bool { st.agentSessions.contains { $0.status == .blocked } || store.chats.waiting }
-    @AppStorage("clair.sidebarWidth") private var sidebarWidth = 280.0
+    @AppStorage("clair.sidebarWidth") private var sidebarWidth = 288.0
     /// The conversation's column (`mateColumn`): half of what the canvas' 1440pt window leaves beside the sidebar.
     @AppStorage("clair.mateColumnWidth") private var mateColumnWidth = 530.0
 
@@ -2586,16 +2586,16 @@ import Observation
     /// The one column at the left (ADR-0046). It never goes away: folded it is as wide as the traffic lights need.
     static let foldedSidebarWidth: CGFloat = 80
     /// Its row of views has to fit.
-    static let minSidebarWidth = 276.0
+    static let minSidebarWidth = 288.0
 
     /// The traffic lights and the fold button, then the views in one row; folded, the row stands as a column under the lights.
     private func sidebarTop(folded: Bool, open: CGFloat) -> some View {
-      let at = { (i: Int) in folded ? CGSize(width: 24, height: 46 + 34 * CGFloat(i + 1)) : CGSize(width: 8 + 38 * CGFloat(i), height: 46) }
+      let at = { (i: Int) in folded ? CGSize(width: 24, height: 48 + 40 * CGFloat(i + 1)) : CGSize(width: 8 + 40 * CGFloat(i), height: 48) }
       let on = { (mode: String) in ui.sidebarMode == mode && !settingsShown }
       return ZStack(alignment: .topLeading) {
-        TitlebarArea().frame(height: 46)
+        TitlebarArea().frame(height: 48)
         SidebarViewButton(icon: "sidebar.left", label: (folded ? tr("サイドバーを広げる") : tr("サイドバーをたたむ")) + " ⌘B") { store.run("sidebar.toggle") }
-          .offset(folded ? CGSize(width: 24, height: 46) : CGSize(width: open - 40, height: 7))
+          .offset(folded ? CGSize(width: 24, height: 48) : CGSize(width: open - 40, height: 8))
         SidebarViewButton(icon: Self.mateMode, label: tr("依頼の一覧"), on: on(Self.mateMode), dot: !on(Self.mateMode) && agentWaits) { showPanel(Self.mateMode) }.offset(at(0))
         SidebarViewButton(icon: "folder", label: tr("ファイル"), on: on("folder")) { showPanel("folder") }.offset(at(1))
         SidebarViewButton(icon: "magnifyingglass", label: tr("検索") + " ⌘⇧F", on: st.palette == .search) { store.run("palette.search") }.offset(at(2))
@@ -2612,8 +2612,8 @@ import Observation
         }.offset(at(6))
       }
       .frame(maxWidth: .infinity, alignment: .topLeading)
-      .frame(height: folded ? 324 : 86, alignment: .topLeading)
-      .overlay(alignment: .bottom) { Rectangle().fill(DesignTokens.Line.hairlineFaint).frame(height: 1) }
+      .frame(height: folded ? 368 : 88, alignment: .topLeading)
+      .overlay(alignment: .bottom) { Rectangle().fill(DesignTokens.Line.separator).frame(height: 1) }
       // ⌥⌘B shows the browser's panel. Here, not on the body's modifier chain (already at the type checker's limit).
       .onChange(of: st.browserNavigationGeneration) {
         ui.sidebarMode = Self.browserMode
@@ -2648,7 +2648,7 @@ import Observation
       }
       .frame(maxHeight: .infinity, alignment: .top)
       .frame(width: folded ? Self.foldedSidebarWidth : open, alignment: .leading)
-      .font(Typography.font(Typography.sidebar))
+      .font(Typography.font(Typography.label))
       .clipped()
       .glassPanel()
       // total 1 turns SplitHandle's ratio into a width in points. Dragged well under its least width it folds like ⌘B.
@@ -2678,15 +2678,15 @@ import Observation
         ScrollView { LazyVStack(alignment: .leading, spacing: 0) { ui.sidebarMode == "shield" ? AnyView(changesList) : ui.sidebarMode == "ladybug" ? AnyView(debugPanel) : ui.sidebarMode == Self.browserMode ? AnyView(browserSidebar) : AnyView(explorer) }.clairScroller() }
         Spacer(minLength: 0)
         if ui.sidebarMode == "shield", st.isRepo {
-          // Same filled control as the commit button, so it reads as a button and the whole box is the hit target.
+          // Quiet: the commit is this panel's one button.
           Button { store.run("git.graph") } label: {
-            Label(tr("コミットグラフを開く"), systemImage: "point.3.connected.trianglepath.dotted")
-              .foregroundStyle(C.textPrimary)
-              .frame(maxWidth: .infinity).frame(height: RowHeight.default)
-              .controlFill()
-          }
-            .buttonStyle(HoverWashStyle(radius: Radius.pill))
-            .sidebarFoot()
+            HStack(spacing: 8) {
+              Text(tr("履歴")).font(Typography.font(Typography.labelStrong))
+              Spacer(minLength: 0)
+              Image(systemName: "chevron.right").font(.system(size: Typography.glyph, weight: .semibold))
+            }.foregroundStyle(C.textQuiet).padding(.horizontal, 16).frame(height: RowHeight.large).contentShape(Rectangle())
+            .overlay(alignment: .top) { Rectangle().fill(L.separator).frame(height: 1) }
+          }.buttonStyle(HoverWashStyle(radius: 0)).help(tr("コミットグラフを開く")).accessibilityLabel(tr("コミットグラフを開く"))
         }
         }
       }
@@ -2743,22 +2743,22 @@ import Observation
         HStack(spacing: 8) {
           if !section.isEmpty && query.isEmpty {
             Button { store.run("settings.open") } label: {
-              Image(systemName: "chevron.left").font(.system(size: 12, weight: .semibold)).foregroundStyle(C.textTertiary).frame(width: 22, height: 22)
+              Image(systemName: "chevron.left").font(.system(size: Typography.glyph, weight: .semibold)).foregroundStyle(C.textQuiet).frame(width: 22, height: 22)
             }.buttonStyle(.hoverWash).help(tr("戻る")).accessibilityLabel(tr("戻る"))
             SettingsSectionIcon(section: section, size: 20)
           }
-          Text(query.isEmpty && !section.isEmpty ? tr(section) : tr("設定")).font(Typography.font(Typography.title)).foregroundStyle(C.textPrimary)
+          Text(query.isEmpty && !section.isEmpty ? tr(section) : tr("設定")).font(Typography.font(Typography.labelStrong)).foregroundStyle(C.textPrimary)
           Spacer(minLength: 0)
         }
-        .padding(.leading, 14).padding(.trailing, 8).frame(height: 44)
+        .padding(.leading, 16).padding(.trailing, 8).frame(height: RowHeight.large)
         HStack(spacing: 8) {
-          Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(C.textMuted)
-          TextField(tr("設定を検索"), text: bind.settingsQuery).textFieldStyle(.plain).font(Typography.font(Typography.chrome))
+          Image(systemName: "magnifyingglass").font(.system(size: 13)).foregroundStyle(C.textQuiet)
+          TextField(tr("設定を検索"), text: bind.settingsQuery).textFieldStyle(.plain).font(Typography.font(Typography.detail))
         }
-        .padding(.horizontal, 12).frame(height: 30).fieldWell(radius: Radius.pill)
-        .padding(.horizontal, 12).padding(.bottom, 6)
+        .padding(.horizontal, 8).frame(height: RowHeight.control).fieldWell(radius: Radius.control)
+        .padding(.horizontal, 8).padding(.bottom, 8)
         ScrollView {
-          VStack(alignment: .leading, spacing: 14) {
+          VStack(alignment: .leading, spacing: 16) {
             if !query.isEmpty {
               settingsSearchResults(query)
             } else if section.isEmpty {
@@ -2766,26 +2766,26 @@ import Observation
                 VStack(spacing: 0) {
                   ForEach(Array(group.enumerated()), id: \.element) { i, name in
                     Button { store.run("settings.open", ["section": .string(name)]) } label: {
-                      HStack(spacing: 10) {
+                      HStack(spacing: 8) {
                         SettingsSectionIcon(section: name)
-                        Text(tr(name)).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textPrimary)
+                        Text(tr(name)).font(Typography.font(Typography.label)).foregroundStyle(C.textPrimary)
                         Spacer(minLength: 0)
-                        Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(C.textMuted)
+                        Image(systemName: "chevron.right").font(.system(size: Typography.glyph, weight: .semibold)).foregroundStyle(C.textQuiet)
                       }
                       .padding(.horizontal, 12).frame(minHeight: 44).contentShape(Rectangle())
                     }
                     .buttonStyle(.hoverWash)
-                    .overlay(alignment: .top) { if i > 0 { DesignTokens.Glass.guide.frame(height: 1).padding(.horizontal, 12) } }
+                    .overlay(alignment: .top) { if i > 0 { DesignTokens.Line.separator.frame(height: 1).padding(.horizontal, 12) } }
                   }
                 }
-                .background(DesignTokens.Glass.cardFill, in: RoundedRectangle(cornerRadius: DesignTokens.Glass.cardRadius, style: .continuous))
+                .background(DesignTokens.Wash.soft, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
               }
             } else {
               settingsSection
             }
           }
-          .font(Typography.font(Typography.sidebar))
-          .padding(.horizontal, 12).padding(.top, 4).padding(.bottom, 14)
+          .font(Typography.font(Typography.label))
+          .padding(.horizontal, 8).padding(.top, 4).padding(.bottom, 16)
           // Into a section and back: a short push on the screen token; reduce motion swaps instantly.
           .id(query.isEmpty ? section : "search")
           .transition(reduceMotion ? .identity : .push(from: section.isEmpty ? .leading : .trailing))
@@ -2805,19 +2805,19 @@ import Observation
       let rows = store.registry.paletteItems(.commands, query: query, state: st.all).filter { $0.id.hasPrefix("settings.") }
       return VStack(spacing: 0) {
         if rows.isEmpty {
-          Text(tr("一致する設定はありません")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
+          Text(tr("一致する設定はありません")).font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet)
             .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 12)
         }
         ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
           Button { store.run(row.id, row.input) } label: {
-            Text(row.title).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textPrimary).multilineTextAlignment(.leading)
+            Text(row.title).font(Typography.font(Typography.label)).foregroundStyle(C.textPrimary).multilineTextAlignment(.leading)
               .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading).padding(.horizontal, 12).contentShape(Rectangle())
           }
           .buttonStyle(.hoverWash)
-          .overlay(alignment: .top) { if i > 0 { DesignTokens.Glass.guide.frame(height: 1).padding(.horizontal, 12) } }
+          .overlay(alignment: .top) { if i > 0 { DesignTokens.Line.separator.frame(height: 1).padding(.horizontal, 12) } }
         }
       }
-      .background(DesignTokens.Glass.cardFill, in: RoundedRectangle(cornerRadius: DesignTokens.Glass.cardRadius, style: .continuous))
+      .background(DesignTokens.Wash.soft, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
     }
 
     private var searchPattern: SearchPattern {
@@ -2895,9 +2895,9 @@ import Observation
       default: nil
       }
       if let body {
-        VStack(alignment: .leading, spacing: 10) {
-          Text(body.title).font(Typography.font(Typography.title)).foregroundStyle(C.textPrimary)
-          if let note = body.note { Text(note).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textTertiary) }
+        VStack(alignment: .leading, spacing: 8) {
+          Text(body.title).font(Typography.font(Typography.labelStrong)).foregroundStyle(C.textPrimary)
+          if let note = body.note { Text(note).font(Typography.font(Typography.label)).foregroundStyle(C.textQuiet) }
           if body.actions, case .available(let u) = store.update {
             HStack(spacing: 8) {
               Button(tr("あとで")) { store.dismissedUpdate = u.version }
@@ -3015,7 +3015,7 @@ import Observation
           .sheetSurface(palette: true)
           .overlayShadow()
           .background(ResignWorkbenchFocus())
-          .padding(40)
+          .padding(32)
           .transition(.scale(scale: Motion.overlayOpenScale).combined(with: .opacity))
         }
       }
@@ -3412,19 +3412,19 @@ import Observation
       VStack(spacing: 0) {
         // The screen's only close: the editor below has no header of its own.
         HStack(spacing: 8) {
-          Text(tr("レビュー")).font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textPrimary)
-          Text(r.selected ?? r.title).font(Typography.font(Typography.chrome)).foregroundStyle(C.textSecondary).lineLimit(1).truncationMode(.head)
-          Text(tr("%@ 件のコメント", open.count)).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
+          Text(tr("レビュー")).font(Typography.font(Typography.detailStrong)).foregroundStyle(C.textPrimary)
+          Text(r.selected ?? r.title).font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet).lineLimit(1).truncationMode(.head)
+          Text(tr("%@ 件のコメント", open.count)).font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet)
           Spacer()
-          Button { ui.review = nil } label: { Image(systemName: "xmark").foregroundStyle(C.chromeInk) }.buttonStyle(.hoverWash)
+          Button { ui.review = nil } label: { Image(systemName: "xmark").foregroundStyle(C.textQuiet) }.buttonStyle(.hoverWash)
             .help(tr("レビューを閉じる（コメントは残ります）"))
         }.padding(.horizontal, 16).frame(height: RowHeight.control).background(C.canvas)
-          .overlay(alignment: .bottom) { Rectangle().fill(L.hairline).frame(height: 1) }
+          .overlay(alignment: .bottom) { Rectangle().fill(L.separator).frame(height: 1) }
         HStack(spacing: 0) {
           if r.files.count > 1 {
             reviewTree(r, counts: Dictionary(grouping: open, by: \.path).mapValues(\.count))
               .frame(width: 260).background(C.surface)
-            Rectangle().fill(L.hairline).frame(width: 1)
+            Rectangle().fill(L.separator).frame(width: 1)
           }
           Group {
             if let path = r.selected, let f = ui.reviewFile, f.path == path {
@@ -3440,11 +3440,11 @@ import Observation
                   onResolve: { store.reviews.resolve(root: root, path: path, id: $0) })
                 .id(path)
               } else {
-                Text(tr("テキストとして読めないファイルです。")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
+                Text(tr("テキストとして読めないファイルです。")).font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet)
                   .frame(maxWidth: .infinity, maxHeight: .infinity)
               }
             } else if r.selected == nil {
-              Text(tr("対象のファイルがありません。")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
+              Text(tr("対象のファイルがありません。")).font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
               ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -3464,7 +3464,7 @@ import Observation
             ui.reviewFile = ReviewFile(path: path, lines: lines, highlighted: highlighted)
           }
           if let pane = r.chat, let key = r.chatKey, let launch = st.launches[pane] {  // gone once its agent quits
-            Rectangle().fill(L.hairline).frame(width: 1)
+            Rectangle().fill(L.separator).frame(width: 1)
             // ponytail: fixed width; a drag handle if people want it wider.
             ClairGhosttySurface(launch: (launch.command, launch.cwd), pane: pane, sessionKey: key)
               .id(key).frame(width: 440).background(C.surface)
@@ -3482,11 +3482,11 @@ import Observation
               let on = r.selected == f.path
               treeRow(depth: row.depth - 1, selected: on, action: { ui.reviewFile = nil; ui.review?.selected = f.path }) {
                 Color.clear.frame(width: 10)
-                FileIcon.forPath(f.path).image(size: 10, ink: on ? C.textSecondary : C.textTertiary).frame(width: 16)
-                Text(row.label).font(Typography.font(on ? Typography.sidebarStrong : Typography.sidebar)).foregroundStyle(on ? C.textPrimary : C.textSecondary).lineLimit(1)
+                FileIcon.forPath(f.path).image(size: 10, ink: on ? C.textPrimary : C.textQuiet).frame(width: 16)
+                Text(row.label).font(Typography.font(on ? Typography.labelStrong : Typography.label)).foregroundStyle(C.textPrimary).lineLimit(1)
                 Spacer(minLength: 0)
                 if let n = counts[f.path] {
-                  Text("\(n)").font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textSecondary)
+                  Text("\(n)").font(Typography.font(Typography.detailStrong)).foregroundStyle(C.textPrimary)
                     .padding(.horizontal, 4).frame(minWidth: 16, minHeight: 16).background(C.surfaceActive, in: Capsule())
                 }
               }
@@ -3496,8 +3496,8 @@ import Observation
                 if open { ui.review?.expanded.remove(row.id) } else { ui.review?.expanded.insert(row.id) }
               }) {
                 chevron(open: open)
-                FileIcon.folder(open: open).image(size: 11, ink: C.textTertiary).frame(width: 16)
-                Text(row.label).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textSecondary).lineLimit(1)
+                FileIcon.folder(open: open).image(size: 11, ink: C.textQuiet).frame(width: 16)
+                Text(row.label).font(Typography.font(Typography.label)).foregroundStyle(C.textPrimary).lineLimit(1)
                 Spacer(minLength: 0)
               }
             }
@@ -3512,14 +3512,14 @@ import Observation
         menus.open(ClairMenuSpec(title: tr("送信先"), entries: st.usedAgents.filter { $0.open != nil }.map { p in .item(p.title) { sendReview(r, provider: p.id) } }),
           at: CGPoint(x: ui.sendFrame.maxX, y: ui.sendFrame.minY - 4))
       } label: {
-        HStack(spacing: 6) {
-          Image(systemName: "paperplane.fill").font(Typography.font(Typography.chrome))
-          Text(tr("送信先")).font(Typography.font(Typography.chromeStrong))
-          if count > 0 { Text("\(count)").font(Typography.font(Typography.chromeStrong)).monospacedDigit() }
-          Image(systemName: "chevron.up").font(.system(size: Typography.micro.size, weight: .semibold))
+        HStack(spacing: 8) {
+          Image(systemName: "paperplane.fill").font(Typography.font(Typography.detail))
+          Text(tr("送信先")).font(Typography.font(Typography.detailStrong))
+          if count > 0 { Text("\(count)").font(Typography.font(Typography.detailStrong)).monospacedDigit() }
+          Image(systemName: "chevron.up").font(.system(size: Typography.glyph, weight: .semibold))
         }
         .foregroundStyle(C.canvas).padding(.horizontal, 12).frame(height: RowHeight.control)
-        .background(count > 0 ? C.textSecondary : C.textMuted, in: Capsule())
+        .background(count > 0 ? C.textPrimary : C.textQuiet, in: Capsule())
         .overlayShadow()
         .contentShape(Capsule())
       }
@@ -3656,11 +3656,11 @@ import Observation
                 let on = active == f.path
                 treeRow(depth: r.depth, selected: on || ui.explorerSel.contains(r.id), rootGuide: false, action: { explorerClick(r.id) { store.run("tab.open", ["path": .string(f.path)]) } }) {
                   Color.clear.frame(width: 10)  // chevron slot: a file lines up with its sibling folders
-                  FileIcon.forPath(f.path).image(size: 10, ink: on ? C.textSecondary : C.textTertiary).frame(width: 16)
-                  Text(r.label).font(Typography.font(on ? Typography.sidebarStrong : Typography.sidebar)).foregroundStyle(Self.changeColor(ranks[f.path]) ?? (r.ignored ? C.textMuted : on ? C.textPrimary : C.textSecondary)).lineLimit(1)
+                  FileIcon.forPath(f.path).image(size: 10, ink: on ? C.textPrimary : C.textQuiet).frame(width: 16)
+                  Text(r.label).font(Typography.font(on ? Typography.labelStrong : Typography.label)).foregroundStyle(Self.changeColor(ranks[f.path]) ?? (r.ignored ? C.textQuiet : C.textPrimary)).lineLimit(1)
                   Spacer(minLength: 0)
                   if let tint = Self.changeColor(ranks[f.path]) {
-                    Text(dirty.contains(f.path) ? "M" : f.status ?? "M").font(Typography.font(Typography.chromeStrong)).foregroundStyle(tint)
+                    Text(dirty.contains(f.path) ? "M" : f.status ?? "M").font(Typography.font(Typography.detailStrong)).foregroundStyle(tint)
                   }
                 }
                 .clairContextMenu(menus) { multiMenu(r.id) ?? fileMenu(f.path, tab: false) }
@@ -3670,12 +3670,12 @@ import Observation
                 let open = r.id == "." ? !st.expanded.contains(".") : st.expanded.contains(r.id)
                 treeRow(depth: r.depth, selected: ui.explorerSel.contains(r.id), rootGuide: false, action: { explorerClick(r.id) { store.run("explorer.toggle", ["path": .string(r.id)]) } }) {
                   chevron(open: open)
-                  FileIcon.folder(open: open).image(size: 11, ink: C.textTertiary).frame(width: 16)
-                  Text(r.label).font(Typography.font(r.section ? Typography.sidebarStrong : Typography.sidebar)).foregroundStyle(Self.changeColor(ranks[r.id]) ?? (r.section ? C.textPrimary : r.ignored ? C.textMuted : C.textSecondary)).lineLimit(1)
+                  FileIcon.folder(open: open).image(size: 11, ink: C.textQuiet).frame(width: 16)
+                  Text(r.label).font(Typography.font(r.section ? Typography.labelStrong : Typography.label)).foregroundStyle(Self.changeColor(ranks[r.id]) ?? (r.section ? C.textPrimary : r.ignored ? C.textQuiet : C.textPrimary)).lineLimit(1)
                   Spacer(minLength: 0)
                   if let tint = Self.changeColor(ranks[r.id]) { Circle().fill(tint).frame(width: 6, height: 6) }
                 }
-                .padding(.top, r.section ? 6 : 0)
+                .padding(.top, r.section ? 8 : 0)
                 .onDrag { dragItem(addedFolder(r.id) ?? r.id) }
                 .clairContextMenu(menus) {
                   if let m = multiMenu(r.id) { m } else if r.id == "." {
@@ -3820,9 +3820,9 @@ import Observation
 
     private func row(_ title: String, depth: Int, selected: Bool, badge: Character? = nil, _ action: @escaping () -> Void) -> some View {
       treeRow(depth: depth, selected: selected, action: action) {
-        Text(title).font(Typography.font(Typography.sidebar)).foregroundStyle(selected ? C.textPrimary : C.textSecondary)
+        Text(title).font(Typography.font(Typography.label)).foregroundStyle(C.textPrimary)
         Spacer(minLength: 0)
-        if let b = badge { Text(String(b)).font(Typography.font(Typography.sidebarMicro)).foregroundStyle(C.textTertiary) }
+        if let b = badge { Text(String(b)).font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet) }
       }
     }
 
@@ -3830,7 +3830,7 @@ import Observation
       SidebarChevron(open: open)
     }
 
-    /// Explorer row: an inset, rounded 28px tab with 12px indent per level.
+    /// Explorer row: an inset, rounded tab with 16pt indent per level.
     private func treeRow<Content: View>(depth: Int, selected: Bool, rootGuide: Bool = true, action: @escaping () -> Void, @ViewBuilder _ content: @escaping () -> Content) -> some View {
       SidebarRow(depth: depth, selected: selected, rootGuide: rootGuide, action: action, content: content)
     }
@@ -4045,7 +4045,7 @@ import Observation
       }
       guard let id = FileProposal.id(tab: path) else { return nil }
       guard let p = st.fileProposals[id] else {
-        return AnyView(Text(tr("この提案は Clair の再起動で失われました")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
+        return AnyView(Text(tr("この提案は Clair の再起動で失われました")).font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet)
           .frame(maxWidth: .infinity, maxHeight: .infinity).background(C.canvas))
       }
       return AnyView(FileProposalView(
@@ -4082,10 +4082,10 @@ import Observation
       let breakpointCount = session?.breakpoints.values.reduce(0) { $0 + $1.count } ?? 0
       return VStack(alignment: .leading, spacing: 0) {
         SidebarPanelHead(icon: "play.circle", title: tr("実行とデバッグ"))
-        HStack(spacing: 6) {
+        HStack(spacing: 8) {
           Button { startDebugFromUI() } label: {
             Image(systemName: "play.fill")
-              .font(Typography.font(Typography.chrome))
+              .font(Typography.font(Typography.detail))
               .foregroundStyle(C.debugBlueText)
               .frame(width: SidebarStyle.rowHeight, height: SidebarStyle.rowHeight)
               .background(C.debugBlue.opacity(0.16), in: RoundedRectangle(cornerRadius: Radius.control))
@@ -4097,14 +4097,14 @@ import Observation
             Button(tr("Go: 現在の package をテスト")) { ui.debugMode = "test" }
             Button(tr("プロセスに attach")) { ui.debugMode = "attach" }
           } label: {
-            HStack(spacing: 6) {
+            HStack(spacing: 8) {
               Text(ui.debugMode == "test" ? tr("Go: package テスト") : ui.debugMode == "attach" ? tr("プロセスに attach") : tr("Go: 現在のファイル"))
                 .lineLimit(1)
               Spacer(minLength: 0)
-              Image(systemName: "chevron.up.chevron.down").font(.system(size: Typography.micro.size, weight: .semibold)).foregroundStyle(C.textMuted)
+              Image(systemName: "chevron.up.chevron.down").font(.system(size: Typography.glyph, weight: .semibold)).foregroundStyle(C.textQuiet)
             }
             .font(SidebarStyle.title)
-            .foregroundStyle(C.textSecondary)
+            .foregroundStyle(C.textPrimary)
             .padding(.horizontal, 8)
             .frame(maxWidth: .infinity, minHeight: SidebarStyle.rowHeight, alignment: .leading)
             .fieldWell(radius: Radius.control)
@@ -4117,10 +4117,10 @@ import Observation
         if ui.debugMode == "attach" {
           TextField(tr("プロセス ID (PID)"), text: bind.debugPID)
             .textFieldStyle(.plain)
-            .font(Typography.font(Typography.sidebar, family: .mono))
+            .font(Typography.font(Typography.label, family: .mono))
             .foregroundStyle(C.textPrimary)
             .padding(.horizontal, 8).frame(height: SidebarStyle.rowHeight)
-            .sidebarField().padding(.top, 6)
+            .sidebarField().padding(.top, 8)
         }
         if let phase = session?.phase, phase != .idle { debugStatus } else { debugIdle }
         // Canvas Debug board order: variables, call stack, breakpoints. The first two exist only while stopped.
@@ -4130,9 +4130,9 @@ import Observation
           ForEach(session.variables) { variable in
             SidebarRow(depth: variable.depth, height: nil, action: { _ = store.run("debug.expandVariable", ["id": .string(variable.id)]) }) {
               if variable.reference > 0 { SidebarChevron(open: false) } else { Color.clear.frame(width: 10) }
-              VStack(alignment: .leading, spacing: 2) {
-                Text(variable.name).font(Typography.font(Typography.chrome, family: .mono)).foregroundStyle(C.codeFunc).lineLimit(1)
-                Text(variable.value).font(Typography.font(Typography.micro, family: .mono)).foregroundStyle(C.textMuted).lineLimit(2)
+              VStack(alignment: .leading, spacing: 4) {
+                Text(variable.name).font(Typography.font(Typography.detail, family: .mono)).foregroundStyle(C.codeFunc).lineLimit(1)
+                Text(variable.value).font(Typography.font(Typography.detail, family: .mono)).foregroundStyle(C.textQuiet).lineLimit(2)
               }
               Spacer(minLength: 0)
             }.disabled(variable.reference == 0)
@@ -4142,8 +4142,8 @@ import Observation
             ForEach(session.threads) { thread in
               let on = session.selectedThread == thread.id
               SidebarRow(selected: on, action: { _ = store.run("debug.selectThread", ["id": .int(thread.id)]) }) {
-                Image(systemName: on ? "checkmark.circle.fill" : "circle").font(Typography.font(Typography.chrome)).foregroundStyle(on ? C.debugBlueText : C.textMuted).frame(width: 16)
-                Text(thread.name).foregroundStyle(on ? C.textPrimary : C.textSecondary).lineLimit(1)
+                Image(systemName: on ? "checkmark.circle.fill" : "circle").font(Typography.font(Typography.detail)).foregroundStyle(on ? C.debugBlueText : C.textQuiet).frame(width: 16)
+                Text(thread.name).foregroundStyle(C.textPrimary).lineLimit(1)
                 Spacer(minLength: 0)
               }
             }
@@ -4151,10 +4151,10 @@ import Observation
           if session.frames.isEmpty { SidebarNote(tr("フレームはありません")) }
           ForEach(session.frames) { frame in
             SidebarRow(selected: session.selectedFrame == frame.id, height: nil, action: { _ = store.run("debug.selectFrame", ["id": .int(frame.id)]); openDebugFrame(frame) }) {
-              VStack(alignment: .leading, spacing: 2) {
-                Text(frame.name).foregroundStyle(session.selectedFrame == frame.id ? C.textPrimary : C.textSecondary).lineLimit(1)
+              VStack(alignment: .leading, spacing: 4) {
+                Text(frame.name).foregroundStyle(C.textPrimary).lineLimit(1)
                 Text(frame.path.map { "\(URL(fileURLWithPath: $0).lastPathComponent):\(frame.line)" } ?? tr("場所不明"))
-                  .font(Typography.font(Typography.micro, family: .mono)).foregroundStyle(C.textMuted)
+                  .font(Typography.font(Typography.detail, family: .mono)).foregroundStyle(C.textQuiet)
               }
               Spacer(minLength: 0)
             }
@@ -4176,12 +4176,12 @@ import Observation
                 if let rel = store.state.active { store.buffers.reveal(rel, line: target, column: -1) }  // select the line
               }) {
                 Button { _ = store.run("debug.breakpoint", ["path": .string(path), "line": .int(line)]) } label: {
-                  Circle().fill(status?.verified == false ? C.textMuted : C.danger).frame(width: 8, height: 8)
+                  Circle().fill(status?.verified == false ? C.textQuiet : C.danger).frame(width: 8, height: 8)
                     .frame(width: 16, height: SidebarStyle.rowHeight).contentShape(Rectangle())
                 }.buttonStyle(.plain).help(tr("ブレークポイントを削除")).accessibilityLabel(tr("ブレークポイントを削除"))
                 Text("\(URL(fileURLWithPath: path).lastPathComponent):\(status?.line ?? line)")
-                  .font(Typography.font(Typography.chrome, family: .mono))
-                  .foregroundStyle(status?.verified == false ? C.attention : C.textSecondary).lineLimit(1)
+                  .font(Typography.font(Typography.detail, family: .mono))
+                  .foregroundStyle(status?.verified == false ? C.attention : C.textQuiet).lineLimit(1)
                 Spacer(minLength: 0)
               }.help(status?.message ?? (status == nil ? tr("未検証") : tr("検証済み")))
             }
@@ -4192,9 +4192,9 @@ import Observation
         }
         if let session, !session.console.isEmpty {
           SidebarHeading(tr("デバッグコンソール"))
-          VStack(alignment: .leading, spacing: 2) {
+          VStack(alignment: .leading, spacing: 4) {
             ForEach(Array(session.console.suffix(200).enumerated()), id: \.offset) { _, line in
-              Text(line).font(Typography.font(Typography.micro, family: .mono)).foregroundStyle(C.textTertiary)
+              Text(line).font(Typography.font(Typography.detail, family: .mono)).foregroundStyle(C.textQuiet)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
           }
@@ -4207,7 +4207,7 @@ import Observation
 
     /// No session yet: one state card (tile, title, one line of help) instead of a column of empty sections.
     private var debugIdle: some View {
-      SidebarState(icon: "ladybug", title: tr("デバッグは実行されていません"), detail: debugSetupMessage).padding(.top, 6)
+      SidebarState(icon: "ladybug", title: tr("デバッグは実行されていません"), detail: debugSetupMessage).padding(.top, 8)
     }
 
     /// A live, ended or failed session: one status line with its phase colour (debug meaning colours, checklist §5).
@@ -4216,15 +4216,15 @@ import Observation
       let tint: Color = switch phase {
       case .running: C.success
       case .stopped, .failed: C.danger
-      default: C.textMuted
+      default: C.textQuiet
       }
       return HStack(alignment: .firstTextBaseline, spacing: 8) {
         Circle().fill(tint).frame(width: 7, height: 7).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
-        Text(debugSetupMessage).font(SidebarStyle.detail).foregroundStyle(phase == .stopped ? C.textPrimary : C.textSecondary)
+        Text(debugSetupMessage).font(SidebarStyle.detail).foregroundStyle(phase == .stopped ? C.textPrimary : C.textQuiet)
           .fixedSize(horizontal: false, vertical: true)
         Spacer(minLength: 0)
       }
-      .padding(.horizontal, SidebarStyle.lead).padding(.top, 10).padding(.bottom, 2)
+      .padding(.horizontal, SidebarStyle.lead).padding(.top, 8).padding(.bottom, 4)
     }
 
     private var debugSetupMessage: String {
@@ -4265,23 +4265,23 @@ import Observation
     }
 
     private var debugToolbar: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: 4) {
           Image(systemName: "line.3.horizontal")
-            .font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
+            .font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet)
             .frame(width: 14, height: 20)
-          Rectangle().fill(L.strong).frame(width: 1, height: 18).padding(.horizontal, 4)
+          Rectangle().fill(L.edge).frame(width: 1, height: 18).padding(.horizontal, 4)
           debugAction("play.fill", tr("続行"), "debug.continue", enabled: store.debugSession?.phase == .stopped)
           debugAction("pause.fill", tr("一時停止"), "debug.pause", enabled: store.debugSession?.phase == .running)
           debugAction("arrow.turn.down.right", tr("ステップオーバー"), "debug.stepOver", enabled: store.debugSession?.phase == .stopped)
           debugAction("arrow.down.right", tr("ステップイン"), "debug.stepInto", enabled: store.debugSession?.phase == .stopped)
           debugAction("arrow.up.right", tr("ステップアウト"), "debug.stepOut", enabled: store.debugSession?.phase == .stopped)
-          Rectangle().fill(L.strong).frame(width: 1, height: 18).padding(.horizontal, 4)
+          Rectangle().fill(L.edge).frame(width: 1, height: 18).padding(.horizontal, 4)
           debugAction("arrow.clockwise", tr("再起動"), "debug.restart", enabled: store.debugSession != nil)
           debugAction("stop.fill", tr("終了"), "debug.stop", enabled: store.debugSession != nil)
         }
         .padding(.horizontal, 4).frame(height: RowHeight.control)
         .background(C.chromeRaised, in: RoundedRectangle(cornerRadius: Radius.card))
-        .overlay(RoundedRectangle(cornerRadius: Radius.card).stroke(L.strong))
+        .overlay(RoundedRectangle(cornerRadius: Radius.card).stroke(L.edge))
         .overlayShadow()
         .accessibilityElement(children: .contain)
         .accessibilityLabel(tr("デバッグ操作"))
@@ -4289,8 +4289,8 @@ import Observation
 
     private func debugAction(_ symbol: String, _ title: String, _ command: String, enabled: Bool) -> some View {
       Button { _ = store.run(command, confirmed: command == "debug.restart") } label: {
-        Image(systemName: symbol).font(Typography.font(Typography.chrome)).foregroundStyle(command == "debug.stop" ? C.danger : command == "debug.continue" ? C.debugBlueText : C.textSecondary)
-          .frame(width: RowHeight.default, height: RowHeight.default)
+        Image(systemName: symbol).font(Typography.font(Typography.detail)).foregroundStyle(command == "debug.stop" ? C.danger : command == "debug.continue" ? C.debugBlueText : C.textQuiet)
+          .frame(width: RowHeight.compact, height: RowHeight.compact)
           .background(command == "debug.continue" && enabled ? C.debugBlue.opacity(0.16) : Color.clear,
             in: RoundedRectangle(cornerRadius: Radius.control))
       }.buttonStyle(.hoverWash).help(title).disabled(!enabled)
@@ -4549,8 +4549,8 @@ import Observation
                 CommitTextField(title: tr("除外するファイル"), value: st.choices["filesExclude"] ?? WorkbenchFiles.defaultExclude) {
                   store.run("settings.choose", ["key": .string("filesExclude"), "value": .string($0)])
                 }
-                .padding(.horizontal, 8).frame(width: 160, height: RowHeight.default)
-                .background(RoundedRectangle(cornerRadius: Radius.control).fill(C.surfaceActive))
+                .padding(.horizontal, 8).frame(width: 160, height: RowHeight.compact)
+                .fieldWell(radius: Radius.control)
               }
             }
             SettingsCard(title: tr("インターフェース")) {
@@ -4605,15 +4605,15 @@ import Observation
                 ForEach(bind.associationRows) { $row in
                   HStack(spacing: 8) {
                     TextField("tpl", text: $row.ext).textFieldStyle(.plain)
-                      .padding(.horizontal, 8).frame(width: 64, height: RowHeight.default)
-                      .background(RoundedRectangle(cornerRadius: Radius.control).fill(C.surfaceActive))
+                      .padding(.horizontal, 8).frame(width: 64, height: RowHeight.compact)
+                      .fieldWell(radius: Radius.control)
                       .accessibilityLabel(tr("拡張子"))
                     Picker(tr("言語"), selection: $row.lang) {
                       ForEach(EditorLanguageID.allCases, id: \.rawValue) { Text($0.rawValue).tag($0.rawValue) }
                     }
                     .labelsHidden().frame(width: 150)
                     Button { ui.associationRows.removeAll { $0.id == row.id } } label: { Image(systemName: "minus.circle") }
-                      .buttonStyle(.plain).foregroundStyle(C.textTertiary).help(tr("削除")).accessibilityLabel(tr("削除"))
+                      .buttonStyle(.plain).foregroundStyle(C.textQuiet).help(tr("削除")).accessibilityLabel(tr("削除"))
                   }
                 }
                 Button { ui.associationRows.append(AssociationDraft(ext: "", lang: EditorLanguageID.terraform.rawValue)) } label: { Image(systemName: "plus") }
@@ -4634,10 +4634,10 @@ import Observation
                 ForEach(st.languageServers.sorted { $0.key < $1.key }, id: \.key) { lang, command in
                   HStack(spacing: 8) {
                     Text(lang).frame(width: 72, alignment: .leading)
-                    Text(command).font(.system(.body, design: .monospaced)).foregroundStyle(C.textMuted)
+                    Text(command).font(.system(.body, design: .monospaced)).foregroundStyle(C.textQuiet)
                       .lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading)
                     Button { store.run("settings.languageServer", ["language": .string(lang), "value": .string("")]) } label: { Image(systemName: "minus.circle") }
-                      .buttonStyle(.plain).foregroundStyle(C.textTertiary).help(tr("削除")).accessibilityLabel(tr("削除"))
+                      .buttonStyle(.plain).foregroundStyle(C.textQuiet).help(tr("削除")).accessibilityLabel(tr("削除"))
                   }
                 }
                 HStack(spacing: 8) {
@@ -4646,8 +4646,8 @@ import Observation
                   }
                   .labelsHidden().frame(width: 96)
                   TextField("gopls -remote=auto", text: bind.serverCommand).textFieldStyle(.plain)
-                    .padding(.horizontal, 8).frame(height: RowHeight.default)
-                    .background(RoundedRectangle(cornerRadius: Radius.control).fill(C.surfaceActive))
+                    .padding(.horizontal, 8).frame(height: RowHeight.compact)
+                    .fieldWell(radius: Radius.control)
                     .accessibilityLabel(tr("コマンド"))
                     .onSubmit(addServer)
                   Button(tr("追加"), action: addServer).disabled(ui.serverCommand.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -4794,16 +4794,16 @@ import Observation
       SettingsCard(title: tr("バージョン")) {
         SettingsRow(title: tr("現在のバージョン"), note: "\(c.channel.displayName) \(c.currentVersion)") {
           if c.channel == .dev {
-            Text(tr("Dev ビルドは更新フィードを持ちません。")).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textMuted)
+            Text(tr("Dev ビルドは更新フィードを持ちません。")).font(Typography.font(Typography.label)).foregroundStyle(C.textQuiet)
           } else {
             switch store.update {
-            case .idle: Text(tr("最新の状態です。")).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textTertiary)
-            case .checking: Text(tr("確認中…")).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textTertiary)
-            case .installing: Text(tr("更新を適用しています。完了後に再起動します。")).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textTertiary)
-            case .failed(let m): Text(m).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textTertiary)
+            case .idle: Text(tr("最新の状態です。")).font(Typography.font(Typography.label)).foregroundStyle(C.textQuiet)
+            case .checking: Text(tr("確認中…")).font(Typography.font(Typography.label)).foregroundStyle(C.textQuiet)
+            case .installing: Text(tr("更新を適用しています。完了後に再起動します。")).font(Typography.font(Typography.label)).foregroundStyle(C.textQuiet)
+            case .failed(let m): Text(m).font(Typography.font(Typography.label)).foregroundStyle(C.textQuiet)
             case .available(let u):
               HStack(spacing: 8) {
-                Text(tr("%@ が利用できます", u.version)).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textSecondary)
+                Text(tr("%@ が利用できます", u.version)).font(Typography.font(Typography.label)).foregroundStyle(C.textPrimary)
                 Button(tr("適用して再起動")) { Task { await store.installUpdate() } }
               }
             }
@@ -4858,7 +4858,7 @@ import Observation
       }
     }
 
-    /// A chat's text over the editor's: 12 → `Typography.chat`'s 16.
+    /// A chat's text over the editor's: 12 → `Typography.body`'s 16.
     private static let chatStep: CGFloat = 4
 
     private var editorStyle: EditorStyle {
@@ -4888,14 +4888,14 @@ import Observation
     private var scrollbackRow: some View {
       let r = WorkbenchState.scrollbackRange
       return SettingsRow(title: tr("スクロールバック"), note: tr("遡れる行数です。多いほどメモリを使います。新しく開いたターミナルから反映されます。")) {
-        HStack(spacing: 6) {
+        HStack(spacing: 8) {
           TextField(tr("スクロールバック"), value: Binding(get: { Int(st.choices["scrollbackLines"] ?? "") ?? 10000 }, set: { v in
             store.run("settings.choose", ["key": .string("scrollbackLines"), "value": .string(String(min(max(v, r.lowerBound), r.upperBound)))])
           }), format: .number.grouping(.never)).textFieldStyle(.plain).multilineTextAlignment(.trailing)
-            .padding(.horizontal, 8).frame(width: 96, height: RowHeight.default)
-            .background(RoundedRectangle(cornerRadius: Radius.control).fill(C.surfaceActive))
+            .padding(.horizontal, 8).frame(width: 96, height: RowHeight.compact)
+            .fieldWell(radius: Radius.control)
             .labelsHidden()
-          Text(tr("行")).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textTertiary)
+          Text(tr("行")).font(Typography.font(Typography.label)).foregroundStyle(C.textQuiet)
         }
       }
     }
@@ -4904,15 +4904,15 @@ import Observation
     private func fontSizeRow(_ key: String) -> some View {
       let r = WorkbenchState.fontSizeRange
       return SettingsRow(title: tr("文字サイズ"), note: tr("⌘= / ⌘- はフォーカス中のペインだけを変えます。⌘0 でこの大きさに戻ります。"), inspect: Self.inspect(key)) {
-        HStack(spacing: 6) {
+        HStack(spacing: 8) {
           TextField(tr("文字サイズ"), value: Binding(get: { Double(st.choices[key] ?? "") ?? 12 }, set: { v in
             let v = min(max(v, r.lowerBound), r.upperBound)
             store.run("settings.choose", ["key": .string(key), "value": .string(v == v.rounded() ? String(Int(v)) : String(v))])
           }), format: .number.grouping(.never)).textFieldStyle(.plain).multilineTextAlignment(.trailing)
-            .padding(.horizontal, 8).frame(width: 72, height: RowHeight.default)
-            .background(RoundedRectangle(cornerRadius: Radius.control).fill(C.surfaceActive))
+            .padding(.horizontal, 8).frame(width: 72, height: RowHeight.compact)
+            .fieldWell(radius: Radius.control)
             .labelsHidden()
-          Text(verbatim: "pt").font(Typography.font(Typography.sidebar)).foregroundStyle(C.textTertiary)
+          Text(verbatim: "pt").font(Typography.font(Typography.label)).foregroundStyle(C.textQuiet)
         }
       }
     }
@@ -4924,7 +4924,7 @@ import Observation
         // The inspector is 400 wide: more than three options do not fit a segmented row, so they become a menu.
         if options.count > 3 {
           Menu { ForEach(options, id: \.self) { o in Button(tr(o)) { choose(o) } } } label: {
-            Text(tr(st.choices[key] ?? "")).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textSecondary)
+            Text(tr(st.choices[key] ?? "")).font(Typography.font(Typography.label)).foregroundStyle(C.textPrimary)
           }.fixedSize()
         } else {
           SettingsSegmented(options: options, value: st.choices[key] ?? "", onChange: choose).fixedSize()
@@ -4942,13 +4942,13 @@ import Observation
           }
         } label: {
           Text(AgentProfile.named(st.choices["defaultAgent"] ?? "")?.title ?? "Agent")
-            .font(Typography.font(Typography.sidebar)).foregroundStyle(C.textSecondary)
+            .font(Typography.font(Typography.label)).foregroundStyle(C.textPrimary)
         }
       }
     }
 
     /// U06/U05: facts only — branch, dirty count, agent state. The changed-file count lives in the Git panel, not here (owner, 2026-09-24).
-    /// Mock `AppStatusBar`: branch, ahead/behind, caret, then the session count on the right. 26px, sans, `textTertiary`.
+    /// Mock `AppStatusBar`: branch, ahead/behind, caret, then the session count on the right. 26px, sans, `textQuiet`.
     /// Mock `QuotaMeter` (H11): the tightest window across providers; the tooltip lists every provider, unread ones included.
     private func quotaTint(_ usedPercent: Double) -> Color {
       if usedPercent <= 50 { return C.success }
@@ -4971,19 +4971,19 @@ import Observation
       let now = Date()
       let top = ProviderQuota.tightest(ui.quota)
       let stale = ui.quota.contains { $0.isStale(now: now) }
-      return HStack(spacing: 6) {
+      return HStack(spacing: 6) {  // off the scale
         if let top {
-          let tint = stale ? C.textMuted : quotaTint(top.window.usedPercent)
+          let tint = stale ? C.textQuiet : quotaTint(top.window.usedPercent)
           quotaProviderIcon(top.provider, size: 17)
-          Text("\(top.provider) \(top.window.label)").foregroundStyle(C.textTertiary)
-          Capsule().fill(L.strong).frame(width: 48, height: 5)
+          Text("\(top.provider) \(top.window.label)").foregroundStyle(C.textQuiet)
+          Capsule().fill(L.edge).frame(width: 48, height: 5)
             .overlay(alignment: .leading) { Capsule().fill(tint).frame(width: 48 * min(max(1 - top.window.usedPercent / 100, 0), 1)) }
           Text(tr("残り%@%", top.window.remainingPercent)).fontWeight(.semibold).foregroundStyle(tint)
         } else {
-          Text(ui.quota.isEmpty ? tr("利用枠を取得中…") : tr("利用枠 —")).foregroundStyle(C.textMuted)
+          Text(ui.quota.isEmpty ? tr("利用枠を取得中…") : tr("利用枠 —")).foregroundStyle(C.textQuiet)
         }
       }
-      .font(Typography.font(Typography.sidebar)).monospacedDigit()  // one step above the bar's type: the number the owner reads most (2026-10-13)
+      .font(Typography.font(Typography.label)).monospacedDigit()  // one step above the bar's type: the number the owner reads most (2026-10-13)
       .footerItem(pressable: true)
       .footerPopover("quota", bind.footerHover, trailing: true) {
         FooterCard(icon: "gauge.with.dots.needle.33percent", title: tr("利用枠")) {
@@ -4991,27 +4991,27 @@ import Observation
           ForEach(ui.quota, id: \.provider) { provider in
             HStack(spacing: 8) {
               quotaProviderIcon(provider.provider, size: 16)
-              Text(provider.provider).font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textPrimary)
+              Text(provider.provider).font(Typography.font(Typography.detailStrong)).foregroundStyle(C.textPrimary)
               Spacer(minLength: 8)
               if case .ok = provider.state {
                 Text(provider.isStale(now: now) ? tr("古い値 · %@ 取得", provider.fetchedAt.formatted(date: .omitted, time: .shortened)) : tr("%@ 取得", provider.fetchedAt.formatted(date: .omitted, time: .shortened)))
-                  .foregroundStyle(C.textMuted)
+                  .foregroundStyle(C.textQuiet)
               }
             }
-            .padding(.horizontal, 6).padding(.top, 6).padding(.bottom, 2)
+            .padding(.horizontal, 8).padding(.top, 8).padding(.bottom, 4)
             switch provider.state {
             case .ok(let windows):
               ForEach(windows, id: \.minutes) { window in
-                let tint = provider.isStale(now: now) ? C.textMuted : quotaTint(window.usedPercent)
-                VStack(spacing: 5) {
+                let tint = provider.isStale(now: now) ? C.textQuiet : quotaTint(window.usedPercent)
+                VStack(spacing: 4) {
                   HStack(spacing: 8) {
                     Text(window.label).foregroundStyle(C.textPrimary)
                     Spacer(minLength: 8)
-                    Text(window.resetText(now: now)).foregroundStyle(C.textMuted)
-                    Text(tr("残り%@%", window.remainingPercent)).font(Typography.font(Typography.chromeStrong)).foregroundStyle(tint)
+                    Text(window.resetText(now: now)).foregroundStyle(C.textQuiet)
+                    Text(tr("残り%@%", window.remainingPercent)).font(Typography.font(Typography.detailStrong)).foregroundStyle(tint)
                   }
                   GeometryReader { geometry in
-                    Capsule().fill(L.strong)
+                    Capsule().fill(L.edge)
                       .overlay(alignment: .leading) {
                         Capsule().fill(tint).frame(width: geometry.size.width * min(max(1 - window.usedPercent / 100, 0), 1))
                       }
@@ -5019,7 +5019,7 @@ import Observation
                   .frame(height: 4)
                   .accessibilityHidden(true)
                 }
-                .padding(6)
+                .padding(8)
                 .accessibilityElement(children: .combine)
               }
             case .unavailable(let reason):
@@ -5061,7 +5061,7 @@ import Observation
               Button(tr("既定に戻す")) { store.run("settings.languageServer", ["language": .string(lang.rawValue), "value": .string("")]) }
             }
           } label: {
-            Text(server.text).foregroundStyle(server.failed ? C.attention : C.textMuted).lineLimit(1).footerItem(pressable: true)
+            Text(server.text).foregroundStyle(server.failed ? C.attention : C.textQuiet).lineLimit(1).footerItem(pressable: true)
           }
           .menuStyle(.button).buttonStyle(.hoverWash).menuIndicator(.hidden).fixedSize(horizontal: true, vertical: false)
           .help(tr("言語サーバー — クリックで再起動・別のサーバーの指定"))
@@ -5076,9 +5076,9 @@ import Observation
           let errors = spans.filter { $0.severity == .error }.count
           let warnings = spans.filter { $0.severity == .warning }.count
           Text([errors > 0 ? tr("エラー %@", errors) : nil, warnings > 0 ? tr("警告 %@", warnings) : nil].compactMap { $0 }.joined(separator: " · "))
-            .foregroundStyle(errors > 0 ? C.attention : C.textTertiary)
+            .foregroundStyle(errors > 0 ? C.attention : C.textQuiet)
         }
-        if let notice = store.languageNotice { Text(notice).foregroundStyle(C.textMuted).lineLimit(1) }
+        if let notice = store.languageNotice { Text(notice).foregroundStyle(C.textQuiet).lineLimit(1) }
       }
     }
 
@@ -5087,7 +5087,7 @@ import Observation
       let unread = st.notices.unread()
       return Button { store.run("notice.toggle") } label: {
         HStack(spacing: 4) {
-          Image(systemName: unread > 0 ? "bell.badge" : "bell").font(Typography.font(Typography.chrome))
+          Image(systemName: unread > 0 ? "bell.badge" : "bell").font(Typography.font(Typography.detail))
           if unread > 0 { Text("\(unread)").foregroundStyle(C.attention) }
         }.footerItem(pressable: true)
       }
@@ -5114,20 +5114,20 @@ import Observation
       VStack(alignment: .leading, spacing: 4) {
         HStack(spacing: 8) {
           Circle().fill(n.read ? Color.clear : n.kind == .exited && n.exitCode != 0 ? C.danger : C.attention).frame(width: 6, height: 6)
-          Text(n.sessionTitle ?? tr("ターミナル %@", n.pane)).font(Typography.font(Typography.title)).foregroundStyle(C.textPrimary).lineLimit(1)
+          Text(n.sessionTitle ?? tr("ターミナル %@", n.pane)).font(Typography.font(Typography.labelStrong)).foregroundStyle(C.textPrimary).lineLimit(1)
           Spacer(minLength: 8)
-          Text(n.at.formatted(date: .omitted, time: .shortened)).foregroundStyle(C.textMuted)
+          Text(n.at.formatted(date: .omitted, time: .shortened)).foregroundStyle(C.textQuiet)
           if let close {
-            Button(action: close) { Image(systemName: "xmark").font(.system(size: Typography.micro.size, weight: .semibold)).frame(width: 16, height: 16) }
-              .buttonStyle(.hoverWash).foregroundStyle(C.textMuted).help(tr("閉じる")).accessibilityLabel(tr("閉じる"))
+            Button(action: close) { Image(systemName: "xmark").font(.system(size: Typography.glyph, weight: .semibold)).frame(width: 16, height: 16) }
+              .buttonStyle(.hoverWash).foregroundStyle(C.textQuiet).help(tr("閉じる")).accessibilityLabel(tr("閉じる"))
           }
         }
         Group {
-          Text(n.kind == .posted ? tr("%@ · %@", n.project, n.title) : tr("%@ · ターミナル %@ · %@", n.project, n.pane, n.title)).foregroundStyle(n.kind == .exited && n.exitCode != 0 ? C.attention : C.textTertiary).lineLimit(1)
-          if let body = n.sourceBody, !body.isEmpty { Text(body).font(Typography.font(Typography.chrome)).foregroundStyle(C.textSecondary).lineLimit(3) }
-        }.padding(.leading, 14)
+          Text(n.kind == .posted ? tr("%@ · %@", n.project, n.title) : tr("%@ · ターミナル %@ · %@", n.project, n.pane, n.title)).foregroundStyle(n.kind == .exited && n.exitCode != 0 ? C.attention : C.textQuiet).lineLimit(1)
+          if let body = n.sourceBody, !body.isEmpty { Text(body).font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet).lineLimit(3) }
+        }.padding(.leading, 16)
       }
-      .font(Typography.font(Typography.chrome)).monospacedDigit()
+      .font(Typography.font(Typography.detail)).monospacedDigit()
       .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -5141,9 +5141,9 @@ import Observation
       let cards = stackedNotices
       if cards.count > 4 {
         Button { store.run("notice.toggle") } label: {
-          Text(tr("ほか %@ 件 · ⇧⌘H で一覧", cards.count - 4)).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
-            .padding(.horizontal, 10).frame(height: RowHeight.default)
-            .background(C.chromeRaised, in: Capsule()).overlay(Capsule().stroke(L.strong))
+          Text(tr("ほか %@ 件 · ⇧⌘H で一覧", cards.count - 4)).font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet)
+            .padding(.horizontal, 8).frame(height: RowHeight.compact)
+            .background(C.chromeRaised, in: Capsule()).overlay(Capsule().stroke(L.edge))
         }.buttonStyle(.plain)
       }
       ForEach(cards.suffix(4)) { n in
@@ -5151,7 +5151,7 @@ import Observation
           noticeContent(n) { store.noticeStack.removeAll { $0 == n.id } }
             .padding(.horizontal, 12).padding(.vertical, 12).frame(width: 340)
             .sheetSurface()
-            .contentShape(RoundedRectangle(cornerRadius: Radius.overlay))
+            .contentShape(RoundedRectangle(cornerRadius: Radius.card))
         }
         .buttonStyle(.plain)
         .offset(x: ui.noticeDrag?.id == n.id ? ui.noticeDrag!.x : 0)
@@ -5179,7 +5179,7 @@ import Observation
           ForEach([("checkmark.circle", tr("すべて既読"), "notice.markRead", unread == 0),
                    ("trash", tr("消去"), "notice.clear", st.notices.items.isEmpty)], id: \.2) { icon, label, command, off in
             Button { store.run(command, [:]) } label: {
-              Image(systemName: icon).foregroundStyle(off ? C.textMuted : C.textSecondary).frame(width: RowHeight.compact, height: RowHeight.compact)
+              Image(systemName: icon).foregroundStyle(off ? C.textQuiet : C.textPrimary).frame(width: RowHeight.compact, height: RowHeight.compact)
             }.buttonStyle(HoverWashStyle(radius: Radius.pill)).disabled(off).help(label).accessibilityLabel(label)
           }
         }
@@ -5188,10 +5188,10 @@ import Observation
           Spacer()
         } else {
           ScrollView {
-            LazyVStack(alignment: .leading, spacing: 2) {
+            LazyVStack(alignment: .leading, spacing: 4) {
               ForEach(st.notices.items) { n in
                 Button { openNotice(n) } label: {
-                  noticeContent(n).padding(.horizontal, 10).padding(.vertical, 8).contentShape(Rectangle())
+                  noticeContent(n).padding(.horizontal, 8).padding(.vertical, 8).contentShape(Rectangle())
                 }
                 .buttonStyle(.hoverWash).padding(.horizontal, SidebarStyle.inset)
               }
@@ -5255,12 +5255,12 @@ import Observation
               let c = Self.splitCommit(line)
               FooterRow(lead: c.hash) { Text(c.subject) }
             }
-            if total > commits.count { Text(tr("ほか %@ 件", total - commits.count)).foregroundStyle(C.textMuted).padding(.horizontal, 6) }
+            if total > commits.count { Text(tr("ほか %@ 件", total - commits.count)).foregroundStyle(C.textQuiet).padding(.horizontal, 8) }
           }
         } else if info != nil {
           FooterState(icon: "arrow.triangle.2.circlepath", title: tr("追跡ブランチがありません"))
         } else {
-          Text(tr("読み込み中…")).foregroundStyle(C.textMuted).padding(6)
+          Text(tr("読み込み中…")).foregroundStyle(C.textQuiet).padding(8)
         }
       }
       .task { await loadHeadInfo() }
@@ -5275,7 +5275,7 @@ import Observation
         let snapshot = store.buffers.view(path)?.snapshot
         FooterCard(icon: "curlybraces",
           title: state?.running == true ? server?.text ?? "" : EditorLanguageID.detect(path: path)?.languageServer?.executable ?? tr("言語サーバー"),
-          chip: state?.label, chipDot: state.map { $0.running ? C.success : $0.missing ? C.attention : C.textMuted },
+          chip: state?.label, chipDot: state.map { $0.running ? C.success : $0.missing ? C.attention : C.textQuiet },
           meta: spans.count > 8 ? tr("ほか %@ 件", spans.count - 8) : spans.isEmpty ? nil : tr("行を押すとその行へ"))
         {
           if let server, server.failed { FooterState(icon: "exclamationmark.triangle", tint: C.attention, title: server.text) }
@@ -5290,10 +5290,10 @@ import Observation
               HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Image(systemName: span.severity == .error ? "xmark.circle.fill" : "exclamationmark.triangle.fill")
                   .foregroundStyle(span.severity == .error ? C.danger : C.attention)
-                Text(line.map { "L\($0)" } ?? "").font(.system(size: 12, design: .monospaced)).foregroundStyle(C.textMuted)
+                Text(line.map { "L\($0)" } ?? "").font(Typography.font(Typography.detail, family: .mono)).foregroundStyle(C.textQuiet)
                   .frame(minWidth: 34, alignment: .leading)
                 Text(span.message).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
-              }.padding(.horizontal, 6).padding(.vertical, 4).contentShape(Rectangle())
+              }.padding(.horizontal, 8).padding(.vertical, 4).contentShape(Rectangle())
             }.buttonStyle(HoverWashStyle(radius: Radius.control))
           }
         }
@@ -5309,13 +5309,13 @@ import Observation
           Button { ui.footerHover = nil; store.goTo(a.project, a.pane) } label: {
             HStack(spacing: 8) {
               Circle().fill(tint).frame(width: 6, height: 6)
-              VStack(alignment: .leading, spacing: 1) {
+              VStack(alignment: .leading, spacing: 0) {
                 Text(terminalTitle(a.pane)).foregroundStyle(C.textPrimary).lineLimit(1)
-                if let activity = a.activity, !activity.isEmpty { Text(activity).foregroundStyle(C.textTertiary).lineLimit(1) }
+                if let activity = a.activity, !activity.isEmpty { Text(activity).foregroundStyle(C.textQuiet).lineLimit(1) }
               }
               Spacer(minLength: 8)
               Text(label).foregroundStyle(tint)
-            }.padding(6).contentShape(Rectangle())
+            }.padding(8).contentShape(Rectangle())
           }.buttonStyle(HoverWashStyle(radius: Radius.control))
         }
       }
@@ -5359,7 +5359,7 @@ import Observation
         if let repository = currentProject.map(base) {
           Button { ui.footerHover = nil; store.run("palette.projects") } label: {
             HStack(spacing: 4) {
-              Image(systemName: "folder").font(Typography.font(Typography.chrome))
+              Image(systemName: "folder").font(Typography.font(Typography.detail))
               Text(repository.displayName)
             }.footerItem(pressable: true)
           }
@@ -5383,7 +5383,7 @@ import Observation
           // VS Code-style sync: one button shows ↓behind ↑ahead and runs pull then push.
           Button { runGit([("git.pull", [:]), ("git.push", [:])], label: "Sync", confirmed: true) } label: {
             HStack(spacing: 4) {
-              Image(systemName: "arrow.triangle.2.circlepath").font(Typography.font(Typography.chrome))
+              Image(systemName: "arrow.triangle.2.circlepath").font(Typography.font(Typography.detail))
               if let sync = ui.sync, sync.behind + sync.ahead > 0 { Text("\(sync.behind)↓ \(sync.ahead)↑") }
             }.footerItem(pressable: true)
           }.buttonStyle(.hoverWash).disabled(ui.gitOperation != nil).accessibilityHint(tr("同期 (Pull → Push)"))
@@ -5391,7 +5391,7 @@ import Observation
           if !ui.changes.isEmpty {
             Button { showPanel("shield") } label: {
               HStack(spacing: 4) {
-                Image(systemName: "plusminus").font(Typography.font(Typography.chrome))
+                Image(systemName: "plusminus").font(Typography.font(Typography.detail))
                 Text("\(ui.changes.count)")
               }.footerItem(pressable: true)
             }
@@ -5410,9 +5410,9 @@ import Observation
             .footerItem()
             .footerPopover("gitMessage", bind.footerHover) {
               FooterCard(icon: "exclamationmark.triangle", tint: C.attention, title: tr("Git の操作に失敗しました"), meta: tr("テキストは選択してコピーできます")) {
-                Text(gitMessage).font(.system(size: 12, design: .monospaced)).foregroundStyle(C.textTertiary).lineLimit(12)
+                Text(gitMessage).font(Typography.font(Typography.detail, family: .mono)).foregroundStyle(C.textQuiet).lineLimit(12)
                   .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
-                  .padding(.horizontal, 10).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
+                  .padding(8).frame(maxWidth: .infinity, alignment: .leading)
                   .fieldWell(radius: Radius.control).padding(4)
               }
             }
@@ -5441,7 +5441,7 @@ import Observation
         }
         serverMenu
         // One HStack, not a Group: a Group would hang a popover on each of its children.
-        HStack(spacing: 10) { languageStatus }.footerItem().footerPopover("language", bind.footerHover) { languageHover }
+        HStack(spacing: 10) { languageStatus }.footerItem().footerPopover("language", bind.footerHover) { languageHover }  // off the scale
         Spacer()
         ClairResourceMeter { st.terminalKey(pane: $1) == "\($0)#\($1)" ? terminalTitle($1) : "Terminal" }  // same name as the terminal's tab
         if !quotaAgents.isEmpty { quotaMeter }
@@ -5461,7 +5461,7 @@ import Observation
         FooterVersion(version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev").footerItem()
           .footerPopover("version", bind.footerHover, trailing: true) { versionHover }
       }
-      .font(Typography.font(Typography.chrome)).monospacedDigit().foregroundStyle(C.textTertiary)
+      .font(Typography.font(Typography.detail)).monospacedDigit().foregroundStyle(C.textQuiet)
       // Centred in the strip up to the panels' bottom edge, not pressed against the window's.
       .padding(.horizontal, 8).frame(height: ChromeBudget.statusBar + ChromeBudget.glassReach)
       .background(ClairChannel.current == .dev ? Color.orange.opacity(0.14) : .clear)  // Dev is told apart at a glance (owner, 2026-09-27)
@@ -5546,8 +5546,8 @@ import Observation
         Button("") { store.run("palette.close") }.keyboardShortcut(.cancelAction).opacity(0).frame(width: 0, height: 0)
         VStack(spacing: 0) {
           HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass").font(Typography.font(Typography.sidebar)).foregroundStyle(C.textMuted)
-            TextField("", text: Binding(get: { ui.query }, set: { v in
+            Image(systemName: "magnifyingglass").font(Typography.font(Typography.label)).foregroundStyle(C.textQuiet)
+            TextField(p == .commands ? tr("コマンドを探す") : "", text: Binding(get: { ui.query }, set: { v in
               // arc's GLIDE_ROWS rule: surviving rows close their gaps with a
               // glide when every one lands within a viewport of its old place;
               // a long jump snaps like a search-result list. Decided before the
@@ -5559,12 +5559,11 @@ import Observation
               ui.paletteHighlight = 0
             }))
               .focused($paletteFocused).task(id: p) { await focusField { paletteFocused = true } }
-              .textFieldStyle(.plain).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textPrimary)
+              .textFieldStyle(.plain).font(Typography.font(Typography.label)).foregroundStyle(C.textPrimary)
               .onSubmit { run(p) }
               .onKeyPress(.downArrow) { moveSelection(min(ui.selection + 1, max(list.count - 1, 0))); return .handled }
               .onKeyPress(.upArrow) { moveSelection(max(ui.selection - 1, 0)); return .handled }
               .onKeyPress(.escape) { store.run("palette.close"); return .handled }
-            Text(tr("%@ 件", list.count)).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
           }
           // ⌘T: ask the language servers as the query changes (debounced; a newer query cancels this one).
           .task(id: p == .symbols ? ui.query : nil) {
@@ -5574,10 +5573,9 @@ import Observation
             await store.searchSymbols(ui.query)
           }
           .padding(.horizontal, 8).frame(height: RowHeight.control)
-          .background(C.chromeRaised, in: RoundedRectangle(cornerRadius: Radius.control))
-          .overlay(RoundedRectangle(cornerRadius: Radius.control).stroke(L.hairline))
+          .background(DesignTokens.Glass.wellFill, in: RoundedRectangle(cornerRadius: Radius.control))
           .contentShape(Rectangle()).onTapGesture { paletteFocused = true }
-          .padding(12)
+          .padding(8)
           ScrollViewReader { proxy in ScrollView {
             ZStack(alignment: .topLeading) {
               // One highlight follows the selection (arc's command palette):
@@ -5585,7 +5583,7 @@ import Observation
               // keys, snaps to the top on a fresh query, and fades out when the
               // list empties. Rows are a fixed 32px, so its place is arithmetic.
               RoundedRectangle(cornerRadius: Radius.control)
-                .fill(C.surfaceActive)
+                .fill(W.medium)
                 .frame(height: RowHeight.control)
                 .padding(.horizontal, 8)
                 .offset(y: CGFloat(min(ui.paletteHighlight, max(list.count - 1, 0))) * RowHeight.control)
@@ -5595,42 +5593,37 @@ import Observation
                 ForEach(Array(list.enumerated()), id: \.element.paletteKey) { i, it in
                 let on = i == ui.selection
                 HStack(spacing: 8) {
-                  if p == .files || p == .compare || p == .recent { FileIcon.forPath(it.title).image(size: 11, ink: C.textTertiary).frame(width: 14) }
+                  if p == .files || p == .compare || p == .recent { FileIcon.forPath(it.title).image(size: 11, ink: C.textQuiet).frame(width: 14) }
                   if p == .languages {
                     Group {
-                      if it.input["language"] == .string("") { Image(systemName: "wand.and.stars").font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary) }
-                      else { FileIcon.forLanguage(it.title).image(size: 11, ink: C.textTertiary) }
+                      if it.input["language"] == .string("") { Image(systemName: "wand.and.stars").font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet) }
+                      else { FileIcon.forLanguage(it.title).image(size: 11, ink: C.textQuiet) }
                     }.frame(width: 14)
                   }
                   if p == .projects {
-                    Image(systemName: it.id == "project.choose" ? "plus" : "folder").font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary).frame(width: 14)
+                    Image(systemName: it.id == "project.choose" ? "plus" : "folder").font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet).frame(width: 14)
                   }
                   if p == .branches {
                     Group {
-                      if it.id == "git.branchCreate" { Image(systemName: "plus").font(Typography.font(Typography.chrome)) }
+                      if it.id == "git.branchCreate" { Image(systemName: "plus").font(Typography.font(Typography.detail)) }
                       else { GitBranchGlyph().stroke(style: StrokeStyle(lineWidth: 1.4, lineCap: .round, lineJoin: .round)).frame(width: 11, height: 11) }
-                    }.foregroundStyle(C.textTertiary).frame(width: 14)
+                    }.foregroundStyle(C.textQuiet).frame(width: 14)
                   }
-                  Text(p == .files || p == .compare || p == .recent ? name(it.title) : it.title).font(Typography.font(Typography.sidebar)).lineLimit(1)
-                    .foregroundStyle(on ? C.textPrimary : C.textSecondary)
-                  if !it.detail.isEmpty { Text(it.detail).font(Typography.font(Typography.chrome)).lineLimit(1).foregroundStyle(C.textMuted) }
+                  // One name a row: the Japanese one where there is one. The English title and the slug still match what is typed.
+                  let only = p == .commands && !it.detail.isEmpty
+                  Text(only ? it.detail : p == .files || p == .compare || p == .recent ? name(it.title) : it.title).font(Typography.font(Typography.label)).lineLimit(1)
+                    .foregroundStyle(C.textPrimary)
+                  if !only, !it.detail.isEmpty { Text(it.detail).font(Typography.font(Typography.detail)).lineLimit(1).foregroundStyle(C.textQuiet) }
                   Spacer(minLength: 0)
                   if p == .files || p == .compare || p == .recent {
-                    Text(it.title).font(Typography.font(Typography.chrome)).lineLimit(1).truncationMode(.head).foregroundStyle(C.textMuted)
+                    Text(it.title).font(Typography.font(Typography.detail)).lineLimit(1).truncationMode(.head).foregroundStyle(C.textQuiet)
                   }
-                  // The English handle a Japanese UI can still type (the canvas's muted `hint` slot).
-                  if p == .commands {
-                    Text(it.slug).font(Typography.font(Typography.chrome)).lineLimit(1).truncationMode(.head).foregroundStyle(C.textMuted)
+                  // What the `clair` CLI calls it, on the selected row alone.
+                  if p == .commands, on {
+                    Text(it.slug).font(Typography.font(Typography.detail, family: .mono)).lineLimit(1).truncationMode(.head).foregroundStyle(C.textQuiet)
                   }
-                  if p == .symbols || p == .references || p == .branches || p == .languages || p == .projects {
-                    Text(it.hint).font(Typography.font(Typography.chrome)).lineLimit(1).truncationMode(.head).foregroundStyle(C.textMuted)
-                  } else { HStack(spacing: 2) {
-                    ForEach(Array(it.hint), id: \.self) { k in
-                      Text(String(k)).font(Typography.font(Typography.chrome)).monospacedDigit().foregroundStyle(on ? C.textSecondary : C.textTertiary)
-                        .frame(minWidth: 20, minHeight: 20).padding(.horizontal, 4)
-                        .overlay(RoundedRectangle(cornerRadius: Radius.control).stroke(L.hairline))
-                    }
-                  } }
+                  Text(it.hint).font(Typography.font(Typography.detail)).monospacedDigit().lineLimit(1).truncationMode(.head).foregroundStyle(C.textQuiet)
+                    .frame(minWidth: p == .commands ? 48 : 0, alignment: .trailing)
                 }
                 .padding(.horizontal, 8).frame(height: RowHeight.control)
                 .contentShape(Rectangle())
@@ -5663,16 +5656,15 @@ import Observation
           HStack(spacing: 8) {
             ForEach([(tr("コマンド"), WorkbenchState.Palette.commands), (tr("ファイルへ移動"), .files)], id: \.1) { label, mode in
               Button { store.run(mode == .commands ? "palette.commands" : "palette.files") } label: {
-                Text(label).font(Typography.font(Typography.chromeStrong))
-                  .foregroundStyle(p == mode ? C.textPrimary : C.textTertiary)
+                Text(label).font(Typography.font(Typography.detailStrong))
+                  .foregroundStyle(p == mode ? C.textPrimary : C.textQuiet)
                   .padding(.horizontal, 8).frame(height: RowHeight.compact)
-                  .background(p == mode ? C.surfaceActive : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
+                  .background(p == mode ? DesignTokens.Wash.medium : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
               }.buttonStyle(.hoverWash)
             }
             Spacer()
           }
-          .padding(.horizontal, 12).frame(height: RowHeight.control)
-          .overlay(alignment: .top) { Rectangle().fill(L.hairline).frame(height: 1) }
+          .padding(.horizontal, 8).padding(.bottom, 8)
         }
         .frame(width: 560).sheetSurface(palette: true)
         .transition(.scale(scale: 0.97).combined(with: .opacity))
@@ -5769,9 +5761,9 @@ import Observation
           Image(systemName: ["mate": "person.crop.rectangle.stack", HTMLToolsSidebar.mode: "hammer"][icon] ?? icon).font(.system(size: 16))
         }
       }
-      .foregroundStyle(on ? C.chromeInk : C.textMuted)
+      .foregroundStyle(on ? C.textPrimary : C.textQuiet)
       .frame(width: RowHeight.control, height: RowHeight.control)
-      .background(on ? DesignTokens.Glass.capsuleSelected : .clear, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+      .background(on ? DesignTokens.Wash.medium : .clear, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
       .overlay(alignment: .topTrailing) { if dot { Circle().fill(C.attention).frame(width: 7, height: 7).offset(x: -4, y: 4) } }
     }
   }
@@ -5834,7 +5826,7 @@ import Observation
               .foregroundStyle(Color(red: 217.0 / 255, green: 119.0 / 255, blue: 87.0 / 255))
           } else {
             Text(provider.prefix(1)).font(.system(size: size * 0.7, weight: .semibold))
-              .foregroundStyle(C.textTertiary)
+              .foregroundStyle(C.textQuiet)
           }
         }
         .frame(width: size, height: size).accessibilityHidden(true)
@@ -5852,7 +5844,7 @@ import Observation
             image.resizable().scaledToFit()
           } else {
             Text(provider.prefix(1)).font(.system(size: size * 0.7, weight: .semibold))
-              .foregroundStyle(C.textTertiary)
+              .foregroundStyle(C.textQuiet)
           }
         }
         .frame(width: size, height: size)
@@ -5881,20 +5873,20 @@ import Observation
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-      let ink = focused ? C.textTertiary : C.textMuted
-      return HStack(spacing: 7) {
+      let ink = C.textQuiet
+      return HStack(spacing: 8) {
         tab.icon(ink)
-        Text(tab.label).font(Typography.font(Typography.chrome)).fontWeight(focused ? .medium : .regular)
-          .foregroundStyle(focused ? C.textSecondary : C.textMuted)
+        Text(tab.label).font(Typography.font(Typography.detail)).fontWeight(focused ? .semibold : .regular)
+          .foregroundStyle(focused ? C.textPrimary : C.textQuiet)
           .lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
         TabCloseButton(tab: tab, size: 20, shown: isHovered || focused, hovered: isHovered, onClose: onClose)
       }
-      .padding(.leading, 12).padding(.trailing, 6).frame(height: 34).frame(maxWidth: .infinity)
+      .padding(.leading, 12).padding(.trailing, 8).frame(height: 34).frame(maxWidth: .infinity)
       .overlay(alignment: .top) {
-        Capsule().fill(L.strong).frame(width: 28, height: 3).padding(.top, 5).opacity(isHovered ? 1 : 0).accessibilityHidden(true)
+        Capsule().fill(L.edge).frame(width: 28, height: 3).padding(.top, 4).opacity(isHovered ? 1 : 0).accessibilityHidden(true)
       }
       .background(C.canvas)
-      .overlay(Rectangle().fill(isDropTarget ? L.ring : L.hairlineFaint).frame(height: 1), alignment: .bottom)
+      .overlay(Rectangle().fill(isDropTarget ? L.focus : L.separator).frame(height: 1), alignment: .bottom)
       .contentShape(Rectangle())
       .onTapGesture(count: 2) { TitlebarArea.paneHeaderDoubleClick() }
       .clairContextMenu(menus) { tab.menu?() ?? ClairMenuSpec(entries: []) }
@@ -5919,9 +5911,9 @@ import Observation
       Button(action: onClose) {
         Image(systemName: "xmark").font(.system(size: size == 20 ? 9.5 : 8.5, weight: .bold)).frame(width: size, height: size)
           .opacity(dot ? 0 : 1)
-          .overlay { if dot { Circle().fill(C.textTertiary).frame(width: 6, height: 6) } }
+          .overlay { if dot { Circle().fill(C.textQuiet).frame(width: 6, height: 6) } }
       }
-      .buttonStyle(HoverWashStyle(radius: size / 2)).foregroundStyle(C.textMuted)
+      .buttonStyle(HoverWashStyle(radius: size / 2)).foregroundStyle(C.textQuiet)
       .help(tr("閉じる")).accessibilityLabel(tr("閉じる")).accessibilityValue(tab.dirty ? tr("未保存") : "")
       .opacity(shown || dot ? 1 : 0)
     }
@@ -5971,7 +5963,7 @@ import Observation
         Group {
           if let mate { MateFace(project: mate.project, color: mate.color, face: .idle, size: 16) }
           else if let provider { ProviderBrandIcon(provider: provider, size: 12) }
-          else if let symbol { Image(systemName: symbol).font(Typography.font(Typography.micro)) }
+          else if let symbol { Image(systemName: symbol).font(Typography.font(Typography.detail)) }
           else if let path { FileIcon.forPath(path).image(size: 11, ink: ink) }
         }.foregroundStyle(ink).frame(width: 14).accessibilityHidden(true)
       }
@@ -5992,10 +5984,10 @@ import Observation
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-      let row = HStack(spacing: 2) {
+      let row = HStack(spacing: 4) {
         ForEach(tabs) { tab($0) }
         Spacer(minLength: 0)
-      }.padding(.horizontal, 6)
+      }.padding(.horizontal, 8)
       // Tabs shrink to 72pt; past that the row scrolls sideways at readable widths. Sized to the pane either way: the
       // row's own minimum used to widen the card over its neighbours in a narrow window (owner, 2026-12-16).
       GeometryReader { g in
@@ -6011,7 +6003,7 @@ import Observation
       }
       .frame(height: 34).frame(minWidth: 0, maxWidth: .infinity).clipped()
       .background { C.canvas.onTapGesture(count: 2) { TitlebarArea.paneHeaderDoubleClick() } }
-      .overlay(Rectangle().fill(isDropTarget ? L.ring : L.hairlineFaint).frame(height: 1), alignment: .bottom)
+      .overlay(Rectangle().fill(isDropTarget ? L.focus : L.separator).frame(height: 1), alignment: .bottom)
       .animation(reduceMotion ? nil : .easeOut(duration: Motion.overlayDuration), value: hovered)
       .onDrop(of: [.text], isTargeted: $isDropTarget) { Tab.read($0) { onDrop($0, nil) } }
     }
@@ -6024,27 +6016,27 @@ import Observation
           }
         }
       } label: {
-        Text(verbatim: "\(tabs.count)").font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textSecondary)
-          .padding(.horizontal, 6).frame(minWidth: 22, minHeight: 20).background(W.strong, in: Capsule())
+        Text(verbatim: "\(tabs.count)").font(Typography.font(Typography.detailStrong)).foregroundStyle(C.textPrimary)
+          .padding(.horizontal, 8).frame(minWidth: 22, minHeight: 20).background(W.medium, in: Capsule())
       }
-      .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().padding(.horizontal, 6)
+      .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().padding(.horizontal, 8)
       .help(tr("開いているタブ")).accessibilityLabel(tr("開いているタブ")).accessibilityValue("\(tabs.count)")
     }
 
     private func tab(_ t: Tab) -> some View {
       let on = t.pane == selected
-      let ink = on && focused ? C.textSecondary : C.textMuted
-      return HStack(spacing: 6) {
+      let ink = on ? C.textPrimary : C.textQuiet
+      return HStack(spacing: 8) {
         t.icon(ink)
-        Text(t.label).font(Typography.font(Typography.chrome)).fontWeight(on && focused ? .medium : .regular)
+        Text(t.label).font(Typography.font(Typography.detail)).fontWeight(on && focused ? .semibold : .regular)
           .foregroundStyle(ink).lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
         TabCloseButton(tab: t, size: 16, shown: on || hovered == t.id, hovered: hovered == t.id) { onClose(t) }
       }
-      .padding(.leading, 8).padding(.trailing, 3)
+      .padding(.leading, 8).padding(.trailing, 4)
       .frame(minWidth: 72, maxWidth: 180).frame(height: 26)
-      .background(on ? (focused ? W.selected : W.medium) : hovered == t.id ? W.soft : .clear, in: Capsule())
+      .background(on ? (focused ? W.medium : W.soft) : hovered == t.id ? W.soft : .clear, in: Capsule())
       .contentShape(Capsule())
-      .overlay(Capsule().stroke(tabDropTarget == t.id ? L.ring : .clear, lineWidth: 1))
+      .overlay(Capsule().stroke(tabDropTarget == t.id ? L.focus : .clear, lineWidth: 1))
       .onHover { hovered = $0 ? t.id : hovered == t.id ? nil : hovered }
       .onTapGesture { onSelect(t) }
       .clairContextMenu(menus) { t.menu?() ?? ClairMenuSpec(entries: []) }
@@ -6067,12 +6059,12 @@ import Observation
     var body: some View {
       if let pane = tab.pane { PaneDragPreview(id: pane) } else {
         HStack(spacing: 4) {
-          tab.icon(C.chromeInk)
-          Text(tab.label).font(Typography.font(Typography.chromeStrong)).lineLimit(1)
+          tab.icon(C.textQuiet)
+          Text(tab.label).font(Typography.font(Typography.detailStrong)).lineLimit(1)
         }
-        .foregroundStyle(C.chromeInk).padding(.horizontal, 10).frame(height: RowHeight.control)
+        .foregroundStyle(C.textPrimary).padding(.horizontal, 8).frame(height: RowHeight.control)
         .background(C.surface, in: RoundedRectangle(cornerRadius: Radius.card))
-        .overlay(RoundedRectangle(cornerRadius: Radius.card).stroke(L.ring, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: Radius.card).stroke(L.focus, lineWidth: 1))
         .opacity(0.9)
       }
     }
@@ -6089,18 +6081,18 @@ import Observation
           Image(nsImage: shot).resizable()
             .frame(width: shot.size.width * scale, height: shot.size.height * scale)
             .clipShape(RoundedRectangle(cornerRadius: Radius.card))
-            .overlay(RoundedRectangle(cornerRadius: Radius.card).stroke(L.ring, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: Radius.card).stroke(L.focus, lineWidth: 1))
             .opacity(0.9)
         } else {
         VStack(spacing: 0) {
-          Image(systemName: "ellipsis").font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
+          Image(systemName: "ellipsis").font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet)
             .frame(maxWidth: .infinity).frame(height: 24).background(C.canvas)
-          Image(systemName: "terminal").font(.system(size: 28, weight: .light)).foregroundStyle(C.textTertiary)
+          Image(systemName: "terminal").font(.system(size: 28, weight: .light)).foregroundStyle(C.textQuiet)
             .frame(maxWidth: .infinity, maxHeight: .infinity).background(C.surface)
         }
         .frame(width: 240, height: 150)
         .clipShape(RoundedRectangle(cornerRadius: Radius.card))
-        .overlay(RoundedRectangle(cornerRadius: Radius.card).stroke(L.ring, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: Radius.card).stroke(L.focus, lineWidth: 1))
         .opacity(0.9)
         }
     }
@@ -6122,20 +6114,20 @@ import Observation
           Color.clear.contentShape(Rectangle()).onTapGesture(perform: onCancel)
           if center {
             RoundedRectangle(cornerRadius: Radius.card)
-              .fill(L.ring.opacity(0.18))
-              .overlay(RoundedRectangle(cornerRadius: Radius.card).stroke(L.ring, lineWidth: 1.5))
+              .fill(L.focus.opacity(0.18))
+              .overlay(RoundedRectangle(cornerRadius: Radius.card).stroke(L.focus, lineWidth: 1.5))
               .overlay {
                 Label(tr("重ねる"), systemImage: "square.stack")
-                  .font(Typography.font(Typography.chrome)).foregroundStyle(C.textSecondary)
-                  .padding(.horizontal, 10).frame(height: 22).background(.regularMaterial, in: Capsule())
+                  .font(Typography.font(Typography.detail)).foregroundStyle(C.textPrimary)
+                  .padding(.horizontal, 8).frame(height: 22).background(.regularMaterial, in: Capsule())
               }
               .padding(4)
               .allowsHitTesting(false)
           } else if let edge {
             let side = edge == .left || edge == .right
             RoundedRectangle(cornerRadius: Radius.card)
-              .fill(L.ring.opacity(0.18))
-              .overlay(RoundedRectangle(cornerRadius: Radius.card).stroke(L.ring, lineWidth: 1.5))
+              .fill(L.focus.opacity(0.18))
+              .overlay(RoundedRectangle(cornerRadius: Radius.card).stroke(L.focus, lineWidth: 1.5))
               .padding(4)
               .frame(width: side ? g.size.width / 2 : g.size.width, height: side ? g.size.height : g.size.height / 2)
               .frame(maxWidth: .infinity, maxHeight: .infinity,
@@ -6227,7 +6219,7 @@ import Observation
         defer { CATransaction.commit() }
         let line = self.line ?? CALayer()
         if self.line == nil {
-          line.backgroundColor = NSColor(L.ring).cgColor
+          line.backgroundColor = NSColor(L.focus).cgColor
           line.zPosition = 1000
           host.addSublayer(line)
           self.line = line

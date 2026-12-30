@@ -4,18 +4,32 @@ import XCTest
 /// Verifies radius/spacing/chrome-budget/mobile-metric primitives against
 /// checklist §2.3, §2.4 and §2.6.
 final class SpacingRadiusTests: XCTestCase {
-  /// Canvas Tokens `GLASS の中身` (2026-11-10): radius 8 / 10 / 13, pressables are capsules.
-  func testGlassStepsRadius() {
-    XCTAssertEqual(Radius.control, 8)
-    XCTAssertEqual(Radius.card, 10)
-    XCTAssertEqual(Radius.overlay, 13)
-    XCTAssertEqual(Radius.pill, 999)
+  func testRadius() {
+    XCTAssertEqual([Radius.control, Radius.card, Radius.panel, Radius.pill], [8, 12, 16, 999])
   }
 
-  func testDesktopSpacingScaleMatchesChecklist() {
-    XCTAssertEqual(Spacing.scale, [2, 4, 6, 8, 10, 12, 16, 24])
-    XCTAssertEqual([Elevation.overlayRadius, Elevation.overlayY], [12, 6])
-    XCTAssertEqual([RowHeight.compact, RowHeight.default, RowHeight.control], [22, 26, 32])
+  func testSpacingRowsAndShadows() {
+    XCTAssertEqual(Spacing.scale, [4, 8, 12, 16, 24, 32, 48])
+    XCTAssertEqual(DesignTokens.Glass.inset, 8)
+    XCTAssertEqual([RowHeight.compact, RowHeight.control, RowHeight.large], [24, 32, 48])
+    XCTAssertEqual([Elevation.panelRadius, Elevation.panelY, Elevation.overlayRadius, Elevation.overlayY], [6, 4, 24, 16])
+  }
+
+  /// Every written gap and padding in the Mac app is on the scale. The status bar and the breadcrumb keep their own (owner,
+  /// 2026-12-30): a line there says `// off the scale`.
+  func testNoGapIsOffTheScale() throws {
+    let kit = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+      .appendingPathComponent("apps/mac/ClairAppKit")
+    let written = /\b(?:spacing: |padding\((?:\.\w+, |\[[^\]]*\], )?)-?(\d+(?:\.\d+)?)\b/
+    let scale = Set(Spacing.scale.map(Double.init) + [0])
+    var off: [String] = []
+    for file in try FileManager.default.contentsOfDirectory(at: kit, includingPropertiesForKeys: nil) where file.pathExtension == "swift" {
+      for (n, line) in try String(contentsOf: file, encoding: .utf8).split(separator: "\n", omittingEmptySubsequences: false).enumerated()
+      where !line.contains("// off the scale") {
+        for m in line.matches(of: written) where !scale.contains(Double(m.1)!) { off.append("\(file.lastPathComponent):\(n + 1) \(m.0)") }
+      }
+    }
+    XCTAssertEqual(off, [])
   }
 
   func testChromeBudgetMatchesChecklist() {

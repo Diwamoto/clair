@@ -245,62 +245,39 @@
     let busy: Bool
     let operationMessage: String?
     @State private var message = ""
-    @State private var collapsed: Set<String> = []
 
-    enum Section: String { case staged, changes, untracked }
+    enum Section: String { case staged, changes }
 
     /// One visible row. Ids carry the section: a path can be both staged and changed.
     enum Entry: Identifiable {
       case header(Section, [GitChange])
-      case folder(Section, id: String, name: String, depth: Int, open: Bool)
-      case file(Section, GitChange, DiffTarget, depth: Int)
+      case file(Section, GitChange, DiffTarget)
       var id: String {
         switch self {
         case .header(let s, _): "\(s.rawValue)#"
-        case .folder(let s, let id, _, _, _): "\(s.rawValue)/d/\(id)"
-        case .file(let s, let c, _, _): "\(s.rawValue)/f/\(c.path)"
+        case .file(let s, let c, _): "\(s.rawValue)/f/\(c.path)"
         }
       }
     }
 
-    /// Tree styled like the explorer: a folder row is emitted wherever a directory component first differs
-    /// from the previous sorted path; anything under a collapsed folder is left out.
-    nonisolated static func entries(_ changes: [GitChange], collapsed: Set<String>) -> [Entry] {
-      let sections: [(Section, [GitChange])] = [
-        (.staged, changes.filter(\.staged)),
-        (.changes, changes.filter { $0.unstaged && !$0.untracked }),
-        (.untracked, changes.filter(\.untracked)),
-      ]
-      var out: [Entry] = []
-      for (s, rows) in sections where !rows.isEmpty {
-        out.append(.header(s, rows))
-        var prev: [Substring] = []
-        for c in rows.sorted(by: { $0.path < $1.path }) {
-          let dirs = Array(c.path.split(separator: "/").dropLast())
-          let shared = zip(dirs, prev).prefix { $0 == $1 }.count
-          prev = dirs
-          let ids = dirs.indices.map { dirs[0...$0].joined(separator: "/") }
-          // First collapsed ancestor depth; rows deeper than it are hidden.
-          let hiddenBelow = ids.firstIndex(where: collapsed.contains) ?? dirs.count
-          for d in shared..<dirs.count where d <= hiddenBelow {
-            out.append(.folder(s, id: ids[d], name: String(dirs[d]), depth: d, open: !collapsed.contains(ids[d])))
-          }
-          guard hiddenBelow == dirs.count else { continue }
-          let target = DiffTarget(path: c.path, staged: s == .staged, untracked: s == .untracked)
-          out.append(.file(s, c, target, depth: dirs.count))
+    /// Two lists, what the next commit takes and what it leaves: each file on one line with its folder beside the name
+    /// (canvas RefineChanges). A new file is told by its U, not by a list of its own.
+    nonisolated static func entries(_ changes: [GitChange]) -> [Entry] {
+      [(Section.staged, changes.filter(\.staged)), (.changes, changes.filter { $0.unstaged || $0.untracked })].flatMap { s, rows in
+        rows.isEmpty ? [] : [.header(s, rows)] + rows.sorted { $0.path < $1.path }.map { c in
+          .file(s, c, DiffTarget(path: c.path, staged: s == .staged, untracked: s == .changes && c.untracked))
         }
       }
-      return out
     }
 
     var body: some View {
       LazyVStack(spacing: 0) {
         if let operationMessage {
-          HStack(spacing: 6) {
+          HStack(spacing: 8) {
             if busy { ProgressView().controlSize(.small) }
-            Text(operationMessage).font(SidebarStyle.detail).foregroundStyle(C.textTertiary).lineLimit(3)
+            Text(operationMessage).font(SidebarStyle.detail).foregroundStyle(C.textQuiet).lineLimit(3)
             Spacer(minLength: 0)
-          }.padding(.horizontal, SidebarStyle.lead).padding(.vertical, 6)
+          }.padding(.horizontal, SidebarStyle.lead).padding(.vertical, 8)
         }
         if changes.isEmpty {
           switch loaded {
@@ -309,18 +286,11 @@
           case nil: SidebarNote(tr("変更を読み込み中…"))
           }
         } else {
-          CommitBox(message: $message, hasStaged: changes.contains(where: \.staged), busy: busy, onCommit: onCommit)
-          ForEach(Self.entries(changes, collapsed: collapsed)) { e in
+          CommitBox(message: $message, staged: changes.count(where: \.staged), busy: busy, onCommit: onCommit)
+          ForEach(Self.entries(changes)) { e in
             switch e {
             case .header(let s, let rows): header(s, rows)
-            case .folder(_, let id, let name, let depth, let open):
-              SidebarRow(depth: depth + 1, selected: false, action: { if open { collapsed.insert(id) } else { collapsed.remove(id) } }) {
-                SidebarChevron(open: open)
-                FileIcon.folder(open: open).image(size: 11, ink: C.textTertiary).frame(width: 16)
-                Text(name).foregroundStyle(C.textSecondary).lineLimit(1)
-                Spacer(minLength: 0)
-              } trailing: { _ in EmptyView() }
-            case .file(_, let c, let t, let depth): fileRow(c, t, depth: depth)
+            case .file(_, let c, let t): fileRow(c, t)
             }
           }
         }
@@ -329,31 +299,32 @@
 
     private func header(_ s: Section, _ rows: [GitChange]) -> some View {
       let stage = s != .staged
-      return SidebarHeading(s == .staged ? tr("ステージ済み") : s == .changes ? tr("変更") : tr("未追跡"), count: rows.count) {
+      return SidebarHeading(s == .staged ? tr("ステージ済み") : tr("変更"), count: rows.count) {
         Button { onBulk(rows, stage) } label: {
-          Text(stage ? "+" : "−").font(Typography.font(Typography.title)).foregroundStyle(C.textTertiary).frame(width: 18, height: 18)
+          Text(stage ? "+" : "−").font(Typography.font(Typography.labelStrong)).foregroundStyle(C.textQuiet).frame(width: 18, height: 18)
         }.buttonStyle(.hoverWash).disabled(busy).help(stage ? tr("すべてステージに追加") : tr("すべてステージから外す"))
       }
     }
 
-    private func fileRow(_ c: GitChange, _ t: DiffTarget, depth: Int) -> some View {
+    private func fileRow(_ c: GitChange, _ t: DiffTarget) -> some View {
       let on = selected == t, name = c.path.split(separator: "/").last.map(String.init) ?? c.path
       let badge = c.untracked ? "U" : c.index == "A" || c.worktree == "A" ? "A" : c.index == "D" || c.worktree == "D" ? "D" : "M"
-      return SidebarRow(depth: depth + 1, selected: on, action: { onSelect(t) }) {
-        Color.clear.frame(width: 10)  // chevron slot: a file lines up with its sibling folders
-        FileIcon.forPath(c.path).image(size: 10, ink: on ? C.textSecondary : C.textTertiary).frame(width: 16)
-        Text(name).font(on ? SidebarStyle.titleStrong : SidebarStyle.title).foregroundStyle(on ? C.textPrimary : C.textSecondary).lineLimit(1)
-        Spacer(minLength: 0)
+      let folder = c.path.split(separator: "/").dropLast().suffix(2).joined(separator: "/")
+      return SidebarRow(selected: on, height: RowHeight.control, action: { onSelect(t) }) {
+        FileIcon.forPath(c.path).image(size: 10, ink: on ? C.textPrimary : C.textQuiet).frame(width: 16)
+        Text(name).foregroundStyle(C.textPrimary).lineLimit(1).layoutPriority(1)
+        Text(folder).font(SidebarStyle.detail).foregroundStyle(C.textQuiet).lineLimit(1)
+        Spacer(minLength: 16)  // the badge over the row's end
       } trailing: { hovered in
         if hovered {
           Button { onDiscard(c, t.staged) } label: {
-            Image(systemName: "arrow.uturn.backward").font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textTertiary).frame(width: 18, height: 18)
+            Image(systemName: "arrow.uturn.backward").font(Typography.font(Typography.detailStrong)).foregroundStyle(C.textQuiet).frame(width: 18, height: 18)
           }.buttonStyle(.hoverWash).disabled(busy).help(c.untracked ? tr("ファイルを削除") : tr("変更を元に戻す"))
           Button { onToggle(c, !t.staged) } label: {
-            Text(t.staged ? "−" : "+").font(Typography.font(Typography.title)).foregroundStyle(C.textTertiary).frame(width: 18, height: 18)
+            Text(t.staged ? "−" : "+").font(Typography.font(Typography.labelStrong)).foregroundStyle(C.textQuiet).frame(width: 18, height: 18)
           }.buttonStyle(.hoverWash).disabled(busy).help(t.staged ? tr("ステージを取り消す") : tr("ステージに追加"))
         }
-        Text(badge).font(Typography.font(Typography.chromeStrong)).foregroundStyle(badge == "A" || badge == "U" ? C.success : badge == "D" ? C.danger : C.attention)
+        Text(badge).font(Typography.font(Typography.detailStrong)).foregroundStyle(badge == "A" || badge == "U" ? C.success : badge == "D" ? C.danger : C.attention)
           .allowsHitTesting(false)
       }
       .clairContextMenu(menus) { menu(c, t.staged) }
@@ -364,19 +335,19 @@
   /// The commit message box. Its own view so typing re-renders only the box, not every change row.
   private struct CommitBox: View {
     @Binding var message: String
-    let hasStaged: Bool
+    let staged: Int
     let busy: Bool
     let onCommit: (String) -> Void
 
-    private var canCommit: Bool { !busy && hasStaged && !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var canCommit: Bool { !busy && staged > 0 && !message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var body: some View {
-      VStack(alignment: .leading, spacing: 6) {
+      VStack(alignment: .leading, spacing: 8) {
         // Multi-line box, distinct from the button: Return commits, Command- or Option-Return inserts a newline.
         TextField(tr("コミットメッセージ"), text: $message, axis: .vertical)
-          .textFieldStyle(.plain).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textPrimary)
+          .textFieldStyle(.plain).font(Typography.font(Typography.label)).foregroundStyle(C.textPrimary)
           .lineLimit(3...8)
-          .padding(.horizontal, 8).padding(.vertical, 6)
+          .padding(.horizontal, 8).padding(.vertical, 8)
           .sidebarField()
           // ponytail: Command-Return appends at the end, not at the caret; route through NSTextView if mid-text breaks matter.
           .onKeyPress(.return, phases: .down) { press in
@@ -386,11 +357,10 @@
           }
           .onSubmit(commit)
         Button(action: commit) {
-          Label(tr("コミット"), systemImage: "checkmark").font(Typography.font(Typography.sidebarStrong))
-            .foregroundStyle(canCommit ? C.textPrimary : C.textMuted)
-            .frame(maxWidth: .infinity).frame(height: RowHeight.default)
-            .controlFill()
-        }.buttonStyle(HoverWashStyle(radius: Radius.pill)).disabled(!canCommit).padding(.horizontal, SidebarStyle.inset)
+          Text(staged > 0 ? tr("%@ 件をコミット", staged) : tr("コミット")).font(Typography.font(Typography.labelStrong)).foregroundStyle(C.chromeRaised)
+            .frame(maxWidth: .infinity).frame(height: RowHeight.control)
+            .background(C.textPrimary, in: Capsule())
+        }.buttonStyle(HoverWashStyle(radius: Radius.pill)).disabled(!canCommit).opacity(canCommit ? 1 : 0.4).padding(.horizontal, SidebarStyle.inset)
       }.padding(.vertical, 8)
     }
 
@@ -572,27 +542,27 @@
       VStack(spacing: 0) {
         if showsHeader { HStack(spacing: 8) {
           // Canvas SourceControl file heading: icon, mono path, counts; which side it is sits in a pill at the end.
-          FileIcon.forPath(target.path).image(size: 11, ink: C.textTertiary)
-          Text(target.path).font(Typography.font(Typography.chrome, family: .mono)).foregroundStyle(C.textSecondary).lineLimit(1).truncationMode(.head)
+          FileIcon.forPath(target.path).image(size: 11, ink: C.textQuiet)
+          Text(target.path).font(Typography.font(Typography.detail, family: .mono)).foregroundStyle(C.textQuiet).lineLimit(1).truncationMode(.head)
           if added + removed > 0 {
             HStack(spacing: 4) {
               Text("+\(added)").foregroundStyle(C.success)
               Text("−\(removed)").foregroundStyle(C.danger)
-            }.font(Typography.font(Typography.chrome, family: .mono))
+            }.font(Typography.font(Typography.detail, family: .mono))
           }
           Spacer()
           let side = label ?? target.against ?? (target.staged ? tr("ステージ済み") : target.untracked ? tr("未追跡") : tr("変更"))
-          let tint = target.staged || target.untracked ? C.success : C.textTertiary
-          Text(side).font(.system(size: Typography.micro.size, weight: .semibold)).foregroundStyle(tint).lineLimit(1)
-            .padding(.horizontal, 6).frame(height: 18).background(tint.opacity(0.14), in: RoundedRectangle(cornerRadius: Radius.control))
+          let tint = target.staged || target.untracked ? C.success : C.textQuiet
+          Text(side).font(Typography.font(Typography.detailStrong)).foregroundStyle(tint).lineLimit(1)
+            .padding(.horizontal, 8).frame(height: 18).background(tint.opacity(0.14), in: RoundedRectangle(cornerRadius: Radius.control))
             .help(target.against.map { "\($0) → \(target.path)" } ?? (target.staged ? "HEAD → index" : target.untracked ? tr("未追跡ファイル") : tr("index → 作業ツリー")))
           if editor != nil {
             Button(editing ? tr("差分") : tr("編集")) { editing.toggle() }
-              .font(Typography.font(Typography.chrome)).foregroundStyle(C.textSecondary).buttonStyle(.hoverWash)
+              .font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet).buttonStyle(.hoverWash)
               .help(editing ? tr("差分の表示に戻る") : tr("このファイルを編集する"))
             if editing, let onSave {
               Button(isDirty ? tr("保存 ●") : tr("保存"), action: onSave)
-                .font(Typography.font(Typography.chrome)).foregroundStyle(C.textSecondary).buttonStyle(.hoverWash)
+                .font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet).buttonStyle(.hoverWash)
                 .keyboardShortcut(keys ? KeyboardShortcut("s", modifiers: .command) : nil)
                 .help(tr("このファイルを保存する"))
             }
@@ -600,41 +570,41 @@
           if !editing {
             Button { split.toggle() } label: { Image(systemName: split ? "rectangle" : "rectangle.split.2x1") }
               .accessibilityLabel(split ? tr("インライン") : tr("並べて表示"))
-              .font(Typography.font(Typography.chrome)).foregroundStyle(C.textSecondary).buttonStyle(.hoverWash)
+              .font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet).buttonStyle(.hoverWash)
               .help(split ? tr("差分を 1 列で表示") : tr("変更前と変更後を左右に並べて表示"))
             Button(compact ? tr("全文脈") : tr("変更箇所")) { compact.toggle() }
-              .font(Typography.font(Typography.chrome)).foregroundStyle(C.textSecondary).buttonStyle(.hoverWash)
+              .font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet).buttonStyle(.hoverWash)
               .help(compact ? tr("ファイル全体を表示") : tr("変更箇所に絞る"))
           }
           if !editing && !hunks.isEmpty {
-            Text("\(max(hunk, 0) + 1)/\(hunks.count)").font(Typography.font(Typography.micro)).foregroundStyle(C.textMuted)
+            Text("\(max(hunk, 0) + 1)/\(hunks.count)").font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet)
             ForEach([-1, 1], id: \.self) { d in
               Button {
                 hunk = min(max(hunk + d, 0), hunks.count - 1)
                 withAnimation(.easeOut(duration: Motion.overlayDuration)) { proxy.scrollTo(hunks[hunk], anchor: .top) }
-              } label: { Image(systemName: d < 0 ? "chevron.up" : "chevron.down").foregroundStyle(C.chromeInk) }
+              } label: { Image(systemName: d < 0 ? "chevron.up" : "chevron.down").foregroundStyle(C.textQuiet) }
                 .buttonStyle(.hoverWash).keyboardShortcut(keys ? KeyboardShortcut(d < 0 ? .upArrow : .downArrow, modifiers: .option) : nil)
                 .help(d < 0 ? tr("前の hunk (⌥↑)") : tr("次の hunk (⌥↓)"))
             }
           }
           if let onSend {
             Button { onSend(); sent = true } label: {
-              Text(sent ? tr("コピー済み（⌘V で貼り付け）") : tr("agent に送る")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textSecondary)
+              Text(sent ? tr("コピー済み（⌘V で貼り付け）") : tr("agent に送る")).font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet)
             }.buttonStyle(.hoverWash).help(tr("未解決コメントをプロンプトとしてコピーし、agent のターミナルへ移動"))
           }
-          Button(action: onClose) { Image(systemName: "xmark").foregroundStyle(C.chromeInk) }.buttonStyle(.hoverWash).help(tr("閉じる")).accessibilityLabel(tr("閉じる"))
+          Button(action: onClose) { Image(systemName: "xmark").foregroundStyle(C.textQuiet) }.buttonStyle(.hoverWash).help(tr("閉じる")).accessibilityLabel(tr("閉じる"))
         }.padding(.horizontal, 16).frame(height: RowHeight.control).background(C.canvas)
-          .overlay(alignment: .bottom) { Rectangle().fill(L.hairline).frame(height: 1) } }
+          .overlay(alignment: .bottom) { Rectangle().fill(L.separator).frame(height: 1) } }
         if editing, let editor {
           editor
         } else if model.text.isEmpty {
-          Text(tr("差分はありません。")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary).frame(maxWidth: .infinity, maxHeight: .infinity)
+          Text(tr("差分はありません。")).font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet).frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
           GeometryReader { viewport in
             ScrollView(split ? .vertical : [.vertical, .horizontal]) {
               LazyVStack(alignment: .leading, spacing: 0) {
                 if !looseThreads.isEmpty || !looseSuggestions.isEmpty {
-                  Text(tr("この差分に表示できないコメント・提案")).font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textTertiary).padding(.horizontal, 12).padding(.vertical, 6)
+                  Text(tr("この差分に表示できないコメント・提案")).font(Typography.font(Typography.detailStrong)).foregroundStyle(C.textQuiet).padding(.horizontal, 12).padding(.vertical, 8)
                   ForEach(looseThreads, id: \.key) { l, ts in
                     ForEach(ts) { thread($0, note: l == 0 ? tr("行が変更されたため位置を特定できません") : tr("%@ 行目", l)) }
                   }
@@ -647,7 +617,7 @@
                   return threads[n] != nil || suggestionsByLine[n] != nil
                 }
                 let items: [Pair] = split ? Self.pairs(rows) : rows.enumerated().map { Pair(id: $0, left: $1, right: $1) }
-                // The divider stays centred; a line longer than its half is clipped and revealed by scrolling (12px mono ≈ 7.3pt/char).
+                // The divider stays centred; a line longer than its half is clipped and revealed by scrolling (13pt mono ≈ 7.8pt/char).
                 // The divider sits on the diff pane's centre line.
                 let half: CGFloat = split ? (viewport.size.width - 1) / 2 : 0
                 ForEach(items, id: \.id) { p in
@@ -655,8 +625,8 @@
                   if compact, let s = fold[p.id], s == p.id, !expanded.contains(s) {
                     let count = fold[s...].prefix { $0 == s }.count
                     Button { expanded.insert(s) } label: {
-                      Text(tr("⋯ 変更のない %@ 行を表示", count)).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
-                        .padding(.leading, 100).frame(minWidth: viewport.size.width, alignment: .leading).frame(height: RowHeight.compact)
+                      Text(tr("⋯ 変更のない %@ 行を表示", count)).font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet)
+                        .padding(.leading, 48).frame(minWidth: viewport.size.width, alignment: .leading).frame(height: RowHeight.compact)
                         .background(C.surface).contentShape(Rectangle())
                     }.buttonStyle(.plain).help(tr("折りたたまれた行を展開"))
                   }
@@ -667,8 +637,8 @@
                         onStageBlock(GitPatch.patch(path: target.path, rows: lines, block: block), target.staged)
                       } label: {
                         Label(target.staged ? tr("このブロックのステージを解除") : tr("このブロックをステージ"), systemImage: target.staged ? "minus" : "plus")
-                          .font(Typography.font(Typography.micro)).foregroundStyle(C.textTertiary)
-                          .padding(.leading, 56).frame(height: 18)
+                          .font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet)
+                          .padding(.leading, 48).frame(height: 18)
                       }.buttonStyle(.hoverWash)
                     }
                     pairRow(p, half: half, width: viewport.size.width).id(p.id)
@@ -680,7 +650,7 @@
                   }
                 }
                 if rows.count == Self.maxLines {
-                  Text(tr("差分が長いため %@ 行で打ち切りました。", Self.maxLines)).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary).padding(12)
+                  Text(tr("差分が長いため %@ 行で打ち切りました。", Self.maxLines)).font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet).padding(12)
                 }
               }
               .frame(minWidth: viewport.size.width, minHeight: viewport.size.height, alignment: .topLeading)
@@ -705,7 +675,7 @@
     /// The canvas diff marks each changed line with a coloured + / − before its code.
     private func signMark(_ text: String) -> some View {
       let added = text.hasPrefix("+"), removed = text.hasPrefix("-")
-      return Text(added ? "+" : removed ? "−" : " ").font(.system(size: 12, design: .monospaced))
+      return Text(added ? "+" : removed ? "−" : " ").font(Typography.font(Typography.detail, family: .mono))
         .foregroundStyle(added ? C.success : C.danger).frame(width: 12, alignment: .leading)
     }
 
@@ -714,11 +684,11 @@
     }
 
     private func line(_ i: Int, _ r: Row, width: CGFloat) -> some View {
-      // Mock Review diff: editor metrics (12px mono, 19px rows, canvas) with old/new 44px number gutters.
+      // Mock Review diff: 13pt mono on 20pt rows, canvas, with old/new 44px number gutters.
       let l = r.text, sign = l.first.map(String.init) ?? " "
       let added = sign == "+", removed = sign == "-", header = l.hasPrefix("@@")
       let tint: Color = added ? C.success.opacity(0.10) : removed ? C.danger.opacity(0.10) : .clear
-      let mono = Font.system(size: 12, design: .monospaced)
+      let mono = Typography.font(Typography.detail, family: .mono)
       func gutter(_ n: Int?) -> some View {
         Text(n.map(String.init) ?? "").font(mono).foregroundStyle(C.lineNumber).padding(.trailing, 8).frame(width: 44, alignment: .trailing)
       }
@@ -727,20 +697,20 @@
         gutter(r.oldLine).frame(maxHeight: .infinity).background(removed ? .clear : C.canvas)
         gutter(r.newLine)
         Group {
-          if header { Text(l).foregroundStyle(C.textMuted) }
+          if header { Text(l).foregroundStyle(C.textQuiet) }
           else { HStack(spacing: 0) { signMark(l); codeText(i, l).foregroundStyle(C.code) } }
         }
-        .font(mono).padding(.leading, 6).padding(.trailing, 12)
+        .font(mono).padding(.leading, 8).padding(.trailing, 12)
       }
       // Rows fill the viewport (the lazy stack proposes no width) and grow for long lines.
-      .frame(minWidth: width, alignment: .leading).frame(height: 19).background(tint)
+      .frame(minWidth: width, alignment: .leading).frame(height: 20).background(tint)
     }
 
-    /// Extra scroll width so the longest line can be scrolled fully into its half (12px mono ≈ 7.3pt/char).
+    /// Extra scroll width so the longest line can be scrolled fully into its half (13pt mono ≈ 7.8pt/char).
     private func overflowWidth(_ viewport: CGFloat) -> CGFloat {
       guard split else { return 0 }
       let longest = model.rows.lazy.map { $0.text.count }.max() ?? 0
-      return max(0, 74 + 7.3 * CGFloat(longest) - (viewport - 1) / 2)
+      return max(0, 74 + 7.8 * CGFloat(longest) - (viewport - 1) / 2)
     }
 
     @ViewBuilder private func pairRow(_ p: Pair, half: CGFloat, width: CGFloat) -> some View {
@@ -749,9 +719,9 @@
         if split {
           HStack(spacing: 0) {
             cell(p.left, p.leftIndex, number: p.left?.oldLine, width: half)
-            Rectangle().fill(L.hairline).frame(width: 1)
+            Rectangle().fill(L.separator).frame(width: 1)
             cell(p.right, p.rightIndex, number: p.right?.newLine, width: width - half - 1)
-          }.frame(height: 19)
+          }.frame(height: 20)
         } else {
           line(p.id, r, width: width)
         }
@@ -765,63 +735,63 @@
     private func cell(_ r: Row?, _ i: Int?, number: Int?, width: CGFloat) -> some View {
       let l = r?.text ?? "", sign = l.first.map(String.init) ?? " "
       let added = sign == "+", removed = sign == "-"
-      let mono = Font.system(size: 12, design: .monospaced)
+      let mono = Typography.font(Typography.detail, family: .mono)
       return HStack(spacing: 0) {
         Text(number.map(String.init) ?? "").font(mono).foregroundStyle(C.lineNumber).padding(.trailing, 8).frame(width: 44, alignment: .trailing)
         Group {
-          if l.hasPrefix("@@") { Text(l).foregroundStyle(C.textMuted) }
+          if l.hasPrefix("@@") { Text(l).foregroundStyle(C.textQuiet) }
           else if let i { HStack(spacing: 0) { signMark(l); codeText(i, l).foregroundStyle(C.code) } }
-        }.font(mono).fixedSize().padding(.leading, 6).padding(.trailing, 12).offset(x: -hScroll)
+        }.font(mono).fixedSize().padding(.leading, 8).padding(.trailing, 12).offset(x: -hScroll)
         .frame(maxWidth: .infinity, alignment: .leading).clipped()
       }
       .frame(width: width, alignment: .leading).frame(maxHeight: .infinity)
-      .background(r == nil ? C.textMuted.opacity(0.06) : added ? C.success.opacity(0.10) : removed ? C.danger.opacity(0.10) : .clear)
+      .background(r == nil ? C.textQuiet.opacity(0.06) : added ? C.success.opacity(0.10) : removed ? C.danger.opacity(0.10) : .clear)
       .background(C.canvas).clipped()  // opaque and clipped: a long line never shows through the other half
     }
 
     private func thread(_ t: ReviewThread, note: String? = nil) -> some View {
       VStack(alignment: .leading, spacing: 4) {
-        if let note { Text(note).font(Typography.font(Typography.micro)).foregroundStyle(C.attention) }
+        if let note { Text(note).font(Typography.font(Typography.detail)).foregroundStyle(C.attention) }
         ForEach(t.comments) { c in
           HStack(alignment: .top, spacing: 8) {
-            Text(c.author.displayName).font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textTertiary)
-            Text(c.body).font(Typography.font(Typography.chrome)).foregroundStyle(C.textSecondary)
+            Text(c.author.displayName).font(Typography.font(Typography.detailStrong)).foregroundStyle(C.textQuiet)
+            Text(c.body).font(Typography.font(Typography.detail)).foregroundStyle(C.textPrimary)
           }
         }
         if t.state == .open {
-          Button(tr("解決する")) { onResolve(t.id) }.buttonStyle(.hoverWash).font(Typography.font(Typography.chrome)).foregroundStyle(C.textTertiary)
+          Button(tr("解決する")) { onResolve(t.id) }.buttonStyle(.hoverWash).font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet)
         } else {
-          Text(tr("解決済み")).font(Typography.font(Typography.chrome)).foregroundStyle(C.success)
+          Text(tr("解決済み")).font(Typography.font(Typography.detail)).foregroundStyle(C.success)
         }
       }
       .padding(8).frame(maxWidth: 520, alignment: .leading).background(C.chromeRaised, in: RoundedRectangle(cornerRadius: Radius.card))
-      .opacity(t.state == .open ? 1 : 0.6).padding(.leading, 28).padding(.vertical, 4)
+      .opacity(t.state == .open ? 1 : 0.6).padding(.leading, 24).padding(.vertical, 4)
     }
 
     private func suggestion(_ p: PlacedSuggestion) -> some View {
       let pending = p.suggestion.state == .pending
       return VStack(alignment: .leading, spacing: 4) {
         Text(p.endLine.map { tr("提案 · %@–%@ 行目", p.line, $0) } ?? tr("提案 · %@ 行目", p.line))
-          .font(Typography.font(Typography.micro)).foregroundStyle(C.textMuted)
+          .font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet)
         if let reason = p.suggestion.description {
-          Text(reason).font(Typography.font(Typography.chrome)).foregroundStyle(C.textSecondary)
+          Text(reason).font(Typography.font(Typography.detail)).foregroundStyle(C.textPrimary)
         }
-        Text("+ " + p.replacement).font(.system(size: 12, design: .monospaced)).foregroundStyle(C.code)
-          .padding(.horizontal, 6).frame(maxWidth: .infinity, alignment: .leading).background(C.success.opacity(0.12))
+        Text("+ " + p.replacement).font(Typography.font(Typography.detail, family: .mono)).foregroundStyle(C.code)
+          .padding(.horizontal, 8).frame(maxWidth: .infinity, alignment: .leading).background(C.success.opacity(0.12))
         if pending {
           HStack(spacing: 8) {
-            Button(tr("適用")) { applyError = onApply(p.id) }.buttonStyle(.hoverWash).foregroundStyle(p.stale ? C.textMuted : C.textPrimary).disabled(p.stale)
-            Button(tr("却下")) { onReject(p.id) }.buttonStyle(.hoverWash).foregroundStyle(C.textTertiary)
+            Button(tr("適用")) { applyError = onApply(p.id) }.buttonStyle(.hoverWash).foregroundStyle(p.stale ? C.textQuiet : C.textPrimary).disabled(p.stale)
+            Button(tr("却下")) { onReject(p.id) }.buttonStyle(.hoverWash).foregroundStyle(C.textQuiet)
             if p.stale { Text(tr("バッファが変更されたため適用できません")).foregroundStyle(C.attention) }
             else if let applyError { Text(applyError).foregroundStyle(C.attention) }
-          }.font(Typography.font(Typography.chrome))
+          }.font(Typography.font(Typography.detail))
         } else {
           Text(p.suggestion.state == .applied ? tr("適用済み（未保存。⌘S で保存）") : p.suggestion.state == .rejected ? tr("却下済み") : tr("一部適用済み"))
-            .font(Typography.font(Typography.chrome)).foregroundStyle(p.suggestion.state == .applied ? C.success : C.textTertiary)
+            .font(Typography.font(Typography.detail)).foregroundStyle(p.suggestion.state == .applied ? C.success : C.textQuiet)
         }
       }
       .padding(8).frame(maxWidth: 520, alignment: .leading).background(C.chromeRaised, in: RoundedRectangle(cornerRadius: Radius.card))
-      .opacity(pending ? 1 : 0.6).padding(.leading, 28).padding(.vertical, 4)
+      .opacity(pending ? 1 : 0.6).padding(.leading, 24).padding(.vertical, 4)
     }
 
     private func composer(_ n: Int, text: String) -> some View {
@@ -830,14 +800,14 @@
         composing = nil
       }
       return HStack(spacing: 8) {
-        TextField(suggesting ? tr("この行の置換後") : tr("コメント"), text: $draft).textFieldStyle(.plain).font(Typography.font(Typography.chrome)).frame(width: 360)
+        TextField(suggesting ? tr("この行の置換後") : tr("コメント"), text: $draft).textFieldStyle(.plain).font(Typography.font(Typography.detail)).frame(width: 360)
           .onSubmit(submit)
-        Button(suggesting ? tr("提案する") : tr("追加"), action: submit).buttonStyle(.hoverWash).foregroundStyle(C.textSecondary)
+        Button(suggesting ? tr("提案する") : tr("追加"), action: submit).buttonStyle(.hoverWash).foregroundStyle(C.textPrimary)
         Button(suggesting ? tr("コメントに戻す") : tr("提案にする")) { suggesting.toggle(); draft = suggesting ? text : "" }
-          .buttonStyle(.hoverWash).foregroundStyle(C.textTertiary)
-        Button(tr("キャンセル")) { composing = nil }.buttonStyle(.hoverWash).foregroundStyle(C.textTertiary)
+          .buttonStyle(.hoverWash).foregroundStyle(C.textQuiet)
+        Button(tr("キャンセル")) { composing = nil }.buttonStyle(.hoverWash).foregroundStyle(C.textQuiet)
       }
-      .padding(8).background(C.chromeRaised, in: RoundedRectangle(cornerRadius: Radius.card)).padding(.leading, 28).padding(.vertical, 4)
+      .padding(8).background(C.chromeRaised, in: RoundedRectangle(cornerRadius: Radius.card)).padding(.leading, 24).padding(.vertical, 4)
     }
   }
 
@@ -864,23 +834,23 @@
     var body: some View {
       VStack(spacing: 0) {
         HStack(spacing: 12) {
-          Text(tr("AI が実行を求めています")).font(Typography.font(Typography.title)).foregroundStyle(C.textPrimary)
+          Text(tr("AI が実行を求めています")).font(Typography.font(Typography.labelStrong)).foregroundStyle(C.textPrimary)
           Spacer(minLength: 0)
           TimelineView(.periodic(from: .now, by: 1)) { c in
-            Text(tr("残り %@ 秒", max(0, Int(deadline.timeIntervalSince(c.date).rounded(.up))))).font(Typography.font(Typography.chrome)).monospacedDigit().foregroundStyle(C.textMuted)
+            Text(tr("残り %@ 秒", max(0, Int(deadline.timeIntervalSince(c.date).rounded(.up))))).font(Typography.font(Typography.detail)).monospacedDigit().foregroundStyle(C.textQuiet)
           }
         }
         .padding(.horizontal, 16).padding(.vertical, 12)
-        .overlay(alignment: .bottom) { Rectangle().fill(L.hairline).frame(height: 1) }
+        .overlay(alignment: .bottom) { Rectangle().fill(L.separator).frame(height: 1) }
         VStack(alignment: .leading, spacing: 8) {
-          VStack(alignment: .leading, spacing: 2) {
-            Text(id).foregroundStyle(C.textSecondary)
-            ForEach(input.keys.sorted(), id: \.self) { k in Text("\(k): \(value(input[k]!))").foregroundStyle(C.textTertiary).lineLimit(2) }
+          VStack(alignment: .leading, spacing: 4) {
+            Text(id).foregroundStyle(C.textQuiet)
+            ForEach(input.keys.sorted(), id: \.self) { k in Text("\(k): \(value(input[k]!))").foregroundStyle(C.textQuiet).lineLimit(2) }
           }
-          .font(Typography.font(Typography.chrome, family: .mono)).frame(maxWidth: .infinity, alignment: .leading).padding(8)
+          .font(Typography.font(Typography.detail, family: .mono)).frame(maxWidth: .infinity, alignment: .leading).padding(8)
           .background(C.canvas, in: RoundedRectangle(cornerRadius: Radius.card))
-          .overlay(RoundedRectangle(cornerRadius: Radius.card).stroke(L.hairline))
-          Text(tr("リスク %@", risk.label)).font(Typography.font(Typography.chrome)).foregroundStyle(risk >= .destructive ? C.danger : C.textMuted)
+          .overlay(RoundedRectangle(cornerRadius: Radius.card).stroke(L.separator))
+          Text(tr("リスク %@", risk.label)).font(Typography.font(Typography.detail)).foregroundStyle(risk >= .destructive ? C.danger : C.textQuiet)
         }
         .padding(.horizontal, 16).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading)
         HStack(spacing: 8) {
@@ -890,18 +860,18 @@
         }.padding(.horizontal, 16).padding(.bottom, 12)
       }
       .frame(width: 380)
-      .background(W.faint).background(C.canvas, in: RoundedRectangle(cornerRadius: Radius.card))
-      .overlay(RoundedRectangle(cornerRadius: Radius.card).stroke(L.stronger))
+      .background(W.soft).background(C.canvas, in: RoundedRectangle(cornerRadius: Radius.card))
+      .overlay(RoundedRectangle(cornerRadius: Radius.card).stroke(L.edge))
       .clipShape(RoundedRectangle(cornerRadius: Radius.card))
       .overlayShadow()
     }
 
     private func approvalButton(_ title: String, primary: Bool, _ action: @escaping () -> Void) -> some View {
       Button(action: action) {
-        Text(title).font(Typography.font(primary ? Typography.chromeStrong : Typography.chrome))
-          .foregroundStyle(primary ? C.canvas : C.textSecondary)
+        Text(title).font(Typography.font(primary ? Typography.detailStrong : Typography.detail))
+          .foregroundStyle(primary ? C.canvas : C.textPrimary)
           .padding(.horizontal, 12).frame(minHeight: RowHeight.control)
-          .background(primary ? C.textSecondary : W.medium, in: RoundedRectangle(cornerRadius: Radius.control))
+          .background(primary ? C.textPrimary : W.soft, in: RoundedRectangle(cornerRadius: Radius.control))
       }.buttonStyle(.hoverWash)
     }
   }
@@ -941,52 +911,50 @@
     var body: some View {
       VStack(alignment: .leading, spacing: 0) {
         HStack(spacing: 8) {
-          Image(systemName: "magnifyingglass").font(Typography.font(Typography.sidebar)).foregroundStyle(C.textMuted)
+          Image(systemName: "magnifyingglass").font(Typography.font(Typography.label)).foregroundStyle(C.textQuiet)
           TextField(tr("Projectを検索"), text: $query)
             .focused($queryFocused).task { await focusField { queryFocused = true } }
-            .textFieldStyle(.plain).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textPrimary)
+            .textFieldStyle(.plain).font(Typography.font(Typography.label)).foregroundStyle(C.textPrimary)
             .onSubmit(openSelected)
             .onKeyPress(.downArrow) { step(1); return .handled }
             .onKeyPress(.upArrow) { step(-1); return .handled }
             .onKeyPress(.escape) { close(); return .handled }
             .onChange(of: query) { selection = 0; search() }
           if searching { ProgressView().controlSize(.small) }
-          Text(tr("%@件 · %@ファイル", hits.count, Set(hits.map(\.path)).count)).font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted)
+          if !query.isEmpty { Text(tr("%@件 · %@ファイル", hits.count, Set(hits.map(\.path)).count)).font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet) }
           chip(Text(Image(systemName: "list.bullet.indent")), on: $tree, help: tr("ツリー表示"))
           chip(Text(".*"), on: $regex, help: tr("正規表現"))
           chip(Text("Aa"), on: $caseSensitive, help: tr("大文字小文字を区別"))
         }
-        .padding(.horizontal, 8).frame(height: 40)
-        .background(C.chromeRaised, in: RoundedRectangle(cornerRadius: Radius.control))
-        .overlay(RoundedRectangle(cornerRadius: Radius.control).stroke(L.hairline))
+        .padding(.leading, 8).padding(.trailing, 4).frame(height: RowHeight.control)
+        .background(DesignTokens.Glass.wellFill, in: RoundedRectangle(cornerRadius: Radius.control))
         .contentShape(Rectangle()).onTapGesture { queryFocused = true }  // the whole bar focuses, not just the text's hit box
-        .padding(12)
+        .padding(8)
         .onChange(of: regex) { selection = 0; search() }
         .onChange(of: caseSensitive) { selection = 0; search() }
         .onChange(of: tree) { selection = 0 }
 
         if replaceMode {
-          HStack(spacing: 6) {
+          HStack(spacing: 8) {
             HStack(spacing: 8) {
-              Image(systemName: "arrow.2.squarepath").font(Typography.font(Typography.sidebar)).foregroundStyle(C.textMuted)
-              TextField(tr("置換"), text: $replacement).textFieldStyle(.plain).font(Typography.font(Typography.sidebar)).foregroundStyle(C.textPrimary)
+              Image(systemName: "arrow.2.squarepath").font(Typography.font(Typography.label)).foregroundStyle(C.textQuiet)
+              TextField(tr("置換"), text: $replacement).textFieldStyle(.plain).font(Typography.font(Typography.label)).foregroundStyle(C.textPrimary)
             }
             .padding(.horizontal, 8).frame(height: RowHeight.control)
-            .background(C.chromeRaised, in: RoundedRectangle(cornerRadius: Radius.control))
-            .overlay(RoundedRectangle(cornerRadius: Radius.control).stroke(L.hairline))
+            .background(DesignTokens.Glass.wellFill, in: RoundedRectangle(cornerRadius: Radius.control))
             let canReplace = !hits.isEmpty && !replacing && !searching
             Button(action: replaceAll) {
-              Text(replacing ? tr("置換中…") : tr("すべて置換")).font(Typography.font(Typography.chromeStrong))
-                .foregroundStyle(canReplace ? C.canvas : C.textMuted)
+              Text(replacing ? tr("置換中…") : tr("すべて置換")).font(Typography.font(Typography.detailStrong))
+                .foregroundStyle(canReplace ? C.canvas : C.textQuiet)
                 .padding(.horizontal, 12).frame(height: RowHeight.control)
-                .background(canReplace ? C.textSecondary : W.medium, in: RoundedRectangle(cornerRadius: Radius.control))
+                .background(canReplace ? C.textPrimary : W.soft, in: RoundedRectangle(cornerRadius: Radius.control))
             }.buttonStyle(.hoverWash).disabled(!canReplace)
           }
-          .padding(.horizontal, 12).padding(.bottom, 8).disabled(replacing)
+          .padding(.horizontal, 8).padding(.bottom, 8).disabled(replacing)
         }
         if !message.isEmpty {
-          Text(message).font(Typography.font(Typography.micro)).foregroundStyle(C.textMuted)
-            .padding(.horizontal, 12).padding(.bottom, 6)
+          Text(message).font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet)
+            .padding(.horizontal, 12).padding(.bottom, 8)
         }
         ScrollViewReader { proxy in ScrollView {
           LazyVStack(alignment: .leading, spacing: 0) {
@@ -994,11 +962,11 @@
               ForEach(history, id: \.self) { q in
                 Button { query = q } label: {
                   HStack(spacing: 8) {
-                    Image(systemName: "clock.arrow.circlepath").font(Typography.font(Typography.chrome)).foregroundStyle(C.textMuted).frame(width: 14)
-                    Text(q).font(Typography.font(Typography.chrome)).foregroundStyle(C.textSecondary).lineLimit(1)
+                    Image(systemName: "clock.arrow.circlepath").font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet).frame(width: 14)
+                    Text(q).font(Typography.font(Typography.detail)).foregroundStyle(C.textPrimary).lineLimit(1)
                     Spacer(minLength: 0)
                   }
-                  .padding(.horizontal, 8).frame(height: RowHeight.default).contentShape(Rectangle())
+                  .padding(.horizontal, 8).frame(height: RowHeight.compact).contentShape(Rectangle())
                 }.buttonStyle(.hoverWash).help(tr("この語で検索"))
               }
             } else if tree {
@@ -1012,14 +980,14 @@
               }
             } else {
               ForEach(indexedGroups, id: \.path) { group in
-                HStack(spacing: 6) {
-                  FileIcon.forPath(group.path).image(size: 11, ink: C.textTertiary)
-                  Text(URL(fileURLWithPath: group.path).lastPathComponent).font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textTertiary)
+                HStack(spacing: 8) {
+                  FileIcon.forPath(group.path).image(size: 11, ink: C.textQuiet)
+                  Text(URL(fileURLWithPath: group.path).lastPathComponent).font(Typography.font(Typography.detailStrong)).foregroundStyle(C.textQuiet)
                   Spacer(minLength: 0)
                   Text(group.path.split(separator: "/").dropLast().joined(separator: "/"))
-                    .font(Typography.font(Typography.micro)).foregroundStyle(C.textMuted).lineLimit(1)
+                    .font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet).lineLimit(1)
                 }
-                .padding(.horizontal, 8).frame(height: RowHeight.default)
+                .padding(.horizontal, 8).frame(height: RowHeight.compact)
                 ForEach(group.hits, id: \.index) { item in hitRow(item.index, item.hit, depth: 0) }
               }
             }
@@ -1028,18 +996,17 @@
         HStack(spacing: 8) {
           ForEach([(tr("検索"), false), (tr("置換 ⌥⌘F"), true)], id: \.1) { label, mode in
             Button { replaceMode = mode } label: {
-              Text(label).font(Typography.font(Typography.chromeStrong))
-                .foregroundStyle(replaceMode == mode ? C.textPrimary : C.textTertiary)
+              Text(label).font(Typography.font(Typography.detailStrong))
+                .foregroundStyle(replaceMode == mode ? C.textPrimary : C.textQuiet)
                 .padding(.horizontal, 8).frame(height: RowHeight.compact)
-                .background(replaceMode == mode ? C.surfaceActive : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
+                .background(replaceMode == mode ? DesignTokens.Wash.medium : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
             }.buttonStyle(.hoverWash)
           }
           Spacer()
           Button { replaceMode.toggle() } label: { EmptyView() }
             .keyboardShortcut("f", modifiers: [.command, .option]).hidden()
         }
-        .padding(.horizontal, 12).frame(height: RowHeight.control)
-        .overlay(alignment: .top) { Rectangle().fill(L.hairline).frame(height: 1) }
+        .padding(.horizontal, 8).padding(.bottom, 8)
       }
     }
 
@@ -1047,13 +1014,13 @@
       let selected = index == selection
       return Button { selection = index; openHit(hit) } label: {
         HStack(spacing: 8) {
-          Text("\(hit.line)").font(Typography.font(Typography.micro)).foregroundStyle(C.textMuted).frame(width: 32, alignment: .trailing)
-          Text(hit.text.trimmingCharacters(in: .whitespaces)).font(Typography.font(Typography.chrome))
-            .foregroundStyle(selected ? C.textPrimary : C.textSecondary).lineLimit(1)
+          Text("\(hit.line)").font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet).frame(width: 32, alignment: .trailing)
+          Text(hit.text.trimmingCharacters(in: .whitespaces)).font(Typography.font(Typography.detail))
+            .foregroundStyle(C.textPrimary).lineLimit(1)
           Spacer(minLength: 0)
         }
-        .padding(.leading, 8 + CGFloat(depth) * 12).padding(.trailing, 8).frame(height: RowHeight.default)
-        .background(selected ? C.surfaceActive : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
+        .padding(.leading, 8 + CGFloat(depth) * 12).padding(.trailing, 8).frame(height: RowHeight.compact)
+        .background(selected ? DesignTokens.Wash.medium : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
         .contentShape(Rectangle())
       }
       .buttonStyle(.hoverWash).onHover { if $0 { selection = index } }
@@ -1066,15 +1033,15 @@
       return Button {
         if open { collapsed.insert(row.path) } else { collapsed.remove(row.path) }
       } label: {
-        HStack(spacing: 6) {
-          Image(systemName: "chevron.right").font(.system(size: Typography.micro.size, weight: .semibold)).foregroundStyle(C.textTertiary)
+        HStack(spacing: 8) {
+          Image(systemName: "chevron.right").font(.system(size: Typography.glyph, weight: .semibold)).foregroundStyle(C.textQuiet)
             .rotationEffect(.degrees(open ? 90 : 0)).frame(width: 10)
-          if row.kind == .file { FileIcon.forPath(row.path).image(size: 11, ink: C.textTertiary) }
-          Text(row.name).font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textTertiary).lineLimit(1)
+          if row.kind == .file { FileIcon.forPath(row.path).image(size: 11, ink: C.textQuiet) }
+          Text(row.name).font(Typography.font(Typography.detailStrong)).foregroundStyle(C.textQuiet).lineLimit(1)
           Spacer(minLength: 0)
-          Text("\(row.count)").font(Typography.font(Typography.micro)).monospacedDigit().foregroundStyle(C.textMuted)
+          Text("\(row.count)").font(Typography.font(Typography.detail)).monospacedDigit().foregroundStyle(C.textQuiet)
         }
-        .padding(.leading, 8 + CGFloat(row.depth) * 12).padding(.trailing, 8).frame(height: RowHeight.default)
+        .padding(.leading, 8 + CGFloat(row.depth) * 12).padding(.trailing, 8).frame(height: RowHeight.compact)
         .contentShape(Rectangle())
       }.buttonStyle(.hoverWash).accessibilityHint(open ? tr("折りたたむ") : tr("展開する"))
     }
@@ -1082,11 +1049,10 @@
     /// Option toggle drawn as a code-styled chip (VS Code idiom) instead of a system checkbox.
     private func chip(_ label: Text, on: Binding<Bool>, help: String) -> some View {
       Button { on.wrappedValue.toggle() } label: {
-        label.font(Typography.font(Typography.chromeStrong, family: .mono))
-          .foregroundStyle(on.wrappedValue ? C.textPrimary : C.textMuted)
-          .frame(width: RowHeight.control, height: RowHeight.control)
-          .background(on.wrappedValue ? C.surfaceActive : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
-          .overlay(RoundedRectangle(cornerRadius: Radius.control).stroke(on.wrappedValue ? L.ring : L.hairline))
+        label.font(Typography.font(Typography.detailStrong, family: .mono))
+          .foregroundStyle(on.wrappedValue ? C.textPrimary : C.textQuiet)
+          .frame(width: RowHeight.compact, height: RowHeight.compact)
+          .background(on.wrappedValue ? W.strong : .clear, in: RoundedRectangle(cornerRadius: Radius.control))
       }.buttonStyle(.hoverWash).help(help).accessibilityLabel(help).accessibilityAddTraits(on.wrappedValue ? .isSelected : [])
     }
 
@@ -1176,7 +1142,7 @@
 
     var body: some View {
       VStack(spacing: 0) {
-        HStack(spacing: 10) {
+        HStack(spacing: 8) {
           ProviderAvatar(provider: history.provider, size: 28)
           VStack(alignment: .leading, spacing: 4) {
             Text(history.title).font(.system(size: fontSize, weight: .semibold)).foregroundStyle(C.textPrimary).lineLimit(1)
@@ -1201,7 +1167,7 @@
           if let command = history.resumeCommand {
             Button {
               NSPasteboard.general.clearContents(); NSPasteboard.general.setString(command, forType: .string)
-            } label: { Image(systemName: "doc.on.doc").foregroundStyle(C.chromeInk) }
+            } label: { Image(systemName: "doc.on.doc").foregroundStyle(C.textQuiet) }
               .buttonStyle(.hoverWash).help(tr("再開コマンドをコピー: %@", command)).accessibilityLabel(tr("再開コマンドをコピー"))
           }
         }.padding(.horizontal, 12).padding(.vertical, 8).background(C.chromeRaised)
@@ -1225,7 +1191,7 @@
                 ProgressRow(steps: steps, provider: history.provider, fontSize: fontSize, header: header).padding(.top, top)
               } else if message.text.hasPrefix("[Skill loaded") {
                 systemPill(String(message.text.dropFirst().dropLast()).replacing("Skill loaded", with: tr("スキル読込")), icon: "wand.and.stars")
-                  .padding(.top, previous == nil || newDay ? 0 : 10)
+                  .padding(.top, previous == nil || newDay ? 0 : 8)
               } else {
                 Turn(message: message, provider: history.provider, fontSize: fontSize, header: header,
                      showTime: side(next) != side(message))
@@ -1241,8 +1207,8 @@
     }
 
     private func systemPill(_ text: String, icon: String) -> some View {
-      Label(text, systemImage: icon).font(.system(size: fontSize - 2)).foregroundStyle(C.textTertiary)
-        .padding(.horizontal, 10).padding(.vertical, 4).background(C.surfaceActive.opacity(0.7), in: Capsule())
+      Label(text, systemImage: icon).font(.system(size: fontSize - 2)).foregroundStyle(C.textQuiet)
+        .padding(.horizontal, 8).padding(.vertical, 4).background(C.surfaceActive.opacity(0.7), in: Capsule())
         .frame(maxWidth: .infinity)
     }
 
@@ -1250,8 +1216,8 @@
       HStack(spacing: 4) {
         if let tint { Circle().fill(tint).frame(width: 6, height: 6) }
         Text(text).lineLimit(1)
-      }.font(.system(size: fontSize - 2)).foregroundStyle(C.textTertiary)
-        .padding(.horizontal, 8).padding(.vertical, 2)
+      }.font(.system(size: fontSize - 2)).foregroundStyle(C.textQuiet)
+        .padding(.horizontal, 8).padding(.vertical, 4)
         .background(C.canvas, in: RoundedRectangle(cornerRadius: Radius.control))
         .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(C.divider.opacity(0.6), lineWidth: 1))
     }
@@ -1259,8 +1225,8 @@
     /// Centred day pill between turns from different days.
     private func daySeparator(_ date: Date) -> some View {
       Text(date.formatted(.dateTime.month().day().weekday(.abbreviated)))
-        .font(.system(size: fontSize - 2)).foregroundStyle(C.textTertiary)
-        .padding(.horizontal, 10).padding(.vertical, 4).background(C.surfaceActive.opacity(0.7), in: Capsule())
+        .font(.system(size: fontSize - 2)).foregroundStyle(C.textQuiet)
+        .padding(.horizontal, 8).padding(.vertical, 4).background(C.surfaceActive.opacity(0.7), in: Capsule())
         .frame(maxWidth: .infinity)
     }
 
@@ -1275,7 +1241,7 @@
           ProviderAvatar(provider: provider, size: 24)
             .background(provider.tint.opacity(0.16), in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
           Text(provider.rawValue).font(.system(size: fontSize - 2, weight: .semibold)).foregroundStyle(C.textPrimary)
-          Text(date.formatted(date: .omitted, time: .shortened)).font(.system(size: fontSize - 3)).foregroundStyle(C.textMuted)
+          Text(date.formatted(date: .omitted, time: .shortened)).font(.system(size: fontSize - 3)).foregroundStyle(C.textQuiet)
         }
       }
     }
@@ -1289,23 +1255,23 @@
       @State private var expanded = false
 
       var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
           if header { RunHeader(provider: provider, date: steps[0].date, fontSize: fontSize) }
           Button { expanded.toggle() } label: {
             HStack(spacing: 4) {
               Image(systemName: "chevron.right").font(.system(size: fontSize - 6, weight: .semibold)).rotationEffect(.degrees(expanded ? 90 : 0))
               Text(tr("途中経過 %@ 件", steps.count))
             }.contentShape(Rectangle())
-          }.buttonStyle(.plain).font(.system(size: fontSize - 3)).foregroundStyle(C.textTertiary)
+          }.buttonStyle(.plain).font(.system(size: fontSize - 3)).foregroundStyle(C.textQuiet)
             .accessibilityValue(expanded ? tr("折りたたむ") : tr("続きを表示"))
           if expanded {
             VStack(alignment: .leading, spacing: 8) {
               ForEach(steps) { step in
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 4) {
                   // "Thinking" is the providers' own term, so it stays untranslated.
-                  if step.role == "thinking" { Text(verbatim: "Thinking").font(.system(size: fontSize - 3)).foregroundStyle(C.textMuted) }
-                  Text(inline(step.text)).font(.system(size: fontSize - 1)).lineSpacing(3)
-                    .foregroundStyle(step.role == "thinking" ? C.textTertiary : C.textSecondary).textSelection(.enabled)
+                  if step.role == "thinking" { Text(verbatim: "Thinking").font(.system(size: fontSize - 3)).foregroundStyle(C.textQuiet) }
+                  Text(inline(step.text)).font(.system(size: fontSize - 2)).lineSpacing(3)
+                    .foregroundStyle(C.textQuiet).textSelection(.enabled)
                 }
               }
             }.padding(.leading, 12).overlay(alignment: .leading) { Rectangle().fill(C.divider).frame(width: 2) }
@@ -1328,31 +1294,31 @@
         let long = message.text.count > 1500
         let text = long && !expanded ? String(message.text.prefix(1500)) + "…" : message.text
         let more = Button(expanded ? tr("折りたたむ") : tr("続きを表示")) { expanded.toggle() }
-          .buttonStyle(.plain).font(.system(size: fontSize - 3)).foregroundStyle(C.textTertiary)
+          .buttonStyle(.plain).font(.system(size: fontSize - 3)).foregroundStyle(C.textQuiet)
         let user = message.role == "user"
         let copy = Button { copyToPasteboard(message.text) } label: { Image(systemName: "doc.on.doc").frame(width: 24, height: 22) }
-          .buttonStyle(.hoverWash).font(.system(size: fontSize - 4)).foregroundStyle(C.textMuted)
+          .buttonStyle(.hoverWash).font(.system(size: fontSize - 3)).foregroundStyle(C.textQuiet)
           .help(user ? tr("プロンプトをコピー") : tr("返答をコピー")).accessibilityLabel(user ? tr("プロンプトをコピー") : tr("返答をコピー"))
           .opacity(hovered ? 1 : 0)
         Group {
           if user {
             VStack(alignment: .trailing, spacing: 4) {
-              Text(inline(text)).font(.system(size: fontSize)).lineSpacing(Typography.chatLeading(fontSize)).foregroundStyle(C.textPrimary).textSelection(.enabled)
-                .padding(.horizontal, 16).padding(.vertical, 10)
-                .background(C.surfaceActive, in: RoundedRectangle(cornerRadius: Radius.overlay, style: .continuous))
-              HStack(spacing: 6) {
+              Text(inline(text)).font(.system(size: fontSize)).lineSpacing(Typography.bodyLeading(fontSize)).foregroundStyle(C.textPrimary).textSelection(.enabled)
+                .padding(.horizontal, 16).padding(.vertical, 8)
+                .background(C.surfaceActive, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+              HStack(spacing: 8) {
                 if long { more }
                 if showTime || hovered {
-                  Text(message.date.formatted(date: .omitted, time: .shortened)).font(.system(size: fontSize - 3)).foregroundStyle(C.textMuted)
+                  Text(message.date.formatted(date: .omitted, time: .shortened)).font(.system(size: fontSize - 3)).foregroundStyle(C.textQuiet)
                 }
                 copy
               }
-            }.frame(maxWidth: .infinity, alignment: .trailing).padding(.leading, 120)
+            }.frame(maxWidth: .infinity, alignment: .trailing).padding(.leading, 48)
           } else {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 8) {
               if header { RunHeader(provider: provider, date: message.date, fontSize: fontSize) }
               ForEach(Array(MarkdownPreview.parse(text).enumerated()), id: \.offset) { _, b in ChatBlock(block: b.block, size: fontSize) }
-              HStack(spacing: 6) { copy.padding(.leading, -5); if long { more } }
+              HStack(spacing: 8) { copy.padding(.leading, -5); if long { more } }
             }.textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
           }
         }.onHover { hovered = $0 }

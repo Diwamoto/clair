@@ -25,45 +25,45 @@
       VStack(alignment: .leading, spacing: 0) {
         HStack(spacing: 8) {
           FooterTile(icon: icon, mark: mark, tint: tint)
-          Text(title).font(Typography.font(Typography.title)).foregroundStyle(C.textPrimary).lineLimit(1)
+          Text(title).font(Typography.font(Typography.labelStrong)).foregroundStyle(C.textPrimary).lineLimit(1)
           if let badge { FooterBadge(count: badge) }
           Spacer(minLength: 8)
           if let chip {
-            HStack(spacing: 5) {
+            HStack(spacing: 4) {
               if let chipDot { Circle().fill(chipDot).frame(width: 6, height: 6) }
               Text(chip).lineLimit(1).truncationMode(.middle)
             }
-            .foregroundStyle(C.textTertiary).padding(.horizontal, 8).padding(.vertical, 2).controlFill(on: false)
+            .foregroundStyle(C.textQuiet).padding(.horizontal, 8).padding(.vertical, 4).controlFill(on: false)
           }
         }
-        .padding(.horizontal, 12).padding(.vertical, 10)
+        .padding(.horizontal, 12).padding(.vertical, 8)
         rule
-        VStack(alignment: .leading, spacing: 2) { content() }
-          .padding(.horizontal, 6).padding(.top, 6).padding(.bottom, 8)
+        VStack(alignment: .leading, spacing: 4) { content() }
+          .padding(.horizontal, 8).padding(.top, 8).padding(.bottom, 8)
           .frame(maxWidth: .infinity, alignment: .leading)
         let foot = HStack(spacing: 8) {
           if let hint {
-            Text(tr("クリック")).font(Typography.font(Typography.micro)).foregroundStyle(C.textSecondary)
-              .padding(.horizontal, 8).padding(.vertical, 2).controlFill(on: false)
+            Text(tr("クリック")).font(Typography.font(Typography.detail)).foregroundStyle(C.textQuiet)
+              .padding(.horizontal, 8).padding(.vertical, 4).controlFill(on: false)
             Text(hint)
           }
           actions()
           Spacer(minLength: 8)
-          if let meta { Text(meta).foregroundStyle(C.textMuted).lineLimit(1) }
+          if let meta { Text(meta).foregroundStyle(C.textQuiet).lineLimit(1) }
         }
         if hint != nil || meta != nil || Actions.self != EmptyView.self {
           rule
-          foot.padding(.horizontal, 12).padding(.vertical, 8).frame(maxWidth: .infinity).background(DesignTokens.Wash.faint)
+          foot.padding(.horizontal, 12).padding(.vertical, 8).frame(maxWidth: .infinity).background(DesignTokens.Wash.soft)
         }
       }
-      .font(Typography.font(Typography.chrome)).monospacedDigit().foregroundStyle(C.textSecondary)
+      .font(Typography.font(Typography.detail)).monospacedDigit().foregroundStyle(C.textPrimary)
       .frame(width: 360, alignment: .leading)
-      .clipShape(RoundedRectangle(cornerRadius: Radius.overlay, style: .continuous))
+      .clipShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
       .sheetSurface()
       .overlayShadow()
     }
 
-    private var rule: some View { Rectangle().fill(DesignTokens.Line.hairlineFaint).frame(height: 1) }
+    private var rule: some View { Rectangle().fill(DesignTokens.Line.separator).frame(height: 1) }
   }
 
   extension FooterCard where Actions == EmptyView {
@@ -82,19 +82,19 @@
     var tint = DesignTokens.Color.textPrimary
     var body: some View {
       Group {
-        if let mark { mark } else { Image(systemName: icon).font(Typography.font(Typography.chrome)) }
+        if let mark { mark } else { Image(systemName: icon).font(Typography.font(Typography.detail)) }
       }
       .foregroundStyle(tint)
       .frame(width: 24, height: 24)
-      .background(DesignTokens.Glass.capsuleFill, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+      .background(DesignTokens.Wash.soft, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
     }
   }
 
   struct FooterBadge: View {
     let count: Int
     var body: some View {
-      Text("\(count)").font(Typography.font(Typography.micro)).foregroundStyle(DesignTokens.Color.textPrimary)
-        .padding(.horizontal, 5).frame(minWidth: 16, minHeight: 16).controlFill(on: false)
+      Text("\(count)").font(Typography.font(Typography.detail)).foregroundStyle(DesignTokens.Color.textPrimary)
+        .padding(.horizontal, 4).frame(minWidth: 16, minHeight: 16).controlFill(on: false)
     }
   }
 
@@ -104,12 +104,12 @@
     let label: String
     var count: Int?
     var body: some View {
-      HStack(spacing: 6) {
+      HStack(spacing: 8) {
         if let icon { Image(systemName: icon) }
-        Text(label).font(Typography.font(Typography.chromeStrong))
+        Text(label).font(Typography.font(Typography.detailStrong))
         if let count { FooterBadge(count: count) }
       }
-      .foregroundStyle(DesignTokens.Color.textTertiary).padding(.horizontal, 6).padding(.top, 6).padding(.bottom, 2)
+      .foregroundStyle(DesignTokens.Color.textQuiet).padding(.horizontal, 8).padding(.top, 8).padding(.bottom, 4)
     }
   }
 
@@ -119,10 +119,10 @@
     @ViewBuilder var text: () -> Label
     var body: some View {
       HStack(alignment: .firstTextBaseline, spacing: 8) {
-        if let lead { Text(lead).font(.system(size: 12, design: .monospaced)).foregroundStyle(DesignTokens.Color.textMuted) }
+        if let lead { Text(lead).font(Typography.font(Typography.detail, family: .mono)).foregroundStyle(DesignTokens.Color.textQuiet) }
         text().lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
       }
-      .padding(.horizontal, 6).padding(.vertical, 4)
+      .padding(.horizontal, 8).padding(.vertical, 4)
     }
   }
 
@@ -133,14 +133,14 @@
     let title: String
     var detail: String?
     var body: some View {
-      HStack(spacing: 10) {
+      HStack(spacing: 8) {
         FooterTile(icon: icon, tint: tint)
-        VStack(alignment: .leading, spacing: 2) {
-          Text(title).font(Typography.font(Typography.chromeStrong)).foregroundStyle(DesignTokens.Color.textPrimary)
-          if let detail { Text(detail).foregroundStyle(DesignTokens.Color.textTertiary).fixedSize(horizontal: false, vertical: true) }
+        VStack(alignment: .leading, spacing: 4) {
+          Text(title).font(Typography.font(Typography.detailStrong)).foregroundStyle(DesignTokens.Color.textPrimary)
+          if let detail { Text(detail).foregroundStyle(DesignTokens.Color.textQuiet).fixedSize(horizontal: false, vertical: true) }
         }
       }
-      .padding(.horizontal, 6).padding(.vertical, 6)
+      .padding(.horizontal, 8).padding(.vertical, 8)
     }
   }
 
@@ -148,17 +148,17 @@
   struct FooterTiles: View {
     let items: [(label: String, value: String)]
     var body: some View {
-      HStack(spacing: 6) {
+      HStack(spacing: 8) {
         ForEach(items, id: \.label) { item in
-          VStack(alignment: .leading, spacing: 2) {
-            Text(item.value).font(Typography.font(Typography.title)).foregroundStyle(DesignTokens.Color.textPrimary)
-            Text(item.label).font(Typography.font(Typography.micro)).foregroundStyle(DesignTokens.Color.textMuted)
+          VStack(alignment: .leading, spacing: 4) {
+            Text(item.value).font(Typography.font(Typography.labelStrong)).foregroundStyle(DesignTokens.Color.textPrimary)
+            Text(item.label).font(Typography.font(Typography.detail)).foregroundStyle(DesignTokens.Color.textQuiet)
           }
-          .padding(.horizontal, 10).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
-          .background(DesignTokens.Glass.capsuleFill, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+          .padding(.horizontal, 8).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
+          .background(DesignTokens.Wash.soft, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
         }
       }
-      .padding(.horizontal, 6).padding(.vertical, 4)
+      .padding(.horizontal, 8).padding(.vertical, 4)
     }
   }
 
@@ -169,10 +169,10 @@
     let action: () -> Void
     var body: some View {
       Button(action: action) {
-        Text(title).font(Typography.font(primary ? Typography.chromeStrong : Typography.chrome))
-          .foregroundStyle(primary ? DesignTokens.Color.textPrimary : DesignTokens.Color.textSecondary)
-          .padding(.horizontal, 10).frame(height: RowHeight.compact)
-          .background(primary ? DesignTokens.Glass.capsuleSelected : .clear, in: Capsule())
+        Text(title).font(Typography.font(primary ? Typography.detailStrong : Typography.detail))
+          .foregroundStyle(DesignTokens.Color.textPrimary)
+          .padding(.horizontal, 8).frame(height: RowHeight.compact)
+          .background(primary ? DesignTokens.Wash.medium : .clear, in: Capsule())
       }
       .buttonStyle(HoverWashStyle(radius: Radius.pill))
     }

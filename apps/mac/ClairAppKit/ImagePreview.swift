@@ -27,14 +27,14 @@
         // Logarithmic, so doubling the size is the same travel anywhere on the track.
         Slider(value: Binding(get: { log2(zoom.scale) }, set: { zoom.view?.setZoom(exp2($0)) }),
                in: log2(zoom.fit)...log2(ImageZoom.maxScale))
-          .controlSize(.small).tint(C.textTertiary).frame(width: 140)
+          .controlSize(.small).tint(C.textQuiet).frame(width: 140)
           .help(tr("ズーム")).accessibilityLabel(tr("ズーム")).accessibilityValue(percent)
-        Text(percent).font(Typography.font(Typography.chrome)).monospacedDigit().foregroundStyle(C.textSecondary)
+        Text(percent).font(Typography.font(Typography.detail)).monospacedDigit().foregroundStyle(C.textQuiet)
           .frame(width: 40, alignment: .trailing).accessibilityHidden(true)
       }
-      .padding(.horizontal, 10).frame(height: 38)
+      .padding(.horizontal, 8).frame(height: 38)
       .background(C.chromeRaised, in: RoundedRectangle(cornerRadius: Radius.card))
-      .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(DesignTokens.Line.strong))
+      .overlay(RoundedRectangle(cornerRadius: Radius.card).strokeBorder(DesignTokens.Line.edge))
     }
   }
 

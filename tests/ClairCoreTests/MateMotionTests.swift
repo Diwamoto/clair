@@ -46,7 +46,7 @@
       defaults.removePersistentDomain(forName: suite)
       let win = KeyWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
       win.isReleasedWhenClosed = false
-      win.contentView = NSHostingView(rootView: Host(cards: cards, model: model).allowsWindowActivationEvents(true).frame(width: 1000, height: 600).defaultAppStorage(defaults))
+      win.contentView = NSHostingView(rootView: Host(cards: cards, model: model).allowsWindowActivationEvents(true).frame(width: 1000, height: 600).background(Color.black).defaultAppStorage(defaults))
       win.orderBack(nil)
       spin(0.5)
       return win
@@ -123,19 +123,20 @@
       let model = Model(), win = window([card("c", .done)], model)
       defer { win.close() }
       let host = try XCTUnwrap(win.contentView)
-      func red() throws -> Int {
+      func dot() throws -> Int {
         let rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
         host.cacheDisplay(in: host.bounds, to: rep)
         let k = rep.pixelsWide / 1000
-        // Right of the face, whose cheeks are red too.
-        return (100..<1000).reduce(0) { n, x in
-          n + (75..<127).filter { y in rep.colorAt(x: x * k, y: y * k).map { $0.redComponent > 0.7 && $0.greenComponent < 0.5 } ?? false }.count
+        func bright(_ x: Int, _ y: Int) -> Bool { rep.colorAt(x: x * k, y: y * k).map { min($0.redComponent, $0.greenComponent, $0.blueComponent) > 0.85 } ?? false }
+        // White like the words, but no letter is 5pt of it both ways.
+        return (100..<995).reduce(0) { n, x in
+          n + (75..<140).filter { y in (-2...2).allSatisfy { bright(x + $0, y) && bright(x, y + $0) } }.count
         }
       }
       model.selected = nil; spin(0.3)
-      XCTAssertGreaterThan(try red(), 0, "unread until opened")
+      XCTAssertGreaterThan(try dot(), 0, "unread until opened")
       model.selected = card("c", .done).todo.path; spin(0.6)
-      XCTAssertEqual(try red(), 0)
+      XCTAssertEqual(try dot(), 0)
     }
 
     /// A request can be called done or put away whatever it is at (owner, 2026-12-22), from its row's own menu.
@@ -194,7 +195,7 @@
       XCTAssertNil(try drag([card("r", .running), b], from: 107, to: 182), "one still working cannot wait")
       // Dated tomorrow, above this Mac's own past chats.
       let put = TodoBoardCard(todo: a.todo.with { $0.archived = true }, project: "p", pane: nil, state: .done, doneAt: .now + 86_400)
-      XCTAssertEqual(try drag([put], from: 414, to: 127, shot: "back", open: true), ["path": path, "archived": .bool(false)])
+      XCTAssertEqual(try drag([put], from: 446, to: 127, shot: "back", open: true), ["path": path, "archived": .bool(false)])
     }
 
     /// The request the owner writes in goes up to the top, the back of the line, over a moment (owner, 2026-12-24).
