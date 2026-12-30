@@ -168,11 +168,12 @@
         let c = card(name, .idle)
         return TodoBoardCard(todo: c.todo.with { $0.later = Date.now.formatted(ClairTodo.laterFormat) }, project: "p", pane: nil, state: .idle)
       }
-      func drag(_ cards: [TodoBoardCard], from: CGFloat, to: CGFloat, shot: String? = nil, open: Bool = false) throws -> CommandInput? {
+      func drag(_ cards: [TodoBoardCard], from: CGFloat, via: CGFloat? = nil, to: CGFloat, shot: String? = nil, open: Bool = false) throws -> CommandInput? {
         let model = Model(), win = window(cards, model)
         defer { win.close() }
         if open { try mouse(.leftMouseDown, 30, 582, win); spin(0.05); try mouse(.leftMouseUp, 30, 582, win); spin(0.8) }
         try mouse(.leftMouseDown, 200, from, win); spin(0.1)
+        if let via { try mouse(.leftMouseDragged, 200, via, win); spin(0.1) }
         for i in 1...5 { try mouse(.leftMouseDragged, 200, from + (to - from) * CGFloat(i) / 5, win); spin(0.05) }
         if let shot, ProcessInfo.processInfo.environment["CLAIR_SNAPSHOT"] != nil {
           let host = try XCTUnwrap(win.contentView), rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
@@ -192,6 +193,7 @@
       XCTAssertEqual(try drag([a], from: 107, to: 546, shot: "bar"), ["path": path, "later": .bool(true)])
       XCTAssertNil(try drag([a], from: 107, to: 300), "it is in the list already")
       XCTAssertNil(try drag([a, b], from: 107, to: 111), "a press that shakes is no drag")
+      XCTAssertNil(try drag([a, b], from: 107, via: 182, to: 107), "taken back to where it was")
       XCTAssertNil(try drag([card("r", .running), b], from: 107, to: 182), "one still working cannot wait")
       // Dated tomorrow, above this Mac's own past chats.
       let put = TodoBoardCard(todo: a.todo.with { $0.archived = true }, project: "p", pane: nil, state: .done, doneAt: .now + 86_400)

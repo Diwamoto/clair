@@ -452,30 +452,30 @@
       try shot("mate-side")
       // 今日の日報 held over 「後で見る」 (canvas OneDrag), then let go where it was: nothing moves.
       func drag(_ type: NSEvent.EventType, _ y: CGFloat) {
-        if let e = NSEvent.mouseEvent(with: type, location: NSPoint(x: 400, y: 900 - y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+        if let e = NSEvent.mouseEvent(with: type, location: NSPoint(x: 180, y: 900 - y), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
                                       windowNumber: win.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) { win.sendEvent(e) }
         RunLoop.current.run(until: Date().addingTimeInterval(0.1))
       }
-      drag(.leftMouseDown, 427); drag(.leftMouseDragged, 480); drag(.leftMouseDragged, 530)
+      drag(.leftMouseDown, 482); drag(.leftMouseDragged, 510); drag(.leftMouseDragged, 537)
       try shot("mate-side-drag")
-      drag(.leftMouseDragged, 427); drag(.leftMouseUp, 427)
+      drag(.leftMouseDragged, 482); drag(.leftMouseUp, 482)
       // A request's row turns the conversation to it; the panes, the file in front and the Project stay.
       let panes = store.state.tree.leaves.map(\.id)
-      click(420, 427)
+      click(180, 482)
       XCTAssertEqual((store.state.mate as NSString?)?.lastPathComponent, "nippou.md")
       XCTAssertEqual(store.state.tree.leaves.map(\.id), panes); XCTAssertEqual(store.state.project, here)
       try shot("mate-side-row")
       // The sidebar's folder icon turns only the sidebar, and its first icon brings the list back.
-      click(264, 114)
+      click(72, 72)
       try shot("mate-side-folder")
       XCTAssertEqual(store.state.tree.leaves.map(\.id), panes)
-      click(264, 78)
-      click(330, 846)
+      click(32, 72)
+      click(60, 843)
       try shot("mate-side-past")
       store.run("history.open", ["id": .string("Claude Code:c3")])
       try shot("mate-side-chat")
       XCTAssertEqual(store.state.project, here, "a past chat of another Project opens here")
-      click(420, 34)
+      click(160, 156)
       (win.firstResponder as? NSTextView)?.insertText("英訳", replacementRange: NSRange(location: NSNotFound, length: 0))
       try shot("mate-side-search")
     }

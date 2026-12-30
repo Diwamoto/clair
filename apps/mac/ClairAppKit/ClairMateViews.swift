@@ -221,11 +221,13 @@
     let pick: () -> Void
     var held: (_ at: CGPoint?, _ dropped: Bool) -> Void = { _, _ in }
     @GestureState private var down = false
+    /// Past the 6pt that tell a drag from a press; from then on every move counts, the one back to the start too.
+    @State private var moved = false
     func body(content: Content) -> some View {
       content.gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named(RowDrag.space)).updating($down) { _, down, _ in down = true }
-          .onChanged { if hypot($0.translation.width, $0.translation.height) >= 6 { held($0.location, false) } }
+          .onChanged { if moved || hypot($0.translation.width, $0.translation.height) >= 6 { moved = true; held($0.location, false) } }
           .onEnded { _ in held(nil, true) })
-        .onChange(of: down) { _, on in if on { pick() } else { held(nil, false) } }
+        .onChange(of: down) { _, on in moved = false; if on { pick() } else { held(nil, false) } }
         .onDisappear { held(nil, false) }
         .accessibilityAction { pick() }
     }

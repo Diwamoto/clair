@@ -5622,8 +5622,10 @@ import Observation
                   if p == .commands, on {
                     Text(it.slug).font(Typography.font(Typography.detail, family: .mono)).lineLimit(1).truncationMode(.head).foregroundStyle(C.textQuiet)
                   }
-                  Text(it.hint).font(Typography.font(Typography.detail)).monospacedDigit().lineLimit(1).truncationMode(.head).foregroundStyle(C.textQuiet)
-                    .frame(minWidth: p == .commands ? 48 : 0, alignment: .trailing)
+                  if p == .commands || !it.hint.isEmpty {
+                    Text(it.hint).font(Typography.font(Typography.detail)).monospacedDigit().lineLimit(1).truncationMode(.head).foregroundStyle(C.textQuiet)
+                      .frame(minWidth: p == .commands ? 48 : 0, alignment: .trailing)
+                  }
                 }
                 .padding(.horizontal, 8).frame(height: RowHeight.control)
                 .contentShape(Rectangle())

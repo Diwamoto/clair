@@ -13,14 +13,14 @@ Clair is a native macOS workbench for running coding agents beside an editor and
 ### Material: Liquid Glass, always dark
 
 - The window is a black wallpaper (`glass-wallpaper-top` → `glass-wallpaper-bottom`, with a `glass-wallpaper-glow` at 15% / 10%). Chrome floats on it as glass panels inset `glass-inset` (10) from each other and from the window edge.
-- A glass panel (sidebar, activity rail) is `glass-panel-fill` over a 28 pt blur at 170% saturation, with a `glass-edge` hairline, a `glass-rim` top highlight, `glass-panel-radius` (18) and `shadow-panel`. Use `Clair.GlassPanel variant="panel"`.
-- An overlay (menu, notice, dialog) is a sheet: `glass-sheet-fill`, the same blur, edge and rim, `radius-overlay` (13), `shadow-overlay`. The centred 560 pt overlays (palette, quick open) take `glass-sheet-radius` (18).
+- A glass panel (sidebar, activity rail) is `glass-panel-fill` over a 28 pt blur at 170% saturation, with a `glass-edge` hairline, a `glass-rim` top highlight, `radius-panel` (16) and `shadow-panel`. Use `Clair.GlassPanel variant="panel"`.
+- An overlay (menu, notice, dialog) is a sheet: `glass-sheet-fill`, the same blur, edge and rim, `radius-card` (12), `shadow-overlay`. The centred 560 pt overlays (palette, quick open) take `glass-sheet-radius` (18).
 - Reading surfaces are never see-through. The editor, terminal, diff and every split pane sit on opaque `canvas` (#282c34) in a pane card of `glass-panel-radius`. A focused pane's edge is `glass-rim`; others are `glass-edge`. The chat pane alone sits a step darker on `chat-ground`.
 - The Mac always draws dark. The light theme exists only for the iOS app when the phone is in light mode. With 「透明度を下げる」 on, the system makes the materials opaque; Clair has no switch of its own.
 
 ### Colour carries meaning, never decoration
 
-- Chrome is greyscale: surfaces, glass and the four text steps (`text-primary` > `text-secondary` > `text-tertiary` > `text-muted`). Focus, selection and hover never take a hue: selection is lightness (`glass-capsule-selected`, `glass-card-selected`), hover is `wash-selected`.
+- Chrome is greyscale: surfaces, glass and two inks: `text-primary` for names, what is read and buttons, `text-quiet` for notes and icons; a disabled control is its ink at 40%. Focus, selection and hover never take a hue: selection is `wash-medium`, hover is `wash-soft`, pressed or on is `wash-strong`.
 - `success`, `attention` and `danger` say something:
   - diff lines, debug marks and agent state: 作業中 = `success`, あなた待ち = `attention`, 止まった = `danger`, 完了・未読 = a white dot;
   - 推奨 in the decision sheet = `success`;
@@ -34,18 +34,17 @@ Clair is a native macOS workbench for running coding agents beside an editor and
 ### Type
 
 - Two families only: `sans` (SF Pro, with Hiragino for Japanese) and `mono` (SF Mono). The editor and terminal font is the user's setting and sits outside this scale.
-- Chrome uses three sizes, 14 / 13 / 11: `title`, `chrome-strong` and `chrome`, `micro` (one step up from 13 / 12 / 10, owner, 2026-12-24). Weights are 400 / 500 / 600; never bold 700.
-- Sidebar panels add their own steps: row text `sidebar` 14 (`sidebar-strong` when selected), notes `chrome` 13, and the section heading `sidebar-heading` (11, 600, tracked 0.6, in `text-secondary`). A heading must read brighter than a note and smaller than a row. A heading that folds its section (the Mate list's 「後で見る」, 「ほかの agent」) is `sidebar-strong` 14 instead.
-- A conversation (a Mate's thread, the chat pane) is read, not glanced at, so it has its own steps, those of the common AI chat apps: `chat` 16 / 1.6 for what is said and typed (`chat-strong` for a question, a result, the thread's title), `chat-detail` 14 for detail and buttons, `chat-note` 13 for times, tags and hints. Never set a message in `sidebar` or `chrome`. The list of requests beside it stays on the sidebar steps.
+- Four sizes and two weights (ADR-0047): `title` 16 / 600, `body` 16 / 400, `label` 14 / 400 and `label-strong` 14 / 600, `detail` 13 / 400 and `detail-strong` 13 / 600. Nothing is smaller than 13, and 500 and 700 are not used.
+- `body` is what is read in a conversation; `label` names a thing (a row, a button); `detail` annotates it (a time, a count, a hint, the status bar). Section headings are `sidebar-heading` (13, 600, tracked 0.6, `text-quiet`).
 
 ### Space, size, shape
 
-- Spacing steps are 2 / 4 / 6 / 8 / 10 / 12 / 16 / 24 (`space-*`). A row or control takes one of three heights: `row-compact` 22, `row-default` 26 and `row-control` 32. In a conversation anything you press is `row-control` with 14 at its sides; in a list row or a notice, `row-default` with 12.
-- The frame: a `chrome-titlebar` of 48 above, a `chrome-status-bar` of 26 below, and a `chrome-activity-bar-width` column of 48 on the left. The sidebar defaults to `sidebar-width` 280.
-- Radii: `radius-control` 8, `radius-card` 10, `radius-overlay` 13, panels 18. An inner radius is the outer radius minus the padding between them.
-- Anything you press is a capsule (`radius-pill`): tabs, buttons, segmented controls, status bar items. A primary or selected control is white 20% (`glass-capsule-selected`); a normal one is white 8% (`glass-capsule-fill`). A destructive action is weight 600, not red.
-- Where you type is a well cut into the glass (`glass-well-fill` + `glass-well-edge`), never a raised box. The titlebar search is a 32 pt pill well; other fields take `radius-card`, and sidebar fields `radius-control`.
-- Don't draw 1 pt rules under the titlebar, above the status bar, or between tabs and groups. Space separates them. A pane header keeps a `line-hairline-faint` bottom rule.
+- Spacing steps are 4 / 8 / 12 / 16 / 24 / 32 / 48 (`space-*`): 4 inside a control, 8 between things that belong together, 12 inside a card, 16 a panel's gutter. The status bar and the breadcrumb keep their own sizes (owner, 2026-12-30). A row or control takes one of three heights: `row-compact` 24, `row-control` 32, `row-large` 48.
+- The frame: a `chrome-titlebar` of 48 above, a `chrome-status-bar` of 26 below, and a `chrome-activity-bar-width` column of 48 on the left. The sidebar defaults to `sidebar-width` 288.
+- Radii: `radius-control` 8, `radius-card` 12 (overlays too), `radius-panel` 16. An inner radius is the outer radius minus the padding between them.
+- Anything you press is a capsule (`radius-pill`): tabs, buttons, segmented controls, status bar items. A surface has at most one primary: `text-primary` as its fill, dark words. Any other is `wash-soft`, `wash-strong` when on. A destructive action is weight 600, not red.
+- Where you type is a well cut into the glass (`glass-well-fill` + `line-separator`), never a raised box. The titlebar search is a 32 pt pill well; other fields take `radius-card`, and sidebar fields `radius-control`.
+- Don't draw 1 pt rules under the titlebar, above the status bar, or between tabs and groups. Space separates them. A pane header keeps a `line-separator` bottom rule.
 
 ### States and motion
 
