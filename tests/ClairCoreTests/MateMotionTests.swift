@@ -46,6 +46,7 @@
       defaults.removePersistentDomain(forName: suite)
       let win = KeyWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
       win.isReleasedWhenClosed = false
+      win.appearance = NSAppearance(named: .darkAqua)  // the unread dot is white only in dark; CI runs in light
       win.contentView = NSHostingView(rootView: Host(cards: cards, model: model).allowsWindowActivationEvents(true).frame(width: 1000, height: 600).background(Color.black).defaultAppStorage(defaults))
       win.orderBack(nil)
       spin(0.5)
