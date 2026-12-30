@@ -2353,7 +2353,6 @@
     @State private var withSelection = true
     @State private var withFile = false
     @State private var images: [ClaudeChat.Image] = []
-    @State private var editor = MateEditor()
     @FocusState private var focused: Bool
 
     /// The Mate's name being typed at the start, with or without `@`.
@@ -2384,7 +2383,6 @@
 
     private var field: some View {
       VStack(alignment: .leading, spacing: 0) {
-        if mate != nil { MateFormatBar(editor: editor) }
         HStack(alignment: .top, spacing: 8) {
           if let mate {
             HStack(spacing: 5) {
@@ -2392,7 +2390,7 @@
               Text(verbatim: "@\(Mate.name(mate))").font(Typography.font(Typography.chromeStrong)).foregroundStyle(C.textPrimary)
             }.padding(.horizontal, 6).frame(height: 22).background(W.strongest, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
           }
-          MateTextView(text: $text, placeholder: mate == nil ? tr("@ で相手を選んで、頼むことを書く") : tr("頼むことを書く"), lines: 1...8, editor: editor, holds: holds)
+          MateTextView(text: $text, placeholder: mate == nil ? tr("@ で相手を選んで、頼むことを書く") : tr("頼むことを書く"), lines: 1...8, holds: holds)
             .focused($focused)
             .modifier(ShiftReturnNewline(sends: { submit(openThread: false) }))
             .onKeyPress(.downArrow) { move(1) }
@@ -2886,13 +2884,11 @@
     @ViewBuilder var extra: () -> Extra
     @AppStorage(MateModel.modelKey) private var model: String?
     @AppStorage(MateModel.effortKey) private var effort: String?
-    @State private var editor = MateEditor()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
       let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
       VStack(alignment: .leading, spacing: 0) {
-        MateFormatBar(editor: editor)
         if !images.isEmpty {
           MateImageInput.tray($images).padding(.horizontal, 16).padding(.top, 14)
         }
@@ -2903,7 +2899,7 @@
             .help(tr("ファイルを添える") + " · " + tr("⌘V で画像 · ドロップでファイル")).accessibilityLabel(tr("ファイルを添える"))
           // Every first-line item is 32 tall so the bottom-aligned row lines them up on one center.
           extra().frame(height: 32)
-          MateTextView(text: $text, placeholder: placeholder, lines: lines, editor: editor)
+          MateTextView(text: $text, placeholder: placeholder, lines: lines)
             .focused(focus).modifier(ShiftReturnNewline(sends: send))
             .padding(.horizontal, 4).padding(.vertical, 6).frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
           ModelButton(

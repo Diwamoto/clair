@@ -102,10 +102,12 @@
       type(" `onDrag` と *斜体* ~~消す~~ [仕様](https://a.b)")
       try shot(win, "mate-box")
       XCTAssertEqual(tv.enclosingScrollView!.frame.height, empty, accuracy: tv.lineHeight / 2, "three lines fit; Japanese ones are a little taller")
-      model.text = "列の検索を直したい。\n1. ホバーで**カクつく**のを止める。長い項目は次の行に折り返しても、文字の頭が番号の右で揃うようにしておく\n2. `onDrag` は*残す*\n> 前に ~~試した~~ [案](https://a.b)\n```\nswift test\n```"
+      model.text = "## 見出し\n列の検索を直したい。\n1. ホバーで**カクつく**のを止める。長い項目は次の行に折り返しても、文字の頭が番号の右で揃うようにしておく\n2. `onDrag` は*残す*\n> 前に ~~試した~~ [案](https://a.b)\n```\nswift test\n```"
       spin(0.2)
       XCTAssertGreaterThan(tv.enclosingScrollView!.frame.height, empty * 2, "the box grows with its lines")
       try shot(win, "mate-box-long")
+      model.text += "\n終わり\n> "; spin(0.2)
+      try shot(win, "mate-box-end")
 
       key("\r", 36, in: win)
       XCTAssertEqual(model.sent.count, 1)
@@ -113,6 +115,65 @@
       tv.undoManager?.undo(); spin()  // nothing left to undo into the sent words
       XCTAssertEqual(model.text, "")
       XCTAssertTrue(win.firstResponder === tv)
+    }
+
+    /// The marks take no room, and the keys pass over them.
+    func testMarksStayOutOfSight() throws {
+      let model = Model(), win = window(Host(model: model), NSSize(width: 720, height: 300))
+      defer { win.close() }
+      model.focusNow += 1; spin(0.3)
+      let tv = try XCTUnwrap(win.firstResponder as? MateTextView.Editor)
+      func type(_ s: String) { for c in s { tv.insertText(String(c), replacementRange: NSRange(location: NSNotFound, length: 0)) }; spin() }
+      func width() -> CGFloat { tv.layoutManager!.ensureLayout(for: tv.textContainer!); return tv.layoutManager!.usedRect(for: tv.textContainer!).width }
+      func right() { key("\u{F703}", 124, [.function, .numericPad], in: win) }
+      func left() { key("\u{F702}", 123, [.function, .numericPad], in: win) }
+      func delete(_ mods: NSEvent.ModifierFlags = []) { key("\u{7f}", 51, mods, in: win) }
+
+      type("ab"); let plain = width()
+      model.text = "~~ab~~"; spin()
+      XCTAssertEqual(width(), plain, accuracy: 0.5, "the marks take no room")
+      model.text = ""; spin()
+
+      key("b", 11, .command, in: win); type("a b "); right(); type("c")
+      XCTAssertEqual(model.text, "**a b** c", "→ leaves the bold, the space after it")
+      left(); left(); left()  // over c, over the space, into the bold
+      type("!")
+      XCTAssertEqual(model.text, "**a b!** c")
+      delete(); delete()
+      XCTAssertEqual(model.text, "**a** c".replacingOccurrences(of: "a", with: "a "), "Delete takes the words")
+      delete(); delete()
+      XCTAssertEqual(model.text, "**** c"); delete()
+      XCTAssertEqual(model.text, " c", "and the marks once nothing is between them")
+      tv.undoManager?.undo(); spin()
+      XCTAssertEqual(model.text, "**** c")
+
+      model.text = "x **foo bar**"; spin()
+      delete(.option)
+      XCTAssertEqual(model.text, "x **foo **")
+      tv.setMarkedText("か", selectedRange: NSRange(location: 1, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0)); spin()
+      type("課")
+      XCTAssertEqual(model.text, "x **foo 課**", "the IME writes into the bold too")
+      model.text = "一\nx **foo**"; spin()
+      tv.deleteToBeginningOfLine(nil); spin()
+      XCTAssertEqual(model.text, "一\n", "⌘⌫ takes the line, marks and all")
+      model.text = "x **foo**"; spin()
+      tv.setSelectedRange(NSRange(location: 2, length: 7)); type("y")
+      XCTAssertEqual(model.text, "x **y**")
+      key("a", 0, .command, in: win); tv.selectAll(nil); delete()
+      XCTAssertEqual(model.text, "")
+
+      // Return sends what was seen.
+      key("b", 11, .command, in: win); type("a "); key("\r", 36, .command, in: win)
+      XCTAssertEqual(model.text, "**a** ")
+      model.text = ""; spin()
+
+      // ⌘⇧U puts the caret where the address goes; the link closes up once the caret is out of it.
+      type("仕様"); tv.selectAll(nil); key("u", 32, [.command, .shift], in: win); type("https://a.b")
+      XCTAssertEqual(model.text, "[仕様](https://a.b)")
+      let open = width(); right()
+      XCTAssertLessThan(width(), open / 2)
+      type("を見て")
+      XCTAssertEqual(model.text, "[仕様](https://a.b)を見て")
     }
 
     /// A copy from a drawn page keeps its marks; code and Markdown source go in untouched. Never the user's own clipboard.
