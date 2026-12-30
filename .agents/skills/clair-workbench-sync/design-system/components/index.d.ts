@@ -50,7 +50,7 @@ export interface ScrimProps { strong?: boolean; style?: CSSProperties; children?
 export type MenuEntry = "-" | { color: string } | { label: string; shortcut?: string; disabled?: boolean; destructive?: boolean; submenu?: boolean; active?: boolean };
 export interface MenuProps { title?: string; sub?: string; entries: MenuEntry[]; style?: CSSProperties }
 export interface DialogProps { title: string; message?: string; initial?: string; confirm?: string; style?: CSSProperties }
-export interface CommandPaletteProps { query?: string; rows: { title?: string; detail?: string; path?: string; icon?: string; keys?: string; hint?: string }[]; selected?: number; mode?: "commands" | "files"; style?: CSSProperties }
+export interface CommandPaletteProps { query?: string; rows: { title?: string; detail?: string; path?: string; icon?: string; keys?: string; hint?: string; slug?: string }[]; selected?: number; mode?: "commands" | "files" | "repositories" | "branches" | "languages" | "symbols"; style?: CSSProperties }
 export interface NoticeCardProps { title: string; time?: string; fact: string; body?: string; failed?: boolean; read?: boolean; closable?: boolean; bare?: boolean }
 export interface NoticeMoreProps { count: number }
 export interface NoticePanelProps { items: NoticeCardProps[]; style?: CSSProperties }
@@ -95,11 +95,25 @@ export interface FileColumnProps { rows: { name: string; folder?: boolean; date?
 export interface HTMLToolCardProps { name: string; builtin?: boolean; style?: CSSProperties; children?: ReactNode }
 export interface HomeProps { rows?: [string, string][]; style?: CSSProperties }
 
-// ---- Mate (proposal) ----
-export interface MateAvatarProps { name: string; color?: GroupColor; person?: boolean; state?: "inbox" | "running" | "blocked" | "done" | "failed"; size?: number }
-export interface MateStateProps { state: "inbox" | "running" | "blocked" | "done" | "failed"; elapsed?: string }
-export interface MessageRowProps { author?: string; mate?: boolean; tag?: string; project?: string; color?: GroupColor; time?: string; text?: string; state?: MateStateProps["state"];
-  thread?: { state: MateStateProps["state"]; elapsed?: string; replies?: number; last?: string };
-  report?: { result: string; checked?: string; output?: string; pending?: string; pr?: string; ci?: BoardCardProps["ci"] };
-  files?: { kind: "html" | "md"; title: string; note?: string }[]; actions?: (string | { label: string; icon?: string })[];
-  selected?: boolean; compact?: boolean; children?: ReactNode }
+// ---- Mate ----
+type RequestState = "inbox" | "running" | "blocked" | "done" | "failed";
+type CIState = "passing" | "failing" | "pending" | "none" | "merged" | "closed";
+export interface MateAvatarProps { name: string; color?: GroupColor; person?: boolean; state?: RequestState; size?: number }
+export interface MateStateProps { state: RequestState }
+export interface MateRowProps { title: string; time?: string; who?: string; project?: string; color?: GroupColor; provider?: string; state?: RequestState; detail?: string;
+  ask?: { lead: string; text?: string; options?: string[] }; unread?: boolean; selected?: boolean; folded?: boolean }
+export interface MateThreadHeaderProps { title: string; who?: string; style?: CSSProperties }
+export interface MessageRowProps { author?: string; mate?: boolean; project?: string; color?: GroupColor; state?: RequestState; time?: string; text?: string; worked?: string; steps?: string[]; children?: ReactNode }
+export interface MateWorkingProps { who: string; project?: string; color?: GroupColor; time?: string; doing?: string; icon?: string }
+export interface MateReportProps { failed?: boolean; title?: string; note?: string; checked?: string; output?: string; pending?: string; pr?: string; ci?: CIState; files?: string[] }
+export interface MateFileProps { name: string; on?: boolean }
+export interface MateApprovalProps { screen: string }
+export interface MateQuestionProps { prompt: string; of?: string; folded?: boolean; kind?: "single" | "multi" | "text"; context?: string; impact?: string; background?: string; material?: boolean; reason?: string;
+  options?: { label: string; detail?: string; recommended?: boolean; picked?: boolean; look?: boolean }[]; own?: boolean; answer?: string; note?: string;
+  thread?: { name: string; owner?: boolean; text: string }[]; waiting?: string; mode?: "consult" | "sendBack"; draft?: string; ready?: boolean; style?: CSSProperties }
+export interface MateStandingProps { state: RequestState; files?: number; subagents?: number; context?: number; terminal?: boolean; style?: CSSProperties }
+export interface MateReplyProps { text?: string; placeholder?: string; focused?: boolean; running?: boolean; terminal?: boolean; model?: string; effort?: string; style?: CSSProperties; children?: ReactNode }
+
+// ---- Changes ----
+type ChangedFile = { path: string; badge?: "U" | "A" | "M" | "D"; selected?: boolean };
+export interface ChangesListProps { message?: string; staged?: ChangedFile[]; changes?: ChangedFile[] }

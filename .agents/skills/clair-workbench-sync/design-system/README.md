@@ -23,7 +23,7 @@ Clair is a native macOS workbench for running coding agents beside an editor and
 - Chrome is greyscale: surfaces, glass and two inks: `text-primary` for names, what is read and buttons, `text-quiet` for notes and icons; a disabled control is its ink at 40%. Focus, selection and hover never take a hue: selection is `wash-medium`, hover is `wash-soft`, pressed or on is `wash-strong`.
 - `success`, `attention` and `danger` say something:
   - diff lines, debug marks and agent state: 作業中 = `success`, あなた待ち = `attention`, 止まった = `danger`, 完了・未読 = a white dot;
-  - 推奨 in the decision sheet = `success`;
+  - 推奨 in a question = `success`;
   - unsaved files and context at 80% or more = `attention`.
 - Tab-group identity is the one place a hue labels something. Use `group-*` at 16% fill and 50% edge for the active group's vessel, 7% and 24% for the others.
 - The board's cards (and its その他のエージェント rows) wear their Project's group colour: 11% fill and 40% edge, 18% and 70% when selected, over `canvas`. A card with no open Project stays grey.
@@ -63,16 +63,17 @@ Clair is a native macOS workbench for running coding agents beside an editor and
 
 ## Building screens
 
-- Put a screen on `Clair.Wallpaper`. Lay out the `Clair.Titlebar` (48), then the `Clair.ActivityBar` (48 wide), a `Clair.SidebarPanel` and the pane cards (`Clair.Pane`) inset by 8, then the `Clair.StatusBar` (26).
+- Put a screen on `Clair.Wallpaper`: a `Clair.SidebarPanel` with the row of screen icons at its head (canvas `RefineMain`), the pane cards (`Clair.Pane`) inset by 8, then the `Clair.StatusBar` (26). The older screens have a `Clair.Titlebar` column and a `Clair.ActivityBar` in place of that row.
 - Open each sidebar panel with its head (`SidebarPanel` `title`/`icon`), and build it from `SidebarHeading`, `SidebarRow`, `SidebarState`, `SidebarNote` and `SidebarAction`. They share one geometry: an 8 pt inset, 24 pt rows, text at 16 pt, 16 pt per level.
-
-- The Mate screen (proposal, replaces the board): a channel = a Project, a thread = one request = one card = one agent session. Compose it from `MessageRow`, `MateAvatar`, `MateState` and the sidebar parts; a thread's reply box is `ChatComposer`, a question in a thread is a `DecisionSheet` inside the message. Messages hold at most 140 characters; longer content is an attached HTML or Markdown file.
+- The Mate screen: the request list on the left, the open request in the middle. The list is `MateRow`s under `SidebarHeading`s. The thread is a `MateThreadHeader`, then `MessageRow`s (with `MateReport`, `MateApproval` and `MateFile` inside them) and a `MateWorking`; at its foot a `MateQuestion` when something is asked, then `MateStanding` and `MateReply`. Colour is on the word that says the state (`MateState`); the only filled row is the open one.
+- The 変更 panel is a `ChangesList` in a `SidebarPanel`.
+- `DecisionSheet`, `BoardColumn`, `BoardCard`, `BoardChip`, `ScreenSwitch`, `ActivityBar`, `Titlebar`, `TabGroup` and `SettingsModeBadge` draw parts the app has retired. They stay so the older canvas screens still open; do not start a screen from them.
 
 ## Consuming this system
 
-- Namespace `Clair`: the bundle sets `window.Clair`, and every component is `Clair.<Name>` (for example `Clair.Titlebar`, `Clair.Pane`, `Clair.DecisionSheet`). The components are React 18 function components that read `window.React` at render time.
+- Namespace `Clair`: the bundle sets `window.Clair`, and every component is `Clair.<Name>` (for example `Clair.Titlebar`, `Clair.Pane`, `Clair.MateQuestion`). The components are React 18 function components that read `window.React` at render time.
 - Load order on a Design canvas: `tokens.css`, then `components/bundle.css`, then `components/bundle.js`. React comes from the page.
-- A screen is a 1440 × 900 Mac window: `Clair.Wallpaper` with `className="is-screen"` (a flex column of that size). Then lay out the titlebar, the activity bar, the sidebar panel and the panes 8 apart, and the status bar, as described in Building screens.
+- A screen is a 1440 × 900 Mac window: `Clair.Wallpaper` with `className="is-screen"` (a flex column of that size). Then lay out the sidebar panel and the panes 8 apart, and the status bar, as described in Building screens.
 - An `x-import`'s `style` keeps only `position`, `inset` / `top` / `right` / `bottom` / `left`, `width`, `height`, `z-index` and `transform`; the canvas runtime drops everything else (`flex`, `margin`, `padding`, `display`). So put layout on a plain `div` around it and give the `x-import` `style="width: 100%; height: 100%"` (or absolute coordinates for an overlay). A styled `x-import` is a sized slot, and surfaces (Pane, SidebarPanel, GlassPanel `pane`, DiffView, CodeView, Terminal, Home, NoticePanel, QuickLook, FileColumn, DecisionSheet, Scrim, SettingsInspector) fill it. Without a style it is `display: contents`. Inside a Pane or Quick Look, the code, terminal, diff and home views fill the body. Overlays (palette, menus, sheets, notices) are positioned by the screen, absolutely, where the app puts them. A sized slot stretches a Button to its width. Because `flex-shrink` is dropped too, a fixed-width column in a row that overflows needs a `flex: none` wrapper.
 - `from` is reserved on `x-import` (it names a module), so no component prop may be called `from`.
 - Light mode applies to the iOS app only. Mac screens are always drawn with the dark theme.

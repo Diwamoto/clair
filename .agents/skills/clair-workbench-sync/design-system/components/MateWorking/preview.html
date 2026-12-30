@@ -1,0 +1,13 @@
+<!-- @dsCard group="Mate" height=110 -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>MateWorking</title><style>html,body,#root{height:100%;margin:0}</style></head>
+<body>
+<div id="root" class="cl-stage "></div>
+<script>
+  var X = window.Clair, h = React.createElement;
+  ReactDOM.createRoot(document.getElementById('root')).render(h('div', { style: { width: 640, background: 'var(--canvas)', borderRadius: 16,  } },
+    h(X.MateWorking, { who: 'Sage', project: 'clair', color: 'blue', time: '6 分', doing: 'plan.md を書いています', icon: 'doc.text' })));
+</script>
+</body>
+</html>

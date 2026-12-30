@@ -9,7 +9,7 @@ scrolls sideways). The bottom scroller is hidden; this replaces it. (Owner reque
   edge — slides in from the right over `duration-screen` and shows `rectangle.split.3x1` in `text-primary`.
 - `open`: a click on the tab slides in a 240 pt sheet (`radius-card`, 12 pt padding) at the same corner. Inside, every
   pane is a `canvas` tile at its real position and size, scaled to 220 pt wide; the focused pane takes the `glass-rim` edge.
-  The visible part is a frame in `text-primary` over `wash-soft`.
+  The visible part is a frame in `text-quiet` over `wash-soft`.
 - Drag the frame, click a spot, or swipe / wheel over the map to scroll the pane area continuously. When scrolling stops
   (no input for a moment), and also when the pointer leaves it (or never enters it), the sheet slides back out to the
   right. Any wheel axis over the map scrolls sideways, so a plain mouse wheel works there too. Reduced motion: it

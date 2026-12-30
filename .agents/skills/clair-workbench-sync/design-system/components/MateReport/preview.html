@@ -1,0 +1,14 @@
+<!-- @dsCard group="Mate" height=560 -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>MateReport</title><style>html,body,#root{height:100%;margin:0}</style></head>
+<body>
+<div id="root" class="cl-stage "></div>
+<script>
+  var X = window.Clair, h = React.createElement;
+  ReactDOM.createRoot(document.getElementById('root')).render(h('div', { style: { width: 640, display: 'flex', flexDirection: 'column', gap: 16 } },
+    h(X.MateReport, { note: 'ステータスバーの CPU の右に、メモリの使用率を出しました。', checked: 'make test 通過、実機で 80% の黄色を確認', output: 'commit 9eb4add', pending: 'iPhone 側の表示は未対応', pr: '#412', ci: 'passing', files: ['plan.md', 'before-after.html', 'statusbar.png'] }),
+    h(X.MateReport, { failed: true, note: '署名の設定が見つからず、ビルドできませんでした。', pending: 'Team ID の設定' })));
+</script>
+</body>
+</html>

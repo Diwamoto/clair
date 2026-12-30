@@ -1,0 +1,13 @@
+<!-- @dsCard group="Mate" height=100 -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>MateFile</title><style>html,body,#root{height:100%;margin:0}</style></head>
+<body>
+<div id="root" class="cl-stage "></div>
+<script>
+  var X = window.Clair, h = React.createElement;
+  ReactDOM.createRoot(document.getElementById('root')).render(h('div', { style: { width: 680, display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 } },
+    h(X.MateFile, { name: 'before-after.html', on: true }), h(X.MateFile, { name: 'plan.md' }), h(X.MateFile, { name: 'statusbar.png' })));
+</script>
+</body>
+</html>

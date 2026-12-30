@@ -1,0 +1,20 @@
+<!-- @dsCard group="Mate" height=500 -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>MateRow</title><style>html,body,#root{height:100%;margin:0}</style></head>
+<body>
+<div id="root" class="cl-stage "></div>
+<script>
+  var X = window.Clair, h = React.createElement;
+  ReactDOM.createRoot(document.getElementById('root')).render(h('div', { style: { display: 'flex', gap: 24 } }, h(X.GlassPanel, { style: { width: 288, padding: 8, boxSizing: 'border-box' } },
+    h(X.MateRow, { title: '通知の既読同期', time: '4 分', project: 'clair', color: 'blue', state: 'blocked', ask: { lead: 'Sage が質問', text: 'Mac で読んだ通知は、iPhone でもすべて既読にしていいですか？', options: ['はい、すべて', 'あなた待ちだけ', '同期しない'] } }),
+    h(X.MateRow, { title: 'iOS のビルドを直す', time: '18 分', project: 'life', color: 'purple', state: 'failed', ask: { lead: '止まった', text: '署名の設定が見つかりません', options: ['再開する'] } }),
+    h(X.MateRow, { title: 'ステータスバーの CPU 表示', time: '2 分', who: 'Sage', project: 'clair', color: 'blue', state: 'running', detail: 'StatusBar.swift を書いています', selected: true }),
+    h(X.MateRow, { title: 'README の英訳', time: '1 時間', who: 'Sage', project: 'clair', color: 'blue', state: 'done', detail: '英語版を足しました', unread: true }),
+    h(X.MateRow, { title: 'pane-split の作業', time: '6 分', provider: 'Claude Code', who: 'Claude Code', state: 'running', detail: 'clair' })),
+    h(X.GlassPanel, { style: { width: 64, padding: 8, boxSizing: 'border-box' } },
+      h(X.MateRow, { folded: true, title: '通知の既読同期', project: 'clair', color: 'blue', state: 'blocked' }), h(X.MateRow, { folded: true, title: 'CPU 表示', project: 'clair', color: 'blue', state: 'running', selected: true }),
+      h(X.MateRow, { folded: true, title: 'README の英訳', project: 'clair', color: 'blue', state: 'done', unread: true }))));
+</script>
+</body>
+</html>

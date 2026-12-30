@@ -1,0 +1,14 @@
+<!-- @dsCard group="Mate" height=300 -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>MateReply</title><style>html,body,#root{height:100%;margin:0}</style></head>
+<body>
+<div id="root" class="cl-stage "></div>
+<script>
+  var X = window.Clair, h = React.createElement;
+  ReactDOM.createRoot(document.getElementById('root')).render(h('div', { style: { width: 720, background: 'var(--canvas)', borderRadius: 16, padding: '8px 0' } },
+    h(X.MateReply, { placeholder: 'Sage に返信', running: true, terminal: true }),
+    h(X.MateReply, { focused: true }, h('div', null, h('b', { style: { fontWeight: 600 } }, '赤はなし'), 'で、黄色だけにして'), h('div', null, '• 80% から黄色'))));
+</script>
+</body>
+</html>

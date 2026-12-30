@@ -1,0 +1,13 @@
+<!-- @dsCard group="Mate" height=100 -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>MateStanding</title><style>html,body,#root{height:100%;margin:0}</style></head>
+<body>
+<div id="root" class="cl-stage "></div>
+<script>
+  var X = window.Clair, h = React.createElement;
+  ReactDOM.createRoot(document.getElementById('root')).render(h('div', { style: { width: 640, background: 'var(--canvas)', borderRadius: 16, padding: '8px 0' } },
+    h(X.MateStanding, { state: 'running', files: 3, subagents: 2, context: 120 }), h(X.MateStanding, { state: 'blocked', files: 1, context: 320 })));
+</script>
+</body>
+</html>

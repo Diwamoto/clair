@@ -310,12 +310,12 @@ C.SidebarRow = function SidebarRow(p) {
 function Chevron(p) {
   return h("span", { className: "cl-chevron", style: { transform: p.open ? "rotate(90deg)" : "none" } }, h(C.Icon, { name: "chevron.right", size: 11, weight: 2.6 }));
 };
-// SidebarHeading: sidebar-heading in text-quiet, its `count` as a badge. With `open`, it folds its section and is label-strong.
+// SidebarHeading: sidebar-heading in text-quiet, its `count` as a plain number beside it. With `open`, it folds its section and is label-strong.
 C.SidebarHeading = function SidebarHeading(p) {
   return h("div", { role: "heading", "aria-level": 3, className: cx("cl-heading", p.open != null && "has-chevron") },
     p.open != null ? h(Chevron, { open: p.open }) : null,
     h("span", { className: cx("cl-heading-title", p.open != null ? "label-strong" : "sidebar-heading") }, p.title),
-    p.count ? h("span", { className: "cl-popover-badge detail", style: { marginLeft: 2 } }, p.count) : null,
+    p.count ? h("span", { className: "cl-count detail" }, p.count) : null,
     h("span", { style: { flex: 1 } }),
     p.accessory ? h("span", { className: "cl-heading-acc detail" }, p.accessory) : null);
 };
@@ -329,16 +329,16 @@ C.SidebarState = function SidebarState(p) {
 C.SidebarAction = function SidebarAction(p) {
   return h(C.SidebarRow, { icon: p.icon, label: p.title, ink: "var(--text-primary)" });
 };
-// A sidebar panel: the glass panel at the default 242 pt width. Its head is the Popover's head band (tile, title, badge,
+// A sidebar panel: the glass panel, sidebar-width wide unless `width` or its slot on a canvas says otherwise. Its head is the Popover's head band (tile, title, badge,
 // chip or trailing control over a faint hairline); `foot` is the Popover's foot band under the list.
 C.SidebarPanel = function SidebarPanel(p) {
   var head = p.title ? h("div", { className: "cl-sidebar-head" },
     h("span", { className: "cl-popover-tile" }, h(C.Icon, { name: p.icon || "folder", size: 14 })),
-    h("span", { className: "title", style: { color: "var(--text-primary)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" } }, p.title),
-    p.badge ? h("span", { className: "cl-popover-badge detail" }, p.badge) : null,
+    h("span", { className: "label-strong cl-ellipsis", style: { color: "var(--text-primary)" } }, p.title),
+    p.badge ? h("span", { className: "cl-count detail" }, p.badge) : null,
     h("span", { style: { flex: 1 } }),
     p.chip ? h("span", { className: "cl-popover-chip detail" }, p.chip) : null, p.trailing) : null;
-  return h(C.GlassPanel, { variant: "panel", className: "cl-sidebar", style: Object.assign({ width: p.width || 288 }, p.style) },
+  return h(C.GlassPanel, { variant: "panel", className: "cl-sidebar", style: Object.assign(p.width ? { width: p.width } : {}, p.style) },
     head, h("div", { className: "cl-sidebar-list" }, p.children), p.foot ? h("div", { className: "cl-sidebar-foot" }, p.foot) : null);
 };
 
@@ -357,7 +357,7 @@ C.PaneHeader = function PaneHeader(p) {
 // PaneStackHeader: one 22 pt capsule tab per stacked pane in the 30 pt row.
 C.PaneStackHeader = function PaneStackHeader(p) {
   return h("div", { className: "cl-pane-header is-stack", role: "tablist" }, (p.tabs || []).map(function (t, i) {
-    var on = i === (p.selected || 0), ink = on && p.focused ? "var(--text-primary)" : "var(--text-quiet)";
+    var on = i === (p.selected || 0), ink = on ? "var(--text-primary)" : "var(--text-quiet)";
     return h("div", { key: i, role: "tab", "aria-selected": on, className: "cl-stack-tab", style: {
         background: on ? (p.focused ? "var(--wash-medium)" : "var(--wash-soft)") : "transparent", color: ink } },
       h("span", { className: "cl-pane-icon" }, t.provider ? h(C.ProviderIcon, { provider: t.provider, size: 13 }) : t.path ? h(C.FileIcon, { path: t.path, size: 12, ink: ink }) : h(C.Icon, { name: t.icon || "terminal", size: 13 })),
@@ -406,7 +406,7 @@ C.SettingsInspector = function SettingsInspector(p) {
     h("div", { className: "cl-inspector-head" },
       section ? [h("span", { key: "b", className: "cl-inspector-back" }, h(C.Icon, { name: "chevron.left", size: 12, weight: 2.4 })),
         h(C.SettingsSectionIcon, { key: "i", section: section, size: 20 })] : null,
-      h("span", { className: "title", style: { flex: 1, color: "var(--text-primary)" } }, section || "設定"),
+      h("span", { className: "label-strong", style: { flex: 1, color: "var(--text-primary)" } }, section || "設定"),
       h("span", { className: "cl-inspector-close" }, h(C.Icon, { name: "xmark", size: 14 }))),
     h("div", { className: "cl-inspector-search detail" }, h(C.Icon, { name: "magnifyingglass", size: 12 }),
       h("span", { style: { color: p.query ? "var(--text-primary)" : "var(--text-quiet)" } }, p.query || "設定を検索")),
@@ -449,11 +449,11 @@ C.Menu = function Menu(p) {
       if (e === "-") return h("div", { key: i, className: "cl-menu-rule", role: "separator" });
       if (e.color) return h("div", { key: i, className: "cl-menu-color" }, h("span", { className: "cl-menu-swatch", style: { background: e.color } }),
         h("span", { className: "detail", style: { flex: 1, color: "var(--text-primary)" } }, "色を変更"), h(C.Icon, { name: "chevron.down", size: 10, weight: 2.6 }));
-      var on = e.active && !e.disabled, quiet = e.disabled || !on ? "var(--text-quiet)" : "var(--text-primary)";
+      var on = e.active && !e.disabled;
       return h("div", { key: i, role: "menuitem", "aria-disabled": e.disabled || undefined, className: cx("cl-menu-row", on && "is-on") },
-        h("span", { className: e.destructive ? "detail-strong" : "detail", style: { flex: 1, color: e.disabled ? "var(--text-quiet)" : on || e.destructive ? "var(--text-primary)" : "var(--text-primary)" } }, e.label),
-        e.shortcut ? h("span", { className: "detail cl-menu-key", style: { color: quiet } }, e.shortcut) : null,
-        e.submenu ? h("span", { style: { color: quiet, paddingLeft: 12 } }, h(C.Icon, { name: "chevron.right", size: 10, weight: 2.6 })) : null);
+        h("span", { className: e.destructive ? "detail-strong" : "detail", style: { flex: 1, color: "var(--text-primary)" } }, e.label),
+        e.shortcut ? h("span", { className: "detail cl-menu-key" }, e.shortcut) : null,
+        e.submenu ? h("span", { style: { color: "var(--text-quiet)", paddingLeft: 12 } }, h(C.Icon, { name: "chevron.right", size: 10, weight: 2.6 })) : null);
     }));
 };
 
@@ -467,27 +467,27 @@ C.Dialog = function Dialog(p) {
       h(C.Button, { variant: "primary", className: "detail-strong" }, p.confirm || "OK")));
 };
 
-// paletteView: 560 wide, palette sheet. A 32 pt field (chrome-raised, hairline), 32 pt rows behind one surface-active
-// highlight, key caps for shortcuts, and the コマンド / ファイルへ移動 footer.
-// rows: {title, detail, path (file modes show name + path), icon, keys:"⌘P" (one cap per character), hint}.
+// paletteView: 560 wide, palette sheet. A 32 pt well, 32 pt rows behind one wash-medium highlight, plain-text shortcuts, and
+// the コマンド / ファイルへ移動 chips.
+// rows: {title, detail, path (file modes show name + path), icon, keys:"⌘P", hint, slug}. A command row has one name, its
+// `title`, and shows `slug` (what the `clair` CLI calls it) while selected. A picker's row (repositories, branches) keeps `detail` and `hint`.
 C.CommandPalette = function CommandPalette(p) {
   var rows = p.rows || [], sel = p.selected || 0, mode = p.mode || "commands";
   return h(C.GlassPanel, { variant: "palette", className: "cl-palette", style: p.style },
     h("div", { className: "cl-palette-field" }, h("span", { style: { color: "var(--text-quiet)" } }, h(C.Icon, { name: "magnifyingglass", size: 14 })),
-      h("span", { className: "label", style: { flex: 1, color: p.query ? "var(--text-primary)" : "var(--text-quiet)" } }, p.query || ""),
-      h("span", { className: "detail", style: { color: "var(--text-quiet)" } }, rows.length + " 件")),
+      h("span", { className: "label", style: { flex: 1, color: p.query ? "var(--text-primary)" : "var(--text-quiet)" } }, p.query || (mode === "commands" ? "コマンドを探す" : ""))),
     h("div", { className: "cl-palette-list", role: "listbox" }, rows.map(function (r, i) {
       var on = i === sel;
       return h("div", { key: i, role: "option", "aria-selected": on, className: cx("cl-palette-row", on && "is-on") },
         r.path ? h("span", { className: "cl-palette-icon" }, h(C.FileIcon, { path: r.path, size: 12, ink: "var(--text-quiet)" }))
           : r.icon ? h("span", { className: "cl-palette-icon", style: { color: "var(--text-quiet)" } }, h(C.Icon, { name: r.icon, size: 12 })) : null,
-        h("span", { className: "label cl-ellipsis", style: { color: on ? "var(--text-primary)" : "var(--text-primary)" } }, r.path ? r.path.split("/").pop() : r.title),
+        h("span", { className: "label cl-ellipsis", style: { color: "var(--text-primary)" } }, r.path ? r.path.split("/").pop() : r.title),
         r.detail ? h("span", { className: "detail cl-ellipsis", style: { color: "var(--text-quiet)" } }, r.detail) : null,
         h("span", { style: { flex: 1 } }),
         r.path ? h("span", { className: "detail cl-ellipsis cl-head", style: { color: "var(--text-quiet)" } }, h("bdi", { dir: "ltr" }, r.path)) : null,
         r.hint ? h("span", { className: "detail", style: { color: "var(--text-quiet)" } }, r.hint) : null,
-        r.keys ? h("span", { className: "cl-keys" }, Array.from(r.keys).map(function (k, j) {
-          return h("span", { key: j, className: "cl-keycap detail", style: { color: on ? "var(--text-primary)" : "var(--text-quiet)" } }, k); })) : null);
+        r.slug && on ? h("span", { className: "cl-palette-slug" }, r.slug) : null,
+        r.keys || r.slug ? h("span", { className: "cl-palette-key detail" }, r.keys) : null);
     })),
     h("div", { className: "cl-palette-foot" }, [["commands", "コマンド"], ["files", "ファイルへ移動"]].map(function (m) {
       return h("span", { key: m[0], className: cx("cl-palette-mode detail-strong", mode === m[0] && "is-on") }, m[1]); })));
@@ -922,7 +922,7 @@ C.ChatTurn = function ChatTurn(p) {
   return h("div", { className: "cl-chat-assistant" }, (p.paragraphs || [p.text]).map(function (t, i) { return h("p", { key: i }, t); }));
 };
 
-// The chat composer: a chat-well at radius 14 with a chat-line edge. The input (16 pt, the chat type), then + (attach), the mode,
+// The chat composer: a chat-well at radius-card with a chat-line edge. The input (16 pt, the chat type), then + (attach), the mode,
 // context, model and the send circle (chat-ink, or a stop square while a turn runs).
 C.ChatComposer = function ChatComposer(p) {
   return h("div", { className: "cl-composer", style: p.style },
@@ -969,7 +969,7 @@ C.BoardColumn = function BoardColumn(p) {
 // the selected card is surface-active with a line-ring edge.
 // What Clair read of the card's PR (`gh pr view`): the label and colour of its CI, or that it merged or closed.
 var CI = { passing: ["CI 通過", "var(--success)"], failing: ["CI 失敗", "var(--danger)"], pending: ["CI 実行中", "var(--attention)"],
-  none: ["CI なし", "var(--text-quiet)"], merged: ["マージ済み", "var(--text-primary)"], closed: ["閉じた", "var(--text-quiet)"] };
+  none: ["CI なし", "var(--text-quiet)"], merged: ["マージ済み", "var(--debug-blue)"], closed: ["閉じた", "var(--text-quiet)"] };
 C.BoardCard = function BoardCard(p) {
   var lab = { running: ["実行中", "var(--success)"], blocked: [p.asking ? "判断待ち" : "承認待ち", "var(--attention)"], done: ["完了", "var(--text-quiet)"], failed: ["未完了", "var(--danger)"] }[p.state];
   var finished = p.state === "done" || p.state === "failed";
@@ -1076,12 +1076,12 @@ C.PaneMinimap = function PaneMinimap(p) {
         (p.panes || []).map(function (q, i) {
           return h("div", { key: i, className: cx("cl-pminimap-pane", q.focused && "is-focused"),
             style: { left: q.x * 100 + "%", top: q.y * 100 + "%", width: q.w * 100 + "%", height: q.h * 100 + "%" } },
-            q.icon ? h(C.Icon, { name: q.icon, size: 11 }) : null);
+            q.icon ? h(C.Icon, { name: q.icon, size: 13 }) : null);
         }),
         h("div", { className: "cl-pminimap-view", style: { left: view.x * 100 + "%", width: view.w * 100 + "%" } }))));
 };
 
-// ---- Mate (proposal: the messaging screen that replaces the board; no Swift view yet) ------------
+// ---- Mate (ClairMateViews.swift) ------------------------------------------------------------------
 // MateAvatar: a Project's Mate (canvas round 6, 48 目だけ). A rounded square in the Project's group colour with eyes only: no mouth,
 // no ornament. The eyes say the state (done ^ ^ with blush, blocked open, running lines, failed ×, idle closed); the name's
 // FNV-1a hash picks the open eyes' shape (round, tall, wide) and, with no group colour, one of the five colours.
@@ -1106,48 +1106,164 @@ C.MateAvatar = function MateAvatar(p) {
     h("svg", { width: size, height: size, viewBox: "0 0 40 40" }, h("rect", { width: 40, height: 40, rx: 9, fill: groupColor(color, 1) }), eyes, blush));
 };
 
-// MessageRow: one message in a Mate channel or thread. Avatar, author (the Mate wears a 「Mate」 tag), time, the text
-// (at most 140 characters: past that it shows the first 140 and 「続きを表示」, never a re-summary), then what hangs off it:
-// the thread line (state, replies, the latest line), the completion report (結果・確認・成果物・未了 + PR), attached files
-// (HTML / Markdown cards) and action buttons. `children` go under the text (a decision sheet in a thread).
-var MSG_STATE = { inbox: ["Inbox", "var(--text-quiet)"], running: ["作業中", "var(--success)"], blocked: ["判断待ち", "var(--attention)"],
-  done: ["完了", "var(--text-quiet)"], failed: ["未完了", "var(--danger)"] };
+// The words for where a request stands, each in its colour. Nothing else carries the state: no ground, no frame.
+var MATE_STATE = { inbox: ["未着手", "var(--text-quiet)"], running: ["作業中", "var(--success)"], blocked: ["あなた待ち", "var(--attention)"],
+  done: ["完了", "var(--text-quiet)"], failed: ["止まった", "var(--danger)"] };
+function quiet(cls, text) { return h("span", { className: cls }, text); }
 C.MateState = function MateState(p) {
-  var s = MSG_STATE[p.state] || MSG_STATE.inbox, tinted = p.state === "running" || p.state === "blocked" || p.state === "failed";
-  return h("span", { className: "cl-mate-state", style: { color: s[1],
-      background: tinted ? "color-mix(in srgb, " + s[1] + " 16%, transparent)" : "var(--wash-soft)" } },
-    p.state === "running" ? h("span", { className: "cl-dot", style: { background: s[1] } }) : null, s[0], p.elapsed ? " · " + p.elapsed : null);
+  var s = MATE_STATE[p.state] || MATE_STATE.inbox;
+  return h("span", { className: "cl-mate-state detail-strong", style: { color: s[1] } }, s[0]);
 };
+
+// faceRow: a request in the list. `ask` ({lead, text, options}) is a row that waits on the owner or stopped: the lead in its
+// colour, up to three lines, and the answers under it. `provider` is an agent started by hand; `folded` is the narrow list.
+C.MateRow = function MateRow(p) {
+  var ask = p.ask, s = MATE_STATE[p.state], tint = p.unread ? "var(--text-primary)" : p.state === "blocked" || p.state === "failed" ? s[1] : null;
+  var face = p.provider ? h("span", { className: "cl-mate-provider", style: { background: /claude/i.test(p.provider) ? "color-mix(in srgb, var(--provider-claude) 16%, transparent)" : "var(--wash-soft)" } }, h(C.ProviderIcon, { provider: p.provider, size: 20 }))
+    : h(C.MateAvatar, { name: p.project || p.who || "", color: p.color, state: p.state, size: 32 });
+  return h("div", { role: ask ? "group" : "button", tabIndex: 0, "aria-current": p.selected ? "true" : undefined, "aria-label": p.folded ? p.title + " " + (p.time || "") : undefined,
+    className: cx("cl-mate-row", p.selected && "is-selected", ask && "is-ask", p.folded && "is-folded") },
+    h("span", { className: "cl-mate-face" }, face, p.folded && tint ? h("i", { style: { background: tint } }) : null),
+    p.folded ? null : h("div", { className: "cl-mate-words" },
+      h("div", { className: "cl-mate-title" }, h("span", { className: cx("cl-ellipsis", p.unread || ask ? "label-strong" : "label") }, p.title),
+        h("span", { style: { flex: 1 } }), p.unread ? h("i", { className: "cl-mate-unread", role: "img", "aria-label": "未読" }) : null, quiet("cl-mate-time detail", p.time)),
+      ask ? h("div", { className: "cl-mate-ask detail" }, h("b", { style: { color: s ? s[1] : undefined } }, ask.lead), " " + (ask.text || ""))
+        : h("div", { className: "cl-mate-line detail cl-ellipsis" }, p.who, p.state && p.state !== "done" ? h("span", { style: { color: s[1] } }, " " + s[0]) : null, p.detail ? " · " + p.detail : null),
+      ask && ask.options ? h("div", { className: "cl-mate-chips" }, ask.options.map(function (o) { return h("button", { key: o, type: "button", className: "cl-btn cl-btn-normal is-strong" }, o); })) : null));
+};
+
+// header: one line. The face is already in the list and beside every message.
+C.MateThreadHeader = function MateThreadHeader(p) {
+  return h("div", { className: "cl-mate-header", style: p.style },
+    h("span", { className: "title cl-ellipsis", role: "heading", "aria-level": 2 }, p.title), quiet("detail cl-mate-who", p.who), h("span", { style: { flex: 1 } }),
+    h("button", { type: "button", className: "cl-mate-icon", "aria-label": "閉じる", title: "閉じる" }, h(C.Icon, { name: "xmark", size: 12, weight: 2.2 })));
+};
+
+// message: one message in a thread. `worked` folds the steps before it; without `author` it goes on from the one above.
+// `text` is a string (a blank line starts a paragraph); a card (MateReport, MateApproval, MateFile) goes in `children`.
 C.MessageRow = function MessageRow(p) {
-  var text = p.text || "", long = text.length > 140, t = p.thread, r = p.report;
-  return h("div", { className: cx("cl-msg", p.selected && "is-selected", p.compact && "is-compact") },
-    p.author === undefined ? h("span") : h(C.MateAvatar, { name: p.mate ? p.project || p.author : p.author, color: p.color, person: !p.mate, state: p.mate ? p.state || (t && t.state) : undefined, size: p.compact ? 28 : 36 }),
+  var fold = p.worked ? h("span", { className: "cl-mate-fold detail" }, p.worked, h(Chevron, { open: !!p.steps })) : null;
+  return h("div", { className: cx("cl-msg", !p.author && "is-more") },
+    p.author ? h(C.MateAvatar, { name: p.mate ? p.project || p.author : p.author, color: p.color, person: !p.mate, state: p.mate ? p.state || "done" : undefined, size: 32 }) : h("span"),
     h("div", { className: "cl-msg-body" },
-      h("div", { className: "cl-msg-head" },
-        h("span", { className: "label-strong", style: { color: "var(--text-primary)" } }, p.author),
-        (p.tag != null ? p.tag : p.mate ? "Mate" : "") ? h("span", { className: "cl-msg-tag" }, p.tag != null ? p.tag : "Mate") : null,
-        p.time ? h("span", { className: "detail cl-tabular", style: { color: "var(--text-quiet)" } }, p.time) : null,
-        p.state && !t ? h(C.MateState, { state: p.state }) : null),
-      text ? h("p", { className: "cl-msg-text" }, long ? text.slice(0, 140) + "…" : text,
-        long ? h("button", { type: "button", className: "cl-msg-more" }, "続きを表示") : null) : null,
-      p.children,
-      r ? h("div", { className: "cl-board-result label cl-msg-report" }, [
-        ["結果", r.result, "var(--text-primary)"], ["確認", r.checked, "var(--text-primary)"], ["成果物", r.output, "var(--text-primary)"],
-        ["未了", r.pending || "なし", r.pending ? "var(--attention)" : "var(--text-quiet)"],
-        r.pr ? ["PR", r.pr + " · " + (CI[r.ci] || CI.none)[0], (CI[r.ci] || CI.none)[1]] : null
-      ].filter(function (x) { return x && x[1]; }).map(function (x) { return [h("span", { key: x[0] }, x[0]), h("span", { key: x[0] + "v", style: { color: x[2] } }, x[1])]; })) : null,
-      (p.files || []).map(function (f, i) {
-        return h("div", { key: i, className: "cl-msg-file" },
-          h("span", { className: "cl-popover-tile" }, h(C.Icon, { name: f.kind === "md" ? "doc.text" : "rectangle", size: 13 })),
-          h("span", { className: "cl-msg-file-text" }, h("span", { className: "label-strong cl-ellipsis", style: { color: "var(--text-primary)" } }, f.title),
-            h("span", { className: "detail cl-ellipsis", style: { color: "var(--text-quiet)" } }, (f.kind === "md" ? "Markdown" : "HTML") + (f.note ? " · " + f.note : ""))),
-          h("span", { className: "label", style: { color: "var(--text-primary)" } }, "開く"));
+      p.author ? h("div", { className: "cl-msg-head" }, h("span", { className: "label-strong" }, p.author), quiet("detail cl-tabular cl-msg-quiet", p.time), fold) : fold,
+      p.steps ? h("div", { className: "cl-mate-steps detail" }, p.steps.map(function (s, i) { return h("span", { key: i }, s); })) : null,
+      p.text ? String(p.text).split("\n\n").map(function (s, i) { return h("p", { key: i, className: "cl-msg-text" }, s); }) : null,
+      p.children));
+};
+
+// working: the live row at the thread's foot.
+C.MateWorking = function MateWorking(p) {
+  return h("div", { className: "cl-msg" }, h(C.MateAvatar, { name: p.project || p.who, color: p.color, state: "running", size: 32 }),
+    h("div", { className: "cl-msg-body", style: { gap: 4 } },
+      h("div", { className: "cl-msg-head" }, h("span", { className: "label-strong" }, p.who + " が進めています"), quiet("detail cl-tabular cl-msg-quiet", p.time)),
+      p.doing ? h("span", { className: "cl-mate-fold detail", style: { gap: 8 } }, h("span", { style: { color: "var(--success)" } }, h(C.Icon, { name: p.icon || "sparkles", size: 10 })), p.doing, h(Chevron, { open: false })) : null));
+};
+
+// fileCard: what a request made. 60 high, its kind's colour on the tile alone.
+var MATE_KIND = { html: ["HTML", "var(--code-number)", "chevron.left.forwardslash.chevron.right"], md: ["Markdown", "var(--debug-blue)", "doc.text"], png: ["PNG", "var(--code-string)", "photo"], svg: ["SVG", "var(--code-string)", "photo"] };
+C.MateFile = function MateFile(p) {
+  var ext = p.name.split(".").pop().toLowerCase(), k = MATE_KIND[ext] || [ext.toUpperCase(), "var(--text-quiet)", "doc.text"];
+  return h("button", { type: "button", className: cx("cl-mate-file", p.on && "is-on"), title: "ペインで開く" },
+    h("span", { className: "cl-mate-file-tile", style: { color: k[1], background: "color-mix(in srgb, " + k[1] + " 22%, transparent)" } }, h(C.Icon, { name: k[2], size: 16 })),
+    h("span", { className: "cl-mate-file-words" }, h("span", { className: "label-strong cl-ellipsis" }, p.name), quiet("detail cl-msg-quiet", k[0])));
+};
+
+// report (ADR-0042): what came of it, how it was checked, what it made and what is left, then the PR and the files.
+C.MateReport = function MateReport(p) {
+  var tint = p.failed ? "var(--danger)" : "var(--success)", ci = p.ci !== "none" && CI[p.ci];
+  var rows = [["確認", p.checked], ["成果物", p.output], ["残り", p.pending]].filter(function (r) { return r[1]; });
+  return h("section", { className: "cl-mate-report" },
+    h("div", { className: "cl-mate-report-bar", style: { background: "color-mix(in srgb, " + tint + " 10%, transparent)" } },
+      h("span", { className: "cl-mate-report-mark", style: { background: tint } }, h(C.Icon, { name: p.failed ? "xmark" : "checkmark", size: 9, weight: 4 })),
+      h("span", { className: "label-strong", style: { color: tint } }, p.title || (p.failed ? "止まった" : "完了の報告"))),
+    h("div", { className: "cl-mate-report-body" }, p.note ? h("div", { className: "title cl-mate-report-note" }, p.note) : null,
+      rows.length ? h("dl", { className: "cl-mate-report-rows" }, rows.map(function (r) {
+        return h("div", { key: r[0] }, h("dt", { className: "detail-strong" }, r[0]), h("dd", { className: "label", style: r[0] === "残り" ? { color: "var(--attention)" } : null }, r[1])); })) : null,
+      p.pr ? h("button", { type: "button", className: "cl-mate-pr detail-strong", title: "PR を開く" }, h("span", { className: "cl-dot", style: { background: ci ? ci[1] : "var(--text-quiet)" } }),
+        "PR " + p.pr + (ci ? " · " + ci[0] : ""), h(C.Icon, { name: "arrow.up.right", size: 11, weight: 2.4 })) : null,
+      p.files ? h("div", { className: "cl-mate-files" }, p.files.map(function (f) { return h(C.MateFile, { key: f, name: f }); })) : null));
+};
+
+// approval: the agent asks in its terminal; the screen's last lines and the answers.
+C.MateApproval = function MateApproval(p) {
+  return h("section", { className: "cl-mate-card" }, h("p", { className: "cl-msg-text" }, "これを実行してよいか聞いています。"),
+    h("pre", { className: "cl-mate-screen" }, p.screen),
+    h("div", { className: "cl-row-gap" }, h(C.Button, { className: "is-tall is-strong" }, "拒否"), h(C.Button, { className: "is-tall is-strong" }, "ターミナルで開く"),
+      h("span", { style: { flex: 1 } }), h(C.Button, { variant: "solid" }, "許可")));
+};
+
+// decision: the question right above the reply box (it took the floating DecisionSheet's place). A click on its head folds it.
+C.MateQuestion = function MateQuestion(p) {
+  var many = p.kind === "multi", own = !!p.own, text = p.kind === "text", first = true;
+  var ready = p.ready != null ? p.ready : text || own ? !!p.answer : (p.options || []).some(function (o) { return o.picked; });
+  function field(value, placeholder) { return h("div", { className: "cl-mate-field label", style: { color: value ? "var(--text-primary)" : "var(--text-quiet)" } }, value || placeholder); }
+  function row(key, on, words, look) {
+    return h("div", { key: key, role: many && key !== "own" ? "checkbox" : "radio", "aria-checked": on, tabIndex: 0, className: cx("cl-mate-choice", on && "is-on") },
+      h("span", { style: { color: on ? "var(--text-primary)" : "var(--text-quiet)" } }, h(C.Icon, { name: many && key !== "own" ? (on ? "checkmark.square.fill" : "square") : on ? "largecircle.fill.circle" : "circle", size: 16 })),
+      h("div", { className: "cl-mate-choice-words detail" }, words),
+      look ? h("span", { className: "cl-mate-look", role: "button", tabIndex: 0, "aria-label": "見た目を開く", title: "見た目を開く" }, h(C.Icon, { name: "chevron.left.forwardslash.chevron.right", size: 13 })) : null);
+  }
+  var head = h("button", { type: "button", className: "cl-mate-q-head", "aria-expanded": !p.folded }, h("span", { className: cx("title", p.folded && "cl-ellipsis") }, p.prompt),
+    p.of ? quiet("detail cl-msg-quiet cl-tabular", p.of) : null, h(Chevron, { open: !p.folded }));
+  if (p.folded) return h("section", { className: "cl-mate-card cl-mate-q is-folded", style: p.style }, head);
+  var why = [p.context, p.impact].filter(Boolean).join(" ");
+  return h("section", { className: "cl-mate-card cl-mate-q", style: p.style }, head,
+    h("div", { className: "cl-mate-q-body" }, why ? h("p", { className: "label" }, why) : null, p.background ? h("p", { className: "label" }, "経緯: " + p.background) : null,
+      p.material ? h("div", null, h(C.Button, { icon: "chevron.left.forwardslash.chevron.right", className: "is-tall is-strong" }, "資料を開く")) : null,
+      (p.options || []).map(function (o) {
+        var reason = o.recommended && first && p.reason; if (o.recommended) first = false;
+        return row(o.label, !own && !!o.picked, [h("div", { key: "l", className: "cl-row-gap" }, h("span", { className: "label-strong" }, o.label), o.recommended ? h("span", { style: { color: "var(--success)" } }, "推奨") : null),
+          o.detail ? h("span", { key: "d" }, o.detail) : null, reason ? h("span", { key: "r" }, "推奨の理由: " + p.reason) : null], o.look);
       }),
-      p.actions ? h("div", { className: "cl-row-gap", style: { gap: 8 } }, p.actions.map(function (a, i) {
-        return h(C.Button, { key: i, variant: "normal", icon: a.icon }, a.label || a);
-      })) : null,
-      t ? h("button", { type: "button", className: "cl-msg-thread detail" },
-        h(C.MateState, { state: t.state, elapsed: t.elapsed }),
-        t.replies ? h("span", { style: { color: "var(--text-primary)", fontWeight: 600, whiteSpace: "nowrap" } }, t.replies + " 件の返信") : null,
-        t.last ? h("span", { className: "cl-ellipsis", style: { color: "var(--text-quiet)" } }, t.last) : null) : null));
+      text ? null : row("own", own, [h("span", { key: "l", className: "label-strong" }, "自分の答え"), h("span", { key: "d" }, "どの選択肢でもない答えを下に書く")]),
+      text || own ? null : field(p.note, "補足(任意)"),
+      (p.thread || []).map(function (m, i) { return h("p", { key: i, className: "label", style: m.owner ? null : { color: "var(--text-primary)" } }, m.name + ": " + m.text); }),
+      p.waiting ? h("span", { className: "detail" }, p.waiting + " の返事を待っています") : null),
+    text || own ? field(p.answer, "答えを書く") : null,
+    p.mode ? h("div", { className: "cl-row-gap", style: { alignItems: "flex-end" } }, field(p.draft, p.mode === "sendBack" ? "突き返す理由(agent が問を書き直して出し直します)" : "この問について聞く"),
+      h(C.Button, { variant: "primary", className: "is-tall is-strong", disabled: p.mode !== "sendBack" && !p.draft }, p.mode === "sendBack" ? "突き返す" : "送る")) : null,
+    h("div", { className: "cl-mate-q-foot label" }, h("button", { type: "button", className: "cl-mate-word", style: p.mode === "consult" ? { color: "var(--text-primary)" } : null }, "質問する"),
+      h("button", { type: "button", className: "cl-mate-icon is-round", "aria-label": "任せる・突き返す・見送る", title: "任せる・突き返す・見送る" }, h(C.Icon, { name: "ellipsis", size: 15, weight: 2.6 })),
+      h("span", { style: { flex: 1 } }), h(C.Button, { variant: "solid", disabled: !ready }, "これで決める", h("span", { className: "detail" }, "⌘↩"))));
+};
+
+// standing: where the request stands and what opens of it, right on the box. All words.
+C.MateStanding = function MateStanding(p) {
+  function word(t, ink) { return h("button", { key: t, type: "button", className: "cl-mate-word detail", style: ink ? { color: ink } : null }, t); }
+  return h("div", { className: "cl-mate-standing", style: p.style }, h(C.MateState, { state: p.state }), h("span", { style: { flex: 1 } }),
+    p.files ? word("ファイル " + p.files) : null, p.subagents ? word("サブエージェント " + p.subagents) : null,
+    p.context ? word("文脈 " + p.context + "k", p.context >= 300 ? "var(--attention)" : null) : null, p.terminal === false ? null : word("ターミナル"));
+};
+
+// MateBox: the reply box. The words look as they will be sent; there is no format strip.
+C.MateReply = function MateReply(p) {
+  return h("div", { className: "cl-mate-reply", style: p.style }, h("div", { className: cx("cl-mate-box", p.focused && "is-focused") },
+    h("button", { type: "button", className: "cl-mate-icon", "aria-label": "ファイルを添える", title: "ファイルを添える" }, h(C.Icon, { name: "plus", size: 15 })),
+    h("div", { className: "cl-mate-input body", style: { color: p.text || p.children ? "var(--text-primary)" : "var(--text-quiet)" } }, p.children || p.text || p.placeholder || "Sage に返信"),
+    h("span", { className: "cl-mate-model" }, p.model || "Opus", h("span", { className: "cl-msg-quiet" }, "· " + (p.effort || "高"))),
+    p.terminal ? h("button", { type: "button", className: "cl-mate-icon", "aria-label": "ターミナルの入力欄を出す", title: "ターミナルの入力欄を出す" }, h(C.Icon, { name: "terminal", size: 15 })) : null,
+    p.running ? h("button", { type: "button", className: "cl-mate-icon is-stop", "aria-label": "止める", title: "止める" }, h("i")) : null,
+    h("button", { type: "button", className: cx("cl-mate-send", (p.text || p.children) && "is-ok"), disabled: !(p.text || p.children), "aria-label": "送る", title: "送る" }, h(C.Icon, { name: "arrow.up", size: 15, weight: 3 }))),
+    p.text || p.children ? quiet("cl-mate-hint detail", "⇧↩ で改行") : null);
+};
+
+// ---- Changes (ClairReviewViews.swift ReviewSidebar, CommitBox) -------------------------------------
+// Two lists, what the next commit takes and what it leaves. A file is one line with its folder beside the name.
+// files: {path, badge: "U" | "A" | "M" | "D", selected}.
+C.ChangesList = function ChangesList(p) {
+  var staged = p.staged || [], ok = staged.length > 0 && !!p.message;
+  function list(title, sign, files) {
+    return files.length ? [h(C.SidebarHeading, { key: title, title: title, count: files.length, accessory: sign })].concat(files.map(function (f) {
+      var parts = f.path.split("/"), name = parts.pop(), ink = f.badge === "D" ? "danger" : f.badge === "M" ? "attention" : "success";
+      return h("div", { key: title + f.path, className: "cl-row-wrap" }, h("button", { type: "button", className: cx("cl-row cl-change", f.selected && "is-selected"), "aria-current": f.selected ? "true" : undefined },
+        h("span", { className: "cl-row-icon" }, h(C.FileIcon, { path: name, size: 10, ink: f.selected ? "var(--text-primary)" : "var(--text-quiet)" })), h("span", { className: "cl-change-name" }, name),
+        h("span", { className: "cl-row-detail cl-ellipsis", style: { flex: 1 } }, parts.slice(-2).join("/")), h("span", { className: "detail-strong", style: { color: "var(--" + ink + ")" } }, f.badge || "M")));
+    })) : null;
+  }
+  return h("div", { className: "cl-changes" },
+    h("div", { className: "cl-changes-commit" }, h(C.TextField, { multiline: true, sidebar: true, value: p.message, placeholder: "コミットメッセージ" }),
+      h(C.Button, { variant: "solid", disabled: !ok }, staged.length ? staged.length + " 件をコミット" : "コミット")),
+    h("div", { className: "cl-changes-list" }, list("ステージ済み", "−", staged), list("変更", "+", p.changes || [])),
+    h("button", { type: "button", className: "cl-changes-foot label-strong", "aria-label": "コミットグラフを開く" }, "履歴", h("span", { style: { flex: 1 } }), h(C.Icon, { name: "chevron.right", size: 11, weight: 2.6 })));
 };

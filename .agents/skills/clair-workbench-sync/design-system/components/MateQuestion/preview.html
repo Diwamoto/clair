@@ -1,0 +1,16 @@
+<!-- @dsCard group="Mate" height=900 -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>MateQuestion</title><style>html,body,#root{height:100%;margin:0}</style></head>
+<body>
+<div id="root" class="cl-stage "></div>
+<script>
+  var X = window.Clair, h = React.createElement;
+  ReactDOM.createRoot(document.getElementById('root')).render(h('div', { style: { width: 640, background: 'var(--canvas)', borderRadius: 16, padding: '8px 0', display: 'flex', flexDirection: 'column' } },
+    h(X.MateQuestion, { prompt: 'Mac で読んだ通知は、iPhone でもすべて既読にしていいですか？', of: '1 / 2', context: 'いまは同じ通知を二度見ることになっているためです。', impact: '決めると、既読の記録を Mac 側にまとめて持ちます。', background: '通知の既読を Mac と iPhone で揃える依頼です。', reason: '通知パネルとロック画面の両方で、二度読まずに済むため。',
+      options: [{ label: 'はい、すべて既読にする', detail: 'daemon が既読の一覧を持ち、両方に配る', recommended: true, picked: true, look: true }, { label: 'あなた待ちの通知だけ', detail: '判断が要るものだけを揃える' }, { label: '同期しない' }] }),
+    h(X.MateQuestion, { prompt: 'この札の名前は何にしますか？', kind: 'text', mode: 'consult' }),
+    h(X.MateQuestion, { prompt: 'Mac で読んだ通知は、iPhone でもすべて既読にしていいですか？', of: '1 / 2', folded: true })));
+</script>
+</body>
+</html>

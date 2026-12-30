@@ -1,0 +1,13 @@
+<!-- @dsCard group="Mate" height=80 -->
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>MateThreadHeader</title><style>html,body,#root{height:100%;margin:0}</style></head>
+<body>
+<div id="root" class="cl-stage "></div>
+<script>
+  var X = window.Clair, h = React.createElement;
+  ReactDOM.createRoot(document.getElementById('root')).render(h('div', { style: { width: 640, background: 'var(--canvas)', borderRadius: 16,  } },
+    h(X.MateThreadHeader, { title: 'ステータスバーの CPU 表示', who: 'Sage · clair' })));
+</script>
+</body>
+</html>
