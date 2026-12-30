@@ -67,11 +67,13 @@ test_integration_packages() {
   # the async bridges they wait on never ran, hanging the job. --num-workers did not cap it.
   # One process per suite, listed by `swift test list` so none is missed: a test process prints its results only when
   # it exits, so one run of everything that hangs would leave no trace of the suite it hung in.
-  local suites suite
+  # A test outside any suite is listed as `name()`, so its parentheses need escaping too or the filter matches nothing.
+  local suites suite pattern
   suites="$(swift test --package-path "$core_package" list | grep '^ClairCoreIntegrationTests[./]' | sed 's#/.*##' | sort -u)"
   for suite in $suites; do
     printf '== %s\n' "$suite"
-    swift test --package-path "$core_package" --skip-build --no-parallel --filter "^${suite//./\\.}/"
+    pattern="$(printf '%s' "$suite" | sed 's/[.()]/\\&/g')"
+    swift test --package-path "$core_package" --skip-build --no-parallel --filter "^$pattern/"
   done
 }
 
