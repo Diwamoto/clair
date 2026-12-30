@@ -54,8 +54,9 @@ USAGE = {
     "wash-strong": "What is pressed, and a control that is on.",
 }
 
-# ponytail: the components and the canvas screens still say the names ADR-0047 retired; each is the step that took its
-# place. Drop an entry when nothing under design-system/ or on the canvas uses it.
+# ponytail: the canvas screens still say the names ADR-0047 retired; each is the step that took its place. They go into
+# tokens.css alone (the design system's page rebuilds that file from tokens.json), so nothing under design-system/ may
+# use one: main() checks. Drop both tables once no canvas screen uses them.
 ALIASES = {
     "text-secondary": "text-primary", "text-tertiary": "text-quiet", "text-muted": "text-quiet", "chrome-ink": "text-primary",
     "code-bright": "text-primary", "code-comment": "text-quiet",
@@ -271,6 +272,9 @@ def main(root: pathlib.Path, out: pathlib.Path) -> None:
     bundle = f"/* @ds-bundle: {header} */\n(function () {{\n{icon_table(root)}{body}\n}})();\n"
     assert "</script" not in bundle and "<!--" not in bundle
     (proj / "components/bundle.js").write_text(bundle)
+    used = "".join(f.read_text() for f in proj.rglob("*") if f.suffix in (".css", ".js", ".html", ".md") and f.name != "tokens.css")
+    old = [n for n in ALIASES if re.search(rf"(var\(--|`){n}\b(?!-)", used)]
+    assert not old, f"retired token names in design-system/: {old}"
     print(f"{len(tokens['color']['tokens'])} colours, {len(tokens['spacing']['tokens'])} lengths, "
           f"{len(tokens['radius']['tokens'])} radii, {len(names)} components → {proj}")
 

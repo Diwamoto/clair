@@ -12,10 +12,10 @@ Clair is a native macOS workbench for running coding agents beside an editor and
 
 ### Material: Liquid Glass, always dark
 
-- The window is a black wallpaper (`glass-wallpaper-top` → `glass-wallpaper-bottom`, with a `glass-wallpaper-glow` at 15% / 10%). Chrome floats on it as glass panels inset `glass-inset` (10) from each other and from the window edge.
-- A glass panel (sidebar, activity rail) is `glass-panel-fill` over a 28 pt blur at 170% saturation, with a `glass-edge` hairline, a `glass-rim` top highlight, `radius-panel` (16) and `shadow-panel`. Use `Clair.GlassPanel variant="panel"`.
-- An overlay (menu, notice, dialog) is a sheet: `glass-sheet-fill`, the same blur, edge and rim, `radius-card` (12), `shadow-overlay`. The centred 560 pt overlays (palette, quick open) take `glass-sheet-radius` (18).
-- Reading surfaces are never see-through. The editor, terminal, diff and every split pane sit on opaque `canvas` (#282c34) in a pane card of `glass-panel-radius`. A focused pane's edge is `glass-rim`; others are `glass-edge`. The chat pane alone sits a step darker on `chat-ground`.
+- The window is a black wallpaper (`glass-wallpaper-top` → `glass-wallpaper-bottom`, with a `glass-wallpaper-glow` at 15% / 10%). Chrome floats on it as glass panels inset `glass-inset` (8) from each other and from the window edge.
+- A glass panel (sidebar, activity rail) is `glass-panel-fill` over a 28 pt blur at 170% saturation, with a `line-edge` hairline, a `glass-rim` top highlight, `radius-panel` (16) and `shadow-panel`. Use `Clair.GlassPanel variant="panel"`.
+- An overlay (menu, notice, dialog) is a sheet: `glass-sheet-fill`, the same blur, edge and rim, `radius-card` (12), `shadow-overlay`. The centred 560 pt overlays (palette, quick open) take `radius-panel` (16).
+- Reading surfaces are never see-through. The editor, terminal, diff and every split pane sit on opaque `canvas` (#282c34) in a pane card of `radius-panel`. A focused pane's edge is `glass-rim`; others are `line-edge`. The chat pane alone sits a step darker on `chat-ground`.
 - The Mac always draws dark. The light theme exists only for the iOS app when the phone is in light mode. With 「透明度を下げる」 on, the system makes the materials opaque; Clair has no switch of its own.
 
 ### Colour carries meaning, never decoration
@@ -40,16 +40,16 @@ Clair is a native macOS workbench for running coding agents beside an editor and
 ### Space, size, shape
 
 - Spacing steps are 4 / 8 / 12 / 16 / 24 / 32 / 48 (`space-*`): 4 inside a control, 8 between things that belong together, 12 inside a card, 16 a panel's gutter. The status bar and the breadcrumb keep their own sizes (owner, 2026-12-30). A row or control takes one of three heights: `row-compact` 24, `row-control` 32, `row-large` 48.
-- The frame: a `chrome-titlebar` of 48 above, a `chrome-status-bar` of 26 below, and a `chrome-activity-bar-width` column of 48 on the left. The sidebar defaults to `sidebar-width` 288.
+- The frame: a `chrome-titlebar` of 48 above, a `chrome-status-bar` of 26 below, and a column of 48 on the left for the activity bar. The sidebar defaults to `sidebar-width` 288.
 - Radii: `radius-control` 8, `radius-card` 12 (overlays too), `radius-panel` 16. An inner radius is the outer radius minus the padding between them.
-- Anything you press is a capsule (`radius-pill`): tabs, buttons, segmented controls, status bar items. A surface has at most one primary: `text-primary` as its fill, dark words. Any other is `wash-soft`, `wash-strong` when on. A destructive action is weight 600, not red.
+- Anything you press is a capsule (`radius-pill`): tabs, buttons, segmented controls, status bar items. A surface has at most one filled primary (`Clair.Button variant="solid"`): `text-primary` as its fill, dark words, `row-control` high. Any other button is `wash-soft`; one that is on, and the confirm of a dialog, is `wash-strong`. A destructive action is weight 600, not red.
 - Where you type is a well cut into the glass (`glass-well-fill` + `line-separator`), never a raised box. The titlebar search is a 32 pt pill well; other fields take `radius-card`, and sidebar fields `radius-control`.
 - Don't draw 1 pt rules under the titlebar, above the status bar, or between tabs and groups. Space separates them. A pane header keeps a `line-separator` bottom rule.
 
 ### States and motion
 
-- Hover: `wash-selected` over the control, fading in over `duration-overlay` (90 ms). Pressed: `wash-strongest` and a scale of `scale-press` (0.97), without bounce.
-- Focus: a `line-ring` outline.
+- Hover: `wash-soft` over the control, fading in over `duration-overlay` (90 ms). Pressed: `wash-strong` and a scale of `scale-press` (0.97), without bounce.
+- Focus: a `line-focus` outline.
 - An empty section or panel: one `Clair.SidebarState` (a tile, what is empty, how to fill it), never a bare muted sentence. `Clair.SidebarNote` is for loading and passing states.
 - Budgets: a screen change takes `duration-screen` (160 ms); an overlay, panel or menu takes `duration-overlay` (90 ms). Overlays open from 0.97 scale near the pointer, and closing is not animated. With reduced motion, everything stops.
 - Back of the line: the Mate list's foot is the near end and its top the far one. When the owner sends words into a request, its row sinks (scale 0.9, opacity 50%), passes behind the other rows to the top and comes up again there, in 0.5 s with no bounce, while the others close up. Only sending moves rows this way: a search, a poll or a drop reorders at once.
@@ -63,8 +63,8 @@ Clair is a native macOS workbench for running coding agents beside an editor and
 
 ## Building screens
 
-- Put a screen on `Clair.Wallpaper`. Lay out the `Clair.Titlebar` (48), then the `Clair.ActivityBar` (48 wide), a `Clair.SidebarPanel` and the pane cards (`Clair.Pane`) inset by 10, then the `Clair.StatusBar` (26).
-- Open each sidebar panel with its head (`SidebarPanel` `title`/`icon`), and build it from `SidebarHeading`, `SidebarRow`, `SidebarState`, `SidebarNote` and `SidebarAction`. They share one geometry: an 8 pt inset, 26 pt rows, text at 16 pt, 12 pt per level.
+- Put a screen on `Clair.Wallpaper`. Lay out the `Clair.Titlebar` (48), then the `Clair.ActivityBar` (48 wide), a `Clair.SidebarPanel` and the pane cards (`Clair.Pane`) inset by 8, then the `Clair.StatusBar` (26).
+- Open each sidebar panel with its head (`SidebarPanel` `title`/`icon`), and build it from `SidebarHeading`, `SidebarRow`, `SidebarState`, `SidebarNote` and `SidebarAction`. They share one geometry: an 8 pt inset, 24 pt rows, text at 16 pt, 16 pt per level.
 
 - The Mate screen (proposal, replaces the board): a channel = a Project, a thread = one request = one card = one agent session. Compose it from `MessageRow`, `MateAvatar`, `MateState` and the sidebar parts; a thread's reply box is `ChatComposer`, a question in a thread is a `DecisionSheet` inside the message. Messages hold at most 140 characters; longer content is an attached HTML or Markdown file.
 
@@ -72,7 +72,7 @@ Clair is a native macOS workbench for running coding agents beside an editor and
 
 - Namespace `Clair`: the bundle sets `window.Clair`, and every component is `Clair.<Name>` (for example `Clair.Titlebar`, `Clair.Pane`, `Clair.DecisionSheet`). The components are React 18 function components that read `window.React` at render time.
 - Load order on a Design canvas: `tokens.css`, then `components/bundle.css`, then `components/bundle.js`. React comes from the page.
-- A screen is a 1440 × 900 Mac window: `Clair.Wallpaper` with `className="is-screen"` (a flex column of that size). Then lay out the titlebar, the activity bar, the sidebar panel and the panes 10 apart, and the status bar, as described in Building screens.
+- A screen is a 1440 × 900 Mac window: `Clair.Wallpaper` with `className="is-screen"` (a flex column of that size). Then lay out the titlebar, the activity bar, the sidebar panel and the panes 8 apart, and the status bar, as described in Building screens.
 - An `x-import`'s `style` keeps only `position`, `inset` / `top` / `right` / `bottom` / `left`, `width`, `height`, `z-index` and `transform`; the canvas runtime drops everything else (`flex`, `margin`, `padding`, `display`). So put layout on a plain `div` around it and give the `x-import` `style="width: 100%; height: 100%"` (or absolute coordinates for an overlay). A styled `x-import` is a sized slot, and surfaces (Pane, SidebarPanel, GlassPanel `pane`, DiffView, CodeView, Terminal, Home, NoticePanel, QuickLook, FileColumn, DecisionSheet, Scrim, SettingsInspector) fill it. Without a style it is `display: contents`. Inside a Pane or Quick Look, the code, terminal, diff and home views fill the body. Overlays (palette, menus, sheets, notices) are positioned by the screen, absolutely, where the app puts them. A sized slot stretches a Button to its width. Because `flex-shrink` is dropped too, a fixed-width column in a row that overflows needs a `flex: none` wrapper.
 - `from` is reserved on `x-import` (it names a module), so no component prop may be called `from`.
 - Light mode applies to the iOS app only. Mac screens are always drawn with the dark theme.

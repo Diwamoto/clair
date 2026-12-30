@@ -6,6 +6,6 @@ A Project's Mate: the face its messages and requests wear (the Mate screen that 
 - The eyes say the state: done `^ ^` with a `danger` blush at 55%, blocked (あなた待ち) open eyes with a highlight, running two lines, failed `×`, idle / inbox closed. A Mate in a list shows the state of its sessions that most needs you (blocked > failed > running > done).
 - Motion (the app): running bobs 2 pt over 1.6 s, blocked tilts every 2.4 s; reduced motion stops both.
 - 36 in a Mate list row, 5 from the row's edges (owner 2026-12-23), and in a thread, 28 in a MessageRow, 24 in a thread header, 20 in the Mate list, 18 in a sidebar row (SidebarRow `avatar`), 16 in the status bar.
-- `person`: the owner. A `surface-active` tile with a `line-strong` edge and the initial in `text-secondary`, weight 600. No colour.
+- `person`: the owner. A `surface-active` tile with a `line-edge` edge and the initial in `text-primary`, weight 600. No colour.
 - Persona is the name and this face only; no tone of voice.
 - Props: `name`, `color`, `state`, `person`, `size`.
