@@ -229,7 +229,8 @@ func diffReviewDuplicateRefreshChangedFilesJoinsInFlightRequest() async throws {
   async let first = controller.refreshChangedFiles()
   await startedGate.wait()
   async let second = controller.refreshChangedFiles()
-  await n06WaitUntil { await reader.changedFileCallCount >= 1 }
+  // Joining shows nowhere, so give the second request time to arrive while the first is still held.
+  try await Task.sleep(for: .milliseconds(200))
   await gate.open()
   _ = try await (first, second)
 
@@ -265,7 +266,8 @@ func diffReviewDuplicateSelectFileJoinsInFlightRequest() async throws {
   async let first = controller.selectFile(trackedPath)
   await startedGate.wait()
   async let second = controller.selectFile(trackedPath)
-  await n06WaitUntil { await (reader.diffCallCountByKey["working_tree:tracked.txt"] ?? 0) >= 1 }
+  // Joining shows nowhere, so give the second request time to arrive while the first is still held.
+  try await Task.sleep(for: .milliseconds(200))
   await gate.open()
   _ = try await (first, second)
 
