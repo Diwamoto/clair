@@ -1,3 +1,4 @@
+import ClairShared
 import CryptoKit
 import Foundation
 
@@ -245,11 +246,10 @@ public enum ClairUpdater {
     try fm.createDirectory(at: staging, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
     do {
       #if os(macOS)
-      let p = Process()
-      p.executableURL = URL(fileURLWithPath: "/usr/bin/ditto"); p.arguments = ["-x", "-k", archive.path, staging.path]
-      p.standardInput = FileHandle.nullDevice; p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice
-      try p.run(); p.waitWithoutRunLoop()
-      guard p.terminationStatus == 0 else { throw ClairUpdateError.installFailed("ditto exited \(p.terminationStatus)") }
+      guard let ditto = ClairCommand.run("/usr/bin/ditto", ["-x", "-k", archive.path, staging.path]) else {
+        throw ClairUpdateError.installFailed("ditto did not start")
+      }
+      guard ditto.status == 0 else { throw ClairUpdateError.installFailed("ditto exited \(ditto.status)") }
       #else
       throw ClairUpdateError.installFailed("updates are macOS-only")
       #endif

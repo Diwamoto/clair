@@ -1,5 +1,6 @@
 import ClairEditorCore
 import ClairEditorView
+import ClairShared
 import Foundation
 import JSONRPC
 import LanguageServerProtocol
@@ -130,19 +131,9 @@ extension LanguageServerCommand {
   /// minimal `PATH` may miss: `~/go/bin` (`go install`), `~/.cargo/bin` (rustup), Homebrew (npm -g and brew
   /// both land there with Homebrew's node). Spawned servers get this `PATH`.
   public static let loginPath: String = {
-    let p = Process()
-    let out = Pipe()
-    p.executableURL = URL(fileURLWithPath: "/bin/zsh")
-    p.arguments = ["-lc", "printf %s \"$PATH\""]
-    p.standardOutput = out
-    p.standardError = FileHandle.nullDevice
-    p.standardInput = FileHandle.nullDevice
     var path = ProcessInfo.processInfo.environment["PATH"] ?? "/usr/bin:/bin"
-    if (try? p.run()) != nil {
-      let data = out.fileHandleForReading.readDataToEndOfFile()
-      p.waitUntilExit()
-      if p.terminationStatus == 0, let s = String(data: data, encoding: .utf8), !s.isEmpty { path = s }
-    }
+    if let r = ClairCommand.run("/bin/zsh", ["-lc", "printf %s \"$PATH\""]), r.status == 0,
+      let s = String(data: r.out, encoding: .utf8), !s.isEmpty { path = s }
     let home = NSHomeDirectory()
     return [path, home + "/go/bin", home + "/.cargo/bin", "/opt/homebrew/bin", "/usr/local/bin"].joined(separator: ":")
   }()

@@ -1,3 +1,4 @@
+import ClairShared
 import Foundation
 
 public struct WorkbenchDiffTab: Sendable, Codable, Hashable {

@@ -1,5 +1,7 @@
 #if os(macOS)
 
+  import ClairShared
+
   import ClairWorkspace
   import Darwin
   import Foundation
@@ -175,27 +177,12 @@
 
     /// Output of a successful run (trimmed), nil when it fails to start or exits non-zero.
     public static func run(_ executable: URL, _ arguments: [String], input: String? = nil) -> String? {
-      let process = Process()
-      process.executableURL = executable
-      process.arguments = arguments
-      var environment = ProcessInfo.processInfo.environment
-      environment["GH_PROMPT_DISABLED"] = "1"
-      environment["NO_COLOR"] = "1"
-      process.environment = environment
-      let stdout = Pipe()
-      let stdin = Pipe()
-      process.standardOutput = stdout
-      process.standardError = FileHandle.nullDevice
-      process.standardInput = input == nil ? FileHandle.nullDevice : stdin
-      guard (try? process.run()) != nil else { return nil }
-      if let input {
-        stdin.fileHandleForWriting.write(Data(input.utf8))
-        try? stdin.fileHandleForWriting.close()
-      }
-      let output = stdout.fileHandleForReading.readDataToEndOfFile()
-      process.waitUntilExit()
-      guard process.terminationStatus == 0 else { return nil }
-      return String(decoding: output, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+      guard
+        let r = ClairCommand.run(
+          executable.path, arguments, environment: ["GH_PROMPT_DISABLED": "1", "NO_COLOR": "1"],
+          input: input.map { Data($0.utf8) }), r.status == 0
+      else { return nil }
+      return String(decoding: r.out, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     // MARK: context

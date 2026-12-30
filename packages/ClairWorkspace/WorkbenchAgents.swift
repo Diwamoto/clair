@@ -1,3 +1,4 @@
+import ClairShared
 import Foundation
 
 // V07: agent launch profiles. An agent is a raw terminal running the unmodified TUI in the
@@ -144,14 +145,9 @@ public struct AgentRun: Sendable {
   static func pruneSandboxes(keep: Set<String>) {
     #if os(macOS)
     DispatchQueue.global(qos: .utility).async {
-      let p = Process(), out = Pipe()
-      p.executableURL = URL(fileURLWithPath: "/bin/zsh")
       // ponytail: skips when sbx is missing instead of starting its daemon just to find nothing.
-      p.arguments = ["-lc", "command -v sbx >/dev/null && sbx ls -q 2>/dev/null"]
-      p.standardOutput = out; p.standardError = FileHandle.nullDevice
-      guard (try? p.run()) != nil else { return }
-      let listed = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-      p.waitUntilExit()
+      guard let r = ClairCommand.run("/bin/zsh", ["-lc", "command -v sbx >/dev/null && sbx ls -q 2>/dev/null"]) else { return }
+      let listed = String(decoding: r.out, as: UTF8.self)
       staleSandboxes(listed, keep: keep).forEach(removeSandbox)
     }
     #endif

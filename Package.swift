@@ -159,6 +159,7 @@ let clairTargets: [Target] = [
     dependencies: [
       "ClairEditorCore",
       "ClairEditorView",
+      "ClairShared",
       "ClairEditorLanguageGo",
       "ClairEditorLanguageJSON",
       "ClairEditorLanguageJavaScript",

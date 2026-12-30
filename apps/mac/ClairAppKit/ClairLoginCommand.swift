@@ -1,4 +1,5 @@
 import ClairEditorLanguage
+import ClairShared
 import Foundation
 
 /// A command-line tool the user installed (`gh`, `claude`), run with their login shell's PATH: an app launched from the
@@ -6,16 +7,10 @@ import Foundation
 enum ClairLoginCommand {
   /// `errors`: stderr joins the output, for a message to show; off, the output stays clean JSON.
   static func run(_ arguments: [String], errors: Bool = false) -> (ok: Bool, out: Data) {
-    let process = Process(), output = Pipe()
-    process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-    process.arguments = arguments
-    process.environment = ProcessInfo.processInfo.environment.merging(["PATH": LanguageServerCommand.loginPath]) { $1 }
-    process.standardOutput = output
-    process.standardError = errors ? output : FileHandle.nullDevice
-    guard (try? process.run()) != nil else { return (false, Data("\(arguments[0]) が見つかりません".utf8)) }
-    let data = output.fileHandleForReading.readDataToEndOfFile()
-    process.waitUntilExit()
-    return (process.terminationStatus == 0, data)
+    guard let r = ClairCommand.run(
+      "/usr/bin/env", arguments, environment: ["PATH": LanguageServerCommand.loginPath], errors: errors)
+    else { return (false, Data("\(arguments[0]) が見つかりません".utf8)) }
+    return (r.status == 0, r.out)
   }
 
   /// `claude <arguments>` for `ClairClaudePlugin`, its output as text.

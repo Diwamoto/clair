@@ -123,19 +123,8 @@ struct ProviderQuota: Sendable, Equatable {
   /// The Keychain item Claude Code writes on macOS (via `security`, so reading it the same way needs no prompt),
   /// or `~/.claude/.credentials.json` where Claude Code keeps it as a file.
   static func claudeCredentials() -> [String: Any]? {
-    let process = Process()
-    let output = Pipe()
-    process.executableURL = URL(fileURLWithPath: "/usr/bin/security")
-    process.arguments = ["find-generic-password", "-s", "Claude Code-credentials", "-w"]
-    process.standardOutput = output
-    process.standardError = FileHandle.nullDevice
-    var data: Data?
-    if (try? process.run()) != nil {
-      data = output.fileHandleForReading.readDataToEndOfFile()
-      process.waitUntilExit()
-      if process.terminationStatus != 0 { data = nil }
-    }
-    data = data ?? (try? Data(
+    let item = ClairCommand.run("/usr/bin/security", ["find-generic-password", "-s", "Claude Code-credentials", "-w"])
+    let data = item.flatMap { $0.status == 0 ? $0.out : nil } ?? (try? Data(
       contentsOf: FileManager.default.homeDirectoryForCurrentUser.appending(path: ".claude/.credentials.json")))
     return data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
   }
