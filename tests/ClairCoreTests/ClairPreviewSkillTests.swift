@@ -21,7 +21,7 @@ final class ClairPreviewSkillTests: XCTestCase {
   func testBundleBacksUpEditedSkillAndUpdates() throws {
     let home = URL.temporaryDirectory.appending(path: "clair-skills-\(UUID().uuidString)")
     defer { try? FileManager.default.removeItem(at: home) }
-    let edited = ClairSkills.todoTargets(home)[0]
+    let edited = ClairSkills.file(ClairTodoSkill.name, home: home)
     try FileManager.default.createDirectory(at: edited.deletingLastPathComponent(), withIntermediateDirectories: true)
     try "old".write(to: edited, atomically: true, encoding: .utf8)
     try ClairSkills.install(home: home)

@@ -8,22 +8,27 @@ final class ClairAgentSkillTests: XCTestCase {
     XCTAssertEqual(ClairAgentSkill.markdown, try String(contentsOf: repo, encoding: .utf8))
   }
 
-  func testInstallWritesEveryTarget() throws {
+  func testInstallWritesEverySkill() throws {
     let home = URL.temporaryDirectory.appending(path: "clair-skill-\(UUID().uuidString)")
-    XCTAssertFalse(ClairAgentSkill.isInstalled(home: home))
-    try ClairAgentSkill.install(home: home)
-    XCTAssertTrue(ClairAgentSkill.isInstalled(home: home))
+    defer { try? FileManager.default.removeItem(at: home) }
+    XCTAssertFalse(ClairSkills.isInstalled(home: home))
+    try ClairSkills.install(home: home)
+    XCTAssertTrue(ClairSkills.isInstalled(home: home))
+    for s in ClairSkills.all {
+      XCTAssertEqual(try String(contentsOf: ClairSkills.file(s.name, home: home), encoding: .utf8), s.markdown)
+    }
   }
 
   func testUninstallRemovesOnlyUnmodifiedSkills() throws {
     let home = URL.temporaryDirectory.appending(path: "clair-skill-\(UUID().uuidString)")
-    try ClairAgentSkill.install(home: home)
-    let target = ClairAgentSkill.targets(home: home)[0]
-    try ClairAgentSkill.uninstall(home: home)
+    defer { try? FileManager.default.removeItem(at: home) }
+    let target = ClairSkills.file(ClairAgentSkill.name, home: home)
+    try ClairSkills.install(home: home)
+    try ClairSkills.uninstall(home: home)
     XCTAssertFalse(FileManager.default.fileExists(atPath: target.deletingLastPathComponent().path))
-    try ClairAgentSkill.install(home: home)
+    try ClairSkills.install(home: home)
     try "mine".write(to: target, atomically: true, encoding: .utf8)
-    try ClairAgentSkill.uninstall(home: home)
+    try ClairSkills.uninstall(home: home)
     XCTAssertTrue(FileManager.default.fileExists(atPath: target.path))
   }
 }
