@@ -1,4 +1,5 @@
 import ClairShared
+import ClairWorkspace
 import Foundation
 
 /// H11: AI provider usage windows for the status bar, read from each provider's own API — never scraped from its TUI.
@@ -146,20 +147,11 @@ struct ProviderQuota: Sendable, Equatable {
     let windows = [("five_hour", 300), ("seven_day", 10080)].compactMap { name, minutes -> Window? in
       guard let w = o?[name] as? [String: Any],
         let used = (w["utilization"] as? NSNumber)?.doubleValue,
-        let reset = (w["resets_at"] as? String).flatMap(isoDate)
+        let reset = (w["resets_at"] as? String).flatMap(DateText.date(iso:))
       else { return nil }
       return Window(minutes: minutes, usedPercent: min(max(used, 0), 100), resetsAt: reset)
     }
     return windows.isEmpty ? .unavailable(tr("このアカウントには利用枠の情報がありません")) : .ok(windows)
-  }
-
-  /// With or without fractional seconds: api.anthropic.com dropped them from `resets_at` in 2026-12.
-  static func isoDate(_ s: String) -> Date? {
-    let iso = ISO8601DateFormatter()
-    iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-    if let date = iso.date(from: s) { return date }
-    iso.formatOptions = [.withInternetDateTime]
-    return iso.date(from: s)
   }
 
   /// OpenCode Go's usage endpoint, authorized with the Go key OpenCode itself stored (owner-approved 2026-09-23).
@@ -190,7 +182,7 @@ struct ProviderQuota: Sendable, Equatable {
       name, minutes -> Window? in
       guard let w = usage?[name] as? [String: Any],
         let used = (w["percent"] as? NSNumber)?.doubleValue,
-        let reset = (w["resetsAt"] as? String).flatMap(isoDate)
+        let reset = (w["resetsAt"] as? String).flatMap(DateText.date(iso:))
       else { return nil }
       return Window(minutes: minutes, usedPercent: min(max(used, 0), 100), resetsAt: reset)
     }

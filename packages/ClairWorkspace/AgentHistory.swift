@@ -97,10 +97,9 @@ public struct AgentHistory: Sendable, Identifiable {
 
   /// `history.list` row: `id` goes to `history.open`, `sessionID` to `agent.launch resume=`. No message bodies.
   public var listJSON: [String: Any] {
-    let iso = ISO8601DateFormatter()
-    return [
+    [
       "id": id, "sessionID": sessionID, "provider": provider.rawValue, "title": title, "project": project ?? NSNull(),
-      "start": iso.string(from: messages.first?.date ?? date), "last": iso.string(from: date),
+      "start": DateText.iso(messages.first?.date ?? date), "last": DateText.iso(date),
       "promptCount": promptCount, "resumeCommand": resumeCommand ?? NSNull(),
     ]
   }
@@ -469,10 +468,7 @@ public enum AgentHistoryReader {
     let raw = message["content"] as? String
       ?? (message["content"] as? [[String: Any]])?.filter { $0["type"] as? String == "text" }.compactMap { $0["text"] as? String }.joined(separator: "\n")
     guard let raw, !raw.isEmpty, let text = formatUserText(raw) else { return nil }
-    let stamp = row["timestamp"] as? String ?? ""
-    let fractional = ISO8601DateFormatter()
-    fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-    return (text, fractional.date(from: stamp) ?? ISO8601DateFormatter().date(from: stamp))
+    return (text, DateText.date(iso: row["timestamp"] as? String ?? ""))
   }
 
   /// ADR-0036: the folder a Claude Code session ran in — the first `cwd` its file records (in its first 256 KB).
@@ -583,9 +579,6 @@ public enum AgentHistoryReader {
       var cwd: String?
       var seen: Set<String> = []
       var claudeMessageIndex: [String: Int] = [:]
-      let fractionalDate = ISO8601DateFormatter()
-      fractionalDate.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-      let plainDate = ISO8601DateFormatter()
       let relevant = (provider == .codex
         ? ["\"type\":\"session_meta\"", "\"type\":\"turn_context\"", "\"type\":\"token_usage_record\"", "\"type\":\"response_item\""]
         : ["\"type\":\"user\"", "\"type\":\"assistant\"", "\"type\":\"cost-state\""])
@@ -598,8 +591,7 @@ public enum AgentHistoryReader {
         guard let row = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return }
         let type = row["type"] as? String ?? ""
         let payload = row["payload"] as? [String: Any] ?? [:]
-        let timestamp = row["timestamp"] as? String ?? ""
-        let date = fractionalDate.date(from: timestamp) ?? plainDate.date(from: timestamp) ?? .distantPast
+        let date = DateText.date(iso: row["timestamp"] as? String ?? "") ?? .distantPast
         if provider == .codex {
           if type == "response_item", payload["role"] as? String != "user" { turnEvents.append((false, date)) }
           if type == "session_meta", let id = payload["id"] as? String { sessionID = id; cwd = payload["cwd"] as? String ?? cwd }
@@ -638,7 +630,7 @@ public enum AgentHistoryReader {
               claudeMessageCosts[key] = max(estimated, claudeMessageCosts[key] ?? 0)
               claudeMessageModels[key] = model
             } else if ["input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"]
-              .contains(where: { ((usage[$0] as? NSNumber)?.doubleValue ?? 0) > 0 }) {
+              .contains(where: { tokens(usage, $0) > 0 }) {
               claudeUnknownModel = true
               claudeUnpricedModels.insert(model.isEmpty ? "?" : model)
             }
@@ -758,6 +750,8 @@ public enum AgentHistoryReader {
   /// Standard, short-context API-equivalent rates per million tokens (2026-09-24).
   /// Unknown models stay unknown instead of silently using another model's price.
   /// https://developers.openai.com/api/docs/pricing
+  private static func tokens(_ usage: [String: Any], _ key: String) -> Double { (usage[key] as? NSNumber)?.doubleValue ?? 0 }
+
   private static func codexEstimatedCost(model: String, usage: [String: Any]) -> Double? {
     let rates: (Double, Double, Double, Double)
     switch model {
@@ -767,7 +761,7 @@ public enum AgentHistoryReader {
     case "gpt-5.6-sol": rates = (4, 0.4, 5, 20)
     default: return nil
     }
-    func count(_ key: String) -> Double { (usage[key] as? NSNumber)?.doubleValue ?? 0 }
+    func count(_ key: String) -> Double { tokens(usage, key) }
     let input = count("input_tokens")
     let cached = count("cached_input_tokens")
     let written = count("cache_write_input_tokens")
@@ -787,10 +781,10 @@ public enum AgentHistoryReader {
     case "claude-fable-5-1": rates = (10, 50, 12.5, 20, 0.25)
     default: return nil
     }
-    func count(_ key: String) -> Double { (usage[key] as? NSNumber)?.doubleValue ?? 0 }
+    func count(_ key: String) -> Double { tokens(usage, key) }
     let cache = usage["cache_creation"] as? [String: Any] ?? [:]
     let write5 = (cache["ephemeral_5m_input_tokens"] as? NSNumber)?.doubleValue ?? count("cache_creation_input_tokens")
-    let write1h = (cache["ephemeral_1h_input_tokens"] as? NSNumber)?.doubleValue ?? 0
+    let write1h = tokens(cache, "ephemeral_1h_input_tokens")
     return (count("input_tokens") * rates.0 + count("output_tokens") * rates.1
             + write5 * rates.2 + write1h * rates.3 + count("cache_read_input_tokens") * rates.4) / 1_000_000
   }
@@ -856,8 +850,6 @@ public enum AgentHistoryReader {
       guard now != at else { return false }
       if (a[.size] as? NSNumber)?.uint64Value ?? 0 < read { self = ReplyTally(); self.file = file }  // rewritten, not appended to
       at = now
-      let fractional = ISO8601DateFormatter(), plain = ISO8601DateFormatter()
-      fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
       let wanted = [Data(#""type":"user""#.utf8), Data(#""type":"assistant""#.utf8)], result = Data(#""tool_use_id""#.utf8)
       read = AgentHistoryReader.eachLine(file, from: read, partial: false) { data in
         // Tool results ride on "user" rows, can be huge, and never carry prompt text.
@@ -872,9 +864,8 @@ public enum AgentHistoryReader {
         // Thinking is no reply, but `chatItems` tells a prompt stopped before it from one stopped after.
         let thought = blank(text) && !blank(words("thinking"))
         guard !blank(text) || thought, ids.insert(row["uuid"] as? String ?? "\(ids.count)").inserted else { return }
-        let stamp = row["timestamp"] as? String ?? ""
         log.append(.init(id: "\(log.count)", role: thought ? "thinking" : role, text: role == "user" ? text : "",
-                         date: fractional.date(from: stamp) ?? plain.date(from: stamp) ?? .distantPast))
+                         date: DateText.date(iso: row["timestamp"] as? String ?? "") ?? .distantPast))
       }
       replies = Mate.replies(log, status: false)
       lastSaid = Mate.lastSaid(log)

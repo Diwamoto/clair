@@ -41,8 +41,6 @@ struct AgentUsageView: View {
   private var figures: UsageFigures? { loaded?.figures }
   private var today: Date { calendar.startOfDay(for: .now) }
 
-  private func daysAgo(_ n: Int) -> Date { calendar.date(byAdding: .day, value: -n, to: today) ?? today }
-
   private func reload(refresh: Bool) async {
     let histories = await (refresh ? AgentHistoryStore.shared.refresh() : AgentHistoryStore.shared.all())
     let now = Date.now
@@ -316,8 +314,8 @@ struct AgentUsageView: View {
   }
 
   private var promptsAndCommits: some View {
-    let start = daysAgo(29)
-    let dates = (0...29).reversed().map { daysAgo($0) }
+    let start = calendar.daysAgo(29)
+    let dates = (0...29).reversed().map { calendar.daysAgo($0) }
     let root = selectedProject?.path
     var prompts: [Date: Int] = [:]
     if let root {
@@ -502,8 +500,8 @@ struct AgentUsageView: View {
 
   private var models: some View {
     let since: Date? = switch modelRange {
-    case "7日": daysAgo(6)
-    case "30日": daysAgo(29)
+    case "7日": calendar.daysAgo(6)
+    case "30日": calendar.daysAgo(29)
     default: nil
     }
     let rows = summary?.models(since: since) ?? []
@@ -556,7 +554,7 @@ struct AgentUsageView: View {
   }
 
   private var sessions: some View {
-    let rows = summary?.costliestSessions(since: daysAgo(29), limit: 5) ?? []
+    let rows = summary?.costliestSessions(since: calendar.daysAgo(29), limit: 5) ?? []
     return Group {
       if rows.isEmpty {
         placeholder(tr("直近 30 日に費用を推定できたセッションはありません。"))
@@ -594,6 +592,14 @@ struct AgentUsageView: View {
   }
 }
 
+extension Calendar {
+  /// The start of the day `n` days before today.
+  fileprivate func daysAgo(_ n: Int) -> Date {
+    let today = startOfDay(for: .now)
+    return date(byAdding: .day, value: -n, to: today) ?? today
+  }
+}
+
 /// ② One Sunday-first column per week for the last year, lightness by prompt count. Its own view so hovering a cell
 /// re-renders the calendar, not the whole usage screen.
 private struct ActivityCalendar: View {
@@ -603,7 +609,6 @@ private struct ActivityCalendar: View {
   private let calendar = Calendar.current
 
   private var today: Date { calendar.startOfDay(for: .now) }
-  private func daysAgo(_ n: Int) -> Date { calendar.date(byAdding: .day, value: -n, to: today) ?? today }
 
   private func count(on date: Date) -> Int {
     guard let usage = days[date] else { return 0 }
@@ -612,9 +617,9 @@ private struct ActivityCalendar: View {
 
   /// 53 Sunday-first columns ending today.
   private var weeks: [[Date?]] {
-    let first = daysAgo(364)
+    let first = calendar.daysAgo(364)
     let pad = calendar.component(.weekday, from: first) - 1
-    let cells: [Date?] = Array(repeating: nil, count: pad) + (0...364).reversed().map { Optional(daysAgo($0)) }
+    let cells: [Date?] = Array(repeating: nil, count: pad) + (0...364).reversed().map { Optional(calendar.daysAgo($0)) }
     return stride(from: 0, to: cells.count, by: 7).map { Array(cells[$0..<min($0 + 7, cells.count)]) }
   }
 

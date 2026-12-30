@@ -25,9 +25,7 @@ public enum AgentReviewRequest {
     let dir = URL(fileURLWithPath: root).appending(path: ".clair/reviews")
     try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
     try Data("*\n".utf8).write(to: dir.appending(path: ".gitignore"))
-    let f = DateFormatter()
-    f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyyMMdd-HHmmss"
-    let name = ".clair/reviews/\(f.string(from: now)).json"
+    let name = ".clair/reviews/\(DateText.fixed("yyyyMMdd-HHmmss").string(from: now)).json"
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
     try encoder.encode(threads).write(to: URL(fileURLWithPath: root).appending(path: name), options: .atomic)

@@ -124,7 +124,7 @@ public enum WorkbenchGit {
   public static func dailyCommits(_ root: String, since start: Date, calendar: Calendar = .current) -> [Date: Int]? {
     guard run(root, ["rev-parse", "--git-dir"]).ok else { return nil }
     let email = run(root, ["config", "user.email"]).out.trimmingCharacters(in: .whitespacesAndNewlines)
-    var args = ["log", "--branches", "--no-merges", "--since=\(ISO8601DateFormatter().string(from: start))", "--format=%ct"]
+    var args = ["log", "--branches", "--no-merges", "--since=\(DateText.iso(start))", "--format=%ct"]
     if !email.isEmpty { args += ["--fixed-strings", "--author=\(email)"] }
     var counts: [Date: Int] = [:]
     for line in lines(root, args) {

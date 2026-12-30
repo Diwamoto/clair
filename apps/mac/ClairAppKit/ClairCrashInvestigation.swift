@@ -11,7 +11,7 @@ public enum ClairCrashInvestigation {
 
   /// Called from the app's `NSApplication.reportException`. Appends; the log restarts past 1 MB.
   public static func recordException(name: String, reason: String?, stack: [String], at url: URL = exceptionLog) {
-    let entry = "## \(ISO8601DateFormatter().string(from: Date())) \(name)\n\(reason ?? "")\n\n"
+    let entry = "## \(DateText.iso(Date())) \(name)\n\(reason ?? "")\n\n"
       + stack.joined(separator: "\n") + "\n\n"
     let fm = FileManager.default
     try? fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -33,7 +33,7 @@ public enum ClairCrashInvestigation {
     anomalies: URL = ClairChannel.current.dataURL.appending(path: "issue-reports.json"),
     systemLog: () -> String = recentSystemLog
   ) -> String {
-    var out = "# Clair crash investigation\n\n- created: \(ISO8601DateFormatter().string(from: Date()))\n"
+    var out = "# Clair crash investigation\n\n- created: \(DateText.iso(Date()))\n"
       + "- app: \(Bundle.main.executablePath ?? "?") (\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"))\n"
 
     let swallowed = (try? String(contentsOf: exceptions, encoding: .utf8)).map { String($0.suffix(20_000)) }
@@ -58,7 +58,7 @@ public enum ClairCrashInvestigation {
       .flatMap { try? JSONDecoder().decode([String: Date].self, from: $0) } ?? [:]
     out += "\n# Anomalies reported (ADR-0021, last occurrence)\n\n"
     out += history.isEmpty ? "none\n" : history.sorted { $0.value > $1.value }
-      .map { "- \(ISO8601DateFormatter().string(from: $0.value)) \($0.key)" }.joined(separator: "\n") + "\n"
+      .map { "- \(DateText.iso($0.value)) \($0.key)" }.joined(separator: "\n") + "\n"
 
     out += "\n# System log: Clair errors and faults, last 2 hours\n\n```\n\(systemLog())\n```\n"
     return out

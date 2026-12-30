@@ -775,19 +775,10 @@ public enum WorkbenchFiles {
   static func gitStatus(_ root: String) -> [String: String] {
     #if os(macOS)
     guard FileManager.default.fileExists(atPath: root + "/.git") else { return [:] }
-    let p = Process(), out = Pipe()
-    p.executableURL = URL(fileURLWithPath: "/usr/bin/git")
-    p.arguments = ["-C", root, "status", "--porcelain=v1", "-z", "--untracked-files=all"]
-    p.environment = ProcessInfo.processInfo.environment.merging(["GIT_OPTIONAL_LOCKS": "0"]) { _, v in v }  // never rewrite .git/index: the watcher listens to it
-    p.standardOutput = out; p.standardError = FileHandle.nullDevice
-    guard (try? p.run()) != nil else { return [:] }
-    let deadline = p.terminate(after: WorkbenchGit.timeout)
-    defer { deadline.cancel() }
-    let data = out.fileHandleForReading.readDataToEndOfFile()
-    p.waitWithoutRunLoop()
-    guard p.terminationReason == .exit else { return [:] }
+    let status = WorkbenchGit.run(root, ["status", "--porcelain=v1", "-z", "--untracked-files=all"])
+    guard status.ok else { return [:] }
     var result: [String: String] = [:]
-    var fields = String(decoding: data, as: UTF8.self).split(separator: "\0", omittingEmptySubsequences: true).makeIterator()
+    var fields = status.out.split(separator: "\0", omittingEmptySubsequences: true).makeIterator()
     while let f = fields.next(), f.count > 3 {
       let xy = f.prefix(2), path = String(f.dropFirst(3))
       if xy.contains(where: { $0 == "R" || $0 == "C" }) { _ = fields.next() }  // skip the original path

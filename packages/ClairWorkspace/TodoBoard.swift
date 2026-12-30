@@ -88,7 +88,7 @@ public struct TodoCardFiles: Sendable {
       asking: sheet?.owed ?? 0,
       artifacts: TodoBoardCard.artifacts(folder: (t.path as NSString).deletingPathExtension, output: t.output),
       body: ClairTodo.split(text).body.trimmingCharacters(in: .whitespacesAndNewlines),
-      doneAt: t.doneAt.flatMap { ISO8601DateFormatter().date(from: $0) }
+      doneAt: t.doneAt.flatMap(DateText.date(iso:))
         ?? (try? FileManager.default.attributesOfItem(atPath: t.path)[.modificationDate]) as? Date)
   }
 }

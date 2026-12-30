@@ -95,8 +95,7 @@ public enum ClaudeChat {
   public static func branchSuggestion(_ text: String, now: Date = .now) -> String {
     let words = text.lowercased().split { !($0.isASCII && ($0.isLetter || $0.isNumber)) }.prefix(4)
     if !words.isEmpty { return "chat/" + words.joined(separator: "-") }
-    let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "MMdd-HHmm"
-    return "chat/" + f.string(from: now)
+    return "chat/" + DateText.fixed("MMdd-HHmm").string(from: now)
   }
 
   /// A run of tool calls in one line: 「2 つ読み、1 つ書き換え、1 回実行」.

@@ -326,8 +326,8 @@ public struct DecisionSheet: Codable, Equatable, Sendable {
 
   private mutating func settle(_ ids: Set<String>, card: String, now: Date) throws(CommandError) {
     if questions.allSatisfy(\.settled) { state = .answered }
-    let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd HH:mm"
-    let block = "## \(title ?? "判断") (\(f.string(from: now)))\n\n\(summary(of: Self.whole(ids, of: self)))\n\n"
+    let stamp = DateText.fixed("yyyy-MM-dd HH:mm").string(from: now)
+    let block = "## \(title ?? "判断") (\(stamp))\n\n\(summary(of: Self.whole(ids, of: self)))\n\n"
     let path = Self.folder(card: card) + "/decisions.md"
     do {
       try save(card: card)

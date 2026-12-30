@@ -20,7 +20,6 @@
     let menus: ClairMenuController
     // ponytail: re-read on appear and after this panel's own actions; a `clair tool add` while it is shown lands on the next appear.
     @State private var tools: [HTMLTools.Tool] = []
-    @State private var dropping = false
 
     var body: some View {
       VStack(spacing: 0) {
@@ -48,14 +47,7 @@
       }
       .frame(maxHeight: .infinity)
       .contentShape(Rectangle())
-      .overlay(RoundedRectangle(cornerRadius: Radius.card).stroke(dropping ? L.focus : .clear, lineWidth: 1).padding(4))
-      .dropDestination(for: URL.self) { urls, _ in
-        let paths = urls.filter(\.isFileURL).map(\.path).filter(HTMLTools.isHTML)
-        guard !paths.isEmpty else { return false }
-        add(paths)
-        reload()
-        return true
-      } isTargeted: { dropping = $0 }
+      .modifier(HTMLToolsDrop { add($0); reload() })
       .onAppear(perform: reload)
     }
 
@@ -98,6 +90,23 @@
     }
   }
 
+  /// Takes dropped `.html` files, with the focus ring while they hover. The panel and the gallery both are one.
+  private struct HTMLToolsDrop: ViewModifier {
+    let add: ([String]) -> Void
+    @State private var dropping = false
+
+    func body(content: Content) -> some View {
+      content
+      .overlay(RoundedRectangle(cornerRadius: Radius.card).stroke(dropping ? L.focus : .clear, lineWidth: 1).padding(4))
+      .dropDestination(for: URL.self) { urls, _ in
+        let paths = urls.filter(\.isFileURL).map(\.path).filter(HTMLTools.isHTML)
+        guard !paths.isEmpty else { return false }
+        add(paths)
+        return true
+      } isTargeted: { dropping = $0 }
+    }
+  }
+
   /// The `tools:` tab (HTMLToolsGallery artboard): every tool as a card with a live, non-interactive preview, filtered
   /// by file name. A click opens the tool like its sidebar row; dropping `.html` adds it like the panel.
   struct HTMLToolsGallery: View {
@@ -107,7 +116,6 @@
     // ponytail: re-read on appear and after this tab's own actions, like the panel.
     @State private var tools: [HTMLTools.Tool] = []
     @State private var query = ""
-    @State private var dropping = false
 
     var body: some View {
       let shown = query.isEmpty ? tools : tools.filter { $0.name.localizedCaseInsensitiveContains(query) }
@@ -140,14 +148,7 @@
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity)
       .background(C.canvas)
-      .overlay(RoundedRectangle(cornerRadius: Radius.card).stroke(dropping ? L.focus : .clear, lineWidth: 1).padding(4))
-      .dropDestination(for: URL.self) { urls, _ in
-        let paths = urls.filter(\.isFileURL).map(\.path).filter(HTMLTools.isHTML)
-        guard !paths.isEmpty else { return false }
-        add(paths)
-        reload()
-        return true
-      } isTargeted: { dropping = $0 }
+      .modifier(HTMLToolsDrop { add($0); reload() })
       .onAppear(perform: reload)
     }
 

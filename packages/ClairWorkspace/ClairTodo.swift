@@ -168,8 +168,7 @@ public struct ClairTodo: Equatable, Sendable {
     if let result, !result.isEmpty, !results.contains(result) { return "result must be ok or failed" }
     if let priority, !(1...3).contains(priority) { return "priority must be 1, 2 or 3" }
     if let due, !due.isEmpty {
-      let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"
-      if due.count != 10 || f.date(from: due) == nil { return "due must be YYYY-MM-DD" }
+      if due.count != 10 || DateText.fixed("yyyy-MM-dd").date(from: due) == nil { return "due must be YYYY-MM-DD" }
     }
     return nil
   }
@@ -197,10 +196,7 @@ public struct ClairTodo: Equatable, Sendable {
   public static func newPath(title: String, home: URL = .homeDirectory) -> String {
     let words = title.lowercased().split { !($0.isASCII && ($0.isLetter || $0.isNumber)) }.prefix(5)
     var base = String(words.joined(separator: "-").prefix(40))
-    if base.isEmpty {
-      let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"
-      base = f.string(from: Date())
-    }
+    if base.isEmpty { base = DateText.fixed("yyyy-MM-dd").string(from: Date()) }
     let dir = dir(home: home)
     return (1...).lazy.map { dir.appending(path: $0 == 1 ? base : "\(base)-\($0)").path }
       .first { !FileManager.default.fileExists(atPath: $0 + ".md") && !FileManager.default.fileExists(atPath: $0) }! + ".md"

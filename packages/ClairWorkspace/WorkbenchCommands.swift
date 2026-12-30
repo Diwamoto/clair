@@ -937,8 +937,8 @@ extension CommandRegistry {
   }
 
   static func historyDay(_ text: String) -> Date? {
-    let f = DateFormatter()
-    f.calendar = Calendar(identifier: .gregorian); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"
+    let f = DateText.fixed("yyyy-MM-dd")
+    f.calendar = Calendar(identifier: .gregorian)
     return f.date(from: text).flatMap { f.string(from: $0) == text ? $0 : nil }  // rejects 2026-02-30
   }
 
@@ -1471,7 +1471,7 @@ extension CommandRegistry {
         if let v = text("project") { t.project = v }
         if let v = text("result") {
           t.result = v
-          t.doneAt = v.map { _ in ISO8601DateFormatter().string(from: .now) }  // when a done card leaves the board
+          t.doneAt = v.map { _ in DateText.iso(.now) }  // when a done card leaves the board
         }
         if let v = text("note") { t.note = v }
         if let v = text("checked") { t.checked = v }

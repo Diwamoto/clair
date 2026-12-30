@@ -117,7 +117,7 @@ public enum AgentPaneLog {
       .sorted { $0.start < $1.start }
   }
 
-  public static func stamp(_ date: Date) -> String { ISO8601DateFormatter().string(from: date) }
+  public static func stamp(_ date: Date) -> String { DateText.iso(date) }
 
   static let encoder = JSONEncoder()
   static let decoder = JSONDecoder()
