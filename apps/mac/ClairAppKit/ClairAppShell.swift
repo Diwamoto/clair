@@ -3123,23 +3123,6 @@ import Observation
       _ = yes ? ClairGhosttySurfaceView.pressYes(key: a.key) : ClairGhosttySurfaceView.pressEscape(key: a.key) || ClairDaemonLauncher.pressEscape(key: a.key)
     }
 
-
-
-    private func saveTodo(_ t: ClairTodo) {
-      var t = t
-      if t.path.isEmpty { t.path = ClairTodo.newPath(title: t.title) }
-      do { try t.save() } catch { fileError(error) }
-      reloadTodos()
-    }
-
-    private func deleteTodo(_ t: ClairTodo) {
-      menus.ask(ClairDialog(title: tr("TODO を削除"), message: tr("「%@」をゴミ箱に入れます。", t.title), confirm: tr("削除"), destructive: true) { _ in
-        do { try FileManager.default.trashItem(at: URL(fileURLWithPath: t.path), resultingItemURL: nil) } catch { fileError(error) }
-        closeTabs(under: t.path)
-        reloadTodos()
-      })
-    }
-
     /// ADR-0045: the sidebar's Mate panel. A request opens in its column, an agent started by hand in its own pane.
     private var mateSidebar: some View {
       let board = store.board(ui.todos), cards = board.cards.filter(\.todo.mate), archived = board.archived.filter(\.todo.mate)

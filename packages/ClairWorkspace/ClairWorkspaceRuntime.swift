@@ -379,9 +379,6 @@ public struct ClairWorktreeCatalogEntry: Codable, Equatable, Sendable {
   }
 }
 
-public typealias ClairProjectRecord = ClairProjectCatalogEntry
-public typealias ClairWorktreeRecord = ClairWorktreeCatalogEntry
-
 public struct ClairWorkspaceCatalog: Codable, Equatable, Sendable {
   public let projects: [ClairProjectCatalogEntry]
   public let isTruncated: Bool
@@ -473,14 +470,6 @@ public struct ClairChangedFile: Codable, Equatable, Sendable {
   public let kind: ClairChangedFileKind
   public let indexStatus: String
   public let worktreeStatus: String
-
-  public var isStaged: Bool {
-    kind != .untracked && indexStatus != "."
-  }
-
-  public var isUnstaged: Bool {
-    kind == .untracked || worktreeStatus != "."
-  }
 
   public init(
     path: ClairWorkspacePath,
@@ -721,10 +710,6 @@ public struct ClairWorkspaceRuntime: Sendable {
     #endif
   }
 
-  public func projectCatalog() throws -> ClairWorkspaceCatalog {
-    try catalog()
-  }
-
   /// Resolves a launch root from one catalog snapshot and retains a stable
   /// descriptor plus device/inode identity for consumers that create a
   /// process. The snapshot overload lets callers keep the catalog selection
@@ -961,20 +946,6 @@ public struct ClairWorkspaceRuntime: Sendable {
       worktreeID: worktreeID,
       catalog: catalog
     )
-  }
-
-  /// Returns the bounded changed-file list without exposing any Git command
-  /// output or filesystem path outside the registered root.
-  public func changedFileList(
-    projectID: ProjectID,
-    worktreeID: WorktreeID? = nil,
-    catalog: ClairWorkspaceCatalog? = nil
-  ) throws -> [ClairChangedFile] {
-    try changedFileSummary(
-      projectID: projectID,
-      worktreeID: worktreeID,
-      catalog: catalog
-    ).files
   }
 
   public func gitDiff(

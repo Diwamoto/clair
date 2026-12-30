@@ -51,9 +51,6 @@ public struct ClairCertificateFingerprint: RawRepresentable, Codable, Hashable, 
   }
 }
 
-/// Compatibility spelling for callers that refer to the TLS value as a pin.
-public typealias ClairCertificatePin = ClairCertificateFingerprint
-
 /// The application-level host identity pin. Endpoint changes are intentionally
 /// not part of this value: a route may move while the pinned host key stays
 /// the same. When a TLS adapter supplies a certificate fingerprint, it is

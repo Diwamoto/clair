@@ -98,20 +98,4 @@ public enum Motion {
 
   /// A pressed control scales to this (eased, no bounce).
   public static let pressScale: Double = 0.97
-
-  /// Native equivalent of `prefers-reduced-motion: reduce` (checklist
-  /// §2.5: "全て停止する" — everything above should stop, not just slow
-  /// down, when this is `true`). Consulting this is the caller's
-  /// responsibility; this type does not itself gate anything.
-  public enum ReducedMotion {
-    public static var isEnabled: Bool {
-      #if canImport(AppKit)
-      return NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-      #elseif canImport(UIKit)
-      return UIAccessibility.isReduceMotionEnabled
-      #else
-      return false
-      #endif
-    }
-  }
 }

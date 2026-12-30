@@ -13,7 +13,6 @@ enum ClairTransportValidation {
   static let maximumActiveConnections = 1_024
   static let maximumProtocolVersionRanges = 16
   static let maximumCapabilities = 128
-  static let defaultTokenLifetime: TimeInterval = 30 * 24 * 60 * 60
   static let maximumTokenLifetime: TimeInterval = 365 * 24 * 60 * 60
   static let secretBytes = 32
   static let signatureBytes = 64

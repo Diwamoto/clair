@@ -19,21 +19,6 @@ public struct FileIcon: Equatable, Sendable {
     }
   }
 
-  #if os(macOS)
-  /// The icon as a template `Image`, for `Menu` items (an `NSMenu` draws images, not shapes).
-  public func menuImage(size: CGFloat = 14) -> Image {
-    guard let logo = SimpleIcons.paths[symbol] else { return Image(systemName: symbol) }
-    let image = NSImage(size: NSSize(width: size, height: size), flipped: true) { rect in
-      guard let cg = NSGraphicsContext.current?.cgContext else { return false }
-      cg.addPath(logo.applying(CGAffineTransform(scaleX: rect.width / 24, y: rect.height / 24)).cgPath)
-      cg.fillPath()
-      return true
-    }
-    image.isTemplate = true
-    return Image(nsImage: image)
-  }
-  #endif
-
   public static let generic = FileIcon(symbol: "doc.text")
 
   /// The icon for an editor language id (`EditorLanguageID.rawValue`): its logo when the id is a

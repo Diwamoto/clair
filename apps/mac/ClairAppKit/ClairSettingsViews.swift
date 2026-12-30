@@ -162,15 +162,4 @@
       .buttonStyle(.plain).accessibilityAddTraits(.isButton).accessibilityValue(on ? tr("オン") : tr("オフ"))
     }
   }
-
-  /// Read-only value box (the mock's `FieldValue`).
-  struct SettingsField: View {
-    let text: String
-    var body: some View {
-      Text(text).font(Typography.font(Typography.label)).foregroundStyle(C.textPrimary).lineLimit(1)
-        .padding(.horizontal, 8).frame(minHeight: RowHeight.control)
-        .background(C.chrome, in: RoundedRectangle(cornerRadius: Radius.control))
-        .overlay(RoundedRectangle(cornerRadius: Radius.control).stroke(L.separator))
-    }
-  }
 #endif

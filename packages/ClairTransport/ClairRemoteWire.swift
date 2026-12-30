@@ -205,7 +205,6 @@ public final class ClairTLSChannel: ClairNativeTransportChannel, @unchecked Send
   private var decoder = BoundedFrameDecoder(limits: ClairRemoteWire.limits)
   private var ready: [Data] = []
 
-  public var remoteDescription: String { "\(connection.endpoint)" }
   public var peerCertificateFingerprint: Data? {
     lock.withLock { peerCertificateFingerprintValue }
   }

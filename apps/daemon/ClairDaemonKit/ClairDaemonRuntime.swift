@@ -195,14 +195,6 @@
       try start()
     }
 
-    public func waitUntilStopped() {
-      condition.lock()
-      while lifecycleState != .stopped {
-        condition.wait()
-      }
-      condition.unlock()
-    }
-
     deinit {
       try? stop()
     }

@@ -86,19 +86,6 @@
     }
   }
 
-  /// A hairline box: the board's one surface (cards, chips, action buttons). Flat, no shadow, no tint.
-  private struct Boxed: ViewModifier {
-    var fill: Color = .clear
-    var line: Color = L.edge
-    var radius: CGFloat = Radius.card
-    func body(content: Content) -> some View {
-      content
-        .background(fill, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(line))
-        .contentShape(Rectangle())
-    }
-  }
-
   /// An agent pane with its title and the daemon session key that reads its screen.
   typealias BoardAgent = (session: AgentSession, title: String, key: String)
 

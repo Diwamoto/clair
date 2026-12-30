@@ -177,11 +177,6 @@
       feed(path, root: root) { await $0.save(path: path) }
     }
 
-    /// Every diagnostic currently published, by absolute path (for the problems list).
-    var allDiagnostics: [(path: String, revision: TextRevision, spans: [EditorDiagnosticSpan])] {
-      diagnostics.map { ($0.key, $0.value.revision, $0.value.spans) }.sorted { $0.path < $1.path }
-    }
-
     /// `workspace/symbol` across every server already running for `root`.
     func symbols(root: String, matching query: String) async -> [LanguageServerLocation] {
       var found: [LanguageServerLocation] = []

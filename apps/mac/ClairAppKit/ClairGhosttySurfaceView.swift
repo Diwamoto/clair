@@ -207,11 +207,6 @@ import Foundation
       needsDisplay = true
     }
 
-    public func setFont(_ newFont: NSFont) {
-      font = newFont
-      recomputeMetrics()
-    }
-
     // MARK: - Real surface lifecycle
 
     /// Allocates a retained `ghostty_app_t` + `ghostty_surface_t` for this
@@ -724,11 +719,6 @@ import Foundation
       return selectionRect.width > 1 || selectionRect.height > 1
     }
 
-    public func clearSelection() {
-      selectionRect = nil
-      needsDisplay = true
-    }
-
     // MARK: - Copy / paste
 
     /// Copies the current selection. With a real surface, this reads the
@@ -1083,8 +1073,6 @@ import Foundation
       let row = (scrollbar.doubleValue * Double(scrollbarRows.total - scrollbarRows.len)).rounded()
       ghosttySurface?.bindingAction("scroll_to_row:\(Int(row))")
     }
-
-    public var currentScrollbackOffset: UInt64 { scrollbackOffset }
 
     // MARK: - Drawing
 

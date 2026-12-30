@@ -11,14 +11,6 @@ import Foundation
 /// have installed (a system terminfo database, a shell's own rc file,
 /// etc.).
 public enum GhosttyResources {
-  public enum Shell: String, CaseIterable, Sendable {
-    case bash
-    case zsh
-    case fish
-    case elvish
-    case nushell
-  }
-
   /// `packages/Vendor/ghostty/resources`, resolved relative to
   /// this source file rather than the process's current working directory
   /// (which build tools may set to anything).
@@ -36,17 +28,6 @@ public enum GhosttyResources {
       .appendingPathComponent("terminfo/ghostty.terminfo", isDirectory: false)
     guard FileManager.default.fileExists(atPath: url.path) else {
       throw GhosttyError.resourceMissing("terminfo database")
-    }
-    return url
-  }
-
-  /// The shell-integration script directory for one shell.
-  public static func shellIntegrationDirectoryURL(for shell: Shell) throws -> URL {
-    let url = vendorResourcesDirectory
-      .appendingPathComponent("shell-integration", isDirectory: true)
-      .appendingPathComponent(shell.rawValue, isDirectory: true)
-    guard FileManager.default.fileExists(atPath: url.path) else {
-      throw GhosttyError.resourceMissing("shell-integration/\(shell.rawValue)")
     }
     return url
   }

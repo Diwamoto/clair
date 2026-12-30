@@ -342,8 +342,6 @@ public struct ResourceScope: Codable, Equatable, Hashable, Sendable {
     self.sessionID = sessionID
   }
 
-  public var isProjectScope: Bool { worktreeID == nil && sessionID == nil }
-  public var isWorktreeScope: Bool { worktreeID != nil && sessionID == nil }
   public var isSessionScope: Bool { sessionID != nil }
 
   public func contains(_ child: ResourceScope) -> Bool {

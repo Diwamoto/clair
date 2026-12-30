@@ -221,8 +221,6 @@ public struct ClairProviderIdentity: Codable, Equatable, Hashable, Sendable,
     self.version = version
   }
 
-  public var providerVersion: ClairProviderVersion { version }
-
   public var description: String {
     "\(providerID.rawValue)@\(version.rawValue)"
   }
@@ -2502,19 +2500,9 @@ public actor ClairAgentRuntime {
   }
 
   public func installProvider(_ provider: any ClairAgentProviderAdapter) throws {
-    if providers[provider.identity.providerID] != nil {
-      // Replacing an adapter is deliberately explicit. Existing sessions keep
-      // their recorded provider identity and will reject an upgrade at resume.
-      providers[provider.identity.providerID] = provider
-    } else {
-      providers[provider.identity.providerID] = provider
-    }
-  }
-
-  public func registeredProviders() -> [ClairProviderIdentity] {
-    providers.values.map(\.identity).sorted { lhs, rhs in
-      lhs.description < rhs.description
-    }
+    // Replacing an adapter is deliberately explicit. Existing sessions keep
+    // their recorded provider identity and will reject an upgrade at resume.
+    providers[provider.identity.providerID] = provider
   }
 
   public func start(
@@ -2855,13 +2843,6 @@ public actor ClairAgentRuntime {
       provider: provider,
       lifecycle: .starting
     )
-  }
-
-  public func upgradeProvider(
-    sessionID: SessionID,
-    to provider: any ClairAgentProviderAdapter
-  ) async throws -> ClairAgentSessionSnapshot {
-    try await upgrade(sessionID: sessionID, to: provider)
   }
 
   private func validateResumeProvider(for session: ManagedSession) throws {

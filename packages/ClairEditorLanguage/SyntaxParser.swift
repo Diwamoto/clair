@@ -42,9 +42,6 @@ public final class SyntaxParser {
     }
   }
 
-  /// An immutable copy of the current parse tree, if any parse has completed.
-  public var currentTree: Tree? { tree?.copy() }
-
   /// Parses `snapshot` from scratch, discarding any previous tree. Used for
   /// the first parse of a document, and as `update`'s fallback when its
   /// `oldSnapshot` does not match this parser's tracked revision (there is no

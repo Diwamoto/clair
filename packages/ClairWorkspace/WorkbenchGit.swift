@@ -54,13 +54,6 @@ public enum WorkbenchGit {
     worktreeBase.appending(path: origin.name).appending(path: b.replacingOccurrences(of: "/", with: "-"))
   }
 
-  /// The managed worktree of `branch`, opened as a Project or not, while its folder exists.
-  static func managedWorktree(_ origin: WorkbenchProject, branch b: String, open: [WorkbenchProject]) -> WorkbenchProject? {
-    if let p = open.first(where: { $0.branch == b && $0.origin == origin.path }) { return p }
-    return WorkbenchProject.normalized(worktreeDir(origin, branch: b).path)
-      .map { WorkbenchProject(name: "\(origin.name) · \(b)", path: $0, origin: origin.path, branch: b) }
-  }
-
   /// Managed worktrees root. Tests point this at a temp dir.
   nonisolated(unsafe) public static var worktreeBase = FileManager.default
     .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appending(path: "Clair/worktrees")
@@ -141,13 +134,6 @@ public enum WorkbenchGit {
     return counts
   }
 
-  /// Repository folder name, the same for every worktree of one repo.
-  public static func repoName(_ root: String) -> String? {
-    let r = run(root, ["rev-parse", "--path-format=absolute", "--git-common-dir"])
-    guard r.ok else { return nil }
-    let url = URL(fileURLWithPath: r.out)
-    return (url.lastPathComponent == ".git" ? url.deletingLastPathComponent() : url).lastPathComponent
-  }
   public static func branches(_ root: String) -> [String] {
     lines(root, ["for-each-ref", "--format=%(refname:short)", "--sort=refname", "refs/heads"])
   }

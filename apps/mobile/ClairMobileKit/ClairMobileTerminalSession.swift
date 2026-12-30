@@ -72,8 +72,6 @@ public final class ClairMobileTerminalSession {
     self.terminal = engine
   }
 
-  public var currentSnapshot: GhosttyVTScreenSnapshot? { try? terminal.snapshot() }
-
   /// Attaches (or re-attaches) to `scope`'s remote terminal session and
   /// starts the read pump. A no-op if already attaching/attached to the
   /// same scope+generation; callers can call this unconditionally from a

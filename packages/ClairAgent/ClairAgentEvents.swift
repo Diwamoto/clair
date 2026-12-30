@@ -388,10 +388,6 @@ public struct ClairOpenCodeStreamNormalizer: Sendable {
     !buffer.isEmpty
   }
 
-  public var hasPendingCompletion: Bool {
-    pendingCompletion != nil
-  }
-
   public static func normalize(
     stdout: Data,
     identity: ClairAgentSessionIdentity,
