@@ -10,6 +10,8 @@ import SwiftUI
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
   func applicationWillFinishLaunching(_ notification: Notification) {
     Self.recordReportedExceptions()
+    // An icon says its name (`.help`) as soon as the pointer rests on it, not after AppKit's 1.5 s (owner, 2026-12-30).
+    UserDefaults.standard.register(defaults: ["NSInitialToolTipDelay": 300])
   }
 
   /// AppKit catches an exception raised while handling an event, logs it as `<private>` and carries on, often

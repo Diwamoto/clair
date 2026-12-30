@@ -622,7 +622,7 @@
               Text(sent ? tr("コピー済み（⌘V で貼り付け）") : tr("agent に送る")).font(Typography.font(Typography.chrome)).foregroundStyle(C.textSecondary)
             }.buttonStyle(.hoverWash).help(tr("未解決コメントをプロンプトとしてコピーし、agent のターミナルへ移動"))
           }
-          Button(action: onClose) { Image(systemName: "xmark").foregroundStyle(C.chromeInk) }.buttonStyle(.hoverWash)
+          Button(action: onClose) { Image(systemName: "xmark").foregroundStyle(C.chromeInk) }.buttonStyle(.hoverWash).help(tr("閉じる")).accessibilityLabel(tr("閉じる"))
         }.padding(.horizontal, 16).frame(height: RowHeight.control).background(C.canvas)
           .overlay(alignment: .bottom) { Rectangle().fill(L.hairline).frame(height: 1) } }
         if editing, let editor {

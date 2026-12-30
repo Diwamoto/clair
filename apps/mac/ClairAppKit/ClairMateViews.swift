@@ -743,7 +743,7 @@
           .onExitCommand { query = "" }.accessibilityLabel(prompt)
         if !query.isEmpty {
           Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(C.textMuted) }
-            .buttonStyle(Press()).accessibilityLabel(tr("検索を消す"))
+            .buttonStyle(Press()).help(tr("検索を消す")).accessibilityLabel(tr("検索を消す"))
         }
       }.padding(.horizontal, 10).frame(height: 28).fieldWell()
     }

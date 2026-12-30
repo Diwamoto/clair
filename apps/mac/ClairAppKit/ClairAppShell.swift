@@ -2606,7 +2606,7 @@ import Observation
           Button(tr("実行とデバッグ")) { showPanel("ladybug") }
         } label: { SidebarViewFace(icon: "ellipsis", on: on(Self.browserMode) || on("ladybug")) }
           .menuStyle(.button).buttonStyle(HoverWashStyle(radius: Radius.control)).menuIndicator(.hidden).fixedSize()
-          .help(tr("ほか")).accessibilityLabel(tr("ほか")).offset(at(5))
+          .help(tr("ほか: ファイルブラウザ、実行とデバッグ")).accessibilityLabel(tr("ほか: ファイルブラウザ、実行とデバッグ")).offset(at(5))
         SidebarViewButton(icon: "gearshape", label: tr("設定") + " ⌘,", on: settingsShown) {
           store.run(settingsShown && !folded ? "settings.close" : "settings.open")
         }.offset(at(6))
@@ -4613,11 +4613,11 @@ import Observation
                     }
                     .labelsHidden().frame(width: 150)
                     Button { ui.associationRows.removeAll { $0.id == row.id } } label: { Image(systemName: "minus.circle") }
-                      .buttonStyle(.plain).foregroundStyle(C.textTertiary).accessibilityLabel(tr("削除"))
+                      .buttonStyle(.plain).foregroundStyle(C.textTertiary).help(tr("削除")).accessibilityLabel(tr("削除"))
                   }
                 }
                 Button { ui.associationRows.append(AssociationDraft(ext: "", lang: EditorLanguageID.terraform.rawValue)) } label: { Image(systemName: "plus") }
-                  .accessibilityLabel(tr("追加"))
+                  .help(tr("追加")).accessibilityLabel(tr("追加"))
               }
               .padding(.bottom, 12)
                 .onAppear {
@@ -4637,7 +4637,7 @@ import Observation
                     Text(command).font(.system(.body, design: .monospaced)).foregroundStyle(C.textMuted)
                       .lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading)
                     Button { store.run("settings.languageServer", ["language": .string(lang), "value": .string("")]) } label: { Image(systemName: "minus.circle") }
-                      .buttonStyle(.plain).foregroundStyle(C.textTertiary).accessibilityLabel(tr("削除"))
+                      .buttonStyle(.plain).foregroundStyle(C.textTertiary).help(tr("削除")).accessibilityLabel(tr("削除"))
                   }
                 }
                 HStack(spacing: 8) {

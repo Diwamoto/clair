@@ -174,7 +174,7 @@
           Text("\(project) · \(title)").font(Typography.font(Typography.chrome)).foregroundStyle(C.textSecondary).lineLimit(1)
           Spacer(minLength: 0)
           Button(action: dismiss) { Image(systemName: "xmark").font(Typography.font(Typography.chrome)) }
-            .buttonStyle(.hoverWash).foregroundStyle(C.textMuted).accessibilityLabel(tr("閉じる"))
+            .buttonStyle(.hoverWash).foregroundStyle(C.textMuted).help(tr("閉じる")).accessibilityLabel(tr("閉じる"))
         }
         Text(lines.isEmpty ? tr("画面を読めませんでした。カードを開いて確認してください。") : lines.joined(separator: "\n"))
           .font(Typography.font(Typography.chrome, family: .mono)).foregroundStyle(C.textPrimary)
