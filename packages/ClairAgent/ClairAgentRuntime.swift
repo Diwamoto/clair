@@ -122,9 +122,7 @@ public enum ClairAgentError: Error, Equatable, LocalizedError, Sendable {
   }
 }
 
-public struct ClairProviderID: RawRepresentable, Codable, Hashable, Sendable,
-  CustomStringConvertible
-{
+public struct ClairProviderID: ClairValidatedString {
   public let rawValue: String
 
   public init(_ rawValue: String) throws {
@@ -134,23 +132,7 @@ public struct ClairProviderID: RawRepresentable, Codable, Hashable, Sendable,
     self.rawValue = rawValue
   }
 
-  public init?(rawValue: String) {
-    guard let value = try? Self(rawValue) else { return nil }
-    self = value
-  }
-
-  public var description: String { rawValue }
-
   public static let openCode = Self(unchecked: "opencode")
-
-  public init(from decoder: Decoder) throws {
-    try self.init(decoder.singleValueContainer().decode(String.self))
-  }
-
-  public func encode(to encoder: Encoder) throws {
-    var container = encoder.singleValueContainer()
-    try container.encode(rawValue)
-  }
 
   private init(unchecked rawValue: String) {
     self.rawValue = rawValue
@@ -169,9 +151,7 @@ public struct ClairProviderID: RawRepresentable, Codable, Hashable, Sendable,
   }
 }
 
-public struct ClairProviderVersion: RawRepresentable, Codable, Hashable, Sendable,
-  CustomStringConvertible
-{
+public struct ClairProviderVersion: ClairValidatedString {
   public let rawValue: String
 
   public init(_ rawValue: String) throws {
@@ -187,23 +167,7 @@ public struct ClairProviderVersion: RawRepresentable, Codable, Hashable, Sendabl
     self.rawValue = rawValue
   }
 
-  public init?(rawValue: String) {
-    guard let value = try? Self(rawValue) else { return nil }
-    self = value
-  }
-
-  public var description: String { rawValue }
-
   public static let unknown = Self(unchecked: "unknown")
-
-  public init(from decoder: Decoder) throws {
-    try self.init(decoder.singleValueContainer().decode(String.self))
-  }
-
-  public func encode(to encoder: Encoder) throws {
-    var container = encoder.singleValueContainer()
-    try container.encode(rawValue)
-  }
 
   private init(unchecked rawValue: String) {
     self.rawValue = rawValue

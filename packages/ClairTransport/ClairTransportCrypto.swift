@@ -260,9 +260,7 @@ enum ClairTransportValidation {
 }
 
 /// Stable host identity used for application-level fingerprint pinning.
-public struct ClairHostID: RawRepresentable, Codable, Hashable, Sendable,
-  CustomStringConvertible
-{
+public struct ClairHostID: ClairValidatedString {
   public let rawValue: String
 
   public init(_ rawValue: String) throws {
@@ -270,63 +268,27 @@ public struct ClairHostID: RawRepresentable, Codable, Hashable, Sendable,
     self.rawValue = rawValue
   }
 
-  public init?(rawValue: String) {
-    guard let value = try? Self(rawValue) else { return nil }
-    self = value
-  }
-
   public static func random() -> Self {
     try! Self(UUID().uuidString.lowercased())
-  }
-
-  public var description: String { rawValue }
-
-  public init(from decoder: Decoder) throws {
-    try self.init(decoder.singleValueContainer().decode(String.self))
-  }
-
-  public func encode(to encoder: Encoder) throws {
-    var container = encoder.singleValueContainer()
-    try container.encode(rawValue)
   }
 }
 
 /// Stable per-pairing device identity. It is not a secret.
-public struct ClairDeviceID: RawRepresentable, Codable, Hashable, Sendable,
-  CustomStringConvertible
-{
+public struct ClairDeviceID: ClairValidatedString {
   public let rawValue: String
 
   public init(_ rawValue: String) throws {
     try ClairTransportValidation.validateIdentifier(rawValue)
     self.rawValue = rawValue
-  }
-
-  public init?(rawValue: String) {
-    guard let value = try? Self(rawValue) else { return nil }
-    self = value
   }
 
   public static func random() -> Self {
     try! Self(UUID().uuidString.lowercased())
   }
-
-  public var description: String { rawValue }
-
-  public init(from decoder: Decoder) throws {
-    try self.init(decoder.singleValueContainer().decode(String.self))
-  }
-
-  public func encode(to encoder: Encoder) throws {
-    var container = encoder.singleValueContainer()
-    try container.encode(rawValue)
-  }
 }
 
 /// Connection-local identity. It is never used as authorization by itself.
-public struct ClairConnectionID: RawRepresentable, Codable, Hashable, Sendable,
-  CustomStringConvertible
-{
+public struct ClairConnectionID: ClairValidatedString {
   public let rawValue: String
 
   public init(_ rawValue: String) throws {
@@ -334,31 +296,13 @@ public struct ClairConnectionID: RawRepresentable, Codable, Hashable, Sendable,
     self.rawValue = rawValue
   }
 
-  public init?(rawValue: String) {
-    guard let value = try? Self(rawValue) else { return nil }
-    self = value
-  }
-
   static func random() -> Self {
     try! Self(UUID().uuidString.lowercased())
-  }
-
-  public var description: String { rawValue }
-
-  public init(from decoder: Decoder) throws {
-    try self.init(decoder.singleValueContainer().decode(String.self))
-  }
-
-  public func encode(to encoder: Encoder) throws {
-    var container = encoder.singleValueContainer()
-    try container.encode(rawValue)
   }
 }
 
 /// Pairing and challenge identifiers are public correlation metadata, not credentials.
-public struct ClairPairingID: RawRepresentable, Codable, Hashable, Sendable,
-  CustomStringConvertible
-{
+public struct ClairPairingID: ClairValidatedString {
   public let rawValue: String
 
   public init(_ rawValue: String) throws {
@@ -366,30 +310,12 @@ public struct ClairPairingID: RawRepresentable, Codable, Hashable, Sendable,
     self.rawValue = rawValue
   }
 
-  public init?(rawValue: String) {
-    guard let value = try? Self(rawValue) else { return nil }
-    self = value
-  }
-
   static func random() -> Self {
     try! Self(UUID().uuidString.lowercased())
-  }
-
-  public var description: String { rawValue }
-
-  public init(from decoder: Decoder) throws {
-    try self.init(decoder.singleValueContainer().decode(String.self))
-  }
-
-  public func encode(to encoder: Encoder) throws {
-    var container = encoder.singleValueContainer()
-    try container.encode(rawValue)
   }
 }
 
-public struct ClairChallengeID: RawRepresentable, Codable, Hashable, Sendable,
-  CustomStringConvertible
-{
+public struct ClairChallengeID: ClairValidatedString {
   public let rawValue: String
 
   public init(_ rawValue: String) throws {
@@ -397,24 +323,8 @@ public struct ClairChallengeID: RawRepresentable, Codable, Hashable, Sendable,
     self.rawValue = rawValue
   }
 
-  public init?(rawValue: String) {
-    guard let value = try? Self(rawValue) else { return nil }
-    self = value
-  }
-
   static func random() -> Self {
     try! Self(UUID().uuidString.lowercased())
-  }
-
-  public var description: String { rawValue }
-
-  public init(from decoder: Decoder) throws {
-    try self.init(decoder.singleValueContainer().decode(String.self))
-  }
-
-  public func encode(to encoder: Encoder) throws {
-    var container = encoder.singleValueContainer()
-    try container.encode(rawValue)
   }
 }
 
@@ -681,9 +591,7 @@ public struct ClairHostPublicKey: Codable, Equatable, Hashable, Sendable {
 }
 
 /// Lowercase SHA-256 fingerprint of a host public-key raw representation.
-public struct ClairHostFingerprint: RawRepresentable, Codable, Hashable, Sendable,
-  CustomStringConvertible
-{
+public struct ClairHostFingerprint: ClairValidatedString {
   public let rawValue: String
 
   public init(_ rawValue: String) throws {
@@ -702,24 +610,8 @@ public struct ClairHostFingerprint: RawRepresentable, Codable, Hashable, Sendabl
     self.rawValue = rawValue
   }
 
-  public init?(rawValue: String) {
-    guard let value = try? Self(rawValue) else { return nil }
-    self = value
-  }
-
   init(publicKey: ClairHostPublicKey) {
     let digest = SHA256.hash(data: publicKey.rawRepresentation)
     self.rawValue = ClairTransportValidation.hexadecimal(Data(digest))
-  }
-
-  public var description: String { rawValue }
-
-  public init(from decoder: Decoder) throws {
-    try self.init(decoder.singleValueContainer().decode(String.self))
-  }
-
-  public func encode(to encoder: Encoder) throws {
-    var container = encoder.singleValueContainer()
-    try container.encode(rawValue)
   }
 }

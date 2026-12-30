@@ -155,9 +155,7 @@ public struct ClairFileTreeOptions: Codable, Equatable, Sendable {
 /// cannot be absolute, contain `..`, contain a path separator other than `/`,
 /// or contain control characters. Filesystem symlinks are checked separately
 /// when the value is resolved.
-public struct ClairWorkspacePath: RawRepresentable, Codable, Hashable, Sendable,
-  CustomStringConvertible
-{
+public struct ClairWorkspacePath: ClairValidatedString {
   public let rawValue: String
 
   public static let root = Self(unchecked: ".")
@@ -166,24 +164,8 @@ public struct ClairWorkspacePath: RawRepresentable, Codable, Hashable, Sendable,
     self.rawValue = try Self.normalized(rawValue)
   }
 
-  public init?(rawValue: String) {
-    guard let value = try? Self(rawValue) else { return nil }
-    self = value
-  }
-
   public var components: [String] {
     rawValue == "." ? [] : rawValue.split(separator: "/").map(String.init)
-  }
-
-  public var description: String { rawValue }
-
-  public init(from decoder: Decoder) throws {
-    try self.init(decoder.singleValueContainer().decode(String.self))
-  }
-
-  public func encode(to encoder: Encoder) throws {
-    var container = encoder.singleValueContainer()
-    try container.encode(rawValue)
   }
 
   private init(unchecked rawValue: String) {

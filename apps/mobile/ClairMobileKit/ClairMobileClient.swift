@@ -5,9 +5,7 @@ import Foundation
 /// SHA-256 fingerprint of the peer certificate (or certificate public-key
 /// material) presented by the concrete TLS adapter. The concrete adapter owns
 /// certificate parsing; the mobile client only compares this normalized pin.
-public struct ClairCertificateFingerprint: RawRepresentable, Codable, Hashable, Sendable,
-  CustomStringConvertible
-{
+public struct ClairCertificateFingerprint: ClairValidatedString {
   public let rawValue: String
 
   public init(_ rawValue: String) throws {
@@ -32,22 +30,6 @@ public struct ClairCertificateFingerprint: RawRepresentable, Codable, Hashable, 
       throw ClairMobileClientError.invalidHandshake
     }
     try self.init(sha256Digest.map { String(format: "%02x", $0) }.joined())
-  }
-
-  public init?(rawValue: String) {
-    guard let value = try? Self(rawValue) else { return nil }
-    self = value
-  }
-
-  public var description: String { rawValue }
-
-  public init(from decoder: Decoder) throws {
-    try self.init(decoder.singleValueContainer().decode(String.self))
-  }
-
-  public func encode(to encoder: Encoder) throws {
-    var container = encoder.singleValueContainer()
-    try container.encode(rawValue)
   }
 }
 

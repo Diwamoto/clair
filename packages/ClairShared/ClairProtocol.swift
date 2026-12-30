@@ -139,128 +139,48 @@ private enum IdentifierValidation {
   }
 }
 
-public struct ProjectID: RawRepresentable, Codable, Hashable, Sendable, CustomStringConvertible {
+public struct ProjectID: ClairValidatedString {
   public let rawValue: String
 
   public init(_ rawValue: String) throws {
     try IdentifierValidation.validate(rawValue, kind: .project)
     self.rawValue = rawValue
   }
-
-  public init?(rawValue: String) {
-    guard let value = try? Self(rawValue) else { return nil }
-    self = value
-  }
-
-  public var description: String { rawValue }
-
-  public init(from decoder: Decoder) throws {
-    try self.init(decoder.singleValueContainer().decode(String.self))
-  }
-
-  public func encode(to encoder: Encoder) throws {
-    var container = encoder.singleValueContainer()
-    try container.encode(rawValue)
-  }
 }
 
-public struct WorktreeID: RawRepresentable, Codable, Hashable, Sendable, CustomStringConvertible {
+public struct WorktreeID: ClairValidatedString {
   public let rawValue: String
 
   public init(_ rawValue: String) throws {
     try IdentifierValidation.validate(rawValue, kind: .worktree)
     self.rawValue = rawValue
   }
-
-  public init?(rawValue: String) {
-    guard let value = try? Self(rawValue) else { return nil }
-    self = value
-  }
-
-  public var description: String { rawValue }
-
-  public init(from decoder: Decoder) throws {
-    try self.init(decoder.singleValueContainer().decode(String.self))
-  }
-
-  public func encode(to encoder: Encoder) throws {
-    var container = encoder.singleValueContainer()
-    try container.encode(rawValue)
-  }
 }
 
-public struct SessionID: RawRepresentable, Codable, Hashable, Sendable, CustomStringConvertible {
+public struct SessionID: ClairValidatedString {
   public let rawValue: String
 
   public init(_ rawValue: String) throws {
     try IdentifierValidation.validate(rawValue, kind: .session)
     self.rawValue = rawValue
   }
-
-  public init?(rawValue: String) {
-    guard let value = try? Self(rawValue) else { return nil }
-    self = value
-  }
-
-  public var description: String { rawValue }
-
-  public init(from decoder: Decoder) throws {
-    try self.init(decoder.singleValueContainer().decode(String.self))
-  }
-
-  public func encode(to encoder: Encoder) throws {
-    var container = encoder.singleValueContainer()
-    try container.encode(rawValue)
-  }
 }
 
-public struct OperationID: RawRepresentable, Codable, Hashable, Sendable, CustomStringConvertible {
+public struct OperationID: ClairValidatedString {
   public let rawValue: String
 
   public init(_ rawValue: String) throws {
     try IdentifierValidation.validate(rawValue, kind: .operation)
     self.rawValue = rawValue
   }
-
-  public init?(rawValue: String) {
-    guard let value = try? Self(rawValue) else { return nil }
-    self = value
-  }
-
-  public var description: String { rawValue }
-
-  public init(from decoder: Decoder) throws {
-    try self.init(decoder.singleValueContainer().decode(String.self))
-  }
-
-  public func encode(to encoder: Encoder) throws {
-    var container = encoder.singleValueContainer()
-    try container.encode(rawValue)
-  }
 }
 
-public struct EventID: RawRepresentable, Codable, Hashable, Sendable, CustomStringConvertible {
+public struct EventID: ClairValidatedString {
   public let rawValue: String
 
   public init(_ rawValue: String) throws {
     try IdentifierValidation.validate(rawValue, kind: .event)
     self.rawValue = rawValue
-  }
-
-  public init?(rawValue: String) {
-    guard let value = try? Self(rawValue) else { return nil }
-    self = value
-  }
-
-  public var description: String { rawValue }
-
-  public init(from decoder: Decoder) throws {
-    try self.init(decoder.singleValueContainer().decode(String.self))
-  }
-
-  public func encode(to encoder: Encoder) throws {
-    var container = encoder.singleValueContainer()
-    try container.encode(rawValue)
   }
 }
 

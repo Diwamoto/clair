@@ -47,9 +47,7 @@ public enum ClairSessionJournalError: Error, Equatable, LocalizedError, Sendable
 /// one mobile/native connection). It is intentionally opaque wire text, not a
 /// device or connection identity, so the journal never needs to know about
 /// transport/pairing concerns.
-public struct ClairJournalSubscriberID: RawRepresentable, Codable, Hashable, Sendable,
-  CustomStringConvertible
-{
+public struct ClairJournalSubscriberID: ClairValidatedString {
   public let rawValue: String
 
   public init(_ rawValue: String) throws {
@@ -59,22 +57,6 @@ public struct ClairJournalSubscriberID: RawRepresentable, Codable, Hashable, Sen
       !rawValue.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7f })
     else { throw ClairSessionJournalError.invalidSubscriberID }
     self.rawValue = rawValue
-  }
-
-  public init?(rawValue: String) {
-    guard let value = try? Self(rawValue) else { return nil }
-    self = value
-  }
-
-  public var description: String { rawValue }
-
-  public init(from decoder: Decoder) throws {
-    try self.init(decoder.singleValueContainer().decode(String.self))
-  }
-
-  public func encode(to encoder: Encoder) throws {
-    var container = encoder.singleValueContainer()
-    try container.encode(rawValue)
   }
 }
 
