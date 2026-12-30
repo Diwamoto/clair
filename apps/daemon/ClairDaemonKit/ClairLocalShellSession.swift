@@ -20,8 +20,8 @@ import Foundation
   }
 
   /// Describes the local shell process a macOS Ghostty surface should spawn.
-  /// This is deliberately independent of `ClairAgent`'s launch-spec/session
-  /// machinery: T03's "local shell" is a plain interactive shell owned by the
+  /// It shares only the PTY child (`ClairPTYChild`) with `ClairAgent`, not its
+  /// launch-spec/session machinery: T03's "local shell" is a plain interactive shell owned by the
   /// Mac app's own trusted surface, not an agent provider session, and does
   /// not need project/workspace/approval semantics to exist.
   public struct ClairLocalShellSpec: Sendable {
