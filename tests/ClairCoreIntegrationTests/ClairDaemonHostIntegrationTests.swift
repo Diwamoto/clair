@@ -1281,7 +1281,10 @@ func h10EveryDependentComponentFailsClosedAfterASimulatedDaemonRestart() async t
     // The abrupt, uncatchable kill: no cleanup handler in the crashing
     // process ever runs.
     #expect(Darwin.kill(crashingProcess.processIdentifier, SIGKILL) == 0)
-    crashingProcess.waitUntilExit()
+    // Not `waitUntilExit()`: it spins this thread's run loop, but after the awaits above this is no longer the thread
+    // that launched the process, and the exit can go unnoticed forever.
+    for _ in 0..<500 where crashingProcess.isRunning { try await Task.sleep(for: .milliseconds(10)) }
+    try #require(!crashingProcess.isRunning)
 
     let recovered = ClairDaemon(configuration: configuration)
     try recovered.start()
