@@ -710,26 +710,5 @@ import ClairEditorCore
           baseline: seg.top + lineHeight - 2, color: diagnostic.severity.color, context: context)
       }
     }
-
-    private func drawSquiggle(
-      from x1: CGFloat, to x2: CGFloat, baseline: CGFloat, color: NSColor, context: CGContext
-    ) {
-      guard x2 > x1 else { return }
-      let amplitude: CGFloat = 1.5
-      let period: CGFloat = 4
-      context.setStrokeColor(color.cgColor)
-      context.setLineWidth(1)
-      context.beginPath()
-      context.move(to: CGPoint(x: x1, y: baseline))
-      var x = x1
-      var up = true
-      while x < x2 {
-        let next = min(x + period, x2)
-        context.addLine(to: CGPoint(x: next, y: baseline + (up ? -amplitude : amplitude)))
-        up.toggle()
-        x = next
-      }
-      context.strokePath()
-    }
   }
 #endif

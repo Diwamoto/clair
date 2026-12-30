@@ -92,12 +92,7 @@ import ClairEditorCore
     }
 
     public override func selectAll(_ sender: Any?) {
-      guard
-        let updated = try? TextSelectionSet([
-          TextSelection(anchor: UTF8Offset(0), head: UTF8Offset(snapshot.utf8Count))
-        ])
-      else { return }
-      applyLocalSelection(updated)
+      selectAllText()
     }
 
     // MARK: - Clipboard (`INV-INPUT-005`)
@@ -271,57 +266,18 @@ import ClairEditorCore
     /// elsewhere. Returns whether anything was written.
     @discardableResult
     private func writeSelectionToPasteboard() -> Bool {
-      let texts = selection.selections.filter { !$0.isEmpty }.compactMap {
-        try? snapshot.text(in: $0.range)
-      }
-      guard !texts.isEmpty else { return false }
+      guard let text = selectedText else { return false }
       pasteboard.clearContents()
-      return pasteboard.setString(texts.joined(separator: "\n"), forType: .string)
+      return pasteboard.setString(text, forType: .string)
     }
 
     // MARK: - Movement / deletion helpers
 
-    private func offsetByGrapheme(_ offset: UTF8Offset, delta: Int) throws -> UTF8Offset {
-      let grapheme = try snapshot.convert(offset, to: GraphemeUnit.self)
-      let clamped = min(max(0, grapheme.value + delta), snapshot.graphemeCount)
-      return try snapshot.convert(GraphemeOffset(clamped), to: UTF8Unit.self)
-    }
-
-    private func lineUTF16Length(_ index: TextLineIndex) throws -> Int {
-      let line = try snapshot.line(at: index)
-      let start = try snapshot.convert(line.contentRange.lowerBound, to: UTF16Unit.self).value
-      let end = try snapshot.convert(line.contentRange.upperBound, to: UTF16Unit.self).value
-      return end - start
-    }
-
-    private func mapSelections(_ transform: (TextSelection) throws -> TextSelection) throws
-      -> TextSelectionSet
-    {
-      try TextSelectionSet(selection.selections.map(transform))
-    }
-
-    private func applyLocalSelection(_ updated: TextSelectionSet) {
+    func applyLocalSelection(_ updated: TextSelectionSet) {
       selection = updated
       needsDisplay = true
       onSelectionChange?(selection)
       ensureCaretVisible()
-    }
-
-    private func moveCaret(direction: Int, extend: Bool) {
-      let transform: (TextSelection) throws -> TextSelection = { [self] cursor in
-        if extend {
-          let newHead = try self.offsetByGrapheme(cursor.head, delta: direction)
-          return TextSelection(anchor: cursor.anchor, head: newHead)
-        }
-        if !cursor.isEmpty {
-          let bound = direction < 0 ? cursor.range.lowerBound : cursor.range.upperBound
-          return TextSelection(cursor: bound)
-        }
-        let newOffset = try self.offsetByGrapheme(cursor.head, delta: direction)
-        return TextSelection(cursor: newOffset)
-      }
-      guard let updated = try? mapSelections(transform) else { return }
-      applyLocalSelection(updated)
     }
 
     private func wordKind(at offset: UTF8Offset) throws -> Int {
@@ -394,31 +350,7 @@ import ClairEditorCore
         guard let updated = try? mapSelections(transform) else { return }
         return applyLocalSelection(updated)
       }
-      let transform: (TextSelection) throws -> TextSelection = { [self] cursor in
-        let position = try self.snapshot.position(at: cursor.head, columnUnit: UTF16Unit.self)
-        let targetLine = TextLineIndex(
-          min(max(0, position.line.value + lineDelta), self.snapshot.lineCount - 1))
-        let column = min(position.column.value, try self.lineUTF16Length(targetLine))
-        let newHead = try self.snapshot.offset(
-          at: TextLinePosition<UTF16Unit>(line: targetLine, column: UTF16Offset(column)),
-          rounding: .down)
-        return extend
-          ? TextSelection(anchor: cursor.anchor, head: newHead) : TextSelection(cursor: newHead)
-      }
-      guard let updated = try? mapSelections(transform) else { return }
-      applyLocalSelection(updated)
-    }
-
-    private func moveToLineBoundary(end: Bool, extend: Bool) {
-      let transform: (TextSelection) throws -> TextSelection = { [self] cursor in
-        let position = try self.snapshot.position(at: cursor.head, columnUnit: UTF8Unit.self)
-        let line = try self.snapshot.line(at: position.line)
-        let newHead = end ? line.contentRange.upperBound : line.contentRange.lowerBound
-        return extend
-          ? TextSelection(anchor: cursor.anchor, head: newHead) : TextSelection(cursor: newHead)
-      }
-      guard let updated = try? mapSelections(transform) else { return }
-      applyLocalSelection(updated)
+      moveByLine(lineDelta, extend: extend)
     }
 
     /// Collapses multi-cursor into one selection, like other editors do on ⌘↑/⌘↓.
@@ -434,19 +366,7 @@ import ClairEditorCore
     /// cursor and the full range of every non-empty selection — multi-
     /// cursor Delete is one undo unit, like typing (`INV-INPUT-004`).
     private func deleteAtEachCursor(direction: Int) {
-      let edits: [TextEdit] = selection.selections.compactMap { selection in
-        if !selection.isEmpty {
-          return TextEdit(range: selection.range, replacement: "")
-        }
-        guard let bound = try? offsetByGrapheme(selection.head, delta: direction) else {
-          return nil
-        }
-        let range =
-          direction < 0
-          ? TextUTF8Range(bound, selection.head) : TextUTF8Range(selection.head, bound)
-        guard range.lowerBound.value != range.upperBound.value else { return nil }
-        return TextEdit(range: range, replacement: "")
-      }
+      let edits = graphemeDeletions(direction: direction)
       guard !edits.isEmpty else { return }
       onCommitEdits?(edits)
     }
