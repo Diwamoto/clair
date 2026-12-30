@@ -16,6 +16,7 @@ import Testing
       let window = NSWindow(
         contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), styleMask: [.titled],
         backing: .buffered, defer: false)
+      window.isReleasedWhenClosed = false  // ARC owns it; `close()` would release it a second time
       let surface = ClairGhosttySurfaceView(
         launch: (command: "yes 'flood line ▓▒░ 0123456789' | head -n 400000", cwd: "/private/tmp"))
       surface.frame = window.contentView!.bounds

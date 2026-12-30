@@ -36,6 +36,9 @@ import Testing
       defer { try? FileManager.default.removeItem(at: directory) }
       let executable = directory.appending(path: "codex")
       try FileManager.default.copyItem(at: URL(fileURLWithPath: "/bin/sleep"), to: executable)
+      // macOS kills a copied system binary that still carries Apple's platform signature.
+      try Process.run(URL(fileURLWithPath: "/usr/bin/codesign"), arguments: ["--sign", "-", "--force", executable.path])
+        .waitUntilExit()
       let daemon = try LocalDaemon(command: "\(executable.path) 10")
       do {
         _ = try daemon.attach(key: "agent-pane")
