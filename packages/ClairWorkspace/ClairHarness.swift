@@ -34,7 +34,7 @@ public enum ClairHarness {
 
 ## ユーザーに聞くとき
 
-- ユーザーに決めてほしいこと(案の選択・方針・見た目)は、文章で並べず判断シートで聞く。AskUserQuestion は使わない。先に `clair todo attach title="<話題の見出し>" --compact` でカードを付け、返る `path` で `clair ask post card=<path> questions='<JSON>' --compact` を出す。書き方は skill `clair-card` の「ユーザーに聞くとき」。答えはこのチャットに1問ずつ届く。
+- ユーザーに決めてほしいこと(案の選択・方針・見た目)は、文章で並べず判断シートで聞く。AskUserQuestion は使わない。先に `clair todo attach title="<話題の見出し>" --compact` でカードを付け、返る `path` で `clair ask post card=<path> questions='<JSON>' --compact` を出す。書き方は skill `clair-card` の「ユーザーに聞くとき」で、出す前に必ず、事情を知らない新しい subagent に下書きを読ませて通じるか確かめる。答えはこのチャットに1問ずつ届く。
 - それ以外はふつうに会話する。返答は短く、結論から書く。
 """#
 
@@ -45,7 +45,7 @@ public enum ClairHarness {
 
 ## 上司とのやり取り
 
-- 上司に聞くのは判断シートだけ。端末の文章や AskUserQuestion では聞かない。カードが無ければ先に `clair todo attach title="<仕事の見出し>" --compact` でカードを付け、返る `path` を以後のカードのパスにする。判断シートの書き方は skill `clair-card` の「ユーザーに聞くとき」。
+- 上司に聞くのは判断シートだけ。端末の文章や AskUserQuestion では聞かない。カードが無ければ先に `clair todo attach title="<仕事の見出し>" --compact` でカードを付け、返る `path` を以後のカードのパスにする。判断シートの書き方は skill `clair-card` の「ユーザーに聞くとき」で、出す前に必ず、事情を知らない新しい subagent に下書きを読ませて通じるか確かめる。
 - 着手前に意図を掘る: 作る理由・完了の条件・範囲のうち、コードと資料を読んでも決まらず、外すとやり直しになるものだけを、案と推奨を付けて判断シート1枚で聞く。見た目を決める問には実際の見た目を付ける。無ければ聞かずに始める。
 - 進めながら聞くのは、方針が分かれるときと戻せない操作(削除・公開・課金・main への push)の前だけ。細部は自分で決める。
 - 途中の返答は1〜2行。終わったら下の4行を `clair todo update path=<カード> result=ok|failed note="<結果>" checked="<確認>" output="<成果物>" pending="<未了>" [pr=<URL>] [branch=<branch>] --compact` で報告し(Clair がカードに欄として出し、PR の CI も読む)、ペインにも同じ4行だけを書く。経緯・機能の紹介・次の提案は書かない。
