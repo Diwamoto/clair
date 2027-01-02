@@ -6,6 +6,24 @@ All notable changes to Clair are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.105.0] - 2027-01-03
+
+### Added
+- Before a Mate asks you something, it has a reader who knows nothing of the work go over the question, and rewrites what that reader could not follow. Questions also explain their terms and numbers, and keep what was checked apart from what is a guess.
+
+### Changed
+- Write a request or reply as it will look: bold, code, links and lists show in place while the Markdown marks stay out of sight. The strip of format buttons is gone; the keys (⌘B, ⌘I and the rest) still work.
+- A calmer look across the app, with one scale for spacing, corners and text. A selected item looks the same everywhere, and nothing bounces.
+- In the Mate list, a request that waits for you no longer sits in a coloured frame: a coloured word says what it needs. A white dot marks unread, and red only means stopped.
+- A conversation has a one-line header. Its question shows one main button, with sending it back and leaving it to the Mate behind "…".
+- Changes lists staged and changed files one to a line, and the commit button says how many files it commits. The commit graph opens from History at the bottom.
+- The command palette shows one name a row, with the command-line name on the selected row only.
+- Resting the pointer on an icon names it after 0.3 seconds instead of 1.5.
+
+### Fixed
+- A Mate row dragged over "Later" and brought back to its place is left alone.
+- The scrollbar's knob stays inside its bar on macOS 27.
+
 ## [0.104.0] - 2026-12-28
 
 ### Changed
@@ -1736,7 +1754,8 @@ First public release of Clair, a native macOS workbench for coding with AI agent
 - **Mobile companion (preview)**: iOS app that pairs with the Mac to follow agent conversations, review diffs and attach to terminal sessions.
 - **Updates**: installed apps check for signed updates and install them on restart.
 
-[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.104.0...HEAD
+[Unreleased]: https://github.com/Diwamoto/clair/compare/v0.105.0...HEAD
+[0.105.0]: https://github.com/Diwamoto/clair/compare/v0.104.0...v0.105.0
 [0.104.0]: https://github.com/Diwamoto/clair/compare/v0.103.0...v0.104.0
 [0.103.0]: https://github.com/Diwamoto/clair/compare/v0.102.0...v0.103.0
 [0.102.0]: https://github.com/Diwamoto/clair/compare/v0.101.0...v0.102.0
